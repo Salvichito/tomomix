@@ -33,19 +33,24 @@ enum ScreenTranslator {
     /// `nil` covers both "nothing legible" and "the call failed" — both
     /// render the same way to the caller (no bubble), so there's no need
     /// to tell them apart here.
-    static func translate(_ cgImage: CGImage) async -> String? {
+    /// wholeScreen: Meets/On, whose whole color screen is sent (no icon
+    /// strips to crop), with the prompt's opening sentence to match.
+    static func translate(_ cgImage: CGImage, wholeScreen: Bool = false) async -> String? {
         let model = SystemLanguageModel.default
         guard case .available = model.availability else { return nil }
-        guard let upscaled = ScreenImagePrep.textAreaUpscaled(cgImage) else { return nil }
+        guard let upscaled = ScreenImagePrep.textAreaUpscaled(cgImage, wholeScreen: wholeScreen) else { return nil }
+        let opening = wholeScreen
+            ? "This is the whole color screen of a Tamagotchi Meets/On virtual "
+                + "pet toy, enlarged. Ignore the pictures and icons. It "
+            : "This is a cropped close-up of the text display area, in the "
+                + "middle of a Tamagotchi virtual pet toy's tiny LCD screen — "
+                + "the decorative stat-icon strips above and below it have "
+                + "already been cropped out, so ignore anything that looks like "
+                + "a stray icon fragment at the very top or bottom edge. It "
         do {
             let session = LanguageModelSession(model: model)
             let prompt = Prompt {
-                """
-                This is a cropped close-up of the text display area, in the \
-                middle of a Tamagotchi virtual pet toy's tiny LCD screen — \
-                the decorative stat-icon strips above and below it have \
-                already been cropped out, so ignore anything that looks like \
-                a stray icon fragment at the very top or bottom edge. It \
+                opening + """
                 shows short Japanese UI text — a stat readout, a menu, a \
                 room name, a dialog prompt, or similar. First transcribe \
                 exactly, and only, what's actually visible right now, then \

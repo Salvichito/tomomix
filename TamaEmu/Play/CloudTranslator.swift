@@ -26,13 +26,14 @@ enum CloudTranslationError: Error {
 
 enum CloudTranslator {
     /// Text on success; on failure, a short player-facing reason.
-    static func translate(_ cgImage: CGImage, apiKey: String) async -> Result<String, CloudTranslationError> {
+    /// wholeScreen: Meets/On (see ScreenTranslator.translate).
+    static func translate(_ cgImage: CGImage, apiKey: String, wholeScreen: Bool = false) async -> Result<String, CloudTranslationError> {
         let apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !apiKey.isEmpty else { return .failure(.badKey) }
-        guard let upscaled = ScreenImagePrep.textAreaUpscaled(cgImage),
+        guard let upscaled = ScreenImagePrep.textAreaUpscaled(cgImage, wholeScreen: wholeScreen),
               let base64 = pngBase64(upscaled)
         else { return .failure(.unexpectedReply) }
-        let (request, body) = geminiRequest(base64, apiKey: apiKey)
+        let (request, body) = geminiRequest(base64, apiKey: apiKey, prompt: wholeScreen ? wholeScreenPromptText : promptText)
         let json: [String: Any]
         switch await post(request, body: body) {
         case .success(let reply): json = reply
@@ -60,11 +61,17 @@ enum CloudTranslator {
 
     // MARK: Gemini
 
-    private static func geminiRequest(_ base64: String, apiKey: String) -> (URLRequest, [String: Any]) {
+    /// Meets/On: the same instructions for an uncropped color screen.
+    private static let wholeScreenPromptText = promptText.replacingOccurrences(
+        of: "This is a cropped close-up of the text display area, in the middle of a Tamagotchi virtual pet toy's tiny LCD screen — the decorative stat-icon strips above and below it have already been cropped out.",
+        with: "This is the whole color screen of a Tamagotchi Meets/On virtual pet toy, enlarged. Ignore the pictures and icons."
+    )
+
+    private static func geminiRequest(_ base64: String, apiKey: String, prompt: String) -> (URLRequest, [String: Any]) {
         let body: [String: Any] = [
             "contents": [[
                 "parts": [
-                    ["text": promptText],
+                    ["text": prompt],
                     ["inlineData": ["mimeType": "image/png", "data": base64]],
                 ],
             ]],

@@ -75,6 +75,22 @@ struct T18PageView: View {
                     .onChanged { _ in beginPress() }
                     .onEnded { _ in endPress() }
             )
+            // Live translation bubble, as on the color models (TamaPageView).
+            .overlay(alignment: .top) {
+                if let translatedText = viewModel.translatedText {
+                    TranslationBubble(text: translatedText, isError: viewModel.translationIsError) {
+                        viewModel.dismissTranslation()
+                    }
+                    .offset(y: -64)
+                    .task(id: viewModel.translationID) {
+                        try? await Task.sleep(for: .seconds(5))
+                        viewModel.dismissTranslation()
+                    }
+                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+                    .zIndex(1)
+                }
+            }
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.translatedText)
 
             if ambientBackgroundEnabled {
                 Text(viewModel.selectedDevice.title)

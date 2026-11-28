@@ -23,8 +23,10 @@ enum ScreenImagePrep {
     /// separate Canvas overlay LCDView draws at display time only), so
     /// this keeps the glyphs as clean as possible for a model to read,
     /// independent of the user's own display-effect settings.
-    static func textAreaUpscaled(_ cgImage: CGImage, scale: Int = 4) -> CGImage? {
-        guard let cropped = croppedToTextArea(cgImage) else { return nil }
+    /// wholeScreen: a model without icon strips above and below its text
+    /// (Meets/On), sent uncropped.
+    static func textAreaUpscaled(_ cgImage: CGImage, scale: Int = 4, wholeScreen: Bool = false) -> CGImage? {
+        guard let cropped = wholeScreen ? cgImage : croppedToTextArea(cgImage) else { return nil }
         let width = cropped.width * scale
         let height = cropped.height * scale
         guard let context = CGContext(

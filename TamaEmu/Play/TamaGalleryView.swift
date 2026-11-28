@@ -435,6 +435,36 @@ struct TamaGalleryView: View {
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
+        if #available(iOS 27.0, *) {
+            ToolbarSpacer(.fixed, placement: .bottomBar)
+            translateItem(isTranslating: viewModel.isTranslating) { viewModel.translateNow() }
+        }
+    }
+
+    /// The one-tap translate button (Premium), its own capsule. Shared by
+    /// the color models and Meets/On.
+    @available(iOS 27.0, *)
+    private func translateItem(isTranslating: Bool, translate: @escaping () -> Void) -> some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            Button {
+                if purchases.isPremium {
+                    translate()
+                } else {
+                    showingPaywall = true
+                }
+            } label: {
+                // Icon and spinner both stay mounted, only their opacity
+                // changes (see bottomToolbarContent).
+                ZStack {
+                    Image(systemName: "character.bubble")
+                        .opacity(isTranslating ? 0 : 1)
+                    ProgressView()
+                        .opacity(isTranslating ? 1 : 0)
+                }
+                .frame(width: 20, height: 20)
+            }
+            .disabled(isTranslating)
+        }
     }
 
     /// Plug a Gotchi Figure in or out (Tama-Go). Importing them is in

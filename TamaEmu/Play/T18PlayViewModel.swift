@@ -23,6 +23,11 @@ final class T18PlayViewModel: SaveBackupHost {
     private(set) var isPaused: Bool
     private(set) var isFastForwarding = false
     private var hasShownFrame = false
+    /// Live translation (one tap, see PlayViewModel.translateNow).
+    private(set) var translatedText: String?
+    private(set) var translationID: UUID?
+    private(set) var isTranslating = false
+    private(set) var translationIsError = false
 
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: T18EmulatorEngine?
@@ -78,6 +83,43 @@ final class T18PlayViewModel: SaveBackupHost {
         }
     }
     private var pointsAwaitingEngine: Int?
+
+    /// Live translation: reads the whole screen as it is right now and
+    /// translates it once (same engines and Settings as the color models;
+    /// the whole 128x128 picture is sent, there are no icon strips to cut).
+    @available(iOS 27.0, *)
+    func translateNow() {
+        guard !isTranslating, let image = screenImage else { return }
+        isTranslating = true
+        let cloudAPIKey = AppSettings.liveTranslationUsesCloud ? KeychainStore.read() : nil
+        // Detached: the model call runs on the calling thread (see
+        // PlayViewModel.runTranslation).
+        Task.detached { [weak self] in
+            let text: String?
+            let isError: Bool
+            if let cloudAPIKey, !cloudAPIKey.isEmpty {
+                switch await CloudTranslator.translate(image, apiKey: cloudAPIKey, wholeScreen: true) {
+                case .success(let translated): text = translated; isError = false
+                case .failure(let error): text = error.message; isError = true
+                }
+            } else {
+                text = await ScreenTranslator.translate(image, wholeScreen: true)
+                isError = false
+            }
+            guard let self else { return }
+            await MainActor.run {
+                self.isTranslating = false
+                self.translatedText = text
+                self.translationIsError = isError
+                self.translationID = text != nil ? UUID() : nil
+            }
+        }
+    }
+
+    func dismissTranslation() {
+        translatedText = nil
+        translationID = nil
+    }
 
     /// Settings → Your Name. Same timing as setPoints.
     func setOwnerName(_ bytes: [UInt8]) {
