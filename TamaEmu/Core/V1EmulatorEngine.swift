@@ -237,48 +237,33 @@ final class V1EmulatorEngine {
         ios_hal_stop()
     }
 
-    /// Instructions run per pass of runLoop (a power of two dividing 64,
-    /// so the audio tick below still lands every 64 instructions).
-    private static let stepsPerPass: UInt32 = 32
+    /// Most instructions one ios_hal_run_to_now() call may run: far above a
+    /// frame's worth (~100 at the slow clock, ~3,000 when the Yasashii
+    /// switches to its fast one), so it only matters after a stall, where
+    /// the rest simply runs over the next frames.
+    private static let maxStepsPerRun: UInt32 = 200_000
 
     private func runLoop() {
         var bitsBuf = [UInt8](repeating: 0, count: 64)
         var lastPublish = Date.distantPast
         var lastToneOn = false
-        var audioTickCounter: UInt32 = 0
+        let frameNanos: UInt64 = 1_000_000_000 / 60
+        var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
 
-        while true {
-            stopLock.lock(); let stop = shouldStop; stopLock.unlock()
-            if stop { break }
+        // Batched pacing (2026-11-28): TamaLib used to sleep until every
+        // single instruction was due -- ~5,800 thread wake-ups a second on
+        // a P1, each one keeping the phone from resting. Now the core runs
+        // everything due up to the present in one go (ios_hal_run_to_now,
+        // on a stand-in clock that follows real time, so the Tama's own
+        // clock is exactly as before) and this thread sleeps once per
+        // 1/60 s, like the app's other cores.
+        ios_hal_set_batched(true)
+        defer { ios_hal_set_batched(false) }
 
-            // A small batch per pass, not one instruction: everything below
-            // (locks, Date(), the input check) cost far more than the
-            // instruction itself. The P1 runs ~5k instructions a second, but
-            // the Yasashii switches its chip to the fast OSC3 clock for
-            // animations and runs up to ~170k (measured headless
-            // 2026-11-25) -- one-at-a-time from Swift couldn't keep up on a
-            // phone, so it slowed to a crawl whenever it got busy (the
-            // toilet-cleaning animation). 32 instructions is ~6 ms at the
-            // slow clock, well under the shortest press the firmware is shown.
-            ios_hal_step_many(Self.stepsPerPass)
-
-            // A new beep is the firmware's "got it" for a held press
-            // (InputController.setAckHold; a no-op unless a press waits).
-            let toneNow = ios_hal_tone_on()
-            if toneNow && !lastToneOn { input.acknowledge() }
-            lastToneOn = toneNow
-
-            // Forwarded every step, not just on the throttled publish tick
-            // below -- hw_set_button() is a cheap, idempotent CPU-pin write
-            // (see hw.c), so there's no cost reason to hold a fresh press
-            // back. ios_hal_step() advances only one instruction and paces
-            // itself to the real chip's speed internally (sleep_until), so
-            // this loop iterates far more often than 30Hz; gating button
-            // forwarding on the same 1/30s check the screen publish uses
-            // below meant a press could sit unseen by the chip for up to
-            // ~33ms for no reason -- the actual cause of P1/P2 feeling
-            // laggy, not the CTama engine's frame ordering (that engine
-            // doesn't even run this device; see DeviceCatalog's .v1 family).
+        // Buttons (and the tap-an-icon shortcut) to the chip. Called once
+        // per frame and again at every buzzer edge, so a press held "until
+        // the toy beeps" (InputController.setAckHold) lets go right then.
+        func forwardInput() -> UInt8 {
             var mask = input.currentMask()
             // Tap-an-icon shortcut: while it runs it drives the buttons
             // itself, timed by the core's own clock, until the user
@@ -305,52 +290,89 @@ final class V1EmulatorEngine {
                 }
                 lastButtonMask = mask
             }
-            // This loop runs once per emulated instruction, far more often
-            // than the sound engine needs to hear from it.
-            audioTickCounter &+= Self.stepsPerPass
-            if audioTickCounter & 63 == 0 {
+            return mask
+        }
+
+        while true {
+            stopLock.lock(); let stop = shouldStop; stopLock.unlock()
+            if stop { break }
+
+            var mask = forwardInput()
+            // Everything due up to now. Each buzzer edge stops the run, so
+            // the beep is heard (and acknowledged) at its own moment rather
+            // than at the end of the frame.
+            var edges = 0
+            while ios_hal_run_to_now(Self.maxStepsPerRun) && edges < 256 {
+                edges += 1
+                // A new beep is the firmware's "got it" for a held press
+                // (InputController.setAckHold; a no-op unless a press waits).
+                let toneNow = ios_hal_tone_on()
+                if toneNow && !lastToneOn { input.acknowledge() }
+                lastToneOn = toneNow
                 audioOutput.tick(buttonsDown: mask != 0)
+                mask = forwardInput()
             }
+            let toneNow = ios_hal_tone_on()
+            if toneNow && !lastToneOn { input.acknowledge() }
+            lastToneOn = toneNow
+            audioOutput.tick(buttonsDown: mask != 0)
 
-            let now = Date()
-            guard now.timeIntervalSince(lastPublish) >= 1.0 / 30.0 else { continue }
-            lastPublish = now
+            publishIfDue(&lastPublish, &bitsBuf)
 
-            var iconsByte: UInt8 = 0
-            bitsBuf.withUnsafeMutableBufferPointer { buf in
-                ios_hal_get_frame(buf.baseAddress, &iconsByte)
+            let nowNanos = DispatchTime.now().uptimeNanoseconds
+            nextDeadlineNanos += frameNanos
+            if nextDeadlineNanos > nowNanos {
+                Thread.sleep(forTimeInterval: Double(nextDeadlineNanos - nowNanos) / 1_000_000_000)
+            } else if nowNanos - nextDeadlineNanos > 250_000_000 {
+                // A real stall: the core still catches up on every
+                // instruction it missed (run_to_now follows the real
+                // clock); only this loop's own schedule restarts.
+                nextDeadlineNanos = nowNanos + frameNanos
             }
+        }
+    }
 
-            var bits = [Bool](repeating: false, count: 32 * 16)
-            for i in 0..<(32 * 16) {
-                bits[i] = (bitsBuf[i / 8] & (0x80 >> (i % 8))) != 0
-            }
-            var icons = [Bool](repeating: false, count: 8)
-            for i in 0..<8 {
-                icons[i] = (iconsByte & (1 << i)) != 0
-            }
+    /// The screen and call check, at most 30 times a second (same rule as
+    /// before batching).
+    private func publishIfDue(_ lastPublish: inout Date, _ bitsBuf: inout [UInt8]) {
+        let now = Date()
+        guard now.timeIntervalSince(lastPublish) >= 1.0 / 30.0 else { return }
+        lastPublish = now
 
-            // Index 7 is the "attention" icon -- TamaLib already lights it
-            // up on its own when the Tama needs care, no melody-matching
-            // needed. Firing on every false->true edge, not merely "is it
-            // on", so a call that's been sitting on since before this
-            // engine even started doesn't immediately fire (lastAttentionOn
-            // starts nil, so the very first read only primes it) while a
-            // real new call still does, live, the same instant it starts.
-            // The Yasashii has no attention icon: it blinks the care
-            // button it wants instead (lamps stay 0 on every other model).
-            let lamps = ios_hal_get_lamps()
-            let attentionOn = icons[7] || lampCalls.isCalling(lamps: lamps, nowUs: ios_hal_elapsed_us())
-            if let last = lastAttentionOn, attentionOn && !last {
-                onCallDetected?()
-            }
-            lastAttentionOn = attentionOn
+        var iconsByte: UInt8 = 0
+        bitsBuf.withUnsafeMutableBufferPointer { buf in
+            ios_hal_get_frame(buf.baseAddress, &iconsByte)
+        }
 
-            let state = P1ScreenState(bits: bits, icons: icons, lamps: lamps)
-            let callback = onFrame
-            DispatchQueue.main.async {
-                callback?(state)
-            }
+        var bits = [Bool](repeating: false, count: 32 * 16)
+        for i in 0..<(32 * 16) {
+            bits[i] = (bitsBuf[i / 8] & (0x80 >> (i % 8))) != 0
+        }
+        var icons = [Bool](repeating: false, count: 8)
+        for i in 0..<8 {
+            icons[i] = (iconsByte & (1 << i)) != 0
+        }
+
+        // Index 7 is the "attention" icon -- TamaLib already lights it
+        // up on its own when the Tama needs care, no melody-matching
+        // needed. Firing on every false->true edge, not merely "is it
+        // on", so a call that's been sitting on since before this
+        // engine even started doesn't immediately fire (lastAttentionOn
+        // starts nil, so the very first read only primes it) while a
+        // real new call still does, live, the same instant it starts.
+        // The Yasashii has no attention icon: it blinks the care
+        // button it wants instead (lamps stay 0 on every other model).
+        let lamps = ios_hal_get_lamps()
+        let attentionOn = icons[7] || lampCalls.isCalling(lamps: lamps, nowUs: ios_hal_elapsed_us())
+        if let last = lastAttentionOn, attentionOn && !last {
+            onCallDetected?()
+        }
+        lastAttentionOn = attentionOn
+
+        let state = P1ScreenState(bits: bits, icons: icons, lamps: lamps)
+        let callback = onFrame
+        DispatchQueue.main.async {
+            callback?(state)
         }
     }
 }

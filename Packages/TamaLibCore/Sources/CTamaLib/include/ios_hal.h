@@ -47,6 +47,16 @@ void ios_hal_step(void);
  * times the cost of the instruction itself. */
 void ios_hal_step_many(uint32_t count);
 
+/* Batched live play (iOS port). While on, the core never sleeps by itself:
+ * ios_hal_run_to_now() runs every instruction due up to the real present
+ * (at most max_steps), on a stand-in clock that follows real time, and the
+ * caller sleeps between calls (once per 1/60 s). Returns true if it stopped
+ * early because the buzzer turned on or off, so sound and beep-acknowledged
+ * presses keep their timing; call again to continue. Turn it on after any
+ * load, before stepping; turn it off before saving. */
+void ios_hal_set_batched(bool enabled);
+bool ios_hal_run_to_now(uint32_t max_steps);
+
 void ios_hal_stop(void);
 
 bool ios_hal_get_pixel(uint8_t x, uint8_t y);

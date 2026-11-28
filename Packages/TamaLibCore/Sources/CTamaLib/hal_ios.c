@@ -46,6 +46,16 @@ static struct timespec s_start_ts;
 static bool s_fast_forward;
 static timestamp_t s_ff_now;
 
+/* iOS port: batched live play. TamaLib paces itself by sleeping until each
+ * instruction's deadline -- about 5,800 sleeps (thread wake-ups) a second
+ * on a P1, measured 2026-11-28, against 60 for the app's other cores. In
+ * this mode sleep_until() only moves a stand-in clock (like fast-forward),
+ * and ios_hal_run_to_now() runs every instruction that is due up to the
+ * real present in one go; the app calls it once per 1/60 s and sleeps in
+ * between. The Tama's clock still follows real time exactly. */
+static bool s_batched;
+static timestamp_t s_batch_now;
+
 /* iOS port: s_start_ts/s_ff_now/s_fast_forward are read on the emulator's
  * own stepping thread (every single step, via s_get_timestamp/
  * s_sleep_until) and written from whatever thread calls
@@ -71,6 +81,13 @@ static timestamp_t s_get_timestamp(void)
 	if (ff) {
 		return ff_now;
 	}
+	os_unfair_lock_lock(&s_clock_lock);
+	bool batched = s_batched;
+	timestamp_t batch_now = s_batch_now;
+	os_unfair_lock_unlock(&s_clock_lock);
+	if (batched) {
+		return batch_now;
+	}
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	/* Signed throughout, clamped to 0 -- a torn read elsewhere should be
@@ -92,8 +109,12 @@ static void s_sleep_until(timestamp_t ts)
 	if (ff) {
 		s_ff_now = ts;
 	}
+	bool batched = !ff && s_batched;
+	if (batched) {
+		s_batch_now = ts;
+	}
 	os_unfair_lock_unlock(&s_clock_lock);
-	if (ff) {
+	if (ff || batched) {
 		return;
 	}
 
@@ -149,6 +170,66 @@ void ios_hal_set_fast_forward(bool enabled)
 	}
 	s_fast_forward = enabled;
 	os_unfair_lock_unlock(&s_clock_lock);
+}
+
+/* Real elapsed time since s_start_ts. Caller holds s_clock_lock. */
+static timestamp_t s_real_elapsed_locked(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	int64_t us = (int64_t)(now.tv_sec - s_start_ts.tv_sec) * 1000000LL
+		+ (int64_t)(now.tv_nsec - s_start_ts.tv_nsec) / 1000LL;
+	return (timestamp_t)(us < 0 ? 0 : us);
+}
+
+void ios_hal_set_batched(bool enabled)
+{
+	os_unfair_lock_lock(&s_clock_lock);
+	if (enabled == s_batched) {
+		os_unfair_lock_unlock(&s_clock_lock);
+		return;
+	}
+	if (enabled) {
+		s_batch_now = s_real_elapsed_locked();
+	} else {
+		/* Same rebasing as leaving fast-forward: the real clock continues
+		 * from where the batched run got to. */
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		uint64_t back_us = s_batch_now;
+		s_start_ts = now;
+		s_start_ts.tv_sec -= back_us / 1000000;
+		int64_t rem_ns = (int64_t)(back_us % 1000000) * 1000;
+		if (rem_ns > s_start_ts.tv_nsec) {
+			s_start_ts.tv_sec -= 1;
+			s_start_ts.tv_nsec += 1000000000;
+		}
+		s_start_ts.tv_nsec -= rem_ns;
+	}
+	s_batched = enabled;
+	os_unfair_lock_unlock(&s_clock_lock);
+}
+
+bool ios_hal_run_to_now(uint32_t max_steps)
+{
+	os_unfair_lock_lock(&s_clock_lock);
+	timestamp_t target = s_real_elapsed_locked();
+	os_unfair_lock_unlock(&s_clock_lock);
+	bool tone = s_tone_on;
+	for (uint32_t i = 0; i < max_steps; i++) {
+		os_unfair_lock_lock(&s_clock_lock);
+		int32_t ahead = (int32_t)(s_batch_now - target);
+		os_unfair_lock_unlock(&s_clock_lock);
+		if (ahead >= 0) {
+			break;
+		}
+		tamalib_step();
+		s_step_count++;
+		if (s_tone_on != tone) {
+			return true;
+		}
+	}
+	return false;
 }
 
 static void *s_malloc(u32_t size)
@@ -281,6 +362,8 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model)
 	s_error_count = 0;
 	s_fast_forward = false;
 	s_ff_now = 0;
+	s_batched = false;
+	s_batch_now = 0;
 	clock_gettime(CLOCK_MONOTONIC, &s_start_ts);
 	/* Never 0: TamaLib reads 0 as "don't pace at all". */
 	tamalib_set_speed(1);
