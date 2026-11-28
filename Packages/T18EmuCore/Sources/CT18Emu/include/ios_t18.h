@@ -68,6 +68,14 @@ bool ios_t18_power(void);
 void ios_t18_set_keep_awake(bool on);
 bool ios_t18_can_keep_awake(void);
 
+/* Live play only: runs the CPU up to 4x faster than the game's own clock
+ * setting (the firmware uses 24 MHz of the chip's 96), so the game reacts
+ * to a press in ~0.2 s instead of ~0.5-0.8 s. Timers, the game clock and
+ * animations keep their pace. 1 = like the toy. Not saved: a loaded
+ * session runs at the speed set here (tg18_load_state recomputes it), and
+ * a new start is back at 1. */
+void ios_t18_set_cpu_boost(int k);
+
 /* Throwaway cores only (paused page, widget): runs until the game draws a
  * picture, waking it first if asleep. False if none came within 2 s. */
 bool ios_t18_draw_for_peek(void);

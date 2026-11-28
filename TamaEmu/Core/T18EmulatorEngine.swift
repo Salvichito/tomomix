@@ -236,6 +236,14 @@ final class T18EmulatorEngine {
         var wakeTapUntil: UInt64 = 0
         var nextWakeAllowed: UInt64 = 36
         var offSince: UInt64?
+        // Quick reactions: the game runs its chip at a quarter of its top
+        // speed, so the real toy takes 0.5-0.8 s to answer a press. From
+        // each press until 1.5 s after the last one, the CPU runs 4x
+        // (~0.2 s per press, measured); timers, the clock and animations
+        // keep their pace. Off the rest of the time: an animated screen
+        // costs up to ~4x the CPU while it is on.
+        var boostUntil: UInt64 = 0
+        var boosted = false
 
         while true {
             stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
@@ -254,6 +262,12 @@ final class T18EmulatorEngine {
                 offSince = nil
             }
             if mask == 0, liveFramesStepped < wakeTapUntil { mask = 1 << 2 } // C
+            if mask != 0 { boostUntil = liveFramesStepped + 90 }
+            let wantBoost = liveFramesStepped < boostUntil
+            if wantBoost != boosted {
+                ios_t18_set_cpu_boost(wantBoost ? 4 : 1)
+                boosted = wantBoost
+            }
             if mask != lastMask {
                 // InputController's bits (A=0, B=1, C=2) are the core's.
                 ios_t18_set_buttons(Int32(mask))

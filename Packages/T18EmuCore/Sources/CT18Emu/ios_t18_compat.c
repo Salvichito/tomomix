@@ -15,6 +15,7 @@
 static uint8_t *g_flash;
 static uint8_t g_written[SECTORS];   /* sectors the game has erased or programmed */
 static tg18_t *g_t;
+static int g_boost = 1;   /* CPU speed-up for live play, see ios_t18_set_cpu_boost */
 static bool s_live, s_capture;   /* sound, see below (tentative definitions) */
 
 /* ---- what the core asks of the platform (t18soc.h) ---- */
@@ -74,6 +75,7 @@ bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     for (int i = 0; i < 128; i++) t18_fblk[i] = g_flash + ((uint32_t)i << 16);
     tg18_init(g_t, g_flash, IOS_T18_FLASH_SIZE);
     tg18_set_param_addr(g_t, find_param(g_flash, IOS_T18_FLASH_SIZE));
+    g_boost = 1;
     return true;
 }
 
@@ -216,6 +218,15 @@ bool ios_t18_power(void) { return g_t && tg18_power(g_t); }
  * at start (ios_t18_can_keep_awake). */
 void ios_t18_set_keep_awake(bool on) { if (g_t) tg18_set_keep_awake(g_t, on); }
 bool ios_t18_can_keep_awake(void) { return g_t && tg18_idle_addr(g_t) != 0; }
+
+void ios_t18_set_cpu_boost(int k) {
+    if (!g_t) return;
+    if (k < 1) k = 1;
+    if (k > 4) k = 4;   /* 4x = the chip's top speed; more changes nothing (measured) */
+    if (k == g_boost) return;
+    g_boost = k;
+    tg18_set_cpu_boost(g_t, k);
+}
 
 /* For a still picture of a saved Tama (paused page, widget). The finished
  * picture is not part of the session, so right after a load there is none.
