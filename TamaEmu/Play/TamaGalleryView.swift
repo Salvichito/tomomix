@@ -453,8 +453,14 @@ struct TamaGalleryView: View {
                     showingPaywall = true
                 }
             } label: {
-                // Icon and spinner both stay mounted, only their opacity
-                // changes (see bottomToolbarContent).
+                // Both the icon and the spinner stay mounted the whole
+                // time — only their opacity toggles. An if/else here
+                // swaps between two different view identities, and
+                // iOS 26's bottom-bar capsules visibly animate an
+                // item's insertion/removal (that's the "jumps to the
+                // bottom center" — a system transition playing, not an
+                // actual layout bug). Never removing either view in
+                // the first place sidesteps that entirely.
                 ZStack {
                     Image(systemName: "character.bubble")
                         .opacity(isTranslating ? 0 : 1)
@@ -576,36 +582,11 @@ struct TamaGalleryView: View {
             // Its own capsule, not fused with camera/video — the spacer
             // above splits it off.
             ToolbarSpacer(.fixed, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
-                // One-shot: tap grabs whatever's on the LCD right now and
-                // translates it once — not a toggle, nothing keeps
-                // watching the screen afterward. Which engine it uses (and
-                // whether a key is set at all) is a Settings question.
-                Button {
-                    if purchases.isPremium {
-                        viewModel.translateNow()
-                    } else {
-                        showingPaywall = true
-                    }
-                } label: {
-                    // Both the icon and the spinner stay mounted the whole
-                    // time — only their opacity toggles. An if/else here
-                    // swaps between two different view identities, and
-                    // iOS 26's bottom-bar capsules visibly animate an
-                    // item's insertion/removal (that's the "jumps to the
-                    // bottom center" — a system transition playing, not an
-                    // actual layout bug). Never removing either view in
-                    // the first place sidesteps that entirely.
-                    ZStack {
-                        Image(systemName: "character.bubble")
-                            .opacity(viewModel.isTranslating ? 0 : 1)
-                        ProgressView()
-                            .opacity(viewModel.isTranslating ? 1 : 0)
-                    }
-                    .frame(width: 20, height: 20)
-                }
-                .disabled(viewModel.isTranslating)
-            }
+            // One-shot: tap grabs whatever's on the LCD right now and
+            // translates it once — not a toggle, nothing keeps watching
+            // the screen afterward. Which engine it uses (and whether a
+            // key is set at all) is a Settings question.
+            translateItem(isTranslating: viewModel.isTranslating) { viewModel.translateNow() }
         }
     }
 
