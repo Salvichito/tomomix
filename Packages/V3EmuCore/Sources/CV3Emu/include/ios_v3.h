@@ -1,0 +1,75 @@
+/* iOS port: the C entry points this port adds on top of V3Emu's own API
+ * (v3cpu.h), implemented in ios_v3_compat.c. Not upstream source. See
+ * CREDITS.md. Same shape as ios_t18.h (Meets/On).
+ *
+ * The upstream core keeps its state in globals: one Connection V3 core per
+ * process, so callers serialize access (EngineGate), as for the T7/T18. */
+#ifndef IOS_V3_H
+#define IOS_V3_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define IOS_V3_LCD_WIDTH  32
+#define IOS_V3_LCD_HEIGHT 30
+#define IOS_V3_ICONS      10
+#define IOS_V3_ROM_SIZE   0x80000u
+#define IOS_V3_EEPROM_SIZE 1024u
+
+/* A 512 KB dump whose reset vector points into the fixed upper ROM bank
+ * (0xC000-0xFFFF). Size is the only sure sign; this weeds out junk. */
+bool ios_v3_is_firmware(const uint8_t *rom, uint32_t len);
+
+/* Copies the ROM and powers on (EEPROM blank). False if not a V3 dump. */
+bool ios_v3_start(const uint8_t *rom, uint32_t len);
+void ios_v3_stop(void);
+bool ios_v3_running(void);
+
+/* Runs `us` microseconds of the toy's time. While the toy's CPU is
+ * stopped (most of the time) the core skips ahead to the next event. */
+void ios_v3_run_us(uint32_t us);
+
+/* bit 0 = A (left), bit 1 = B (middle), bit 2 = C (right). */
+void ios_v3_set_buttons(int mask);
+
+/* The screen: 32 x 30 dots (row-major, 1 = dark) and the 10 icons (top row
+ * left to right, then the bottom row). Returns a counter that goes up when
+ * anything changed since the last call, so callers can skip redraws.
+ * Either pointer may be NULL. */
+uint32_t ios_v3_get_frame(uint8_t *dots /* 960 */, uint8_t *icons /* 10 */);
+/* The LCD is on (the toy blanks it in some states). */
+bool ios_v3_screen_on(void);
+
+/* Buzzer pitch in Hz right now, 0 = silent. */
+uint32_t ios_v3_tone_hz(void);
+/* Sound for live play, same scheme as ios_t18 (1 ms slices into a ring
+ * the audio thread pulls from). speed: fast-forward factor for the sound. */
+void ios_v3_sound_live(bool on, uint32_t sample_rate);
+void ios_v3_sound_capture(bool on);
+void ios_v3_sound_speed(uint32_t k);
+uint32_t ios_v3_sound_pull(int16_t *out, uint32_t n, uint32_t target);
+bool ios_v3_sound_busy(void);
+
+/* The toy's clock: written only once it runs (the game sets it at setup;
+ * hour 0 means never set), as upstream's Paradise program does. True if
+ * written. hour 0-23. */
+bool ios_v3_set_time(int month, int day, int hour, int minute, int second);
+/* -1s if the clock was never set. */
+void ios_v3_get_time(int out5[5]);   /* month, day, hour, minute, second */
+
+/* Gotchi Points (BCD at 0x154/0x155, 0-9999). */
+int ios_v3_get_points(void);
+void ios_v3_set_points(int value);
+
+/* Session: CPU, chips, RAM and the EEPROM (whole core state). NULL buf
+ * returns the size. */
+uint32_t ios_v3_save_state(uint8_t *buf, uint32_t len);
+bool ios_v3_load_state(const uint8_t *buf, uint32_t len);
+/* The toy's own save, the 1 KB EEPROM (what survives a battery change).
+ * Load right after ios_v3_start, before the first run, then the core
+ * resets so the game starts from it. */
+uint32_t ios_v3_eeprom_save(uint8_t *buf, uint32_t len);
+bool ios_v3_eeprom_load(const uint8_t *buf, uint32_t len);
+bool ios_v3_eeprom_dirty(bool clear);
+
+#endif
