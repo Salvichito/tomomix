@@ -162,7 +162,7 @@ struct P1ScreenView: View {
 /// whole device pixel; cells may differ by one device pixel in width,
 /// which can't be seen, where a missing line can.
 enum PixelGridBitmap {
-    struct RGBA { var r, g, b, a: UInt8 }
+    struct RGBA: Equatable { var r, g, b, a: UInt8 }
 
     static func make(
         cols: Int, rows: Int,
@@ -177,25 +177,28 @@ enum PixelGridBitmap {
         let ys = (0...rows).map { Int((Double($0) * Double(h) / Double(rows)).rounded()) }
         let gapX = max(1, Int((CGFloat(w) / CGFloat(cols) * gapFraction).rounded()))
         let gapY = max(1, Int((CGFloat(h) / CGFloat(rows) * gapFraction).rounded()))
-        var pixels = [UInt8](repeating: 0, count: w * h * 4)
-        pixels.withUnsafeMutableBufferPointer { buf in
-            for py in 0..<rows {
-                let y0 = ys[py], y1 = ys[py + 1] - gapY
-                guard y1 > y0 else { continue }
-                for px in 0..<cols {
-                    guard let c = color(px, py) else { continue }
-                    let x0 = xs[px], x1 = xs[px + 1] - gapX
-                    guard x1 > x0 else { continue }
-                    for y in y0..<y1 {
-                        var i = (y * w + x0) * 4
-                        for _ in x0..<x1 {
-                            buf[i] = c.r; buf[i + 1] = c.g; buf[i + 2] = c.b; buf[i + 3] = c.a
-                            i += 4
-                        }
-                    }
+        // The per-LCD-pixel color lookup stays here (a few hundred calls);
+        // the per-device-pixel fill runs in C (pixel_grid_fill): in Swift
+        // it took 21-26 ms per redraw in Debug builds, under 1 ms in C.
+        // The screens use 1-3 ink colors, so a short list beats a dictionary.
+        var colors: [RGBA] = []
+        var cells = [UInt8](repeating: 0, count: cols * rows)
+        for py in 0..<rows {
+            for px in 0..<cols {
+                guard let c = color(px, py) else { continue }
+                if let index = colors.firstIndex(of: c) {
+                    cells[py * cols + px] = UInt8(index + 1)
+                } else if colors.count < 255 {
+                    colors.append(c)
+                    cells[py * cols + px] = UInt8(colors.count)
                 }
             }
         }
+        let palette = colors.flatMap { [$0.r, $0.g, $0.b, $0.a] }
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let xs32 = xs.map(Int32.init), ys32 = ys.map(Int32.init)
+        pixel_grid_fill(&pixels, Int32(w), Int32(h), Int32(cols), Int32(rows),
+                        xs32, ys32, Int32(gapX), Int32(gapY), cells, palette)
         guard let context = CGContext(
             data: &pixels,
             width: w,

@@ -15,7 +15,7 @@ ROMS=${1:-"$HOME/Library/Mobile Documents/com~apple~CloudDocs/Tamagotchi/Bios-Ro
 OUT=${V1CHECK_OUT:-$HERE/.build}
 mkdir -p $OUT
 
-clang -O2 -I$CORE/include $CORE/cpu.c $CORE/hw.c $CORE/tamalib.c $CORE/hal_ios.c \
+clang -O2 -I$CORE/include $CORE/cpu.c $CORE/hw.c $CORE/tamalib.c $CORE/hal_ios.c $CORE/pixel_grid.c \
   $HERE/v1check.c -o $OUT/v1check || { echo "build failed"; exit 1 }
 
 typeset -A ROM=(

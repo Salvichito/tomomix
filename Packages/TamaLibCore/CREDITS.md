@@ -66,7 +66,7 @@ upstream's `hw_*` names) rather than vendoring that copy whole. The ROM fingerpr
 to recognise each dump (`DeviceCatalog.swift`) and the LCD orientation of the Digimon and Yasashii
 (`hal_ios.c`) come from the same project. None of V1Emu's per-toy icon artwork is used.
 
-Everything else in `Sources/CTamaLib/` — `hal_types.h`, `ios_hal.h`, `hal_ios.c` — is new code
+Everything else in `Sources/CTamaLib/` — `hal_types.h`, `ios_hal.h`, `hal_ios.c`, and `pixel_grid.c` / `pixel_grid.h` (the dot-filling loop the app's black-and-white screens draw with) — is new code
 written for this port (TamaLib's README calls this the required "abstraction layer between
 TamaLIB and your OS or SDK"), not upstream source, and carries no GPL obligation beyond the
 GPLv3 the rest of this repository is already under.
