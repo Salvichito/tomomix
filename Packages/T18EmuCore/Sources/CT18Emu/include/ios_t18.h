@@ -49,6 +49,10 @@ void ios_t18_set_buttons(int mask);
  * counter that goes up with every new picture, so callers can skip
  * redraws. out may be NULL to only read the counter. */
 uint32_t ios_t18_get_frame(uint16_t *out);
+/* The same picture as 8-bit RGBX (4 bytes per pixel, row-major), already
+ * dimmed by the screen light (black while the toy is off). out must hold
+ * 128*128*4 bytes. Returns the same counter as ios_t18_get_frame. */
+uint32_t ios_t18_get_frame_rgba(uint8_t *out);
 /* Screen light 0..255; 0 while the game is off (screen dark). */
 int ios_t18_backlight(void);
 /* Buzzer pitch in Hz right now, 0 = silent. */
@@ -57,6 +61,16 @@ uint32_t ios_t18_tone_hz(void);
 bool ios_t18_attention(void);
 /* The game is running (not switched off to save power). */
 bool ios_t18_power(void);
+
+/* Keep the screen on: the game never reaches its dim-and-sleep step while
+ * this is set. Live play only (catch-up is far cheaper with the toy asleep).
+ * can_keep_awake: the idle counter it needs was found in this firmware. */
+void ios_t18_set_keep_awake(bool on);
+bool ios_t18_can_keep_awake(void);
+
+/* Throwaway cores only (paused page, widget): runs until the game draws a
+ * picture, waking it first if asleep. False if none came within 2 s. */
+bool ios_t18_draw_for_peek(void);
 
 /* The toy's battery clock, local wall time. */
 void ios_t18_set_time(int y, int mo, int d, int h, int mi, int s);

@@ -4,41 +4,26 @@ import CT18Emu
 import Foundation
 
 /// A Tamagotchi Meets / On (T18Emu) screen: the 128x128 color picture the
-/// game last finished, and how bright its light was. `seq` goes up with
-/// every new picture, so equal screens compare cheaply.
+/// game last finished, as RGBX bytes already dimmed by the screen light
+/// (ios_t18_get_frame_rgba does the per-pixel work in C). `seq` goes up
+/// with every new picture, so equal screens compare cheaply.
 struct T18ScreenState: Equatable {
-    var pixels: [UInt16] // RGB565, row-major
+    var rgba: [UInt8] // 4 bytes per pixel, row-major
     var backlight: Int // 0...255; 0 = the toy switched its screen off
     var seq: UInt32
 
     static let side = Int(IOS_T18_LCD_WIDTH)
-    static let blank = T18ScreenState(pixels: Array(repeating: 0, count: side * side), backlight: 0, seq: 0)
+    static let byteCount = side * side * 4
+    static let blank = T18ScreenState(rgba: Array(repeating: 0, count: byteCount), backlight: 0, seq: 0)
 
     static func == (a: T18ScreenState, b: T18ScreenState) -> Bool {
         a.seq == b.seq && a.backlight == b.backlight
     }
 
-    /// The picture as a 128x128 image, dimmed by the backlight like the
-    /// real screen (dark when the toy has switched it off).
     func makeImage() -> CGImage? {
-        let side = Self.side
-        // The game's own light levels: full is about 127 of 255. Below that
-        // the screen dims; at 0 it's off and shows black.
-        let light = backlight <= 0 ? 0.0 : min(1.0, 0.25 + 0.75 * Double(backlight) / 127.0)
-        var rgba = [UInt8](repeating: 255, count: side * side * 4)
-        let scale = Int(light * 256)
-        for i in 0..<(side * side) {
-            let v = Int(pixels[i])
-            let r = ((v >> 11) & 0x1F) * 255 / 31
-            let g = ((v >> 5) & 0x3F) * 255 / 63
-            let b = (v & 0x1F) * 255 / 31
-            rgba[i * 4] = UInt8(r * scale >> 8)
-            rgba[i * 4 + 1] = UInt8(g * scale >> 8)
-            rgba[i * 4 + 2] = UInt8(b * scale >> 8)
-        }
         guard let provider = CGDataProvider(data: Data(rgba) as CFData) else { return nil }
         return CGImage(
-            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
+            width: Self.side, height: Self.side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Self.side * 4,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
@@ -128,6 +113,11 @@ final class T18EmulatorEngine {
         guard Self.boot(romData: romData, flashData: flashData, stateData: stateData) else { return false }
         if let clockTime { Self.setClock(clockTime) }
 
+        // Screen stays on while the page is open (the real toy dims and
+        // switches off after ~40 s without a press). Live play only: time
+        // away is caught up with the toy asleep, which is far cheaper.
+        ios_t18_set_keep_awake(true)
+
         // Sound only for live play: catch-up runs without it, faster.
         ios_t18_sound_live(true, UInt32(audioOutput.outputFormat.sampleRate.rounded()))
         audioCapturing = true
@@ -184,13 +174,16 @@ final class T18EmulatorEngine {
     static func peekScreen(romData: Data, flashData: Data?, state: Data) -> T18ScreenState? {
         guard boot(romData: romData, flashData: flashData, stateData: state) else { return nil }
         defer { ios_t18_stop() }
+        // The last picture isn't in the save: let this throwaway copy draw
+        // one (woken if it was asleep), so it isn't a black square.
+        _ = ios_t18_draw_for_peek()
         return currentScreen()
     }
 
     fileprivate static func currentScreen() -> T18ScreenState {
-        var pixels = [UInt16](repeating: 0, count: T18ScreenState.side * T18ScreenState.side)
-        let seq = pixels.withUnsafeMutableBufferPointer { ios_t18_get_frame($0.baseAddress) }
-        return T18ScreenState(pixels: pixels, backlight: Int(ios_t18_backlight()), seq: seq)
+        var rgba = [UInt8](repeating: 0, count: T18ScreenState.byteCount)
+        let seq = rgba.withUnsafeMutableBufferPointer { ios_t18_get_frame_rgba($0.baseAddress) }
+        return T18ScreenState(rgba: rgba, backlight: Int(ios_t18_backlight()), seq: seq)
     }
 
     fileprivate static func saveStateNow() -> Data? {
@@ -235,13 +228,32 @@ final class T18EmulatorEngine {
         var lastSeq: UInt32 = .max
         var lastBacklight = -1
         var lastAttention: Bool?
-        var pixels = [UInt16](repeating: 0, count: T18ScreenState.side * T18ScreenState.side)
+        var rgba = [UInt8](repeating: 0, count: T18ScreenState.byteCount)
+        // Wake-up taps: a toy that was asleep when the page opened (usual
+        // after time away) gets one short C, 0.6 s in, as Paramix and the
+        // Android T18Emu do. If it ever switches off anyway during play,
+        // it's woken the same way, at most once a minute.
+        var wakeTapUntil: UInt64 = 0
+        var nextWakeAllowed: UInt64 = 36
+        var offSince: UInt64?
 
         while true {
             stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
             if stop { break }
 
-            let mask = input.currentMask()
+            var mask = input.currentMask()
+            if mask == 0, liveFramesStepped >= nextWakeAllowed, !ios_t18_power() {
+                if let since = offSince, liveFramesStepped - since >= 30 || liveFramesStepped < 60 {
+                    wakeTapUntil = liveFramesStepped + 6 // 0.1 s press
+                    nextWakeAllowed = liveFramesStepped + 3600
+                    offSince = nil
+                } else if offSince == nil {
+                    offSince = liveFramesStepped
+                }
+            } else if ios_t18_power() {
+                offSince = nil
+            }
+            if mask == 0, liveFramesStepped < wakeTapUntil { mask = 1 << 2 } // C
             if mask != lastMask {
                 // InputController's bits (A=0, B=1, C=2) are the core's.
                 ios_t18_set_buttons(Int32(mask))
@@ -277,8 +289,8 @@ final class T18EmulatorEngine {
             if seq != lastSeq || backlight != lastBacklight {
                 lastSeq = seq
                 lastBacklight = backlight
-                _ = pixels.withUnsafeMutableBufferPointer { ios_t18_get_frame($0.baseAddress) }
-                let state = T18ScreenState(pixels: pixels, backlight: backlight, seq: seq)
+                _ = rgba.withUnsafeMutableBufferPointer { ios_t18_get_frame_rgba($0.baseAddress) }
+                let state = T18ScreenState(rgba: rgba, backlight: backlight, seq: seq)
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
             }

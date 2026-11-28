@@ -153,7 +153,18 @@ bool ios_t18_sound_busy(void) { return s_live && s_quiet_ms < 200; }
 
 void ios_t18_run_us(uint32_t us) {
     if (!g_t) return;
-    if (!s_live) { tg18_run_us(g_t, us); return; }
+    /* Not live, or the audio engine is asleep (the Tama is quiet nearly all
+     * the time): one go, and just note whether a tone is playing so the
+     * engine can wake. 1 ms slices only while samples are being made. */
+    if (!s_live || !s_capture) {
+        tg18_run_us(g_t, us);
+        if (s_live) {
+            uint32_t hz = tg18_tone_hz(g_t);
+            if (hz >= 20 && hz <= 20000) s_quiet_ms = 0;
+            else if (s_quiet_ms < 100000) s_quiet_ms += us / 1000;
+        }
+        return;
+    }
     while (us) {
         uint32_t step = us < 1000 ? us : 1000;
         tg18_run_us(g_t, step);
@@ -173,9 +184,56 @@ uint32_t ios_t18_get_frame(uint16_t *out) {
     return (uint32_t)tg18_picture_count(g_t);
 }
 int ios_t18_backlight(void) { return g_t ? tg18_backlight(g_t) : 0; }
+
+/* The last picture as 8-bit RGBX (alpha byte 255), dimmed by the screen
+ * light like the real panel: off (0) is black, full light is ~127. Done
+ * here rather than in Swift: a per-pixel loop is many times slower in the
+ * unoptimized Debug builds Xcode installs (the 2026-11-15 CPU finding). */
+uint32_t ios_t18_get_frame_rgba(uint8_t *out) {
+    if (!g_t) return 0;
+    const uint16_t *px = tg18_picture(g_t);
+    int bl = tg18_backlight(g_t);
+    /* 256 = full; below the game's full level the screen dims, never below a quarter */
+    uint32_t scale = bl <= 0 ? 0 : bl >= 127 ? 256 : 64 + (uint32_t)bl * 192 / 127;
+    for (uint32_t i = 0; i < IOS_T18_LCD_WIDTH * IOS_T18_LCD_HEIGHT; i++) {
+        uint32_t v = px[i];
+        uint32_t r = ((v >> 11) & 0x1F) * 255 / 31, g = ((v >> 5) & 0x3F) * 255 / 63, b = (v & 0x1F) * 255 / 31;
+        out[i * 4] = (uint8_t)(r * scale >> 8);
+        out[i * 4 + 1] = (uint8_t)(g * scale >> 8);
+        out[i * 4 + 2] = (uint8_t)(b * scale >> 8);
+        out[i * 4 + 3] = 255;
+    }
+    return (uint32_t)tg18_picture_count(g_t);
+}
 uint32_t ios_t18_tone_hz(void) { return g_t ? tg18_tone_hz(g_t) : 0; }
 bool ios_t18_attention(void) { return g_t && tg18_attention(g_t); }
 bool ios_t18_power(void) { return g_t && tg18_power(g_t); }
+
+/* Keep-awake: the core holds the game's home-screen idle counter low, as if
+ * a button had been pressed a few seconds ago, so the toy never dims and
+ * switches its screen off (upstream's tg18_set_keep_awake, which the Android
+ * T18Emu uses the same way). Needs the idle counter, found in the firmware
+ * at start (ios_t18_can_keep_awake). */
+void ios_t18_set_keep_awake(bool on) { if (g_t) tg18_set_keep_awake(g_t, on); }
+bool ios_t18_can_keep_awake(void) { return g_t && tg18_idle_addr(g_t) != 0; }
+
+/* For a still picture of a saved Tama (paused page, widget). The finished
+ * picture is not part of the session, so right after a load there is none.
+ * Runs this (throwaway) core until the game draws one: wakes a toy that is
+ * asleep with a short C, then up to 2 s of game time. Never call it on a
+ * core whose state will be saved afterwards. */
+bool ios_t18_draw_for_peek(void) {
+    if (!g_t) return false;
+    uint32_t seq0 = (uint32_t)tg18_picture_count(g_t);
+    tg18_set_keep_awake(g_t, 1);
+    if (!tg18_power(g_t)) {
+        tg18_set_buttons(g_t, 4);
+        tg18_run_us(g_t, 100000);
+        tg18_set_buttons(g_t, 0);
+    }
+    for (int i = 0; i < 40 && (uint32_t)tg18_picture_count(g_t) == seq0; i++) tg18_run_us(g_t, 50000);
+    return (uint32_t)tg18_picture_count(g_t) != seq0;
+}
 
 void ios_t18_set_time(int y, int mo, int d, int h, int mi, int s) { if (g_t) tg18_set_time(g_t, y, mo, d, h, mi, s); }
 void ios_t18_get_time(int out6[6]) {
