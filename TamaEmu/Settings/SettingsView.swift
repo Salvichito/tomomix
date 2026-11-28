@@ -23,10 +23,8 @@ enum SettingsTarget {
     var isColor: Bool { if case .color = self { true } else { false } }
     var isTomomix: Bool { if case .tomomix = self { true } else { false } }
 
-    /// Export/Import Save.
-    var supportsSaveTransfer: Bool {
-        if case .firstGen = self { false } else { true }
-    }
+    /// Export/Import Save. Every model has it.
+    var supportsSaveTransfer: Bool { true }
 
     /// Restart (soft reset). Every model has one (a baseline feature).
     var supportsRestart: Bool { !isTomomix }
@@ -37,7 +35,7 @@ enum SettingsTarget {
         case .t7(let vm): vm.prepareExportURL()
         case .t18(let vm): vm.prepareExportURL()
         case .tomomix(let model): model.prepareExportURL()
-        case .firstGen: nil
+        case .firstGen(let vm): vm.prepareExportURL()
         }
     }
 
@@ -47,7 +45,7 @@ enum SettingsTarget {
         case .t7(let vm): try vm.importSave(from: url)
         case .t18(let vm): try vm.importSave(from: url)
         case .tomomix(let model): try model.importSave(from: url)
-        case .firstGen: break
+        case .firstGen(let vm): try vm.importSave(from: url)
         }
     }
 

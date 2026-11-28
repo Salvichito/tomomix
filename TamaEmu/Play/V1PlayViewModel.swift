@@ -191,6 +191,55 @@ final class V1PlayViewModel: SaveBackupHost {
         }
     }
 
+    /// Settings → Export Save: a copy of this Tama's save as one
+    /// .v1save file (the live file never leaves the app, see
+    /// PlayViewModel.prepareExportURL). Stops first so it is current.
+    func prepareExportURL() -> URL? {
+        let wasRunning = engine != nil
+        if wasRunning { stopEngine() }
+        defer { if wasRunning { startEngine() } }
+        let paths = SavePaths(device: selectedDevice)
+        guard let state = try? Data(contentsOf: paths.v1StatePath) else { return nil }
+        let file = V1SaveFile.encode(deviceID: selectedDevice.id, state: state)
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("SaveExport", isDirectory: true)
+        try? fm.removeItem(at: folder)
+        let stamp = Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        let name = "\(selectedDevice.title) \(stamp)".replacingOccurrences(of: "/", with: "-")
+        let url = folder.appendingPathComponent(name).appendingPathExtension(V1SaveFile.fileExtension)
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try file.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    /// Settings → Import Save: replaces this Tama with a .v1save from the
+    /// same model (backed up first). Its clock carries on from now, like a
+    /// restored backup.
+    func importSave(from url: URL) throws {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let save = try V1SaveFile.decode(try Data(contentsOf: url))
+        guard save.deviceID == selectedDevice.id else {
+            let from = DeviceCatalog.find(name: save.deviceID)?.title ?? "another device"
+            throw V1SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+        }
+        stopEngine()
+        if isPaused {
+            isPaused = false
+            DevicePauseState.setPaused(false, for: selectedDevice)
+        }
+        defer { startEngine() }
+        let paths = SavePaths(device: selectedDevice)
+        try paths.ensureDirectoriesExist()
+        paths.makeBackup(reason: .beforeImport)
+        try save.state.write(to: paths.v1StatePath, options: .atomic)
+        paths.markSyncedNow()
+    }
+
     /// stopEngine() is what writes this family's save, so a backup of
     /// "right now" is a stop, a snapshot, and a restart.
     func backupNow() {
@@ -424,5 +473,50 @@ extension V1PlayViewModel: ScreenRecordable {
         guard let image = renderP1Snapshot(state: screenState, deviceID: selectedDevice.id) else { return nil }
         recordingFrameCache = (screenState, image)
         return image
+    }
+}
+
+/// A first-gen Tama's save as one shareable file: "TAMAV1S", version,
+/// the model's device id (a save only fits the ROM it came from), then
+/// the core's state.
+enum V1SaveFile {
+    static let fileExtension = "v1save"
+    private static let magic = Array("TAMAV1S".utf8)
+    private static let version: UInt8 = 1
+
+    struct Contents {
+        var deviceID: String
+        var state: Data
+    }
+
+    struct Failure: LocalizedError {
+        let message: String
+        init(_ message: String) { self.message = message }
+        var errorDescription: String? { message }
+    }
+
+    static func encode(deviceID: String, state: Data) -> Data {
+        var out = Data(magic)
+        out.append(version)
+        let id = Data(deviceID.utf8.prefix(255))
+        out.append(UInt8(id.count))
+        out.append(id)
+        out.append(state)
+        return out
+    }
+
+    static func decode(_ data: Data) throws -> Contents {
+        let bytes = [UInt8](data)
+        let notASave = Failure("This isn't a save file for this kind of Tama.")
+        guard bytes.count > magic.count + 2, Array(bytes[0..<magic.count]) == magic else { throw notASave }
+        guard bytes[magic.count] == version else {
+            throw Failure("This save was made by a newer version of the app.")
+        }
+        let idLength = Int(bytes[magic.count + 1])
+        let idStart = magic.count + 2
+        guard bytes.count > idStart + idLength,
+              let deviceID = String(bytes: bytes[idStart..<(idStart + idLength)], encoding: .utf8)
+        else { throw notASave }
+        return Contents(deviceID: deviceID, state: Data(bytes[(idStart + idLength)...]))
     }
 }
