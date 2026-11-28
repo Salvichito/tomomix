@@ -71,6 +71,11 @@ final class T18EmulatorEngine {
     func setPoints(_ value: Int) {
         pointsLock.lock(); pendingPoints = max(0, min(65535, value)); pointsLock.unlock()
     }
+    private var pendingName: [UInt8]?
+    /// Settings → Your Name (OwnerName's 18 bytes). Same timing as points.
+    func setOwnerName(_ bytes: [UInt8]) {
+        pointsLock.lock(); pendingName = bytes; pointsLock.unlock()
+    }
 
     /// The core's own 1 ms sound timeline (ios_t18_compat.c), rendered as a
     /// square wave: menu beeps are ~32 ms and melody notes ~40 ms, too short
@@ -242,6 +247,7 @@ final class T18EmulatorEngine {
         // (~0.2 s per press, measured); timers, the clock and animations
         // keep their pace. Off the rest of the time: an animated screen
         // costs up to ~4x the CPU while it is on.
+        var soundFast = false
         var boostUntil: UInt64 = 0
         var boosted = false
 
@@ -273,8 +279,12 @@ final class T18EmulatorEngine {
                 ios_t18_set_buttons(Int32(mask))
                 lastMask = mask
             }
-            pointsLock.lock(); let points = pendingPoints; pendingPoints = nil; pointsLock.unlock()
+            pointsLock.lock()
+            let points = pendingPoints; pendingPoints = nil
+            let name = pendingName; pendingName = nil
+            pointsLock.unlock()
             if let points { _ = ios_t18_set_points(Int32(points)) }
+            if let name { _ = name.withUnsafeBufferPointer { ios_t18_set_owner_name($0.baseAddress, UInt32($0.count)) } }
 
             ios_t18_run_us(16_667)
             liveFramesStepped += 1
@@ -284,7 +294,13 @@ final class T18EmulatorEngine {
                 fastForwardExtraFrames += 1
             }
             audioOutput.tick(buttonsDown: mask != 0)
-            let wantAudio = audioOutput.isEngineWanted && !fast
+            // Fast-forward keeps its sound: two frames of game per frame
+            // of real time, so notes play twice as quick at their pitch.
+            if fast != soundFast {
+                ios_t18_sound_speed(fast ? 2 : 1)
+                soundFast = fast
+            }
+            let wantAudio = audioOutput.isEngineWanted
             if wantAudio != audioCapturing {
                 ios_t18_sound_capture(wantAudio)
                 audioCapturing = wantAudio

@@ -324,8 +324,8 @@ struct SettingsView: View {
     /// setup (see OwnerName for which models and how).
     private var supportsOwnerName: Bool {
         switch target {
-        case .color, .t7: OwnerName.supports(device.id)
-        case .firstGen, .t18, .tomomix: false
+        case .color, .t7, .t18: OwnerName.supports(device.id)
+        case .firstGen, .tomomix: false
         }
     }
 
@@ -338,7 +338,8 @@ struct SettingsView: View {
             switch target {
             case .color(let vm): vm.applyToEngine { _ = $0.setOwnerName(bytes) }
             case .t7(let vm): vm.setOwnerName(bytes)
-            case .firstGen, .t18, .tomomix: break
+            case .t18(let vm): vm.setOwnerName(bytes)
+            case .firstGen, .tomomix: break
             }
             showToastAfterPrompt("Name set. \(device.title) will use it from now on.")
         }

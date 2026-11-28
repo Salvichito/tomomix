@@ -79,6 +79,16 @@ final class T18PlayViewModel: SaveBackupHost {
     }
     private var pointsAwaitingEngine: Int?
 
+    /// Settings → Your Name. Same timing as setPoints.
+    func setOwnerName(_ bytes: [UInt8]) {
+        if let engine {
+            engine.setOwnerName(bytes)
+        } else {
+            nameAwaitingEngine = bytes
+        }
+    }
+    private var nameAwaitingEngine: [UInt8]?
+
     /// ⋯ "Sync Clock to Now": the toy's clock jumps to the real time and
     /// nothing ages in between.
     func syncClockToNow() {
@@ -356,6 +366,10 @@ final class T18PlayViewModel: SaveBackupHost {
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
+                if let name = self.nameAwaitingEngine {
+                    newEngine.setOwnerName(name)
+                    self.nameAwaitingEngine = nil
+                }
                 if let points = self.pointsAwaitingEngine {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil

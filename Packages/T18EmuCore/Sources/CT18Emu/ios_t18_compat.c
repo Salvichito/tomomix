@@ -101,10 +101,11 @@ static bool s_live, s_capture;
 static uint32_t s_rate = 48000, s_frac_us;   /* samples owed, in sample-microseconds */
 static double s_phase;
 static uint32_t s_last_hz, s_quiet_ms;
+static uint32_t s_speed = 1;   /* game time per real time (fast-forward) */
 #define AMP 26000
 
 static void snd_render(uint32_t hz, uint32_t us) {
-    s_frac_us += us * s_rate;
+    s_frac_us += us * s_rate / s_speed;
     uint32_t n = s_frac_us / 1000000u; s_frac_us %= 1000000u;
     uint32_t w = s_w;
     for (uint32_t i = 0; i < n; i++) {
@@ -118,9 +119,10 @@ static void snd_render(uint32_t hz, uint32_t us) {
 void ios_t18_sound_live(bool on, uint32_t sample_rate) {
     s_live = on; s_capture = on;
     if (sample_rate) s_rate = sample_rate;
-    s_frac_us = 0; s_phase = 0; s_last_hz = 0; s_quiet_ms = 1000;
+    s_frac_us = 0; s_phase = 0; s_last_hz = 0; s_quiet_ms = 1000; s_speed = 1;
 }
 void ios_t18_sound_capture(bool on) { s_capture = on && s_live; }
+void ios_t18_sound_speed(uint32_t k) { s_speed = k < 1 ? 1 : (k > 8 ? 8 : k); }
 
 uint32_t ios_t18_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, step = 65536;
@@ -250,6 +252,17 @@ void ios_t18_set_time(int y, int mo, int d, int h, int mi, int s) { if (g_t) tg1
 void ios_t18_get_time(int out6[6]) {
     if (g_t) tg18_get_time(g_t, out6);
     else memset(out6, 0, 6 * sizeof(int));
+}
+
+bool ios_t18_set_owner_name(const uint8_t *pairs, uint32_t len) {
+    if (!g_t || !pairs || len != 18) return false;
+    /* Only where a set-up toy keeps its name: the first letter's leading
+     * byte is 4 (Meets) or 8 (On). Anything else means another layout. */
+    int first = tg18_param_get16(g_t, 0x7A);
+    if (first < 0 || ((first & 0xFF) != 4 && (first & 0xFF) != 8)) return false;
+    for (uint32_t i = 0; i < 18; i += 2)
+        if (tg18_param_set16(g_t, 0x7A + i, pairs[i] | (pairs[i + 1] << 8)) != 0) return false;
+    return true;
 }
 
 int ios_t18_get_points(void) { return g_t ? tg18_param_get16(g_t, 0x20) : -1; }

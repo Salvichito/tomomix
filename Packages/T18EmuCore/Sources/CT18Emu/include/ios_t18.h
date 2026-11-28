@@ -41,6 +41,9 @@ void ios_t18_sound_capture(bool on);
 uint32_t ios_t18_sound_pull(int16_t *out, uint32_t n, uint32_t target);
 void ios_t18_sound_skip_to(uint32_t keep);
 bool ios_t18_sound_busy(void);
+/* Fast-forward: k ms of game time make 1 ms of sound, so notes play
+ * k times quicker at their own pitch (like the color models). 1 = normal. */
+void ios_t18_sound_speed(uint32_t k);
 
 /* bit 0 = A (left), bit 1 = B (middle), bit 2 = C (right). */
 void ios_t18_set_buttons(int mask);
@@ -86,6 +89,10 @@ void ios_t18_get_time(int out6[6]);
 
 /* Gotchi Points (16 bit in the game's Param block, +0x20), -1 if unknown. */
 int ios_t18_get_points(void);
+/* Owner name (Settings → Your Name): 18 bytes, 8 × (page, code) then
+ * (0, 0), written at Param+0x7A (see OwnerName.swift). False if this
+ * firmware's Param block doesn't hold a name there. */
+bool ios_t18_set_owner_name(const uint8_t *pairs, uint32_t len);
 bool ios_t18_set_points(int value);
 
 /* Session: CPU and chip state plus the 128 KB SRAM. Pass buf=NULL to get

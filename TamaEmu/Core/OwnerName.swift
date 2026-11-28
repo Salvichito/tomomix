@@ -8,6 +8,8 @@ import Foundation
 /// confirmed by writing a name and seeing the toy use it (the color Tamas
 /// greet their owner by name in a speech bubble; 4U/4U+ show it on
 /// PROFILE; Tama-Go on Info → USER NAME), still there a minute later.
+/// Meets/On (2026-11-28): same method; PROFILE showed "SALVI 01" on the
+/// English On and "さるびサA0" on Meets.
 /// Letter tables were read off the toy's own screen, one code at a time.
 ///
 /// Not supported: first-gen models (no owner name), Tamagotchi Friends
@@ -23,6 +25,11 @@ enum OwnerName {
         case pairs8(offset: Int)
         /// Tama-Go: up to 8 bytes in work RAM, A–Z, 0–9, . ! ?, then 0.
         case tamaGo
+        /// Meets/On: the 4U's layout and letter codes, in the game's Param
+        /// block (+0x7A). The first byte of each pair is 4 on Meets and 8
+        /// on the English On (as each toy writes it at setup). The English
+        /// On only has A–Z and 0–9 (its letter strips have no kana).
+        case t18(page: UInt8, latinOnly: Bool)
     }
 
     static func format(for deviceID: String) -> Format? {
@@ -35,6 +42,9 @@ enum OwnerName {
         case "4u": .pairs8(offset: 5044)   // 4U+ (Japanese and English patch)
         case "4u-plain": .pairs8(offset: 5308)
         case "tamago": .tamaGo
+        case "on-fairy", "on-magic", "on-wonder-garden": .t18(page: 8, latinOnly: true)
+        case "meets-fairy", "meets-magical", "meets-magical-v61", "meets-pastel",
+             "meets-sanrio", "meets-sweets", "meets-fantasy": .t18(page: 4, latinOnly: false)
         default: nil
         }
     }
@@ -50,8 +60,10 @@ enum OwnerName {
         switch format(for: deviceID) {
         case .kana5:
             "Up to 5 letters. This Tama only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
-        case .pairs8:
+        case .pairs8, .t18(_, false):
             "Up to 8 letters: A–Z, numbers, hiragana or katakana."
+        case .t18(_, true):
+            "Up to 8 letters: A–Z and numbers."
         case .tamaGo:
             "Up to 8 letters: A–Z, numbers, and . ! ?"
         case nil:
@@ -97,6 +109,13 @@ enum OwnerName {
             return codes(for: trimmed.uppercased(), table: fourUTable, max: 8).map { codes in
                 var bytes: [UInt8] = []
                 for code in codes { bytes += [4, UInt8(code)] }
+                bytes += Array(repeating: 0, count: 18 - bytes.count)
+                return bytes
+            }
+        case .t18(let page, let latinOnly):
+            return codes(for: trimmed.uppercased(), table: latinOnly ? onTable : fourUTable, max: 8).map { codes in
+                var bytes: [UInt8] = []
+                for code in codes { bytes += [page, UInt8(code)] }
                 bytes += Array(repeating: 0, count: 18 - bytes.count)
                 return bytes
             }
@@ -150,6 +169,14 @@ enum OwnerName {
         (174, "ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ"),
         (224, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
         (250, "%"), (252, "+"),
+    ])
+
+    /// English On: the 4U codes for the letters its strips offer
+    /// (checked on PROFILE: "SALVI 01'S").
+    private static let onTable: [Character: Int] = table([
+        (108, " 　"),
+        (109, "0123456789"),
+        (224, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
     ])
 
     private static let tamaGoTable: [Character: Int] = table([
