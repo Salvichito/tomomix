@@ -1,0 +1,115 @@
+package com.fluorescente.tomomix.core
+
+import android.icu.text.Transliterator
+
+/**
+ * "Your Name": the owner's name written into the toy's own memory, in its
+ * own letter codes (port of the iOS OwnerName). The colour core takes the
+ * bytes prefixed with their offset in its state (see fam_ctama.c).
+ */
+object OwnerName {
+    private sealed class Format {
+        data class Kana5(val offset: Int) : Format()
+        data class Pairs8(val offset: Int) : Format()
+        data object TamaGo : Format()
+        data class T18(val page: Int, val latinOnly: Boolean) : Format()
+        data object V3 : Format()
+    }
+
+    private fun format(id: String): Format? = when (id) {
+        "plus-color" -> Format.Kana5(45841)
+        "plus-color-hexa" -> Format.Kana5(45845)
+        "id", "id-melody" -> Format.Kana5(45986)
+        "idl" -> Format.Kana5(46085)
+        "ps" -> Format.Kana5(5297)
+        "4u" -> Format.Pairs8(5044)
+        "4u-plain" -> Format.Pairs8(5308)
+        "tamago" -> Format.TamaGo
+        "connection-v3" -> Format.V3
+        "on-fairy", "on-magic", "on-wonder-garden" -> Format.T18(8, true)
+        "meets-fairy", "meets-magical", "meets-magical-v61", "meets-pastel", "meets-sanrio", "meets-sweets", "meets-fantasy" -> Format.T18(4, false)
+        else -> null
+    }
+
+    fun supports(id: String) = format(id) != null
+
+    fun hint(id: String): String = when (val f = format(id)) {
+        is Format.Kana5 -> "Up to 5 letters. This Tama only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
+        is Format.Pairs8 -> "Up to 8 letters: A–Z, numbers, hiragana or katakana."
+        is Format.T18 -> if (f.latinOnly) "Up to 8 letters: A–Z and numbers." else "Up to 8 letters: A–Z, numbers, hiragana or katakana."
+        Format.TamaGo -> "Up to 8 letters: A–Z, numbers, and . ! ?"
+        Format.V3 -> "Up to 5 letters: A–Z, ! and ?"
+        null -> ""
+    }
+
+    /** The bytes to write, or an error message for the player. */
+    fun encode(text: String, id: String): Result<ByteArray> {
+        val f = format(id) ?: return Result.failure(IllegalArgumentException("This Tama doesn't keep a name."))
+        val t = text.trim()
+        if (t.isEmpty()) return Result.failure(IllegalArgumentException("Type a name first."))
+        return when (f) {
+            is Format.Kana5 -> {
+                var kana = t.lowercase().replace('v', 'b')
+                kana = runCatching { Transliterator.getInstance("Latin-Hiragana").transliterate(kana) }.getOrDefault(kana)
+                kana = kana.replace("ゐ", "い").replace("ゑ", "え")
+                kana = runCatching { Transliterator.getInstance("Katakana-Hiragana").transliterate(kana) }.getOrDefault(kana)
+                codes(kana, kanaTable, 5).map { c ->
+                    val body = c.map { it.toByte() } + List(5 - c.size) { 108.toByte() }
+                    withOffset(f.offset, body)
+                }
+            }
+            is Format.Pairs8 -> codes(t.uppercase(), fourUTable, 8).map { c ->
+                withOffset(f.offset, pairs(4, c))
+            }
+            is Format.T18 -> codes(t.uppercase(), if (f.latinOnly) onTable else fourUTable, 8).map { c -> pairs(f.page, c).toByteArray() }
+            Format.TamaGo -> codes(t.uppercase(), tamaGoTable, 8).map { c -> (c.map { it.toByte() } + List(8 - c.size) { 0.toByte() }).toByteArray() }
+            Format.V3 -> codes(t.uppercase(), v3Table, 5).map { c -> (c.map { it.toByte() } + List(5 - c.size) { 0.toByte() }).toByteArray() }
+        }
+    }
+
+    private fun pairs(page: Int, c: List<Int>): List<Byte> {
+        val out = ArrayList<Byte>()
+        for (code in c) { out += page.toByte(); out += code.toByte() }
+        while (out.size < 18) out += 0
+        return out
+    }
+
+    private fun withOffset(off: Int, body: List<Byte>) =
+        (listOf((off and 0xFF).toByte(), (off shr 8 and 0xFF).toByte()) + body).toByteArray()
+
+    private fun codes(text: String, table: Map<Char, Int>, max: Int): Result<List<Int>> {
+        val out = ArrayList<Int>()
+        val missing = LinkedHashSet<Char>()
+        for (ch in text) table[ch]?.let { out += it } ?: missing.add(ch)
+        if (missing.isNotEmpty()) return Result.failure(IllegalArgumentException(
+            "This Tama can't show: " + missing.joinToString(" ") { if (it == ' ') "spaces" else it.toString() }))
+        if (out.size > max) return Result.failure(IllegalArgumentException("That's too long: this Tama allows $max letters."))
+        return Result.success(out)
+    }
+
+    private fun table(runs: List<Pair<Int, String>>): Map<Char, Int> {
+        val t = HashMap<Char, Int>()
+        for ((start, chars) in runs) chars.forEachIndexed { i, ch -> if (ch !in t) t[ch] = start + i }
+        return t
+    }
+
+    private val kanaRuns = listOf(
+        1 to "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん",
+        47 to "ぁぃぅぇぉっゃゅょ",
+        56 to "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ",
+        81 to "ー〜…、。()「」.・!?&○×♥",
+        99 to "★", 101 to "♪",
+        81 to "-", 82 to "~", 86 to "（）", 90 to "．", 92 to "！？", 94 to "＆", 97 to "❤",
+    )
+    private val v3Table = table(listOf(0x51 to "ABCDEFGHIJ!?KLM", 0x60 to "NOPQRSTUVWXYZ", 0x5B to "！", 0x5C to "？"))
+    private val kanaTable = table(kanaRuns + listOf(108 to " 　"))
+    private val fourUTable = table(kanaRuns + listOf(
+        108 to " 　", 109 to "0123456789",
+        119 to "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン",
+        165 to "ァィゥェォッャュョ",
+        174 to "ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ",
+        224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 250 to "%", 252 to "+",
+    ))
+    private val onTable = table(listOf(108 to " 　", 109 to "0123456789", 224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+    private val tamaGoTable = table(listOf(1 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 27 to "0123456789", 37 to ".!?"))
+}

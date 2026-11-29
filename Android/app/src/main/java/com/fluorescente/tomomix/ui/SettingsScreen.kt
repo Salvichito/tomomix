@@ -89,6 +89,23 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     var dialog by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
+    val ctxT = LocalContext.current
+    var transferMsg by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument(com.fluorescente.tomomix.data.SaveTransfer.MIME)) { uri ->
+        val d = device; val tc = d?.let { Gallery.controller(it) } as? TamaController
+        if (uri != null && d != null && tc != null) tc.withSaveFiles {
+            com.fluorescente.tomomix.data.SaveTransfer.export(ctxT, d, uri); transferMsg = "Save exported."
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val d = device; val tc = d?.let { Gallery.controller(it) } as? TamaController
+        if (uri != null && d != null && tc != null) tc.withSaveFiles {
+            runCatching { com.fluorescente.tomomix.data.SaveTransfer.import(ctxT, d, uri) }
+                .onSuccess { transferMsg = "Save imported." }.onFailure { transferMsg = it.message }
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -134,11 +151,18 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                             Settings.setStayAwake(device, it); tc.applySettings()
                         }
                     }
+                    if (com.fluorescente.tomomix.core.OwnerName.supports(device.id)) item {
+                        Row2("Your name", "Write your name into this Tama, as its owner") { dialog = "ownerName" }
+                    }
                     if (supportsPoints(device)) item { Row2("Set Gotchi Points", "Change the points total") { dialog = "points" } }
                     item { Row2("Restart this Tama", "Like taking the battery out. Its save is kept.") { dialog = "restart" } }
                 }
                 item { Section("Save") }
                 item { Row2("Back up now", "Keep a copy of this Tama's progress") { c.backupNow(); refresh++ } }
+                if (c is TamaController) {
+                    item { Row2("Export save", "Save this Tama's progress as a file") { exportLauncher.launch(com.fluorescente.tomomix.data.SaveTransfer.fileName(device)) } }
+                    item { Row2("Import save", "Replace its progress with a save file") { importLauncher.launch(arrayOf("*/*")) } }
+                }
                 val backups = Backups.list(device.id).also { @Suppress("UNUSED_EXPRESSION") refresh }
                 if (backups.isEmpty()) item { Hint("No backups yet. One is taken automatically at most every hour you play.") }
                 items(backups, key = { it.folder.path }) { b -> BackupRow(b) { dialog = "restore:${b.folder.path}" } }
@@ -149,10 +173,14 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
             item {
                 var v by remember { mutableFloatStateOf(Settings.volume) }
                 ListItem(headlineContent = { Text("Volume") }, supportingContent = {
-                    Slider(v, { v = it; NativeEngine.nSetVolume(it) }, onValueChangeFinished = { Settings.volume = v })
+                    Slider(v, { v = it; NativeEngine.nSetVolume(it) }, onValueChangeFinished = { Settings.volume = v; com.fluorescente.tomomix.core.SoundPolicy.apply() })
                 }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
             }
             item { Toggle("Haptics", "A light tap when you press a button.", Settings.haptics) { Settings.haptics = it } }
+            item { Toggle("Quiet in silent mode", "No sound while your phone is on silent or vibrate.", Settings.respectSilentMode) {
+                Settings.respectSilentMode = it; com.fluorescente.tomomix.core.SoundPolicy.apply() } }
+            item { Toggle("Pause other audio", "Music from other apps pauses while a Tama is on screen.", Settings.pauseOtherAudio) {
+                Settings.pauseOtherAudio = it; com.fluorescente.tomomix.core.SoundPolicy.foreground(it) } }
             item { Section("Time") }
             item {
                 Choice("Catch up while closed", listOf("Off", "1 h", "6 h", "24 h"), Settings.catchUpCapOptions.indexOf(Settings.catchUpCapHours)) {
@@ -183,6 +211,9 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    transferMsg?.let { m ->
+        AlertDialog({ transferMsg = null }, confirmButton = { TextButton({ transferMsg = null }) { Text("OK") } }, text = { Text(m) })
+    }
     when (val d = dialog) {
         null -> {}
         "restart" -> Confirm("Restart this Tama?", "It starts again from the game's own save, like taking the battery out and back in. A backup is made first.", "Restart") {
@@ -194,6 +225,9 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
         "points" -> TextPrompt("Gotchi Points", "", KeyboardType.Number, { dialog = null }) { v ->
             v.toIntOrNull()?.let { p -> (device?.let { Gallery.controller(it) } as? TamaController)?.setPoints(p) }
             dialog = null
+        }
+        "ownerName" -> if (device != null) OwnerNamePrompt(device, { dialog = null }) { bytes ->
+            (Gallery.controller(device) as? TamaController)?.setName(bytes, 0); dialog = null
         }
         "petName" -> TextPrompt("Pet's name", (device?.let { Gallery.controller(it) } as? TomomixController)?.petName ?: "", KeyboardType.Text, { dialog = null }) { v ->
             (device?.let { Gallery.controller(it) } as? TomomixController)?.renamePet(v); dialog = null
@@ -333,5 +367,31 @@ private fun TextPrompt(title: String, initial: String, type: KeyboardType, onDis
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
         title = { Text(title) },
         text = { OutlinedTextField(v, { v = it }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type)) },
+    )
+}
+
+@Composable
+private fun OwnerNamePrompt(device: TamaDevice, onDismiss: () -> Unit, onDone: (ByteArray) -> Unit) {
+    var v by remember { mutableStateOf(Settings.ownerName) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({
+                com.fluorescente.tomomix.core.OwnerName.encode(v, device.id)
+                    .onSuccess { Settings.ownerName = v.trim(); onDone(it) }
+                    .onFailure { error = it.message }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        title = { Text("Your name") },
+        text = {
+            Column {
+                Text(com.fluorescente.tomomix.core.OwnerName.hint(device.id), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(v, { v = it; error = null }, singleLine = true, isError = error != null,
+                    supportingText = error?.let { { Text(it) } })
+            }
+        },
     )
 }

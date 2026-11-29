@@ -260,6 +260,9 @@ class TamaController(override val device: TamaDevice) : PageController {
         }
     }
 
+    /** Runs [body] (export or import) with the save flushed to disk. */
+    fun withSaveFiles(body: () -> Unit) = withStopped { body() }
+
     fun syncClockToNow() {
         if (_state.value.paused) return
         cancelStart = true

@@ -222,32 +222,56 @@ private fun OverflowMenu(
     @Suppress("unused") val keep = Icons.Rounded.Cast
 }
 
-/** One Tama's page: logo, screen in its rim, name, buttons. */
+/** One Tama's page: logo, screen in its rim, name, buttons. Side by side in landscape. */
 @Composable
 private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
     val state by c.state.collectAsState()
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-        val side = min(ScreenSize.side, maxWidth - 32.dp - ScreenSize.bezel * 2)
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            ShellLogo(Modifier.padding(bottom = 18.dp))
+        val landscape = maxWidth > maxHeight
+        val rim = ScreenSize.bezel * 2
+        val side = if (landscape) min(ScreenSize.side, maxHeight - rim - 24.dp)
+        else min(min(ScreenSize.side, maxWidth - 32.dp - rim), maxHeight - rim - 230.dp).coerceAtLeast(160.dp)
+        val screen: @Composable () -> Unit = {
             when (c) {
-                is TomomixController -> {
-                    GlassRim(side, glow = { Color.White.copy(alpha = 0.75f) }) { TomomixScreen(c, side) }
-                    Spacer(Modifier.height(16.dp))
-                    DeviceName(device.title)
-                    Spacer(Modifier.height(16.dp))
-                    ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) })
+                is TomomixController -> GlassRim(side, glow = { Color.White.copy(alpha = 0.75f) }) { TomomixScreen(c, side) }
+                is TamaController -> EmulatedScreen(device, c, state, side)
+            }
+        }
+        val controls: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                DeviceName(device.title)
+                Spacer(Modifier.height(16.dp))
+                when (c) {
+                    is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) })
+                    is TamaController -> ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
+                        buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.id) else listOf(0, 1, 2))
                 }
-                is TamaController -> EmulatedPage(device, c, state, side)
+                state.linkPeer?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Connected to $it", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                        modifier = Modifier.background(Color(0xD934A853), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+                state.error?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
-            state.linkPeer?.let {
-                Spacer(Modifier.height(10.dp))
-                Text("Connected to $it", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                    modifier = Modifier.background(Color(0xD934A853), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
+        }
+        if (landscape) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                screen()
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ShellLogo(Modifier.padding(bottom = 24.dp))
+                    controls()
+                }
             }
-            state.error?.let {
-                Spacer(Modifier.height(10.dp))
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 24.dp))
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                ShellLogo(Modifier.padding(bottom = 18.dp))
+                screen()
+                Spacer(Modifier.height(16.dp))
+                controls()
             }
         }
     }
@@ -255,7 +279,7 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
 }
 
 @Composable
-private fun EmulatedPage(device: TamaDevice, c: TamaController, state: com.fluorescente.tomomix.core.PageState, side: androidx.compose.ui.unit.Dp) {
+private fun EmulatedScreen(device: TamaDevice, c: TamaController, state: com.fluorescente.tomomix.core.PageState, side: androidx.compose.ui.unit.Dp) {
     val theme = Settings.theme(device).effective(Premium.isPremium, device)
     // Read in the draw phase only: a new frame never recomposes the page.
     val glow: (() -> Color?)? = if (theme == AppTheme.AMBIENT) ({ c.frame.value?.glow?.let { Color(it) } }) else null
@@ -280,11 +304,6 @@ private fun EmulatedPage(device: TamaDevice, c: TamaController, state: com.fluor
             AnimatedVisibility(state.loading && !state.paused, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { LoadingBadge() }
         }
     }
-    Spacer(Modifier.height(16.dp))
-    DeviceName(device.title)
-    Spacer(Modifier.height(16.dp))
-    ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
-        buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.id) else listOf(0, 1, 2))
 }
 
 /** The only part of a page that changes with every frame. */

@@ -61,7 +61,7 @@ class TomoBeeper {
     }
 
     fun play(s: Sound) {
-        val v = Settings.volume
+        val v = if (com.fluorescente.tomomix.core.SoundPolicy.silenced) 0f else Settings.volume
         val gain = 0.8f * v * v / 0.37f // the iOS curve, relative to the clip's level
         if (gain <= 0f) return
         val pcm = render(s)

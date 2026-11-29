@@ -61,6 +61,7 @@ object Gallery {
 
     fun setForeground(on: Boolean) {
         foreground = on
+        SoundPolicy.foreground(on)
         syncLive()
     }
 
