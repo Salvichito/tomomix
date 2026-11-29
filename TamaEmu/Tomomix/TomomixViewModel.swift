@@ -8,14 +8,15 @@ import UserNotifications
 
 /// Drives one tomomix on screen: moves the brain forward with the clock,
 /// turns A/B/C presses and taps into care actions, runs the Follow Me game,
-/// and saves. Prototype: placeholder visuals, plus debug time controls.
+/// and saves.
 @MainActor
 @Observable
 final class TomomixViewModel {
-    /// The 7 care icons, in A order (§2), then the attention icon.
+    /// The 7 care icons (§2), the attention icon, then the new star (a
+    /// grown-up only) and the album. `selectable` is A's order.
     enum Icon: Int, CaseIterable {
-        case food, light, game, medicine, clean, status, discipline, attention
-        static let selectable: [Icon] = [.food, .light, .game, .medicine, .clean, .status, .discipline]
+        case food, light, game, medicine, clean, status, discipline, attention, star, album
+        static let selectable: [Icon] = [.food, .light, .game, .medicine, .star, .clean, .status, .discipline, .album]
     }
 
     enum Screen: Equatable {
@@ -24,6 +25,10 @@ final class TomomixViewModel {
         case lights(choice: Int)    // 0 on, 1 off
         case status
         case game(GameState)
+        /// "Catch a new star?" out on the grass: 0 Yes, 1 No.
+        case newStar(choice: Int)
+        /// The album, open at this page.
+        case album(page: Int)
     }
 
     struct GameState: Equatable {
@@ -66,23 +71,26 @@ final class TomomixViewModel {
     /// The tomomix's name; "" when the player skipped naming it, nil when
     /// they haven't been asked yet.
     private(set) var petName: String?
+    /// The grown-up that just got a new star: it watches the star land,
+    /// hops for joy and goes off (drawn by the birth scene). Saved, so it
+    /// still says goodbye if the app is closed and opened mid-way.
+    private(set) var parting: TomoCharacter?
+    /// When the view tilted up from the grass to the sky for a new star.
+    private(set) var skyPanAt: Date?
+    static let skyPanSeconds: TimeInterval = 1.4
+    /// The album's tomomixis, read when it opens.
+    private(set) var albumEntries: [TomomixAlbum.Entry] = []
     /// The last growing-up (its `brain.evolvedAt`) already shown or let
     /// go, so a missed one is replayed at most once.
     @ObservationIgnored private var evolutionShown: Date?
     /// A name question on screen, if any.
     enum Prompt { case playerName, petName }
     private(set) var prompt: Prompt?
-    /// Prototype only: how many simulated seconds pass per real second.
-    var speed: Double = 1
-    /// Prototype only: show another character / hold one drawing. Only
-    /// changes what's drawn, never the tomomix itself; not saved.
-    var preview = TomoPreview()
 
     /// Simulated time = real time + offset (debug skips push it ahead).
     private var timeOffset: TimeInterval
     private var pausedAt: Date?
     private var captionUntil: Date?
-    private var lastTick = Date()
     private var lastSave = Date()
     @ObservationIgnored fileprivate var lastWidgetFrame = Date.distantPast
     private var loop: Task<Void, Never>?
@@ -117,11 +125,6 @@ final class TomomixViewModel {
             petName = nil
             outdoors = true
         }
-        #if DEBUG
-        // Debug only: TOMO_DEBUG_CHAR=<character> shows that character.
-        if let name = ProcessInfo.processInfo.environment["TOMO_DEBUG_CHAR"],
-           let c = TomoCharacter(rawValue: name) { preview.character = c }
-        #endif
     }
 
     /// Takes on a save file's state (at launch, and after a restore or
@@ -137,6 +140,9 @@ final class TomomixViewModel {
         petName = save.petName
         outdoors = save.outdoors ?? false
         evolutionShown = save.evolutionShown
+        parting = brain.phase == .star ? save.parting : nil
+        // Ended while the app was closed: it's remembered in the album.
+        if brain.phase == .departed { archive(farewell: .ending) }
         // Older pauses and the old speed/skip tools left its clock off
         // the phone's time. Put it back in step without living or undoing
         // anything (a gap from the app being closed is still caught up).
@@ -161,7 +167,7 @@ final class TomomixViewModel {
     /// A tap anywhere or any button, while waiting: catches the shooting
     /// star flying by (or one that only just left).
     func catchPassingStar() {
-        guard waitingForStar, !paused, prompt == nil, caughtStar == nil else { return }
+        guard waitingForStar, !paused, prompt == nil, caughtStar == nil, !isPanning else { return }
         let t = Date().timeIntervalSinceReferenceDate
         for lag in [0, 0.12, 0.24, 0.36] {
             guard let passing = TomoBirthScene.shootingStar(at: t - lag) else { continue }
@@ -181,8 +187,13 @@ final class TomomixViewModel {
     private var lastInput = Date()
     static let idleClose: TimeInterval = 3
 
+    /// Still tilting up to the sky: no star to catch yet.
+    private var isPanning: Bool {
+        skyPanAt.map { Date().timeIntervalSince($0) < Self.skyPanSeconds } ?? false
+    }
+
     func catchStar(at point: CGPoint) {
-        guard waitingForStar, caughtStar == nil, !paused else { return }
+        guard waitingForStar, caughtStar == nil, !paused, !isPanning else { return }
         caughtStar = point
         caughtAt = Date()
         beep(.fanfare)
@@ -240,6 +251,9 @@ final class TomomixViewModel {
         brain = TomoBrain(now: simNow.addingTimeInterval(fall))
         moment = TomoMoment(.birthIntro, at: Date().addingTimeInterval(-TomoBirthScene.fallStart))
         caption = nil
+        skyPanAt = nil
+        // The grown-up watching it land hops for joy.
+        if parting != nil { beep(.happy, after: fall + TomoBirthScene.partingJoy.lowerBound) }
         save()
     }
 
@@ -287,7 +301,6 @@ final class TomomixViewModel {
     func start() {
         guard loop == nil else { return }
         isRunning = true
-        lastTick = Date()
         // On screen, it beeps for itself: no notifications needed.
         TomomixNotifications.cancel()
         NotificationScheduler.requestAuthorizationIfNeeded()
@@ -322,20 +335,12 @@ final class TomomixViewModel {
 
     private func tick() {
         let now = Date()
-        let dt = now.timeIntervalSince(lastTick)
-        lastTick = now
-        // Prototype tools' speed and skip live extra time, then the clock is
-        // put back: the tomomix gets older, but the time of day stays real.
-        var extra = pendingSkip
-        pendingSkip = 0
-        if !paused, speed != 1 { extra += dt * (speed - 1) }
         let before = brain.clock
         // The sky waits for the player: no clock until a star is caught.
-        let events = waitingForStar ? [] : brain.advance(to: simNow.addingTimeInterval(extra))
+        let events = waitingForStar ? [] : brain.advance(to: simNow)
         let lived = brain.clock.timeIntervalSince(before)
-        if !waitingForStar, extra > 0 { brain.shiftClock(by: -extra) }
         // Only animate what happened just now, not a long catch-up after
-        // the app was closed (or a debug skip).
+        // the app was closed.
         handle(events, live: lived <= 180)
         if !paused, let m = moment, m.isOver(at: now) { endMoment() }
         replayMissedEvolution()
@@ -348,6 +353,7 @@ final class TomomixViewModel {
         if moment == nil, prompt == nil, now.timeIntervalSince(lastInput) >= Self.idleClose {
             switch screen {
             case .food, .lights, .status: screen = .main; cursor = nil
+            case .newStar, .album: break             // closed by the player
             case .main where cursor != nil: cursor = nil
             default: break
             }
@@ -384,6 +390,7 @@ final class TomomixViewModel {
         for event in events {
             switch event {
             case .born:
+                parting = nil
                 outdoors = false                // stars always hatch into the room
                 if live { play(.burst) }
                 beep(.birth)
@@ -404,6 +411,7 @@ final class TomomixViewModel {
             case .becameOld:
                 say("Getting old")
             case .departed:
+                archive(farewell: .ending)
                 foodChoiceAfterMoment = nil
                 gameTask?.cancel()
                 screen = .main
@@ -474,6 +482,8 @@ final class TomomixViewModel {
         case .lights(let c): screen = .lights(choice: 1 - c)
         case .status: screen = .main
         case .game: gameInput(right: false)
+        case .newStar(let c): screen = .newStar(choice: 1 - c)
+        case .album(let page): turnAlbum(to: page + 1)
         }
     }
 
@@ -485,6 +495,8 @@ final class TomomixViewModel {
         case .lights(let c): brain.setLights(on: c == 0); screen = .main; save()
         case .status: screen = .main
         case .game: gameInput(right: true)
+        case .newStar(let c): answerNewStar(yes: c == 0)
+        case .album(let page): turnAlbum(to: page + 1)
         }
     }
 
@@ -502,7 +514,7 @@ final class TomomixViewModel {
     /// open closes it again; tapping a different one jumps straight there.
     func tapIcon(_ icon: Icon) {
         lastInput = Date()
-        guard !paused, icon != .attention, brain.canCare else { return }
+        guard !paused, prompt == nil, icon != .attention, brain.canCare else { return }
         foodChoiceAfterMoment = nil
         if let open = openIcon {
             beep(.click)
@@ -527,6 +539,8 @@ final class TomomixViewModel {
         case .lights: return .light
         case .status: return .status
         case .game: return .game
+        case .newStar: return .star
+        case .album: return .album
         }
     }
 
@@ -586,7 +600,7 @@ final class TomomixViewModel {
             return
         }
         switch screen {
-        case .status, .food, .lights:
+        case .status, .food, .lights, .newStar, .album:
             screen = .main
         case .game(let g):
             if case .result = g.step { screen = .main }
@@ -603,8 +617,21 @@ final class TomomixViewModel {
 
     private func open(_ icon: Icon) {
         guard brain.canCare else { return }
-        if brain.asleep, icon != .light, icon != .status { say("Shh… sleeping"); return }   // §2
+        if brain.asleep, icon != .light, icon != .status, icon != .album { say("Shh… sleeping"); return }   // §2
         switch icon {
+        case .star:
+            guard canCatchNewStar else {
+                say(brain.character.stage == .adult ? "Not right now" : "When it's grown up")
+                return
+            }
+            // Out to the grass, under the sky, to ask.
+            outdoors = true
+            screen = .newStar(choice: 0)
+            return
+        case .album:
+            albumEntries = TomomixAlbum.load()
+            screen = .album(page: 0)
+            return
         case .food: screen = .food(choice: 0)
         case .light: screen = .lights(choice: 0)      // always starts on "On", like food
         case .status: screen = .status
@@ -688,7 +715,56 @@ final class TomomixViewModel {
         }
     }
 
+    // MARK: - A new star for a grown-up, and the album
+
+    /// A grown-up that's well, awake, with the light on, can be given a
+    /// new star: it goes off happily and a new tomomix is born.
+    var canCatchNewStar: Bool {
+        return brain.canCare && brain.character.stage == .adult && !brain.asleep && !brain.sick
+            && brain.lightsOn && !brain.misbehaving
+    }
+
+
+    func tapNewStarAnswer(yes: Bool) {
+        lastInput = Date()
+        guard !paused, case .newStar = screen else { return }
+        beep(.click)
+        answerNewStar(yes: yes)
+    }
+
+    private func answerNewStar(yes: Bool) {
+        screen = .main
+        cursor = nil
+        guard yes, canCatchNewStar else { return }
+        // Into the album first, so nothing is lost whatever happens next.
+        archive(farewell: .newStar)
+        let leaving = brain.character
+        newStar()
+        parting = leaving
+        skyPanAt = Date()
+        save()
+    }
+
+    func turnAlbum(to page: Int) {
+        lastInput = Date()
+        let pages = TomoAlbumView.pages(albumEntries.count)
+        screen = .album(page: (page % pages + pages) % pages)
+    }
+
+    /// Puts this tomomix in the album (once; later calls do nothing).
+    private func archive(farewell: TomomixAlbum.Entry.Farewell) {
+        TomomixAlbum.add(brain, name: petName, farewell: farewell, at: simNow)
+    }
+
     func newStar() {
+        // Ended, or a grown-up let go from the ⋯ menu: kept in the album.
+        if brain.phase == .departed {
+            archive(farewell: .ending)
+        } else if brain.phase == .alive, brain.character.stage == .adult {
+            archive(farewell: .newStar)
+        }
+        parting = nil
+        skyPanAt = nil
         save()
         SavePaths(device: DeviceCatalog.tomomix).makeBackup(reason: .beforeNewStar)
         gameTask?.cancel()
@@ -828,21 +904,13 @@ final class TomomixViewModel {
         screen = .main
     }
 
-    // MARK: - Prototype tools
+    // MARK: - Settings
 
     /// Settings → Notifications changed. Off: drop any pending calls now.
     /// On: they're scheduled as usual the next time the page goes off screen.
     func refreshNotifications() {
         if !TomoCareSettings.notifications { TomomixNotifications.cancel() }
     }
-
-    /// Prototype tools: live `minutes` right away (the clock stays real).
-    func skipAhead(minutes: Double) {
-        pendingSkip += minutes * 60
-        tick()
-    }
-
-    private var pendingSkip: TimeInterval = 0
 
     /// Pause freezes everything (§16): the clock, the tomomix mid-pose,
     /// any animation. Care is blocked until it resumes.
@@ -864,7 +932,6 @@ final class TomomixViewModel {
             if case .game = screen { screen = .main }
         }
         paused.toggle()
-        lastTick = Date()
         save()
     }
 
@@ -902,7 +969,7 @@ final class TomomixViewModel {
     private var saveFile: TomomixStore.SaveFile {
         TomomixStore.SaveFile(brain: brain, timeOffset: timeOffset, pausedAt: pausedAt, muted: muted,
                               waitingForStar: waitingForStar, petName: petName, outdoors: outdoors,
-                              evolutionShown: evolutionShown)
+                              evolutionShown: evolutionShown, parting: parting)
     }
 }
 
@@ -935,7 +1002,14 @@ extension TomomixViewModel: SaveBackupHost {
         let wasRunning = isRunning
         if wasRunning { stop() } else { save() }
         defer { if wasRunning { start() } }
+        // The album is history: a restore adds the backup's entries to
+        // today's album instead of rolling it back.
+        let album = TomomixAlbum.load()
         try SavePaths(device: DeviceCatalog.tomomix).restore(backup)
+        let restored = TomomixAlbum.load()
+        try? FileManager.default.removeItem(at: TomomixAlbum.url)
+        TomomixAlbum.merge(album, alive: nil)
+        TomomixAlbum.merge(restored, alive: TomomixStore.load()?.brain)
         reloadFromDisk()
     }
 
@@ -943,7 +1017,7 @@ extension TomomixViewModel: SaveBackupHost {
     /// sheet. Never the live file: that sheet moves what it's given.
     func prepareExportURL() -> URL? {
         save()
-        let export = TomomixExport(save: saveFile, playerName: Self.playerName)
+        let export = TomomixExport(save: saveFile, playerName: Self.playerName, album: TomomixAlbum.load())
         guard let data = try? JSONEncoder().encode(export) else { return nil }
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("TomomixExport", isDirectory: true)
@@ -978,6 +1052,7 @@ extension TomomixViewModel: SaveBackupHost {
         SavePaths(device: DeviceCatalog.tomomix).makeBackup(reason: .beforeImport)
         TomomixStore.write(export.save)
         if let player = export.playerName, Self.playerName == nil { Self.playerName = player }
+        TomomixAlbum.merge(export.album ?? [], alive: export.save.brain)
         reloadFromDisk()
     }
 
@@ -995,7 +1070,6 @@ extension TomomixViewModel: SaveBackupHost {
         caughtStar = nil
         caughtAt = nil
         foodChoiceAfterMoment = nil
-        lastTick = Date()
         save()
     }
 }
@@ -1010,6 +1084,9 @@ struct TomomixExport: Codable {
     var save: TomomixStore.SaveFile
     /// The player's own name, so a move to a new phone keeps it too.
     var playerName: String?
+    /// The album, merged into the one on the phone it's imported on
+    /// (missing in files exported before the album existed).
+    var album: [TomomixAlbum.Entry]?
 
     struct Failure: LocalizedError {
         let message: String
@@ -1041,6 +1118,7 @@ enum TomomixStore {
         var petName: String?
         var outdoors: Bool?
         var evolutionShown: Date?
+        var parting: TomoCharacter?
     }
 
     static var saveURL: URL {

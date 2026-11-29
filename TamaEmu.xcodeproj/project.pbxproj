@@ -53,6 +53,7 @@
 		6BE412B95E9F3E77DB7DE06E /* V3PlayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A21AB269DD885BC9943472 /* V3PlayViewModel.swift */; };
 		6C357B264E2775A5E88D2A74 /* TamaLibCore in Frameworks */ = {isa = PBXBuildFile; productRef = A11D632E4B54DF8C670B5778 /* TamaLibCore */; };
 		6DEF195F7215573C55FFE139 /* T7PageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07A735B64EEDCE8C20FB0B1 /* T7PageView.swift */; };
+		6FD8038D7D4D1B0AEF8F14DA /* TomomixAlbum.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC65AB60CC9468EB0045C7E /* TomomixAlbum.swift */; };
 		700DDB38F50160F7753D0FB2 /* TamaEmu-blueyellow.icon in Resources */ = {isa = PBXBuildFile; fileRef = E4188174545C83BE2D508C72 /* TamaEmu-blueyellow.icon */; };
 		748528DF305E126CCD63878C /* BlurredLCDBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D05FFCDB210ED3D163095DA /* BlurredLCDBackground.swift */; };
 		76A282E73C1A4031BC19A87F /* EmulatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94B7C07FCF0F4912B54971C1 /* EmulatorEngine.swift */; };
@@ -241,6 +242,7 @@
 		D635093F6B5D1E5ABA81B801 /* ReorderTamasView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReorderTamasView.swift; sourceTree = "<group>"; };
 		D84430D056A70D9AEBAA670C /* WatchScreenView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchScreenView.swift; sourceTree = "<group>"; };
 		D8974B5F9B6844D19EA081CD /* TamaWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TamaWidgetBundle.swift; sourceTree = "<group>"; };
+		DAC65AB60CC9468EB0045C7E /* TomomixAlbum.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TomomixAlbum.swift; sourceTree = "<group>"; };
 		DD14E4B6BAD9088286020959 /* T18EmulatorEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = T18EmulatorEngine.swift; sourceTree = "<group>"; };
 		DD6FF958D9CD425B0A3FFBF6 /* V3PageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3PageView.swift; sourceTree = "<group>"; };
 		DDC96E110C87F61493FCCEBE /* CGImage+GlowColor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = "CGImage+GlowColor.swift"; path = "CGImage+GlowColor.swift"; sourceTree = "<group>"; };
@@ -298,6 +300,7 @@
 				50143D488F11AA54BEFF43ED /* TomomixView.swift */,
 				C72058A070E307D1BA4EFEB3 /* TomomixAnimation.swift */,
 				A5716255715B6041550C3112 /* TomomixSettingsView.swift */,
+				DAC65AB60CC9468EB0045C7E /* TomomixAlbum.swift */,
 			);
 			name = Tomomix;
 			path = Tomomix;
@@ -743,6 +746,7 @@
 				6BE412B95E9F3E77DB7DE06E /* V3PlayViewModel.swift in Sources */,
 				41DC051F90C2909DAD158BBF /* V3PageView.swift in Sources */,
 				A0EF9D0C56971FED629E6B6F /* V3ScreenView.swift in Sources */,
+				6FD8038D7D4D1B0AEF8F14DA /* TomomixAlbum.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

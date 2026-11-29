@@ -75,6 +75,12 @@ if f.exists():
     add_svg("tomo-star-fallen",
             f'<svg width="{w:.0f}" height="{h:.0f}" viewBox="{x0:.2f} {y0:.2f} {w:.2f} {h:.2f}" fill="none" '
             f'xmlns="http://www.w3.org/2000/svg">\n{head.group(0)}\n</svg>\n')
+    # The same star as the new-star care icon (one color, tinted by the app).
+    add_svg("tomo-icon-star", (dest / "tomo-star-fallen.imageset" / "tomo-star-fallen.svg").read_text())
+    icon = dest / "tomo-icon-star.imageset" / "Contents.json"
+    contents = json.loads(icon.read_text())
+    contents["properties"]["template-rendering-intent"] = "template"
+    icon.write_text(json.dumps(contents, indent=2))
     print("Cut tomo-shooting-star and tomo-star-fallen from", f.name)
 
 # tomo-starrynight.svg becomes a list of stars (the app fades each one in
@@ -199,4 +205,32 @@ if f.exists():
     for i, shape in enumerate(shapes, 1):
         add_svg(f"tomo-zzz-{i}", head + shape + "\n</svg>\n")
     print(f"Split tomo-zzz: {len(shapes)} letters")
+
+# Paper Cut look: the room's plant, and the meadows' hill, bushes and
+# flower clusters, as separate layers on the same 596 canvas, so each can
+# cast its own soft shadow. Picked by their place in the drawing (Figma
+# keeps the layer order): room = wall, floor, rug, baseboard, POT, SOIL,
+# LEAVES, window frame; meadow = HILL, RIGHT BUSH, LEFT BUSH, 6 shapes of
+# the right flowers, 6 of the left ones.
+def layered(name, layers):
+    f = src / f"{name}.svg"
+    if not f.exists():
+        return
+    text = no_white_background(f.read_text())
+    text = re.sub(r'<rect opacity="0\.5"[^>]*fill="white"/>\n?', "", text, count=1)   # no veil
+    head = re.match(r"<svg[^>]*>\n?", text).group(0)
+    shapes = re.findall(r"<(?:path|circle|rect|ellipse)\b[^>]*/>", text.split("<defs>")[0])
+    used = set()
+    for layer, picks in layers.items():
+        add_svg(f"{name}-{layer}", head + "\n".join(shapes[i] for i in picks) + "\n</svg>\n")
+        used.update(picks)
+    rest = [s for i, s in enumerate(shapes) if i not in used]
+    if rest:
+        add_svg(f"{name}-base", head + "\n".join(rest) + "\n</svg>\n")
+    print(f"Layered {name}: {', '.join(layers)}" + (" + base" if rest else ""))
+
+layered("tomo-room", {"plant": [4, 5, 6]})
+for meadow in ("tomo-outdoors", "tomo-outdoors-birth"):
+    layered(meadow, {"hill": [0], "bush-right": [1], "bush-left": [2],
+                     "flowers-right": list(range(3, 9)), "flowers-left": list(range(9, 15))})
 PY

@@ -108,6 +108,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.liveTranslationUsesCloud) private var liveTranslationUsesCloud = false
     // Tomomix only.
     @AppStorage(TomoRetroScreen.settingKey) private var tomoRetro = false
+    @AppStorage(TomoPaperCut.settingKey) private var tomoPaper = true
     @AppStorage(TomoCareSettings.notificationsKey) private var tomoNotifications = true
     @AppStorage(TomoCareSettings.noDeathsKey) private var tomoNoDeaths = false
     @AppStorage(TomoCareSettings.difficultyKey) private var tomoDifficulty = TomoCareSettings.Difficulty.classic.rawValue
@@ -298,6 +299,7 @@ struct SettingsView: View {
                 nameField("You", text: $playerName)
                 Toggle("Sound", isOn: Binding(get: { !tomomix.muted }, set: { tomomix.setMuted(!$0) }))
                 Toggle("Retro Screen", isOn: $tomoRetro)
+                Toggle("Paper Cut", isOn: $tomoPaper)
             } else {
                 NavigationLink("Theme") {
                     ThemePickerView(device: device)
@@ -334,7 +336,7 @@ struct SettingsView: View {
             Text(deviceName)
         } footer: {
             if target.isTomomix {
-                Text("Tomomix's sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen.")
+                Text("Tomomix's sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen. Paper Cut makes the characters look cut out of paper, with soft shadows.")
             } else {
                 Text("Theme is the backdrop behind \(device.title). Each Tama keeps its own.")
             }

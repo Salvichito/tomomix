@@ -743,7 +743,7 @@ struct TamaGalleryView: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Your current tomomix will be gone, and a new one starts from a falling star.")
+                    Text("Your current tomomix will be gone, and a new one starts from a falling star. A grown-up is kept in your album.")
                 }
                 .sheet(isPresented: $showingPaywall) {
                     PaywallView()

@@ -75,6 +75,8 @@ struct TomoBrain: Codable, Sendable {
     private(set) var bornAt: Date
     private(set) var character: TomoCharacter = .baby
     private(set) var departureCause: DepartureCause?
+    /// When it left, on its clock (for the album; nil in older saves).
+    private(set) var departedAt: Date?
 
     private(set) var ageYears = 0
     /// When it last grew up, on its clock. Lets the app replay a change it
@@ -466,6 +468,7 @@ struct TomoBrain: Codable, Sendable {
         }
         phase = .departed
         departureCause = cause
+        departedAt = clock
         criticalLeft = nil
         careDeadline = nil
         misbehaving = false

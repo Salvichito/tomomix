@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Tomomix's page in the gallery: the screen, the A/B/C buttons, and (for
-/// now) the prototype tools. The gallery starts and stops it like any
-/// other Tama's page, and its ⋯ menu holds Pause and a new star.
-/// Placeholder shapes stand in until the art drops in (TomomixAnimation).
+/// Tomomix's page in the gallery: the screen and the A/B/C buttons. The
+/// gallery starts and stops it like any other Tama's page, and its ⋯ menu
+/// holds Pause and a new star.
 struct TomomixPageView: View {
     let model: TomomixViewModel
     /// Same title style as the other Tamas' pages (TamaPageView).
@@ -98,6 +97,7 @@ private struct TomoScreenGlow: ViewModifier {
 private struct TomoScreen: View {
     let model: TomomixViewModel
     @AppStorage(TomoRetroScreen.settingKey) private var retro = false
+    @AppStorage(TomoPaperCut.settingKey) private var paper = true
 
     var body: some View {
         GeometryReader { geo in
@@ -123,17 +123,26 @@ private struct TomoScreen: View {
                 // (Inside the retro layer, as before, so taps still land.)
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { tap(at: $0, side: side) }
+                .environment(\.tomoPaper, paper)
                 .modifier(TomoRetroScreen(enabled: retro, side: side))
             VStack(spacing: 0) {
-                iconRow([.food, .light, .game, .medicine], top: true, side: side)
+                iconRow([.food, .light, .game, .medicine, .star], top: true, side: side)
                 Spacer(minLength: 0)
-                iconRow([.clean, .status, .discipline, .attention], top: false, side: side)
+                iconRow([.clean, .status, .discipline, .album, .attention], top: false, side: side)
             }
             .opacity(model.waitingForStar ? 0 : 1)
             if case .game(let game) = model.screen {
                 TomoGameArrows(game: game, side: side, onSide: { model.tapGameSide(right: $0) })
+                    .environment(\.tomoPaper, paper)
+            } else if case .album(let page) = model.screen {
+                TomoAlbumView(entries: model.albumEntries, page: page, onPage: { model.turnAlbum(to: $0) })
+                    .environment(\.tomoPaper, paper)
+                    .frame(width: side * 0.92, height: side * 0.66)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
             } else if model.screen != .main {
                 overlay
+                    .environment(\.tomoPaper, paper)
                     .frame(width: side * 0.8, height: side * 0.56)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -184,7 +193,8 @@ private struct TomoScreen: View {
         let onDark = iconsOnDark(top: top)
         return HStack {
             ForEach(icons, id: \.self) { icon in
-                TomoIcon(icon: icon, lit: isLit(icon), onDark: onDark)
+                TomoIcon(icon: icon, lit: isLit(icon), onDark: onDark,
+                         available: icon != .star || model.canCatchNewStar)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { model.tapIcon(icon) }
@@ -217,8 +227,20 @@ private struct TomoScreen: View {
             )
         case .status:
             TomoStatusView(brain: model.brain, name: model.petName ?? "")
-        case .game:
-            EmptyView()                       // played in the room (TomoGameArrows)
+        case .game, .album:
+            EmptyView()                       // played in the room (TomoGameArrows); the album has its own card
+        case .newStar(let choice):
+            VStack(spacing: 4) {
+                Text("Catch a new star?")
+                    .font(.tomo(.headline))
+                TomoChoiceMenu(
+                    options: [("checkmark", "Yes", nil), ("xmark", "No", nil)],
+                    selected: choice,
+                    onTap: { model.tapNewStarAnswer(yes: $0 == 0) },
+                    tints: [TomoColors.green, TomoColors.red]
+                )
+            }
+            .foregroundStyle(Color(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255))
         }
     }
 }
@@ -228,6 +250,8 @@ private struct TomoIcon: View {
     let lit: Bool
     /// Over the night sky or a dark room, the icons turn light.
     let onDark: Bool
+    /// Fainter still when it can't be used yet (the new star, before it's grown up).
+    var available = true
 
     /// The ink color of the room drawing.
     private static let ink = Color(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255)
@@ -236,26 +260,28 @@ private struct TomoIcon: View {
         let color = onDark ? Color.white : Self.ink
         Group {
             // Your drawing (`tomo-icon-*`, one color, tinted here), or a stand-in.
-            if let art = TomoArt.item("tomo-icon-\(artName)") {
+            if let art = TomoArt.item(artName) {
                 Image(art).renderingMode(.template).resizable().scaledToFit()
                     .frame(width: 30, height: 30)
             } else {
                 Image(systemName: symbol).font(.system(size: 22, weight: .semibold))
             }
         }
-        .foregroundStyle(color.opacity(lit ? 1 : 0.28))
+        .foregroundStyle(color.opacity(lit ? 1 : available ? 0.28 : 0.12))
     }
 
     private var artName: String {
         switch icon {
-        case .food: return "food"
-        case .light: return "light"
-        case .game: return "game"
-        case .medicine: return "medicine"
-        case .clean: return "clean"
-        case .status: return "status"
-        case .discipline: return "discipline"
-        case .attention: return "attention"
+        case .food: return "tomo-icon-food"
+        case .light: return "tomo-icon-light"
+        case .game: return "tomo-icon-game"
+        case .medicine: return "tomo-icon-medicine"
+        case .clean: return "tomo-icon-clean"
+        case .status: return "tomo-icon-status"
+        case .discipline: return "tomo-icon-discipline"
+        case .attention: return "tomo-icon-attention"
+        case .star: return "tomo-icon-star"
+        case .album: return "T7IconMemory"           // the Tama-Go / Friends book
         }
     }
 
@@ -269,6 +295,8 @@ private struct TomoIcon: View {
         case .status: return "chart.bar.fill"
         case .discipline: return "hand.raised.fill"
         case .attention: return "exclamationmark.bubble.fill"
+        case .star: return "star.fill"
+        case .album: return "book.fill"
         }
     }
 }
@@ -315,7 +343,9 @@ private struct TomoScene: View {
                         intro: moment?.isBirthIntro == true ? moment : nil,
                         waiting: model.waitingForStar,
                         caught: model.caughtStar,
-                        caughtAt: model.caughtAt
+                        caughtAt: model.caughtAt,
+                        parting: model.parting,
+                        panStart: model.skyPanAt
                     )
                 case .departed:
                     TomoEndingScene(
@@ -371,11 +401,8 @@ private struct TomoScene: View {
         let bottom = side * floor.feet + size * (1 - TomoArtboard.baseline)
         var game: TomomixViewModel.GameState?
         if case .game(let g) = model.screen { game = g }
-        // Prototype tools' Effect: loop that effect on the live stage.
-        let effect = model.preview.effect
-        let shownMoment = effect?.moment(now: now, character: model.preview.character ?? brain.character) ?? (effect == nil ? moment : nil)
-        return TomoStage(brain: brain, moment: shownMoment, now: now, caption: model.caption, preview: model.preview,
-                         forceMark: effect?.mark, outdoors: model.outdoors, game: game)
+        return TomoStage(brain: brain, moment: moment, now: now, caption: model.caption,
+                         outdoors: model.outdoors, game: game)
             .frame(width: side * Floor.width, height: h)
             .position(x: side * floor.center, y: bottom - h / 2)
     }
@@ -423,11 +450,20 @@ private struct TomoNamePrompt: View {
 
 // MARK: - Menus
 
+/// The color code the tomomix screens share (status meters: full → empty).
+enum TomoColors {
+    static let green = Color(red: 0x7B / 255, green: 0xC1 / 255, blue: 0x88 / 255)
+    static let red = Color(red: 0xEC / 255, green: 0x46 / 255, blue: 0x46 / 255)
+}
+
 private struct TomoChoiceMenu: View {
     /// With `art` drawn, the choice is just the drawing, no words.
     let options: [(symbol: String, label: String, art: String?)]
     let selected: Int
     let onTap: (Int) -> Void
+    /// Big colored symbols, paper cut (Yes green, No red), instead of
+    /// the plain ink ones.
+    var tints: [Color?] = []
 
     var body: some View {
         ZStack {
@@ -443,8 +479,17 @@ private struct TomoChoiceMenu: View {
                                 .accessibilityLabel(options[i].label)
                         } else {
                             VStack(spacing: 6) {
-                                Image(systemName: options[i].symbol).font(.system(size: 30))
-                                Text(options[i].label).font(.tomo(.footnote))
+                                if let tint = tints.indices.contains(i) ? tints[i] : nil {
+                                    // The colored symbol says it all: no word under it.
+                                    Image(systemName: options[i].symbol)
+                                        .font(.system(size: 46, weight: .black))
+                                        .foregroundStyle(tint)
+                                        .modifier(TomoPaperCut(edge: 2.5))
+                                        .accessibilityLabel(options[i].label)
+                                } else {
+                                    Image(systemName: options[i].symbol).font(.system(size: 30))
+                                    Text(options[i].label).font(.tomo(.footnote))
+                                }
                             }
                         }
                     }
@@ -474,10 +519,10 @@ private struct TomoStatusView: View {
     let name: String
 
     /// Tomomix colors: full → empty.
-    private static let green = Color(red: 0x7B / 255, green: 0xC1 / 255, blue: 0x88 / 255)
+    private static let green = TomoColors.green
     private static let yellow = Color(red: 0xFF / 255, green: 0xEA / 255, blue: 0x60 / 255)
     private static let orange = Color(red: 0xFF / 255, green: 0xA3 / 255, blue: 0x22 / 255)
-    private static let red = Color(red: 0xEC / 255, green: 0x46 / 255, blue: 0x46 / 255)
+    private static let red = TomoColors.red
     private static let blue = Color(red: 0x59 / 255, green: 0x89 / 255, blue: 0xA3 / 255)
 
     var body: some View {
@@ -590,6 +635,8 @@ private struct TomoGameArrows: View {
                 }
             }
             .frame(width: arrow, height: arrow)
+            // Paper Cut: just the shadow; the arrow has its own white edge.
+            .modifier(TomoPaperCut(edge: arrow * 0.04, outline: false))
             .scaleEffect(x: (right ? -1 : 1) * (lit ? 1.18 : 1), y: lit ? 1.18 : 1)
             .opacity(lit ? 1 : 0.6)
             .frame(maxWidth: .infinity, alignment: right ? .trailing : .leading)
@@ -601,140 +648,6 @@ private struct TomoGameArrows: View {
         .onTapGesture { onSide(right) }
     }
 }
-
-// MARK: - Prototype tools
-
-private struct TomoDebugPanel: View {
-    @Bindable var model: TomomixViewModel
-    @State private var showingMarkCheck = ProcessInfo.processInfo.environment["TOMO_DEBUG_MARKGRID"] != nil
-
-    var body: some View {
-        let b = model.brain
-        VStack(alignment: .leading, spacing: 12) {
-            Button("Check mark placement (all characters)") { showingMarkCheck = true }
-                .sheet(isPresented: $showingMarkCheck) { TomoMarkCheck() }
-            previewRow("Character", value: model.preview.character?.label ?? "Live",
-                       step: { stepCharacter($0) }, live: { model.preview.character = nil })
-            previewRow("Pose", value: model.preview.drawing?.name ?? "Live",
-                       step: { stepDrawing($0) }, live: { model.preview.drawing = nil })
-            previewRow("Effect", value: model.preview.effect?.rawValue ?? "Live",
-                       step: { stepEffect($0) }, live: { model.preview.effect = nil })
-            Picker("Speed", selection: $model.speed) {
-                Text("1×").tag(1.0)
-                Text("10×").tag(10.0)
-                Text("60×").tag(60.0)
-                Text("600×").tag(600.0)
-            }
-            .pickerStyle(.segmented)
-            HStack {
-                Button("+10 min") { model.skipAhead(minutes: 10) }
-                Button("+1 hour") { model.skipAhead(minutes: 60) }
-                Button("+8 hours") { model.skipAhead(minutes: 480) }
-            }
-            .buttonStyle(.bordered)
-            Group {
-                Text("Time: \(model.simNow.formatted(date: .abbreviated, time: .shortened))\(model.paused ? " (paused)" : "")")
-                Text("\(b.phase.rawValue) · \(b.character.label) · age \(b.ageYears) · weight \(b.weight)")
-                Text("Care mistakes C=\(b.careMistakes) · Discipline mistakes D=\(b.disciplineMistakes)")
-                Text("Hunger \(b.hunger)/4 (next drop \(b.hungerCountdown) min) · Happy \(b.happiness)/4 (\(b.happyCountdown) min)")
-                Text("Call deadline: \(b.careDeadline.map { "\($0) min" } ?? "—") · Misbehaving: \(b.misbehaving ? "yes" : "no")")
-                Text("Grows/ages in \(b.lifetimeLeft) min · Healthy \(Int(b.healthyLeft)) min · Poop \(b.poop)")
-                Text("Asleep \(b.asleep ? "yes" : "no") · Lights \(b.lightsOn ? "on" : "off")\(b.isOld ? " · old" : "")\(b.departureCause.map { " · ended: \($0.rawValue)" } ?? "")")
-            }
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
-        }
-        .padding(.top, 8)
-    }
-
-    /// ‹ value › with a Live button, for previewing art (not saved).
-    private func previewRow(_ title: String, value: String,
-                            step: @escaping (Int) -> Void, live: @escaping () -> Void) -> some View {
-        HStack {
-            Text(title).font(.subheadline)
-            Spacer()
-            Button { step(-1) } label: { Image(systemName: "chevron.left") }
-            Text(value).font(.subheadline.monospaced()).frame(minWidth: 96)
-            Button { step(1) } label: { Image(systemName: "chevron.right") }
-            Button("Live", action: live).font(.caption)
-        }
-        .buttonStyle(.bordered)
-    }
-
-    private func stepCharacter(_ by: Int) {
-        let all = TomoCharacter.allCases
-        let current = model.preview.character ?? model.brain.character
-        let i = all.firstIndex(of: current) ?? 0
-        model.preview.character = all[(i + by + all.count) % all.count]
-    }
-
-    private func stepEffect(_ by: Int) {
-        let all = TomoPreview.Effect.allCases
-        let i = model.preview.effect.flatMap { e in all.firstIndex(of: e) } ?? (by > 0 ? -1 : 0)
-        model.preview.effect = all[(i + by + all.count) % all.count]
-    }
-
-    private func stepDrawing(_ by: Int) {
-        let all = TomoPreview.drawings
-        let i = model.preview.drawing.flatMap { d in all.firstIndex(of: d) } ?? (by > 0 ? -1 : 0)
-        model.preview.drawing = all[(i + by + all.count) % all.count]
-    }
-}
-
-
-/// Prototype tools: every character in the room, standing still with its
-/// sick face, with the needy spiral, sick ball or thought bubble on, drawn
-/// by the real stage, to check where the marks land on all of them at once.
-private struct TomoMarkCheck: View {
-    @State private var mark = "needy"
-    private let brain = TomoBrain(now: Date())
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Picker("Mark", selection: $mark) {
-                Text("Spiral").tag("needy")
-                Text("Ball").tag("sick")
-                Text("Bubble").tag("bubble")
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
-                    ForEach(TomoCharacter.allCases, id: \.self) { c in
-                        cell(c)
-                    }
-                }
-                .padding(4)
-            }
-        }
-        .padding(.top)
-    }
-
-    private func cell(_ c: TomoCharacter) -> some View {
-        GeometryReader { geo in
-            let side = geo.size.width
-            // Same layout as the game screen (TomoScene, indoors).
-            let h = side * 0.64, size = h * 0.86
-            let bottom = side * 415 / 596 + size * (1 - TomoArtboard.baseline)
-            TimelineView(.animation(minimumInterval: 1.0 / 10)) { t in
-                ZStack {
-                    TomoRoom(simNow: Date(), lightsOn: true, asleep: false)
-                    TomoStage(brain: brain, moment: nil, now: t.date, caption: nil,
-                              preview: TomoPreview(character: c, drawing: TomoPreview.drawings[6]),
-                              forceMark: mark)
-                        .frame(width: side * 0.8, height: h)
-                        .position(x: side * 306 / 596, y: bottom - h / 2)
-                    Text(c.rawValue).font(.caption2).padding(2)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                }
-                .frame(width: side, height: side)
-                .clipped()
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-    }
-}
-
 
 extension Font {
     /// Tomomix's own lettering: SF Pro Rounded, Heavy, at a text style's size.

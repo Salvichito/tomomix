@@ -1,4 +1,4 @@
-# Tomomix Rulebook — draft 5
+# Tomomix Rulebook — draft 6
 
 The rules for **Tomomix**, TamaEmu's built-in virtual pet. One pet is a *tomomix*; several are *tomomixis*. It ships with the app and needs no ROM. All characters, art, names and wording are original.
 
@@ -42,11 +42,11 @@ The three teens match the three adult tiers: the Excellent Teen points toward th
 
 | Rule | Tag |
 |---|---|
-| **A** moves through the 7 care icons. **B** confirms. **C** cancels or goes back to the tomomix. | Classic `UI03` |
-| Icons, top row: Food · Light · Game · Medicine. Bottom row: Clean · Status · Discipline · **Attention** (lights up by itself and can't be selected). | Classic `UI01` |
+| **A** moves through the 7 care icons, the new-star icon and the album (§12). **B** confirms. **C** cancels or goes back to the tomomix. | Classic `UI03` + Change |
+| Icons, top row: Food · Light · Game · Medicine · **New Star**. Bottom row: Clean · Status · Discipline · **Album** · **Attention** (lights up by itself and can't be selected). New Star and Album are new (§12). | Classic `UI01` + Change |
 | Moving the cursor or opening menus never clears a call. Only the right care action does. | Classic `UI02` |
 | **A + C** on the main screen turns sound on or off. Calls still show on screen when muted. | Classic `UI04` |
-| While asleep, only Light and Status work. Nothing works during the birth (§3). | Classic `UI06` |
+| While asleep, only Light, Status and the Album work. Nothing works during the birth (§3). | Classic `UI06` |
 | **Outdoors.** On the main screen with no icon highlighted, **B** — or **a tap anywhere except on the tomomix** — takes it out to the meadow, and the same brings it back to the room. Everything works the same outside. Its star lands outdoors, but it always hatches into the room. It always sleeps inside: when it falls asleep or the light goes off, it goes in by itself, and B can't take it out until it's up and the light is on. | Change |
 
 **Tap shortcuts (hidden)**: Change
@@ -55,12 +55,12 @@ The buttons are the classic way to play. Tapping is a quicker, modern way to do 
 
 | Tap | Does the same as |
 |---|---|
-| Any of the 7 care icons | Pressing A until that icon is selected, then B |
+| Any of the 7 care icons, New Star or Album | Pressing A until that icon is selected, then B |
 | A food (meal or snack) in the food menu | Selecting it and pressing B |
 
 **Tap the tomomix.** When it's doing fine (awake, not sick, not calling or misbehaving, and no thought bubble), tapping it makes it hop in surprise with its happy face. Otherwise a tap does what the next paragraph says. Change
 
-**Menus close by themselves.** Left alone for **3 seconds**, an open menu (food, light, status) closes, and a highlighted icon goes back to none. Games and animations don't. Change
+**Menus close by themselves.** Left alone for **3 seconds**, an open menu (food, light, status) closes, and a highlighted icon goes back to none. Games, animations, the new-star question and the album don't. Change
 
 **Tap the screen to skip.** Tapping the screen itself (not an icon or a choice) skips the animation that's playing, or closes whatever can be closed: status, a menu, a game result. It never skips a real wait, like the fallen star's 30 seconds, or the game's sequence. Change
 
@@ -273,6 +273,32 @@ The adult's **type** comes from D:
 
 The tomomix becomes a **fixed star** (the Tomomix star, glowing and floating) at the center of the starry night sky, with a **faint ghost of the departed tomomix** centered behind it. Its **name** shows big near the top and its final age ("6 years old") near the bottom, with a slow, low farewell chime. **Tapping twice** sends a new shooting star (§3): the first tap shows "tap again to shoot a new star" above the age for 2 seconds; a second tap while it shows starts the new star. **A + C**, or the menu option, also sends one.
 
+**A new star for a grown-up.** Change
+
+A tomomix doesn't have to reach its ending. Once it's a **grown-up** (any adult), and while it's **awake, well and the light is on** (not sick, not misbehaving), the **New Star** icon works. Before that it looks fainter than the other icons, and choosing it says "When it's grown up" (or "Not right now" for a grown-up that can't go yet).
+
+1. The tomomix goes out to the meadow and the screen asks **"Catch a new star?" Yes / No**. A switches the answer, B confirms, C or No closes it.
+2. **Yes:** the view tilts up from the meadow to the starry night (1.4 s), and shooting stars pass as in the birth (§3). The player catches one with a tap or any button.
+3. The star falls to the meadow as in the birth. The grown-up stands to one side and **looks at it** as it falls.
+4. While the star pulses, the grown-up **watches** for a moment, **hops for joy** for a couple of seconds, then **hops off the left of the screen**.
+5. The star keeps pulsing and hatches a new Baby, as in the birth. The new tomomix starts from zero; nothing carries over except the player's name.
+
+This never ends: every grown-up can be sent off this way. The grown-up's name, age and dates go into the **album** the moment the player says Yes, so nothing is lost if the app closes during the goodbye.
+
+**The album.** Change
+
+The **Album** icon (a book) opens every tomomix that has left, newest first, on top of the screen. **4 a page (2 × 2)**. Each one shows:
+
+| Shows | How |
+|---|---|
+| Picture | Its grown-up drawing |
+| Name | Or "Tomomix" if it had none |
+| Age | Its final age, e.g. "Age 42" |
+| Dates | From its star landing to the day it left, e.g. "Nov 10 – Nov 28" (with years when it wasn't this year) |
+| How it left | A **star** badge: caught a new star and went off happily. A **moon** badge: its life ended (this section, above). |
+
+Turn pages by **swiping**, by **tapping** the right half (next) or the left half (previous) of the album, or with **A / B** (next page, back to the first after the last). **C**, the Album icon or a tap outside the album closes it. Every tomomix that leaves goes in: sent off with a new star, reached its ending, or a grown-up replaced with "Send a New Shooting Star" from the ⋯ menu. A baby, child or teen replaced from the ⋯ menu doesn't.
+
 ## 13. Our choices for the unknowns
 
 | Unknown | Decision | Research ID |
@@ -339,6 +365,7 @@ Hunger and happiness have 4 steps; discipline has 10, so it fills more slowly.
 | **Pause** freezes the tomomix: while paused it doesn't age, grow, get hungry or unhappy, poop or get sick, and a pulsing star doesn't get closer to hatching. All its timers resume exactly where they stopped. **The clock doesn't stop**: on resume the sky, bedtime and everything else follow the phone's real time again; the paused stretch is simply skipped. | Phone `LS03` |
 | Sleep and wake times use the phone's local time (plus any offset, §17). When time zones change, the tomomix follows the new local time. | Phone |
 | Changing the phone's clock by hand doesn't add or remove awake minutes. | Phone `SL04` |
+| **The album is kept for good.** Backups and exported files include it. Restoring a backup or importing a file **adds** its album to the one on the phone and never removes anyone. If the tomomix brought back is one that had left, it comes off the album while it's alive again. | Phone |
 
 **Surprise without unfairness** (decided 2026-11-18)
 
@@ -358,7 +385,7 @@ Hunger and happiness have 4 steps; discipline has 10, so it fills more slowly.
 
 - **Names:** the tomomix's and the player's, editable any time.
 - **Sound & Haptics:** Sound on/off (same as A + C), and the app-wide Volume, Haptics and Respect Silent Mode (shared with the other Tamas).
-- **Screen:** Appearance (light / dark / automatic, app-wide); Ambient Background, always on ("included free with Tomomix"); Retro Screen (big pixels at 128 across, the same scan lines and glass sheen as the other Tamas; icons and menus stay sharp).
+- **Screen:** Appearance (light / dark / automatic, app-wide); Ambient Background, always on ("included free with Tomomix"); Retro Screen (big pixels at 128 across, the same scan lines and glass sheen as the other Tamas; icons and menus stay sharp); **Paper Cut** (on by default): characters and things in the scene look cut out of paper, with a thin white edge and a soft colored shadow. The room's plant and the meadow's hills, bushes and flowers get soft shadows too, and the room loses its white veil. Effects (hearts, sparkles, thought bubble, the frog's cloud), the shooting stars and the ghost in the ending stay as they are.
 - **Care:**
   - **Notifications** on/off (its calls, when the app isn't open).
   - **Difficulty:** Easy / Classic / Hard. Easy stretches hunger and happiness timers, call and discipline deadlines and the healthy timer by 1.5×; Hard shrinks them to 0.75×.

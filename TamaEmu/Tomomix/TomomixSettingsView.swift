@@ -56,3 +56,58 @@ private struct LowResolution<Content: View>: UIViewControllerRepresentable {
         host.view.layer.rasterizationScale = pixelsPerPoint
     }
 }
+
+// MARK: - Paper Cut look (experiment)
+
+/// Paper Cut (Tomomix settings, on by default): each drawing on the stage
+/// looks cut out of paper and laid on the room: a thin white paper edge
+/// around its outline and a soft, colored shadow under it. The scenery is
+/// drawn from its layers (TomoPaperScenery), without the white veil.
+struct TomoPaperCut: ViewModifier {
+    static let settingKey = "tomomix.paperCut"
+    /// Width of the white paper edge, in points.
+    let edge: CGFloat
+    /// false: only the shadows, for drawings that already have their own
+    /// white edge (the game arrows).
+    var outline = true
+    @Environment(\.tomoPaper) private var on
+
+    func body(content: Content) -> some View {
+        if on, edge > 0, !outline {
+            content
+                .shadow(color: Self.shadowColor.opacity(0.45), radius: edge * 3, x: edge * 1.2, y: edge * 2.4)
+                .shadow(color: .black.opacity(0.14), radius: edge * 0.5, x: 0, y: edge * 0.6)
+        } else if on, edge > 0 {
+            ZStack {
+                // The paper: a white copy of the outline, nudged out a
+                // little in 8 directions so it peeks out all round.
+                ForEach(0..<8, id: \.self) { i in
+                    let a = Double(i) * .pi / 4
+                    // (Sized by the drawing itself, so it never spreads out.)
+                    content.overlay { Color.white }.mask { content }
+                        .offset(x: cos(a) * edge, y: sin(a) * edge)
+                }
+                content
+            }
+            .compositingGroup()
+            // A soft plum shadow down and to the right (the colorful one),
+            // and a thin darker one right at the edge so it looks lifted.
+            .shadow(color: Self.shadowColor.opacity(0.45), radius: edge * 3, x: edge * 1.2, y: edge * 2.4)
+            .shadow(color: .black.opacity(0.14), radius: edge * 0.5, x: 0, y: edge * 0.6)
+        } else {
+            content
+        }
+    }
+
+    static let shadowColor = Color(red: 0x5A / 255, green: 0x3B / 255, blue: 0x8C / 255)
+}
+
+private struct TomoPaperKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Paper Cut look is on (Tomomix settings).
+    var tomoPaper: Bool {
+        get { self[TomoPaperKey.self] }
+        set { self[TomoPaperKey.self] = newValue }
+    }
+}

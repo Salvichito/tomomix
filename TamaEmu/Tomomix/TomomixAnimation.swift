@@ -391,84 +391,6 @@ private struct TomoLook {
     var silhouette = false
 }
 
-/// Prototype tools' preview: which character and which drawing to show
-/// instead of the live ones (nil = live).
-struct TomoPreview: Equatable {
-    var character: TomoCharacter?
-    var drawing: Drawing?
-    /// An effect played over and over, to check its art.
-    var effect: Effect?
-
-    enum Effect: String, CaseIterable {
-        case hearts = "Hearts (happy)"
-        case scold = "Scold"
-        case confused = "Confused (scolded for nothing)"
-        case needy = "Spiral (needs care)"
-        case sick = "Ball (sick)"
-        case bubble = "Thought bubble"
-        case zzz = "Asleep (ZZZ, blanket)"
-        case meal = "Eating a meal"
-        case snack = "Eating a snack"
-        case poopSmall = "Poop (small)"
-        case poopBig = "Poop (big)"
-        case clean = "Cleaning"
-        case medicine = "Medicine + sparkles"
-        case evolve = "Evolving"
-
-        /// The animation to loop for this effect, restarted every time it
-        /// ends (with a short pause), or nil for the ones that stay on.
-        func moment(now: Date, character: TomoCharacter) -> TomoMoment? {
-            let kind: TomoMoment.Kind
-            switch self {
-            case .hearts: kind = .happy
-            case .scold: kind = .scold
-            case .confused: kind = .confused
-            case .meal: kind = .eat(snack: false, bites: 3)
-            case .snack: kind = .eat(snack: true, bites: 2)
-            case .clean: kind = .clean(poop: 4)
-            case .medicine: kind = .medicine(cured: true)
-            case .evolve: kind = .evolve(from: character, to: character)
-            default: return nil
-            }
-            let loop = TomoMoment(kind).duration + 0.6
-            let t = now.timeIntervalSinceReferenceDate
-            return TomoMoment(kind, at: now.addingTimeInterval(-t.truncatingRemainder(dividingBy: loop)))
-        }
-
-        /// The mark that stays on for this effect (TomoStage.forceMark).
-        var mark: String? {
-            switch self {
-            case .needy: return "needy"
-            case .sick: return "sick"
-            case .bubble: return "bubble"
-            case .zzz: return "zzz"
-            case .poopSmall: return "poop-small"
-            case .poopBig, .clean: return "poop-big"
-            default: return nil
-            }
-        }
-    }
-
-    struct Drawing: Equatable {
-        let name: String
-        let pose: TomoPose
-        let frame: Int
-    }
-
-    /// The 9 drawings every character has, in the art guide's order.
-    static let drawings: [Drawing] = [
-        Drawing(name: "idle-1", pose: .idle, frame: 1),
-        Drawing(name: "blink", pose: .blink, frame: 1),
-        Drawing(name: "eat-1", pose: .eat, frame: 1),
-        Drawing(name: "eat-2", pose: .eat, frame: 2),
-        Drawing(name: "refuse", pose: .refuse, frame: 1),
-        Drawing(name: "happy", pose: .happy, frame: 1),
-        Drawing(name: "sick", pose: .sick, frame: 1),
-        Drawing(name: "look", pose: .look, frame: 1),
-        Drawing(name: "look-right", pose: .lookRight, frame: 1),
-    ]
-}
-
 /// The tomomix in its room: base behavior (wandering, blinking, sleeping,
 /// sick, calling, pouting) with the current moment layered on top.
 struct TomoStage: View {
@@ -476,12 +398,6 @@ struct TomoStage: View {
     let moment: TomoMoment?
     let now: Date
     let caption: String?
-    /// Prototype tools: draw another character and/or hold one drawing,
-    /// without touching the real tomomix.
-    var preview: TomoPreview = TomoPreview()
-    /// Prototype tools' placement check: always show this mark
-    /// ("needy", "sick" or "bubble").
-    var forceMark: String? = nil
     /// Out on the grass: the poop stays behind in the room.
     var outdoors = false
     /// Playing Follow Me: it stands in the middle and shows the directions.
@@ -492,7 +408,7 @@ struct TomoStage: View {
             let w = geo.size.width
             let h = geo.size.height
             let size = h * 0.86
-            let look = self.look(width: w, size: size)
+            let look = liveLook(width: w, size: size)
             let head = CGPoint(x: w / 2 + look.x, y: h - size * (look.character.placeholderScale + 0.2) + look.y)
             // The room, the sky and the lights-off dimming are drawn by the
             // screen around this stage (TomoRoom); this is only the floor area.
@@ -502,6 +418,7 @@ struct TomoStage: View {
                     // Twice the old size, standing on the floor on its left.
                     foodProp(snack: snack, bites: bites, moment: m)
                         .frame(width: size * 0.44, height: size * 0.44)
+                        .modifier(TomoPaperCut(edge: size * 0.012))
                         .position(x: w / 2 - size * 0.5, y: h - size * 0.23)
                 }
 
@@ -513,6 +430,7 @@ struct TomoStage: View {
 
                 TomoSprite(character: look.character, pose: look.pose, frame: look.frame, mirrored: look.mirrored)
                     .frame(width: size, height: size)
+                    .modifier(TomoPaperCut(edge: size * 0.012))
                     .colorMultiply(look.silhouette ? .black : .white)
                     // Asleep: it breathes, slowly growing and shrinking a little.
                     .scaleEffect(look.scale * (look.pose == .sleep ? breath : 1), anchor: .bottom)
@@ -549,26 +467,14 @@ struct TomoStage: View {
 
     // MARK: Pose and motion
 
-    private func look(width w: CGFloat, size: CGFloat) -> TomoLook {
-        var l = liveLook(width: w, size: size)
-        if let c = preview.character { l.character = c }
-        if let p = preview.drawing {
-            // Held still, center stage, so drawings can be compared.
-            l.pose = p.pose
-            l.frame = p.frame
-            l.x = 0; l.y = 0
-            l.mirrored = false; l.scale = 1; l.opacity = 1; l.silhouette = false
-        }
-        return l
-    }
-
     private func liveLook(width w: CGFloat, size: CGFloat) -> TomoLook {
         // Old tomomixis move a little slower (Animations.md §4).
         let t = now.timeIntervalSinceReferenceDate * (brain.isOld ? 0.7 : 1)
         var l = TomoLook(character: brain.character)
 
-        if brain.asleep || forceMark == "zzz" {
+        if brain.asleep {
             l.pose = .sleep
+            l.y = sleepDrop(size: size)
         } else if brain.sick {
             l.pose = .sick
         } else if brain.needsCare {
@@ -782,7 +688,7 @@ struct TomoStage: View {
     // MARK: Props and effects
 
     private func poopLayer(width w: CGFloat, height h: CGFloat, behindOnly: Bool = false) -> some View {
-        var count = forceMark == "poop-small" ? 3 : forceMark == "poop-big" ? 6 : brain.poop
+        var count = brain.poop
         var grabX: CGFloat?
         var flight: Double?
         if let m = moment {
@@ -836,7 +742,7 @@ struct TomoStage: View {
     private func effects(head: CGPoint, size: CGFloat, width w: CGFloat, height h: CGFloat) -> some View {
         let t = now.timeIntervalSinceReferenceDate
         ZStack {
-            if brain.asleep || forceMark == "zzz", moment == nil, TomoArt.item("tomo-zzz-1") != nil {
+            if brain.asleep, moment == nil, TomoArt.item("tomo-zzz-1") != nil {
                 // The letters of tomo-zzz appear one after another, stay a
                 // moment, then all go and it starts again (3 s).
                 let e = t.truncatingRemainder(dividingBy: 3)
@@ -848,6 +754,7 @@ struct TomoStage: View {
                     }
                 }
                 .frame(width: size * 0.5, height: size * 0.5)
+                .modifier(TomoPaperCut(edge: size * 0.008))
                 .position(x: head.x + size * 0.32, y: head.y - size * 0.2)
             } else if brain.asleep, moment == nil {
                 ForEach(0..<3, id: \.self) { i in
@@ -857,27 +764,29 @@ struct TomoStage: View {
                         .position(x: head.x + size * 0.15 + CGFloat(phase) * size * 0.15, y: head.y - CGFloat(phase) * size * 0.25)
                 }
             }
-            if brain.sick || (forceMark ?? Self.debugMark) == "sick", let art = TomoArt.item("tomo-sick-\(Int(t / 0.22) % 3 + 1)") {
+            if brain.sick, let art = TomoArt.item("tomo-sick-\(Int(t / 0.22) % 3 + 1)") {
                 // The scribble ball churns (3 drawings) beside its head, top right.
                 Image(art).resizable().scaledToFit()
                     .frame(width: markSide(size), height: markSide(size))
+                    .modifier(TomoPaperCut(edge: size * 0.008))
                     .position(besideHead(head, size: size))
             } else if brain.sick {
                 effect("tomo-skull", fallback: Text("☠︎").font(.title2))
                     .position(x: w - 22, y: 22)
             }
             // Misbehaving only lights the attention icon: no mark, no change.
-            if (forceMark ?? Self.debugMark) == "needy" || (!brain.asleep && brain.needsCare && !brain.sick && moment == nil && game == nil),
+            if !brain.asleep, brain.needsCare, !brain.sick, moment == nil, game == nil,
                       let art = TomoArt.item("tomo-needy-\(Int(t / 0.22) % 3 + 1)") {
                 // Needs care: the dizzy spiral turns beside its head, top right.
                 Image(art).resizable().scaledToFit()
                     .frame(width: markSide(size), height: markSide(size))
+                    .modifier(TomoPaperCut(edge: size * 0.008))
                     .position(besideHead(head, size: size))
             } else if !brain.asleep, brain.needsCare, !brain.sick, moment == nil, game == nil {
                 effect("tomo-call", fallback: Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red))
                     .position(x: head.x + size * 0.2, y: head.y - size * 0.05)
-            } else if (forceMark ?? Self.debugMark) == "bubble" || (!brain.asleep && !brain.sick && moment == nil && game == nil &&
-                      (brain.hunger == 1 || brain.happiness == 1)) {
+            } else if !brain.asleep, !brain.sick, moment == nil, game == nil,
+                      brain.hunger == 1 || brain.happiness == 1 {
                 // §4: one step left on a meter, so it thinks about what
                 // it'll soon want, before it starts calling.
                 TomoThoughtBubble(meal: brain.hunger == 1, snack: brain.happiness == 1, size: size, now: now)
@@ -887,6 +796,17 @@ struct TomoStage: View {
                 momentEffects(m, head: head, size: size, width: w)
             }
         }
+    }
+
+    /// Asleep, tall characters (adults) sit lower, so the head, ZZZ and
+    /// blanket fill the middle of the screen instead of touching the top
+    /// icons. The top of the drawing goes no higher than a third of the
+    /// way down the screen; short ones (baby, children) don't move.
+    private func sleepDrop(size: CGFloat) -> CGFloat {
+        let screen = size / (0.64 * 0.86)             // the stage is 64% of the screen; the sprite 86% of that
+        let feet: CGFloat = 415.0 / 596               // the rug line (TomomixView.Floor.indoors)
+        let top = screen * feet - size * TomoArtboard.baseline + size * inkBox().minY
+        return max(0, screen * 0.33 - top)
     }
 
     /// Sleeping breath: about one slow breath every 3.2 s, ±2.5% in size.
@@ -917,6 +837,8 @@ struct TomoStage: View {
             let edge = top + size * (Self.blanketEdge[look.character] ?? 300) / 1025
             Image(art).resizable().scaledToFit()
                 .frame(width: side, height: side)
+                // Paper Cut: on the drawing itself, so its edge is never cropped.
+                .modifier(TomoPaperCut(edge: size * 0.012))
                 .position(x: w / 2 + look.x + size * (box.midX - 0.5),
                           y: edge - side * 185.5 / 596 + side / 2)
         }
@@ -924,15 +846,7 @@ struct TomoStage: View {
 
     /// Where this character's drawing really is inside its square, from
     /// its idle drawing (the placeholder's circle until there's art).
-    private var shownCharacter: TomoCharacter { preview.character ?? brain.character }
-
-    #if DEBUG
-    /// Debug only: TOMO_DEBUG_MARKS=needy|sick|bubble shows that mark all
-    /// the time, to check its placement on every character.
-    static let debugMark = ProcessInfo.processInfo.environment["TOMO_DEBUG_MARKS"]
-    #else
-    static let debugMark: String? = nil
-    #endif
+    private var shownCharacter: TomoCharacter { brain.character }
 
     private func inkBox() -> CGRect {
         let k = shownCharacter.placeholderScale
@@ -1031,6 +945,7 @@ struct TomoStage: View {
             if let art = TomoArt.item(frames[Int(now.timeIntervalSinceReferenceDate / 0.22) % 3]) {
                 Image(art).resizable().scaledToFit()
                     .frame(width: markSide(size), height: markSide(size))
+                    .modifier(TomoPaperCut(edge: size * 0.008))
                     .position(besideHead(head, size: size))
             }
         case .evolve:
@@ -1233,6 +1148,7 @@ struct TomoRoom: View {
     /// Out on the grass (`tomo-outdoors`) instead of in the room. Same
     /// sky behind it, just much more of it.
     var outdoors = false
+    @Environment(\.tomoPaper) private var paper
 
     enum TimeOfDay: String { case morning, day, evening, night }
 
@@ -1251,7 +1167,11 @@ struct TomoRoom: View {
             // The window shows the real time of day even with the light off
             // (the room itself is dimmed instead).
             TomoSky(simNow: simNow, lightsOn: true)
-            if let room = TomoArt.item(outdoors ? "tomo-outdoors" : "tomo-room") {
+            let name = outdoors ? "tomo-outdoors" : "tomo-room"
+            if paper, TomoPaperScenery.has(name) {
+                // Paper Cut: its layers (no white veil), each with its own shadow.
+                TomoPaperScenery(name: name)
+            } else if let room = TomoArt.item(name) {
                 Image(room).resizable().scaledToFill()
             } else {
                 Color(.secondarySystemBackground)
@@ -1466,7 +1386,9 @@ struct PoopPile: View {
         if let art = TomoArt.item(name) {
             let t = now.timeIntervalSinceReferenceDate
             ZStack {
+                // Paper Cut on the poop only: the smell lines stay plain ink.
                 Image(art).resizable().scaledToFit()
+                    .modifier(TomoPaperCut(edge: side * 0.02))
                 ForEach(1...3, id: \.self) { wave in
                     // About once a second, out of step with its neighbours.
                     let flipped = Int(floor(t * 1.1 + Double(wave) * 0.37 + Double(index) * 0.5)) % 2 == 1
@@ -1484,6 +1406,43 @@ struct PoopPile: View {
 }
 
 // MARK: - Birth and ending scenes (Animations.md §5)
+
+/// Paper Cut scenery: a room or meadow drawn from its separate layers
+/// (made by the art import script), each lifted off the one behind with a
+/// big soft shadow: the room's plant; the meadow's hill, bushes and flowers.
+struct TomoPaperScenery: View {
+    let name: String
+
+    /// Back to front, with how soft and far each one's shadow falls
+    /// (fractions of the screen).
+    private static let layers: [(String, CGFloat, CGFloat)] = [
+        ("base", 0, 0),
+        ("hill", 0.05, 0.012),
+        ("bush-right", 0.04, 0.015), ("bush-left", 0.04, 0.015),
+        ("plant", 0.045, 0.02),
+        ("flowers-right", 0.02, 0.01), ("flowers-left", 0.02, 0.01),
+    ]
+
+    static func has(_ name: String) -> Bool {
+        TomoArt.item(name + "-hill") != nil || TomoArt.item(name + "-plant") != nil
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = max(geo.size.width, geo.size.height)
+            ZStack {
+                ForEach(Self.layers, id: \.0) { layer, soft, drop in
+                    if let art = TomoArt.item("\(name)-\(layer)") {
+                        Image(art).resizable().scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .shadow(color: TomoPaperCut.shadowColor.opacity(soft > 0 ? 0.35 : 0),
+                                    radius: side * soft, x: side * drop * 0.4, y: side * drop)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// The starry night (`tomo-starrynight`): the background color plus each
 /// of the drawing's stars, which fade in and out slowly, each at its own
@@ -1548,8 +1507,12 @@ struct NightSky: View {
 /// outdoors but in stronger colors, over the night sky. Falls back to the
 /// old strip of ground.
 private struct Meadow: View {
+    @Environment(\.tomoPaper) private var paper
+
     var body: some View {
-        if let art = TomoArt.item("tomo-outdoors-birth") {
+        if paper, TomoPaperScenery.has("tomo-outdoors-birth") {
+            TomoPaperScenery(name: "tomo-outdoors-birth")
+        } else if let art = TomoArt.item("tomo-outdoors-birth") {
             Image(art).resizable().scaledToFill()
         } else {
             Ground()
@@ -1588,6 +1551,15 @@ struct TomoBirthScene: View {
     /// Where the star was caught (fractions of the screen), and when.
     var caught: CGPoint?
     var caughtAt: Date?
+    /// A grown-up given this new star: it watches it fall, hops for joy
+    /// while it pulses, and goes off to the left.
+    var parting: TomoCharacter? = nil
+    /// The view tilting up from the grass to the sky (new star for a grown-up).
+    var panStart: Date? = nil
+
+    /// Seconds after the star lands: it watches, hops for joy, then leaves.
+    static let partingJoy: ClosedRange<TimeInterval> = 1.2...3.6
+    static let partingGone: TimeInterval = 6.0
 
     /// A caught star glides up here and waits, above the name card.
     static let hover = CGPoint(x: 0.5, y: 0.17)
@@ -1612,13 +1584,26 @@ struct TomoBirthScene: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
+            let pan = panStart.map { min(1, max(0, now.timeIntervalSince($0) / TomomixViewModel.skyPanSeconds)) }
             ZStack {
                 NightSky(now: now)
-                if waiting {
+                if let pan, pan < 1, waiting, caught == nil {
+                    // The view tilts up from the grass to the night sky:
+                    // the yard slides down, the sky comes in from above.
+                    let e = pan < 0.5 ? 2 * pan * pan : 1 - pow(-2 * pan + 2, 2) / 2
+                    ZStack {
+                        TomoRoom(simNow: simNow, lightsOn: true, asleep: false, outdoors: true)
+                        if let parting {
+                            partingAdult(parting, pose: .look, x: 0.5, hop: 0, width: w, height: h)
+                        }
+                    }
+                    .offset(y: h * e)
+                    NightSky(now: now).offset(y: -h * (1 - e))
+                } else if waiting {
                     if let c = caught {
                         // Caught: it waits, twinkling, for the name.
                         let spot = caughtSpot(c)
-                        star(trail: false, size: 26)
+                        star(trail: false, size: 26, paper: true)
                             .scaleEffect(1 + 0.12 * sin(now.timeIntervalSinceReferenceDate * 5))
                             .position(x: spot.x * w, y: spot.y * h)
                     } else {
@@ -1656,8 +1641,12 @@ struct TomoBirthScene: View {
                             return q < 0 ? nil : spot(min(1, q))
                         }
                         .opacity(1 - max(0, p - 0.85) / 0.15)
-                        star(trail: false, size: 26 + 8 * p)
+                        star(trail: false, size: 26 + 8 * p, paper: true)
                             .position(x: w * spot(p).x, y: h * spot(p).y)
+                        // The grown-up looks up at it coming down.
+                        if let parting {
+                            partingAdult(parting, pose: .lookRight, x: 0.2, hop: 0, width: w, height: h)
+                        }
                     }
                 } else {
                     let left = bornAt.timeIntervalSince(simNow)
@@ -1673,6 +1662,9 @@ struct TomoBirthScene: View {
                     PulsingStar(timeLeft: left)
                         .position(x: w * Self.landing.x,
                                   y: h * Self.landing.y - h * 0.08 * CGFloat(1 - (1 - hop) * (1 - hop)))
+                    if let parting {
+                        partingScene(parting, sinceLanding: total - left, width: w, height: h)
+                    }
                     if burst > 0 {
                         TomoExplosion(q: burst, side: w * 0.5)
                             .position(x: w * Self.landing.x, y: h * (Self.landing.y - 0.08))
@@ -1681,6 +1673,37 @@ struct TomoBirthScene: View {
                 }
             }
         }
+    }
+
+    /// The grown-up saying goodbye beside its new star: watching it, then
+    /// happy hops on the spot, then hopping off the left of the screen.
+    @ViewBuilder
+    private func partingScene(_ c: TomoCharacter, sinceLanding s: TimeInterval, width w: CGFloat, height h: CGFloat) -> some View {
+        let joy = Self.partingJoy
+        if s < joy.lowerBound {
+            partingAdult(c, pose: .lookRight, x: 0.2, hop: 0, width: w, height: h)
+        } else if s < joy.upperBound {
+            // Hop, land, hop, land… (the retro way: in steps, no sliding).
+            let up = Int((s - joy.lowerBound) / 0.3) % 2 == 0
+            partingAdult(c, pose: .happy, x: 0.2, hop: up ? 0.1 : 0, width: w, height: h)
+        } else if s < Self.partingGone {
+            // Off to the left in hops, a step each 0.3 s.
+            let step = Int((s - joy.upperBound) / 0.3)
+            let up = step % 2 == 0
+            partingAdult(c, pose: .look, x: 0.2 - 0.09 * Double(step + 1), hop: up ? 0.06 : 0, width: w, height: h)
+        }
+    }
+
+    /// The grown-up standing on the meadow, its middle at `x` (fraction of
+    /// the width), lifted by `hop` (fraction of its size). The same size it
+    /// is in its room.
+    private func partingAdult(_ c: TomoCharacter, pose: TomoPose, x: Double, hop: CGFloat, width w: CGFloat, height h: CGFloat) -> some View {
+        let size = h * 0.64 * 0.86
+        let feet = h * 415 / 596
+        return TomoSprite(character: c, pose: pose)
+            .frame(width: size, height: size)
+            .modifier(TomoPaperCut(edge: size * 0.012))
+            .position(x: w * x, y: feet - size * (TomoArtboard.baseline - 0.5) - size * hop)
     }
 
     /// The shooting star in the sky at `t`, if one is passing. One every
@@ -1723,14 +1746,17 @@ struct TomoBirthScene: View {
     /// 4-point star) so it can be placed, flipped and turned around it.
     /// `size` is roughly the head's width.
     @ViewBuilder
-    private func star(trail: Bool, size: CGFloat) -> some View {
+    private func star(trail: Bool, size: CGFloat, paper: Bool = false) -> some View {
         if trail, let art = TomoArt.item("tomo-shooting-star") {
             // The drawing is 472 x 180 with the head's center at (416, 108).
             let w = size * 1.5 * 472 / 108, h = w * 180 / 472
             Image(art).resizable().frame(width: w, height: h)
                 .offset(x: w * (0.5 - 416.4 / 472), y: h * (0.5 - 107.7 / 180))
         } else if !trail, let art = TomoArt.item("tomo-star-fallen") {
+            // Caught or falling, it's paper like everything on the ground;
+            // a shooting star across the sky stays plain light.
             Image(art).resizable().scaledToFit().frame(width: size * 1.5, height: size * 1.9)
+                .modifier(TomoPaperCut(edge: paper ? 2 : 0))
         } else {
             HStack(spacing: -4) {
                 if trail {
@@ -1793,7 +1819,9 @@ private struct PulsingStar: View {
         let glow = (sin(phase) + 1) / 2
         Group {
             if let art = TomoArt.item("tomo-star-fallen") {
+                // Paper Cut on the star itself; its glow still spreads out around it.
                 Image(art).resizable().scaledToFit().frame(width: 60, height: 60)
+                    .modifier(TomoPaperCut(edge: 2))
             } else {
                 Image(systemName: "star.fill").font(.system(size: 34)).foregroundStyle(.yellow)
             }
@@ -1975,6 +2003,7 @@ struct TomoFrog: View {
             if let frog = TomoArt.item("tomo-healing-frog") {
                 Image(frog).resizable().scaledToFit()
                     .frame(width: side, height: side)
+                    .modifier(TomoPaperCut(edge: petSize * 0.012))     // the frog is paper; its cloud isn't
                     .scaleEffect(x: facingRight ? -scale : scale, y: scale)
                     .opacity(fade)
                     .position(x: pos.x, y: pos.y - hop)

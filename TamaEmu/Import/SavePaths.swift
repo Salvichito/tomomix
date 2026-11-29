@@ -169,7 +169,10 @@ struct SavePaths {
         // TomomixStore). Only its own backups may include it: it isn't
         // per-device, so any other device copying it would later restore
         // it over the tomomix.
-        if device.family == .tomomix { return [TomomixStore.saveURL] }
+        // Its album rides along, but restoring merges it rather than
+        // replacing it (TomomixViewModel.restoreBackup), so the album
+        // never loses anyone.
+        if device.family == .tomomix { return [TomomixStore.saveURL, TomomixAlbum.url] }
         return [liveFlashPath, stateFilePath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath]
     }
 
