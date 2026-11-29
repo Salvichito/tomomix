@@ -60,6 +60,9 @@ struct SavePaths {
     /// t7EepromPath, the part the real toy keeps through a battery change.
     var v3EepromPath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("v3eeprom") }
 
+    /// A phone game's own save: its record store (`j2me_save`'s format).
+    var j2meSavePath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("j2me") }
+
     func ensureDirectoriesExist() throws {
         try FileManager.default.createDirectory(at: romsDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: savesDir, withIntermediateDirectories: true)
@@ -139,7 +142,7 @@ struct SavePaths {
     /// wrong device was picked at import time and the data underneath it is
     /// simply wrong, not something worth keeping.
     func deleteAll() {
-        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath] {
+        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath] {
             try? FileManager.default.removeItem(at: url)
         }
         try? FileManager.default.removeItem(at: backupsDir)
@@ -173,7 +176,7 @@ struct SavePaths {
         // replacing it (TomomixViewModel.restoreBackup), so the album
         // never loses anyone.
         if device.family == .tomomix { return [TomomixStore.saveURL, TomomixAlbum.url] }
-        return [liveFlashPath, stateFilePath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath]
+        return [liveFlashPath, stateFilePath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath]
     }
 
     private var backupsDir: URL {

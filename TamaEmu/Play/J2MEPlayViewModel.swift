@@ -1,0 +1,211 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+import Observation
+import TamaCore
+
+/// One phone game's page (Tamagotchi Monster). Simpler than the toys'
+/// view models: the game reads the real clock itself when it starts, so
+/// there is nothing to catch up, and its only save is its record store.
+@MainActor
+@Observable
+final class J2MEPlayViewModel: SaveBackupHost {
+    let selectedDevice: TamaDevice
+    private(set) var screen: J2MEScreen?
+    private(set) var errorMessage: String?
+    private(set) var isLoading = false
+    private(set) var isPaused: Bool
+    let isFastForwarding = false
+    let linkPeerName: String? = nil
+
+    private var engine: J2MEEngine?
+    private var holdsGate = false
+    private var startGeneration = 0
+    @ObservationIgnored private var lastWidgetFrame = Date.distantPast
+
+    init(device: TamaDevice) {
+        selectedDevice = device
+        isPaused = DevicePauseState.isPaused(device)
+    }
+
+    static func removeDeviceData(_ device: TamaDevice) {
+        SavePaths(device: device).deleteAll()
+        DevicePauseState.clear(device)
+    }
+
+    func resumeIfNeeded() {
+        guard engine == nil, !isLoading else { return }
+        guard !isPaused else { showSavedScreen(); return }
+        startEngine()
+    }
+
+    func togglePause() {
+        isPaused.toggle()
+        DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        if isPaused { stopEngine() } else { startEngine() }
+    }
+
+    func pressButton(_ button: InputController.Button) { engine?.input.press(button) }
+    func releaseButton(_ button: InputController.Button) { engine?.input.release(button) }
+
+    /// The phone's soft keys (their labels sit in the screen's bottom corners).
+    func tapSoftKey(left: Bool) {
+        let b: InputController.Button = left ? .tap : .k10
+        engine?.input.press(b)
+        engine?.input.release(b)
+    }
+
+    /// The paused page shows the last picture (the game only draws while running).
+    private func showSavedScreen() {
+        guard screen == nil,
+              let url = WidgetSharedState.latestFramePath(for: selectedDevice),
+              let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(src, 0, nil),
+              image.width == J2MEScreen.width, image.height == J2MEScreen.height else { return }
+        screen = J2MEScreen(image: image, cropped: Self.deviceShowing(image), seq: 0)
+    }
+
+    private static func deviceShowing(_ image: CGImage) -> Bool {
+        var px = [UInt32](repeating: 0, count: J2MEScreen.width * J2MEScreen.height)
+        guard let ctx = CGContext(data: &px, width: J2MEScreen.width, height: J2MEScreen.height, bitsPerComponent: 8,
+                                  bytesPerRow: J2MEScreen.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
+        else { return false }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: J2MEScreen.width, height: J2MEScreen.height))
+        return J2MEEngine.deviceShowing(px)
+    }
+
+    private func startEngine() {
+        let device = selectedDevice
+        let paths = SavePaths(device: device)
+        guard let jar = try? Data(contentsOf: paths.importedROMPath) else {
+            errorMessage = "Couldn't read this game's file."
+            return
+        }
+        startGeneration += 1
+        let generation = startGeneration
+        let gate = EngineGate.gate(for: device)
+        isLoading = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let held = gate.acquire(timeout: 15)
+            let save = try? Data(contentsOf: paths.j2meSavePath)
+            await MainActor.run {
+                guard let self, self.startGeneration == generation else { if held { gate.release() }; return }
+                let newEngine = J2MEEngine(onFrame: { [weak self] screen in
+                    self?.screen = screen
+                    self?.publishWidgetFrameIfDue()
+                })
+                if let why = newEngine.start(jar: jar, save: save) {
+                    if held { gate.release() }
+                    self.errorMessage = why
+                    self.isLoading = false
+                    return
+                }
+                self.holdsGate = held
+                self.engine = newEngine
+                self.errorMessage = nil
+                self.isLoading = false
+            }
+        }
+    }
+
+    func stopEngine() {
+        startGeneration += 1
+        isLoading = false
+        guard let engine else { return }
+        engine.stop()
+        publishWidgetFrame()
+        let paths = SavePaths(device: selectedDevice)
+        try? paths.ensureDirectoriesExist()
+        if let data = engine.save() { try? data.write(to: paths.j2meSavePath, options: .atomic) }
+        engine.release()
+        paths.makeBackup(reason: .automatic)
+        self.engine = nil
+        if holdsGate {
+            holdsGate = false
+            EngineGate.gate(for: selectedDevice).release()
+        }
+    }
+
+    func restartTama() {
+        stopEngine()
+        SavePaths(device: selectedDevice).makeBackup(reason: .beforeRestart)
+        unpauseQuietly()
+        startEngine()
+    }
+
+    private func unpauseQuietly() {
+        guard isPaused else { return }
+        isPaused = false
+        DevicePauseState.setPaused(false, for: selectedDevice)
+    }
+
+    // MARK: - Saves
+
+    func backupNow() {
+        let running = engine != nil
+        if running { stopEngine() }
+        SavePaths(device: selectedDevice).makeBackup(reason: .manual)
+        if running { startEngine() }
+    }
+
+    func restoreBackup(_ backup: SaveBackup) throws {
+        stopEngine()
+        try SavePaths(device: selectedDevice).restore(backup)
+        unpauseQuietly()
+        startEngine()
+    }
+
+    /// The record store as a file to keep or move.
+    func prepareExportURL() -> URL? {
+        let running = engine != nil
+        if running { stopEngine() }
+        defer { if running { startEngine() } }
+        let paths = SavePaths(device: selectedDevice)
+        guard let data = try? Data(contentsOf: paths.j2meSavePath) else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SaveExport", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("\(selectedDevice.title) save").appendingPathExtension("j2me")
+        return (try? data.write(to: url, options: .atomic)) != nil ? url : nil
+    }
+
+    func importSave(from url: URL) throws {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        guard data.count >= 8, data.prefix(4) == Data("RMS1".utf8) else {
+            throw NSError(domain: "J2ME", code: 1, userInfo: [NSLocalizedDescriptionKey: "This isn't a save from this game."])
+        }
+        stopEngine()
+        unpauseQuietly()
+        defer { startEngine() }
+        let paths = SavePaths(device: selectedDevice)
+        try paths.ensureDirectoriesExist()
+        paths.makeBackup(reason: .beforeImport)
+        try data.write(to: paths.j2meSavePath, options: .atomic)
+    }
+
+    // MARK: - Pictures
+
+    func screenshot() -> CGImage? { screen?.shownImage }
+
+    func publishWidgetFrame() {
+        lastWidgetFrame = Date()
+        guard let image = screen?.image else { return }
+        WidgetSharedState.publish(image: image, device: selectedDevice)
+    }
+
+    private func publishWidgetFrameIfDue() {
+        if Date().timeIntervalSince(lastWidgetFrame) > TomomixViewModel.widgetFrameInterval { publishWidgetFrame() }
+    }
+}
+
+extension J2MEPlayViewModel: ScreenRecordable {
+    var audioFormat: AVAudioFormat? { engine?.audioFormat }
+    func installRecordingTap(format: AVAudioFormat, bufferSize: AVAudioFrameCount, block: @escaping AVAudioNodeTapBlock) {
+        engine?.installRecordingTap(format: format, bufferSize: bufferSize, block: block)
+    }
+    func removeRecordingTap() { engine?.removeRecordingTap() }
+    func recordingFrame(side: CGFloat) -> CGImage? { screen?.shownImage }
+}

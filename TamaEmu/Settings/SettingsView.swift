@@ -9,6 +9,7 @@ enum SettingsTarget {
     case t7(T7PlayViewModel)
     case t18(T18PlayViewModel)
     case v3(V3PlayViewModel)
+    case j2me(J2MEPlayViewModel)
     case tomomix(TomomixViewModel)
 
     var backupHost: SaveBackupHost {
@@ -18,6 +19,7 @@ enum SettingsTarget {
         case .t7(let vm): vm
         case .t18(let vm): vm
         case .v3(let vm): vm
+        case .j2me(let vm): vm
         case .tomomix(let model): model
         }
     }
@@ -37,6 +39,7 @@ enum SettingsTarget {
         case .t7(let vm): vm.prepareExportURL()
         case .t18(let vm): vm.prepareExportURL()
         case .v3(let vm): vm.prepareExportURL()
+        case .j2me(let vm): vm.prepareExportURL()
         case .tomomix(let model): model.prepareExportURL()
         case .firstGen(let vm): vm.prepareExportURL()
         }
@@ -48,6 +51,7 @@ enum SettingsTarget {
         case .t7(let vm): try vm.importSave(from: url)
         case .t18(let vm): try vm.importSave(from: url)
         case .v3(let vm): try vm.importSave(from: url)
+        case .j2me(let vm): try vm.importSave(from: url)
         case .tomomix(let model): try model.importSave(from: url)
         case .firstGen(let vm): try vm.importSave(from: url)
         }
@@ -60,6 +64,7 @@ enum SettingsTarget {
         case .t7(let vm): vm.restartTama()
         case .t18(let vm): vm.restartTama()
         case .v3(let vm): vm.restartTama()
+        case .j2me(let vm): vm.restartTama()
         case .tomomix: break // its restart is "Send a New Shooting Star" in ⋯
         }
     }
@@ -73,6 +78,8 @@ enum SettingsTarget {
             "Like taking the battery out and back in: this model keeps everything in memory, so the game starts over from the beginning. What's there now is kept in Backups, so you can undo this."
         case .t7:
             "Like pressing the toy's reset button. What's there now is kept in Backups, so you can undo this."
+        case .j2me:
+            "Closes the game and opens it again, like restarting it on the phone. Its own save is kept."
         case .v3:
             "Like taking the battery out and back in: the game's own save is kept, and it starts again from it. What's there now is kept in Backups, so you can undo this."
         case .t18:
@@ -348,7 +355,7 @@ struct SettingsView: View {
     private var supportsOwnerName: Bool {
         switch target {
         case .color, .t7, .t18, .v3: OwnerName.supports(device.id)
-        case .firstGen, .tomomix: false
+        case .firstGen, .tomomix, .j2me: false
         }
     }
 
@@ -363,7 +370,7 @@ struct SettingsView: View {
             case .t7(let vm): vm.setOwnerName(bytes)
             case .t18(let vm): vm.setOwnerName(bytes)
             case .v3(let vm): vm.setOwnerName(bytes)
-            case .firstGen, .tomomix: break
+            case .firstGen, .tomomix, .j2me: break
             }
             showToastAfterPrompt("Name set. \(device.title) will use it from now on.")
         }

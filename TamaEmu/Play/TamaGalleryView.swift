@@ -77,6 +77,7 @@ struct TamaGalleryView: View {
         case .t7: .t7(gallery.t7ViewModel(for: device))
         case .t18: .t18(gallery.t18ViewModel(for: device))
         case .v3: .v3(gallery.v3ViewModel(for: device))
+        case .j2me: .j2me(gallery.j2meViewModel(for: device))
         case .tomomix: .tomomix(gallery.tomomixViewModel())
         }
     }
@@ -91,6 +92,12 @@ struct TamaGalleryView: View {
     private var selectedV3ViewModel: V3PlayViewModel? {
         guard let device = selectedDevice, device.family == .v3 else { return nil }
         return gallery.v3ViewModel(for: device)
+    }
+
+    /// A phone game's page view model.
+    private var selectedJ2MEViewModel: J2MEPlayViewModel? {
+        guard let device = selectedDevice, device.family == .j2me else { return nil }
+        return gallery.j2meViewModel(for: device)
     }
 
     private var selectedTomomix: TomomixViewModel? {
@@ -196,6 +203,8 @@ struct TamaGalleryView: View {
                 viewModel: gallery.v3ViewModel(for: device),
                 ambientBackgroundEnabled: purchases.isPremium
             )
+        case .j2me:
+            J2MEPageView(viewModel: gallery.j2meViewModel(for: device))
         case .tomomix:
             TomomixPageView(model: gallery.tomomixViewModel(), ambientBackgroundEnabled: true)
         }
@@ -451,6 +460,20 @@ struct TamaGalleryView: View {
             ToolbarSpacer(.fixed, placement: .bottomBar)
             translateItem(isTranslating: viewModel.isTranslating) { viewModel.translateNow() }
         }
+    }
+
+    @ToolbarContentBuilder
+    private func j2meToolbarContent(viewModel: J2MEPlayViewModel) -> some ToolbarContent {
+        topBar {
+            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            Button {
+                viewModel.tapSoftKey(left: true)
+            } label: {
+                Label("Game Menu", systemImage: "list.bullet")
+            }
+            .disabled(viewModel.isPaused)
+        }
+        captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
 
     @ToolbarContentBuilder
@@ -858,6 +881,8 @@ struct TamaGalleryView: View {
                     t18ToolbarContent(viewModel: viewModel)
                 } else if let viewModel = selectedV3ViewModel {
                     v3ToolbarContent(viewModel: viewModel)
+                } else if let viewModel = selectedJ2MEViewModel {
+                    j2meToolbarContent(viewModel: viewModel)
                 }
             }
     }

@@ -200,3 +200,24 @@ void j2me_pause(void) { if (vm) call_void(vm->midlet, "pauseApp", "()V", 0, fals
 void j2me_resume(void) { if (vm) call_void(vm->midlet, "startApp", "()V", 0, false); }
 const char *j2me_error(void) { return vm ? vm->error : "not started"; }
 uint64_t j2me_instructions(void) { return vm_steps; }
+
+int j2me_manifest_value(const uint8_t *jar, uint32_t len, const char *key, char *out, int cap) {
+    uint32_t ml = 0;
+    uint8_t *mf = zip_read(jar, len, "META-INF/MANIFEST.MF", &ml);
+    if (!mf) return -1;
+    size_t kl = strlen(key);
+    int found = -1;
+    for (uint32_t i = 0; i + kl + 1 < ml; i++) {
+        if ((i == 0 || mf[i - 1] == '\n') && !memcmp(mf + i, key, kl) && mf[i + kl] == ':') {
+            uint32_t p = i + (uint32_t)kl + 1;
+            while (p < ml && mf[p] == ' ') p++;
+            int n = 0;
+            while (p < ml && mf[p] != '\r' && mf[p] != '\n' && n < cap - 1) out[n++] = (char)mf[p++];
+            out[n] = 0;
+            found = n;
+            break;
+        }
+    }
+    free(mf);
+    return found;
+}

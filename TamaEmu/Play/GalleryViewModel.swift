@@ -18,6 +18,7 @@ extension V1PlayViewModel: EngineLifecycle {}
 extension T7PlayViewModel: EngineLifecycle {}
 extension T18PlayViewModel: EngineLifecycle {}
 extension V3PlayViewModel: EngineLifecycle {}
+extension J2MEPlayViewModel: EngineLifecycle {}
 extension TomomixViewModel: EngineLifecycle {}
 
 /// Owns the set of owned Tamas and one cached view-model per device —
@@ -44,6 +45,7 @@ final class GalleryViewModel {
     private var t7ViewModels: [TamaDevice.ID: T7PlayViewModel] = [:]
     private var t18ViewModels: [TamaDevice.ID: T18PlayViewModel] = [:]
     private var v3ViewModels: [TamaDevice.ID: V3PlayViewModel] = [:]
+    private var j2meViewModels: [TamaDevice.ID: J2MEPlayViewModel] = [:]
     /// There's only ever one tomomix.
     private var tomomix: TomomixViewModel?
 
@@ -131,6 +133,13 @@ final class GalleryViewModel {
         return vm
     }
 
+    func j2meViewModel(for device: TamaDevice) -> J2MEPlayViewModel {
+        if let existing = j2meViewModels[device.id] { return existing }
+        let vm = J2MEPlayViewModel(device: device)
+        j2meViewModels[device.id] = vm
+        return vm
+    }
+
     func v3ViewModel(for device: TamaDevice) -> V3PlayViewModel {
         if let existing = v3ViewModels[device.id] { return existing }
         let vm = V3PlayViewModel(device: device)
@@ -146,6 +155,7 @@ final class GalleryViewModel {
         (viewModels[id] as EngineLifecycle?) ?? (v1ViewModels[id] as EngineLifecycle?) ?? (t7ViewModels[id] as EngineLifecycle?)
             ?? (t18ViewModels[id] as EngineLifecycle?)
             ?? (v3ViewModels[id] as EngineLifecycle?)
+            ?? (j2meViewModels[id] as EngineLifecycle?)
             ?? (id == DeviceCatalog.tomomix.id ? tomomix : nil)
     }
 
@@ -158,6 +168,7 @@ final class GalleryViewModel {
         case .t7: return t7ViewModel(for: device)
         case .t18: return t18ViewModel(for: device)
         case .v3: return v3ViewModel(for: device)
+        case .j2me: return j2meViewModel(for: device)
         case .tomomix: return tomomixViewModel()
         }
     }
@@ -177,6 +188,7 @@ final class GalleryViewModel {
         case .t7: page = t7ViewModel(for: device)
         case .t18: page = t18ViewModel(for: device)
         case .v3: page = v3ViewModel(for: device)
+        case .j2me: page = j2meViewModel(for: device)
         case .tomomix: page = tomomixViewModel()
         }
         page.resumeIfNeeded()
@@ -218,6 +230,7 @@ final class GalleryViewModel {
         t7ViewModels[device.id] = nil
         t18ViewModels[device.id] = nil
         v3ViewModels[device.id] = nil
+        j2meViewModels[device.id] = nil
         if !ownedDevices.contains(where: { $0.id == device.id }) {
             ownedDevices.append(device)
         }
@@ -242,6 +255,7 @@ final class GalleryViewModel {
         case .t7: T7PlayViewModel.removeDeviceData(device)
         case .t18: T18PlayViewModel.removeDeviceData(device)
         case .v3: V3PlayViewModel.removeDeviceData(device)
+        case .j2me: J2MEPlayViewModel.removeDeviceData(device)
         case .tomomix:
             TomomixStore.remove()
             TomomixStore.removedByPlayer = true
@@ -253,6 +267,7 @@ final class GalleryViewModel {
         t7ViewModels[device.id] = nil
         t18ViewModels[device.id] = nil
         v3ViewModels[device.id] = nil
+        j2meViewModels[device.id] = nil
         ownedDevices.removeAll { $0.id == device.id }
         WidgetSharedState.publishOwnedDevices(ownedDevices)
         if selectedPage == device.id {

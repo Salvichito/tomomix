@@ -13,6 +13,9 @@ public enum TamaDeviceFamily: Hashable, Sendable {
     case t18
     /// Tamagotchi Connection V3 (V3Emu, via V3EmuCore).
     case v3
+    /// Old-phone Java games (.jar), played by the J2ME core
+    /// (Packages/J2MECore). The player supplies the .jar.
+    case j2me
     /// Tomomix, the built-in original pet: no ROM, no emulator core. Its
     /// rules live in the app (TamaEmu/Tomomix), not in this package.
     case tomomix
@@ -140,6 +143,13 @@ private let t18CodeFingerprints: [UInt64: String] = [
     0xEA18_7BF0_CBFA_04F3: "meets-fantasy",     // JP v047
 ]
 
+/// Phone games (.jar), told apart by their manifest's MIDlet-Name, not by
+/// size (a .jar's size says nothing); see `j2meDevice(forMIDletName:)`.
+private let j2meDevices: [TamaDevice] = [
+    TamaDevice(id: "tamagotchi-monster", title: "Tamagotchi Monster", romSize: 0, family: .j2me),
+]
+private let j2meNames: [String: String] = ["Tamagotchi Monster": "tamagotchi-monster"]
+
 /// Tamagotchi Connection V3 (V3Emu, via V3EmuCore). The only 512 KB ROM
 /// in this catalog, so its size alone names it; `isV3Firmware` checks
 /// the reset vector too.
@@ -165,6 +175,7 @@ public enum DeviceCatalog {
         }
         result.append(contentsOf: t18Devices)
         result.append(contentsOf: v3Devices)
+        result.append(contentsOf: j2meDevices)
         return result
     }
 
@@ -183,6 +194,9 @@ public enum DeviceCatalog {
         }
         if let v3 = v3Devices.first(where: { $0.id == name }) {
             return v3
+        }
+        if let game = j2meDevices.first(where: { $0.id == name }) {
+            return game
         }
         guard let p = device_find(name) else { return nil }
         return TamaDevice(profile: p)
@@ -235,6 +249,11 @@ public enum DeviceCatalog {
         let at = rom.startIndex + 0x7FFC
         let reset = Int(rom[at]) | Int(rom[at + 1]) << 8
         return reset >= 0xC000 && reset < 0xFFFA
+    }
+
+    /// The phone game a .jar's MIDlet-Name belongs to, or nil if unknown.
+    public static func j2meDevice(forMIDletName name: String) -> TamaDevice? {
+        j2meNames[name].flatMap { id in j2meDevices.first { $0.id == id } }
     }
 
     public static func defaultDevice() -> TamaDevice {

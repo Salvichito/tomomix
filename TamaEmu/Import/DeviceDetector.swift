@@ -34,6 +34,13 @@ enum DeviceDetector {
     }
 
     static func detect(size: Int, rom: Data?, in devices: [TamaDevice]) -> Result {
+        // A phone game (.jar): named by its manifest, never by size.
+        if let rom, rom.prefix(2) == Data("PK".utf8), let name = J2MEEngine.midletName(rom) {
+            if let game = DeviceCatalog.j2meDevice(forMIDletName: name), devices.contains(game) {
+                return Result(candidates: [game], isCertain: true)
+            }
+            return Result(candidates: [], isCertain: false)
+        }
         var bySize = candidates(forFileSize: size, in: devices)
         // Meets/On firmwares are 8 MB too, but carry their own header, so
         // they're told apart from the color Tamas before anything else.

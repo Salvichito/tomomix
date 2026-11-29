@@ -296,6 +296,11 @@ enum BackgroundRefresh {
             return V3EmulatorEngine.peekScreen(romData: romData, eepromData: result.eeprom ?? savedEeprom, state: result.state)
                 .map { .v3(device, $0) }
 
+        case .j2me:
+            // A phone game reads the real clock when it starts: nothing to
+            // catch up in the background.
+            return nil
+
         case .tomomix:
             // No emulator: the rules engine plays the missed minutes in
             // milliseconds, so there's no budget to worry about. Its calls
@@ -352,6 +357,7 @@ final class EngineGate: @unchecked Sendable {
         case .t7: key = "t7"
         case .t18: key = "t18"
         case .v3: key = "v3"
+        case .j2me: key = "j2me"
         case .tomomix: key = "tomomix"
         }
         registryLock.lock(); defer { registryLock.unlock() }

@@ -50,5 +50,8 @@ bool j2me_exited(void);         /* the game called notifyDestroyed */
 void j2me_pause(void);          /* pauseApp */
 void j2me_resume(void);         /* startApp again */
 const char *j2me_error(void);
+/* A manifest value (e.g. "MIDlet-Name") of a .jar, without starting it.
+ * Returns its length, or -1 if the bytes aren't a phone game. */
+int j2me_manifest_value(const uint8_t *jar, uint32_t len, const char *key, char *out, int cap);
 uint64_t j2me_instructions(void);
 #endif
