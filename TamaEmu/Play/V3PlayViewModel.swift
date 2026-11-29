@@ -26,6 +26,12 @@ final class V3PlayViewModel: SaveBackupHost {
 
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: V3EmulatorEngine?
+    /// Who this Tama is connected to (NearbyLinkSession / Game Center),
+    /// for the badge on its page; nil when not connected.
+    private(set) var linkPeerName: String?
+    /// Kept here, not only on the engine: the engine is rebuilt every time
+    /// the page comes back, and the connection should survive that.
+    private var linkPort: LinkPort?
     private var recordingFrameCache: (state: V3ScreenState, image: CGImage)?
     private var startGeneration = 0
     private var loadCancel: CancelFlag?
@@ -84,6 +90,14 @@ final class V3PlayViewModel: SaveBackupHost {
         guard engine != nil, !isPaused else { return }
         stopEngine()
         startEngine(discardingGap: true, syncClock: true)
+    }
+
+    /// Plugs this Tama's infrared into a connection to another V3, or
+    /// unplugs it (nil). Same as T7PlayViewModel.setLink.
+    func setLink(port: LinkPort?, peerName: String?) {
+        linkPort = port
+        linkPeerName = port == nil ? nil : peerName
+        engine?.setLinkPort(port)
     }
 
     func beginFastForward() {
@@ -371,6 +385,7 @@ final class V3PlayViewModel: SaveBackupHost {
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
+                newEngine.setLinkPort(self.linkPort)
                 if let points = self.pointsAwaitingEngine {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil

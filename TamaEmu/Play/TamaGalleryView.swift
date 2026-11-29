@@ -458,6 +458,7 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton
+            nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
@@ -711,6 +712,8 @@ struct TamaGalleryView: View {
                         NearbyLinkView(session: nearbyLink, online: onlineLink, device: device) { linkedDevice, port, peerName in
                             if linkedDevice.family == .t7 {
                                 gallery.t7ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
+                            } else if linkedDevice.family == .v3 {
+                                gallery.v3ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             } else {
                                 gallery.viewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             }

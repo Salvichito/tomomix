@@ -64,6 +64,13 @@ bool ios_v3_clock_running(void);
 /* -1s if the clock was never set. */
 void ios_v3_get_time(int out5[5]);   /* month, day, hour, minute, second */
 
+/* Infrared link (Connection). The core turns the bytes the game sends into
+ * whole bytes and plays received bytes back to it as pulses; callers move
+ * them between two toys once per frame (LinkPort). take returns how many
+ * bytes were taken (up to max). */
+void ios_v3_link_give(const uint8_t *bytes, uint32_t n);
+uint32_t ios_v3_link_take(uint8_t *out, uint32_t max);
+
 /* Gotchi Points (BCD at 0x154/0x155, 0-9999). */
 int ios_v3_get_points(void);
 void ios_v3_set_points(int value);

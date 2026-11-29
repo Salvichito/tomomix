@@ -87,6 +87,59 @@ final class V3EmulatorEngine {
     private var pendingNav: UInt8?
     private var nav = icon_nav_t()
 
+    // MARK: - Connecting to another V3
+
+    /// Set from the main thread (V3PlayViewModel), read once per frame by
+    /// the stepping thread, as in T7EmulatorEngine.
+    private let linkLock = NSLock()
+    private var requestedLinkPort: LinkPort?
+    /// Stepping thread only.
+    private var attachedLinkPort: LinkPort?
+    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+
+    /// Wires this Tama's infrared to `port` (nil unplugs it). Takes effect
+    /// at the next frame. Safe from any thread, also before start().
+    /// The core hands over the bytes the game sent each frame and plays
+    /// the other side's back to it; LinkPort keeps the two in step.
+    func setLinkPort(_ port: LinkPort?) {
+        linkLock.lock(); requestedLinkPort = port; linkLock.unlock()
+    }
+
+    /// Before the frame's stepping. False if a stop came while waiting.
+    private func deliverLinkInput() -> Bool {
+        linkLock.lock(); let requested = requestedLinkPort; linkLock.unlock()
+        attachedLinkPort = requested
+        guard let port = attachedLinkPort else { return true }
+        let started = DispatchTime.now().uptimeNanoseconds
+        while true {
+            switch port.nextStep() {
+            case .run(let data):
+                if !data.isEmpty {
+                    data.withUnsafeBytes { raw in
+                        ios_v3_link_give(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+                    }
+                }
+                return true
+            case .wait:
+                stopLock.lock(); let stop = shouldStop; stopLock.unlock()
+                if stop { return false }
+                if DispatchTime.now().uptimeNanoseconds &- started > Self.linkWaitLimitNanos {
+                    port.giveUpWaiting()
+                    return true
+                }
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+        }
+    }
+
+    /// After the frame's stepping: what the game sent, if anything.
+    private func collectLinkOutput() {
+        var bytes = [UInt8](repeating: 0, count: 64)
+        let n = Int(ios_v3_link_take(&bytes, 64))
+        guard let port = attachedLinkPort else { return }
+        port.finishFrame(n > 0 ? Data(bytes[0..<n]) : Data())
+    }
+
     /// The core's own 1 ms sound timeline (ios_v3_compat.c), rendered as a
     /// square wave. toneProvider only says whether anything is playing, so
     /// the audio engine can sleep while the Tama is quiet.
@@ -291,8 +344,10 @@ final class V3EmulatorEngine {
             pointsLock.lock(); let points = pendingPoints; pendingPoints = nil; pointsLock.unlock()
             if let points { ios_v3_set_points(Int32(points)) }
 
+            if !deliverLinkInput() { break }
             ios_v3_run_us(16_667)
             liveFramesStepped += 1
+            collectLinkOutput()
             if fast {
                 ios_v3_run_us(16_667)
                 liveFramesStepped += 1

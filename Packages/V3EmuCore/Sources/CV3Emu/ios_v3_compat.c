@@ -169,6 +169,15 @@ uint32_t ios_v3_get_frame(uint8_t *dots, uint8_t *icons) {
     return g_seq;
 }
 
+/* ---- infrared link ---- */
+void ios_v3_link_give(const uint8_t *bytes, uint32_t n) {
+    if (g_rom && bytes && n) v3_ir_rx(bytes, (int)(n > 64 ? 64 : n));
+}
+uint32_t ios_v3_link_take(uint8_t *out, uint32_t max) {
+    if (!g_rom || !out || !max) return 0;
+    return (uint32_t)v3_ir_tx(out, (int)(max > 64 ? 64 : max));
+}
+
 /* ---- clock and points (RAM addresses from upstream main.c) ---- */
 static uint8_t *ram(uint32_t a) { return v3_ram() + (a - 0x40u); }
 

@@ -207,7 +207,7 @@ final class OnlineLinkSession: NSObject {
         peerDeviceID = theirDevice
         peerName = name
 
-        let port = LinkPort()
+        let port = LinkPort(window: LinkPort.window(for: device.id))
         let tag = Self.infraredMessage
         port.setSendHandler { [match] data in
             var message = Data([tag])

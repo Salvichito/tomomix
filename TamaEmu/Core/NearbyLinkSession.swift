@@ -92,6 +92,9 @@ final class NearbyLinkSession: NSObject {
     /// (headless, 2026-11-26); "OTHERS" (other toys) is not tried.
     private static let linkablePairs: [Set<String>] = [
         ["tamago"],
+        // Connection V3 (2026-11-28, headless): a shared GAME runs to its
+        // WIN/LOSE screen with up to 3 frames of delay.
+        ["connection-v3"],
         ["plus-color"],
         ["id"],
         ["idl"],
@@ -220,7 +223,7 @@ final class NearbyLinkSession: NSObject {
         pendingInvitation = nil
         incomingInviteName = nil
 
-        let port = LinkPort()
+        let port = LinkPort(window: LinkPort.window(for: device?.id ?? ""))
         let tag = Self.infraredMessage
         port.setSendHandler { [session] data in
             var message = Data([tag])

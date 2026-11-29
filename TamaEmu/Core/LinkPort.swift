@@ -63,7 +63,19 @@ final class LinkPort: @unchecked Sendable {
     /// the firmware tolerates; the link runs at full speed as long as a
     /// message and its confirmation make the round trip in about that
     /// long, and proportionally slower beyond.
-    private static let window: UInt32 = 3
+    private let window: UInt32
+
+    /// `window`: see `window(for:)`.
+    init(window: UInt32 = 3) {
+        self.window = max(1, window)
+    }
+
+    /// Three frames suits every model but the Connection V3, which gives
+    /// up when an answer is 4 frames late (measured headless 2026-11-28:
+    /// 3 frames of delay completes a game, 4 doesn't), so it gets 2.
+    static func window(for deviceID: String) -> UInt32 {
+        deviceID == "connection-v3" ? 2 : 3
+    }
     /// Silence, in frames, after which the conversation counts as over (2
     /// s; the Tamas resend about once a second while they are trying).
     private static let quietToStop = 120
@@ -90,7 +102,7 @@ final class LinkPort: @unchecked Sendable {
     func nextStep() -> Step {
         lock.lock()
         guard talking else { lock.unlock(); return .run(Data()) }
-        if sent &- confirmedByPeer >= Self.window || waiting.isEmpty {
+        if sent &- confirmedByPeer >= window || waiting.isEmpty {
             let confirm = confirmationIfNeeded()
             let handler = sendHandler
             lock.unlock()

@@ -267,6 +267,12 @@ struct NearbyLinkView: View {
                 "Choose TAMA-GO with B, then GAME or VISIT (press A to move to VISIT) with B. Both of you pick the same one.",
                 "When both screens show STAND BY, one of you presses B. For a visit, that Tama is the one who goes.",
             ]
+        case "connection-v3":
+            return [
+                "Close this sheet. On both Tamas, press A until the connection icon (the fifth one, top right) is lit, then press B.",
+                "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one.",
+                "When both screens show STANDBY, one of you presses B.",
+            ]
         case "id", "id-melody":
             return [open, "Choose たまごっちiD, the first option, with B.", start]
         case "idl":
