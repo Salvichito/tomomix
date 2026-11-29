@@ -49,11 +49,18 @@ void ios_v3_sound_capture(bool on);
 void ios_v3_sound_speed(uint32_t k);
 uint32_t ios_v3_sound_pull(int16_t *out, uint32_t n, uint32_t target);
 bool ios_v3_sound_busy(void);
+/* Drops all but the newest `keep` buffered samples (audio restarted). */
+void ios_v3_sound_skip_to(uint32_t keep);
+/* The attention icon (icon 9) is lit: the Tama is calling. */
+bool ios_v3_attention(void);
 
 /* The toy's clock: written only once it runs (the game sets it at setup;
  * hour 0 means never set), as upstream's Paradise program does. True if
  * written. hour 0-23. */
 bool ios_v3_set_time(int month, int day, int hour, int minute, int second);
+/* The game has started its clock (hour 1-12 at 0x85). It only does once
+ * the time is set in its setup; until then the clock stands. */
+bool ios_v3_clock_running(void);
 /* -1s if the clock was never set. */
 void ios_v3_get_time(int out5[5]);   /* month, day, hour, minute, second */
 

@@ -11,6 +11,8 @@ public enum TamaDeviceFamily: Hashable, Sendable {
     case t7
     /// Tamagotchi Meets / On (T18Emu, via T18EmuCore).
     case t18
+    /// Tamagotchi Connection V3 (V3Emu, via V3EmuCore).
+    case v3
     /// Tomomix, the built-in original pet: no ROM, no emulator core. Its
     /// rules live in the app (TamaEmu/Tomomix), not in this package.
     case tomomix
@@ -138,6 +140,13 @@ private let t18CodeFingerprints: [UInt64: String] = [
     0xEA18_7BF0_CBFA_04F3: "meets-fantasy",     // JP v047
 ]
 
+/// Tamagotchi Connection V3 (V3Emu, via V3EmuCore). The only 512 KB ROM
+/// in this catalog, so its size alone names it; `isV3Firmware` checks
+/// the reset vector too.
+private let v3Devices: [TamaDevice] = [
+    TamaDevice(id: "connection-v3", title: "Tamagotchi Connection V3", romSize: 0x80000, family: .v3),
+]
+
 public enum DeviceCatalog {
     /// The built-in pet. Not part of `all()`, which lists devices a ROM
     /// can be imported for.
@@ -155,6 +164,7 @@ public enum DeviceCatalog {
             result.append(contentsOf: t7Devices)
         }
         result.append(contentsOf: t18Devices)
+        result.append(contentsOf: v3Devices)
         return result
     }
 
@@ -170,6 +180,9 @@ public enum DeviceCatalog {
         }
         if let t18 = t18Devices.first(where: { $0.id == name }) {
             return t18
+        }
+        if let v3 = v3Devices.first(where: { $0.id == name }) {
+            return v3
         }
         guard let p = device_find(name) else { return nil }
         return TamaDevice(profile: p)
@@ -212,6 +225,16 @@ public enum DeviceCatalog {
             }
         }
         return t18CodeFingerprints[hash]
+    }
+
+    /// A 512 KB Connection V3 dump: the reset vector (last bytes of the
+    /// fixed bank, ROM 0x7FFC) points into that bank, 0xC000-0xFFF9. Same
+    /// test as ios_v3_is_firmware.
+    public static func isV3Firmware(_ rom: Data) -> Bool {
+        guard rom.count == 0x80000 else { return false }
+        let at = rom.startIndex + 0x7FFC
+        let reset = Int(rom[at]) | Int(rom[at + 1]) << 8
+        return reset >= 0xC000 && reset < 0xFFFA
     }
 
     public static func defaultDevice() -> TamaDevice {

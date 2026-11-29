@@ -39,6 +39,11 @@ statically-linked package under the same GPLv3 terms:
   [mameise/Paramix-Studio](https://github.com/mameise/Paramix-Studio) (Tamagotchi
   Meets / Tamagotchi On), under that repository's license, GPL-3.0-or-later. See
   [`Packages/T18EmuCore/CREDITS.md`](Packages/T18EmuCore/CREDITS.md).
+- [`Packages/V3EmuCore/`](Packages/V3EmuCore/) vendors V3Emu by mameise, from
+  [mameise/Paramix-Studio](https://github.com/mameise/Paramix-Studio) (Tamagotchi
+  Connection V3, itself ported from BrickEmuPy by azya52, CC0), under that
+  repository's license, GPL-3.0-or-later. See
+  [`Packages/V3EmuCore/CREDITS.md`](Packages/V3EmuCore/CREDITS.md).
 
 ## Bundled artwork
 

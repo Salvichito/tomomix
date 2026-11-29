@@ -1,0 +1,398 @@
+import AVFoundation
+import CTamaLib // icon_nav.c, the tap-an-icon shortcut shared with first-gen and T7
+import CV3Emu
+import Foundation
+
+/// A Tamagotchi Connection V3 (V3Emu) screen: the 32x30 dot matrix (1 =
+/// dark) and the 10 icons (0-4 top row, 5-9 bottom row, left to right).
+/// `seq` goes up whenever anything changed, so equal screens compare
+/// cheaply.
+struct V3ScreenState: Equatable {
+    var dots: [UInt8]
+    var icons: [UInt8]
+    var seq: UInt32
+
+    static let width = Int(IOS_V3_LCD_WIDTH)
+    static let height = Int(IOS_V3_LCD_HEIGHT)
+    static let iconCount = Int(IOS_V3_ICONS)
+    static let blank = V3ScreenState(
+        dots: Array(repeating: 0, count: width * height),
+        icons: Array(repeating: 0, count: iconCount),
+        seq: 0
+    )
+
+    func dot(_ x: Int, _ y: Int) -> Bool { dots[y * Self.width + x] != 0 }
+
+    static func == (a: V3ScreenState, b: V3ScreenState) -> Bool {
+        a.seq == b.seq && a.dots == b.dots && a.icons == b.icons
+    }
+}
+
+/// Driver for the V3Emu core (Tamagotchi Connection V3): runs it at a real
+/// 60 Hz cadence, forwards button input and plays its buzzer. Same shape
+/// as T7EmulatorEngine. The core keeps its memory in C globals, so there
+/// is one per process: callers hold this family's EngineGate.
+///
+/// Saves are two files, as on the real toy: the 1 KB EEPROM (the game's
+/// own save, what survives a battery change) and the session (CPU, chips,
+/// RAM, to resume mid-moment). Most of the time the toy's CPU is stopped
+/// between its twice-a-second wake-ups, and the core skips straight over
+/// that, so a frame costs very little and time away catches up fast.
+final class V3EmulatorEngine {
+    let input = InputController()
+
+    private var thread: Thread?
+    private let stopLock = NSLock()
+    private var shouldStop = false
+    private let stoppedSemaphore = DispatchSemaphore(value: 0)
+
+    private(set) var onFrame: ((V3ScreenState) -> Void)?
+    private(set) var onCallDetected: (() -> Void)?
+    /// Fired (stepping thread) the first time the game's clock runs, if
+    /// `start` was asked to set it then -- see `setClockWhenItStarts`.
+    private(set) var onClockSetByApp: (() -> Void)?
+
+    /// Emulated 1/60 s frames the live loop stepped since start(). Written
+    /// only by the stepping thread; read only after stop().
+    private var liveFramesStepped: UInt64 = 0
+    var liveSecondsAdvanced: TimeInterval { Double(liveFramesStepped) / 60 }
+
+    private var fastForward = false
+    private var fastForwardExtraFrames: UInt64 = 0
+    var fastForwardExtraSeconds: TimeInterval { Double(fastForwardExtraFrames) / 60 }
+
+    func setFastForward(_ on: Bool) {
+        stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
+
+    private let pointsLock = NSLock()
+    private var pendingPoints: Int?
+    /// Gotchi Points (BCD in RAM, 0-9999, the four digits the status page
+    /// shows). Applied by the stepping thread between frames. Safe from
+    /// any thread.
+    func setPoints(_ value: Int) {
+        pointsLock.lock(); pendingPoints = max(0, min(9999, value)); pointsLock.unlock()
+    }
+
+    /// Tap-an-icon shortcut (icon_nav.c): the stepping thread presses the
+    /// buttons until `light` is selected, then opens it. A steps through
+    /// icons 0-8 and then none (measured headless 2026-11-28); 9 is the
+    /// attention light. Any press of the user's own cancels it.
+    func openMenuIcon(light: Int) {
+        guard (0..<Self.menuIconCount).contains(light) else { return }
+        navLock.lock(); pendingNav = UInt8(light); navLock.unlock()
+    }
+    static let menuIconCount = 9
+    private let navLock = NSLock()
+    private var pendingNav: UInt8?
+    private var nav = icon_nav_t()
+
+    /// The core's own 1 ms sound timeline (ios_v3_compat.c), rendered as a
+    /// square wave. toneProvider only says whether anything is playing, so
+    /// the audio engine can sleep while the Tama is quiet.
+    private lazy var audioOutput = AudioOutput(
+        toneProvider: { (ios_v3_sound_busy(), 0) },
+        volumeProvider: { Float(AppSettings.playbackVolume) },
+        pcmProvider: { out, count, restarted in
+            if restarted { ios_v3_sound_skip_to(V3EmulatorEngine.audioTargetSamples) }
+            _ = ios_v3_sound_pull(out, UInt32(count), V3EmulatorEngine.audioTargetSamples)
+        }
+    )
+    private static let audioTargetSamples: UInt32 = 1920
+    private var audioCapturing = false
+
+    var audioFormat: AVAudioFormat { audioOutput.outputFormat }
+
+    func installRecordingTap(format: AVAudioFormat, bufferSize: AVAudioFrameCount, block: @escaping AVAudioNodeTapBlock) {
+        audioOutput.installRecordingTap(format: format, bufferSize: bufferSize, block: block)
+    }
+
+    func removeRecordingTap() {
+        audioOutput.removeRecordingTap()
+    }
+
+    init(
+        onFrame: @escaping (V3ScreenState) -> Void,
+        onCallDetected: (() -> Void)? = nil,
+        onClockSetByApp: (() -> Void)? = nil
+    ) {
+        self.onFrame = onFrame
+        self.onCallDetected = onCallDetected
+        self.onClockSetByApp = onClockSetByApp
+    }
+
+    /// Stepping thread only: set the clock to the real time as soon as the
+    /// game starts it (once, then cleared).
+    private var setClockWhenItStarts = false
+
+    /// romData: the user's 512 KB dump. eepromData: the game's own save;
+    /// stateData: the session. With a session, play resumes mid-moment;
+    /// with only the EEPROM, the toy starts from it like after a battery
+    /// change; with neither, it's a new toy (egg, then the game's setup).
+    ///
+    /// The game's clock stands until its own setup sets it, so the real
+    /// time can't simply be written in at a cold boot as on the other
+    /// models: with `setClockWhenItStarts`, it's written the moment the
+    /// game starts its clock. `setClockTo` jumps a resumed session's clock
+    /// (Sync Clock to Now).
+    @discardableResult
+    func start(
+        romData: Data,
+        eepromData: Data?,
+        stateData: Data?,
+        setClockTo clockTime: Date? = nil,
+        setClockWhenItStarts: Bool = false
+    ) -> Bool {
+        guard thread == nil else { return true }
+        guard Self.boot(romData: romData, eepromData: eepromData, stateData: stateData) else { return false }
+        if let clockTime { _ = Self.setClock(clockTime) }
+        // Only a clock that stands now: one already running is the
+        // player's (some keep a Tama on a deliberate offset).
+        self.setClockWhenItStarts = setClockWhenItStarts && !ios_v3_clock_running()
+
+        // Sound only for live play: catch-up runs without it, faster.
+        ios_v3_sound_live(true, UInt32(audioOutput.outputFormat.sampleRate.rounded()))
+        audioCapturing = true
+
+        liveFramesStepped = 0
+        fastForwardExtraFrames = 0
+        nav = icon_nav_t()
+        navLock.lock(); pendingNav = nil; navLock.unlock()
+        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        let t = Thread { [weak self] in
+            self?.runLoop()
+            self?.stoppedSemaphore.signal()
+        }
+        t.name = "V3EmulatorEngine"
+        t.qualityOfService = .userInitiated
+        thread = t
+        // Before the thread: audioOutput is lazy, see T7EmulatorEngine.
+        audioOutput.start()
+        t.start()
+        return true
+    }
+
+    /// Starts the core and loads a save into it. Caller holds the gate.
+    fileprivate static func boot(romData: Data, eepromData: Data?, stateData: Data?) -> Bool {
+        let started = romData.withUnsafeBytes { raw in
+            ios_v3_start(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(romData.count))
+        }
+        guard started else { return false }
+        var resumed = false
+        if let stateData {
+            resumed = stateData.withUnsafeBytes { raw in
+                ios_v3_load_state(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(stateData.count))
+            }
+        }
+        // No session (or one that didn't load): start from the game's own
+        // save, if there is one. The session carries its own copy of the
+        // EEPROM, so this is only for a battery-change start.
+        if !resumed, let eepromData, eepromData.count == Int(IOS_V3_EEPROM_SIZE) {
+            _ = eepromData.withUnsafeBytes { raw in
+                ios_v3_eeprom_load(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(eepromData.count))
+            }
+        }
+        return true
+    }
+
+    /// False while the game's clock hasn't been set in its own setup.
+    fileprivate static func setClock(_ date: Date) -> Bool {
+        let c = Calendar.current.dateComponents([.month, .day, .hour, .minute, .second], from: date)
+        return ios_v3_set_time(
+            Int32(c.month ?? 1), Int32(c.day ?? 1),
+            Int32(c.hour ?? 0), Int32(c.minute ?? 0), Int32(c.second ?? 0)
+        )
+    }
+
+    /// What a saved Tama's screen was showing, without running it (a
+    /// paused Tama, the widget). The caller holds this family's gate.
+    static func peekScreen(romData: Data, eepromData: Data?, state: Data) -> V3ScreenState? {
+        guard boot(romData: romData, eepromData: eepromData, stateData: state) else { return nil }
+        defer { ios_v3_stop() }
+        return currentScreen()
+    }
+
+    fileprivate static func currentScreen() -> V3ScreenState {
+        var dots = [UInt8](repeating: 0, count: V3ScreenState.width * V3ScreenState.height)
+        var icons = [UInt8](repeating: 0, count: V3ScreenState.iconCount)
+        let seq = dots.withUnsafeMutableBufferPointer { d in
+            icons.withUnsafeMutableBufferPointer { i in ios_v3_get_frame(d.baseAddress, i.baseAddress) }
+        }
+        return V3ScreenState(dots: dots, icons: icons, seq: seq)
+    }
+
+    fileprivate static func saveStateNow() -> Data? {
+        let needed = ios_v3_save_state(nil, 0)
+        guard needed > 0 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: Int(needed))
+        let written = buffer.withUnsafeMutableBufferPointer { ios_v3_save_state($0.baseAddress, UInt32($0.count)) }
+        return written > 0 ? Data(buffer[0..<Int(written)]) : nil
+    }
+
+    fileprivate static func saveEepromNow() -> Data? {
+        var buffer = [UInt8](repeating: 0, count: Int(IOS_V3_EEPROM_SIZE))
+        let written = buffer.withUnsafeMutableBufferPointer { ios_v3_eeprom_save($0.baseAddress, UInt32($0.count)) }
+        return written > 0 ? Data(buffer[0..<Int(written)]) : nil
+    }
+
+    /// Only after stop(), which joins the stepping thread.
+    func saveState() -> Data? { Self.saveStateNow() }
+    func saveEeprom() -> Data? { Self.saveEepromNow() }
+
+    func stop() {
+        guard thread != nil else { return }
+        stopLock.lock(); shouldStop = true; stopLock.unlock()
+        thread = nil
+        stoppedSemaphore.wait()
+        audioOutput.stop()
+        // Not shut down here: saving still needs the core. Call release().
+    }
+
+    /// Shuts the core down. Call after stop() and after saving.
+    func release() {
+        ios_v3_sound_live(false, 0)
+        ios_v3_stop()
+    }
+
+    private func runLoop() {
+        let frameNanos: UInt64 = 1_000_000_000 / 60
+        var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        var lastMask: UInt8 = 0
+        var lastSeq: UInt32 = .max
+        var lastAttention: Bool?
+        var soundFast = false
+        var dots = [UInt8](repeating: 0, count: V3ScreenState.width * V3ScreenState.height)
+        var icons = [UInt8](repeating: 0, count: V3ScreenState.iconCount)
+        // Kept from the last picture, for the icon shortcut.
+        var lights: UInt16 = 0
+        // The game clock's seconds at the last once-a-second look.
+        var lastClockSecond: Int?
+
+        while true {
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            if stop { break }
+
+            var mask = input.currentMask()
+            let emulatedMicros = UInt32(truncatingIfNeeded: liveFramesStepped &* 16_667)
+            navLock.lock(); let request = pendingNav; pendingNav = nil; navLock.unlock()
+            if let request { icon_nav_start(&nav, request, UInt8(Self.menuIconCount), emulatedMicros) }
+            if icon_nav_active(&nav) {
+                if mask != 0 {
+                    icon_nav_cancel(&nav)
+                } else {
+                    mask = icon_nav_tick(&nav, emulatedMicros, lights)
+                }
+            }
+            if mask != lastMask {
+                // InputController's bits (A=0, B=1, C=2) are the core's.
+                ios_v3_set_buttons(Int32(mask))
+                lastMask = mask
+            }
+            pointsLock.lock(); let points = pendingPoints; pendingPoints = nil; pointsLock.unlock()
+            if let points { ios_v3_set_points(Int32(points)) }
+
+            ios_v3_run_us(16_667)
+            liveFramesStepped += 1
+            if fast {
+                ios_v3_run_us(16_667)
+                liveFramesStepped += 1
+                fastForwardExtraFrames += 1
+            }
+            audioOutput.tick(buttonsDown: mask != 0)
+            // Fast-forward keeps its sound: two frames of game per frame
+            // of real time, so notes play twice as quick at their pitch.
+            if fast != soundFast {
+                ios_v3_sound_speed(fast ? 2 : 1)
+                soundFast = fast
+            }
+            let wantAudio = audioOutput.isEngineWanted
+            if wantAudio != audioCapturing {
+                ios_v3_sound_capture(wantAudio)
+                audioCapturing = wantAudio
+            }
+
+            // Once a second is plenty for both: a call stays on for
+            // minutes, and the clock is set at most once.
+            if liveFramesStepped % 60 == 0 {
+                let attention = ios_v3_attention()
+                if let last = lastAttention, attention, !last { onCallDetected?() }
+                lastAttention = attention
+                // "Started" = the seconds move. The hour byte alone changes
+                // while the player is still on the clock screen (measured
+                // 2026-11-28); the seconds only run once it's confirmed.
+                if setClockWhenItStarts {
+                    var now5: [Int32] = [-1, -1, -1, -1, -1]
+                    now5.withUnsafeMutableBufferPointer { ios_v3_get_time($0.baseAddress) }
+                    let second = now5[0] >= 0 ? Int(now5[4]) : nil
+                    if let second, let last = lastClockSecond, second != last, Self.setClock(Date()) {
+                        setClockWhenItStarts = false
+                        onClockSetByApp?()
+                    }
+                    lastClockSecond = second
+                }
+            }
+
+            // Only hand the UI a picture that changed.
+            let seq = dots.withUnsafeMutableBufferPointer { d in
+                icons.withUnsafeMutableBufferPointer { i in ios_v3_get_frame(d.baseAddress, i.baseAddress) }
+            }
+            if seq != lastSeq {
+                lastSeq = seq
+                lights = 0
+                for i in 0..<icons.count where icons[i] != 0 { lights |= UInt16(1 << i) }
+                let state = V3ScreenState(dots: dots, icons: icons, seq: seq)
+                let callback = onFrame
+                DispatchQueue.main.async { callback?(state) }
+            }
+
+            let nowNanos = DispatchTime.now().uptimeNanoseconds
+            nextDeadlineNanos += frameNanos
+            if nextDeadlineNanos > nowNanos {
+                Thread.sleep(forTimeInterval: Double(nextDeadlineNanos - nowNanos) / 1_000_000_000)
+            } else if nowNanos - nextDeadlineNanos > 250_000_000 {
+                nextDeadlineNanos = nowNanos + frameNanos
+            }
+        }
+    }
+}
+
+extension V3EmulatorEngine {
+    /// Advances a saved Tama by up to `backlogSeconds` of emulated time
+    /// (time the app was closed) within `wallClockBudget` real seconds.
+    /// Same contract as T7EmulatorEngine.catchUp. Cheap: the toy's CPU
+    /// sleeps between its wake-ups and the core skips over that.
+    static func catchUp(
+        romData: Data,
+        eepromData: Data?,
+        from stateData: Data,
+        backlogSeconds: TimeInterval,
+        wallClockBudget: TimeInterval,
+        shouldAbort: (() -> Bool)? = nil,
+        onCallDetected: (() -> Void)? = nil
+    ) -> (state: Data, eeprom: Data?, advancedSeconds: TimeInterval) {
+        guard backlogSeconds >= 0.5 else { return (stateData, eepromData, 0) }
+        guard boot(romData: romData, eepromData: eepromData, stateData: stateData) else { return (stateData, eepromData, 0) }
+        defer { ios_v3_stop() }
+
+        let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(max(0, wallClockBudget) * 1_000_000_000)
+        // In 0.5 s steps; a leftover fraction stays owed for next time.
+        let stepMicros: UInt32 = 500_000
+        let steps = Int(backlogSeconds * 2)
+        var done = 0
+        var lastAttention: Bool?
+        while done < steps {
+            ios_v3_run_us(stepMicros)
+            done += 1
+            if onCallDetected != nil {
+                let attention = ios_v3_attention()
+                if let last = lastAttention, attention, !last { onCallDetected?() }
+                lastAttention = attention
+            }
+            if done % 32 == 0, DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
+                break
+            }
+        }
+        guard let state = saveStateNow() else { return (stateData, eepromData, 0) }
+        return (state, saveEepromNow() ?? eepromData, Double(done) / 2)
+    }
+}

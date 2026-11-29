@@ -49,6 +49,11 @@ enum DeviceDetector {
             }
             bySize.removeAll { $0.family == .t18 }
         }
+        // Connection V3: the only 512 KB model, but junk of that size
+        // shouldn't be taken for one.
+        if let rom, bySize.contains(where: { $0.family == .v3 }), !DeviceCatalog.isV3Firmware(rom) {
+            bySize.removeAll { $0.family == .v3 }
+        }
         guard bySize.count > 1, let rom else {
             return Result(candidates: bySize, isCertain: bySize.count == 1)
         }

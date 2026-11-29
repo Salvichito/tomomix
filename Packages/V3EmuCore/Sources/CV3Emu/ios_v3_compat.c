@@ -73,6 +73,12 @@ void ios_v3_sound_live(bool on, uint32_t sample_rate) {
 void ios_v3_sound_capture(bool on) { s_capture = on && s_live; }
 void ios_v3_sound_speed(uint32_t k) { s_speed = k < 1 ? 1 : (k > 8 ? 8 : k); }
 bool ios_v3_sound_busy(void) { return s_live && s_quiet_ms < 200; }
+/* After the audio thread was away (engine restarted): drop all but the
+ * newest `keep` samples, so sound doesn't play late. */
+void ios_v3_sound_skip_to(uint32_t keep) {
+    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE);
+    if (w - s_r > keep) { s_r = w - keep; s_rfrac = 0; }
+}
 
 uint32_t ios_v3_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, step = 65536;
@@ -132,6 +138,13 @@ void ios_v3_run_us(uint32_t us) {
 void ios_v3_set_buttons(int mask) { if (g_rom) v3_set_keys((uint32_t)mask & 7u); }
 uint32_t ios_v3_tone_hz(void) { return g_rom ? v3_tone_hz() : 0; }
 
+/* The attention icon (the last one) is lit. */
+bool ios_v3_attention(void) {
+    if (!g_rom) return false;
+    int mode; const uint8_t *v = v3_vram(&mode);
+    return mode == 2 || (mode == 1 && ((v[ICO_SEG[IOS_V3_ICONS - 1][0]] >> ICO_SEG[IOS_V3_ICONS - 1][1]) & 1));
+}
+
 bool ios_v3_screen_on(void) {
     if (!g_rom) return false;
     int mode; v3_vram(&mode);
@@ -160,7 +173,7 @@ uint32_t ios_v3_get_frame(uint8_t *dots, uint8_t *icons) {
 static uint8_t *ram(uint32_t a) { return v3_ram() + (a - 0x40u); }
 
 bool ios_v3_set_time(int month, int day, int hour, int minute, int second) {
-    if (!g_rom || ram(0x85)[0] == 0) return false;   /* never set in the game: leave it */
+    if (!ios_v3_clock_running()) return false;   /* never set in the game: leave it */
     if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 ||
         minute < 0 || minute > 59 || second < 0 || second > 59) return false;
     ram(0x81)[0] = (uint8_t)(second % 10); ram(0x82)[0] = (uint8_t)(second / 10);
@@ -168,6 +181,12 @@ bool ios_v3_set_time(int month, int day, int hour, int minute, int second) {
     ram(0x85)[0] = (uint8_t)(hour % 12 ? hour % 12 : 12); ram(0x86)[0] = (uint8_t)(hour >= 12);
     ram(0x13D)[0] = (uint8_t)(day % 10); ram(0x13E)[0] = (uint8_t)(day / 10); ram(0x13F)[0] = (uint8_t)month;
     return true;
+}
+
+bool ios_v3_clock_running(void) {
+    if (!g_rom) return false;
+    uint8_t h = ram(0x85)[0];
+    return h >= 1 && h <= 12;
 }
 
 void ios_v3_get_time(int out5[5]) {

@@ -74,6 +74,7 @@ enum BackgroundRefresh {
     private enum WidgetScreen {
         case firstGen(TamaDevice, P1ScreenState)
         case t7(TamaDevice, T7ScreenState)
+        case v3(TamaDevice, V3ScreenState)
 
         @MainActor func publish() {
             let image: CGImage?
@@ -85,6 +86,9 @@ enum BackgroundRefresh {
             case .t7(let d, let state):
                 device = d
                 image = renderT7Snapshot(state: state, isFriends: d.id == "tamagotchi-friends", scale: 2)
+            case .v3(let d, let state):
+                device = d
+                image = renderV3Snapshot(state: state, scale: 2)
             }
             if let image { WidgetSharedState.publish(image: image, device: device) }
         }
@@ -263,6 +267,35 @@ enum BackgroundRefresh {
                 WidgetSharedState.publish(image: image, device: device)
             }
 
+        case .v3:
+            // Connection V3: the EEPROM and the session, like .t7's two
+            // files; its picture is drawn on the main thread like .t7's.
+            guard let romData = try? Data(contentsOf: paths.importedROMPath),
+                  let savedState = try? Data(contentsOf: paths.v3StatePath),
+                  let caughtUpTo = paths.lastSavedAt else { return nil }
+            let savedEeprom = try? Data(contentsOf: paths.v3EepromPath)
+            let owed = Date().timeIntervalSince(caughtUpTo)
+            guard owed > 1 else { return nil }
+            let result = V3EmulatorEngine.catchUp(
+                romData: romData,
+                eepromData: savedEeprom,
+                from: savedState,
+                backlogSeconds: owed,
+                wallClockBudget: budget,
+                shouldAbort: shouldAbort,
+                onCallDetected: notifyCall
+            )
+            guard result.advancedSeconds > 0 else { return nil }
+            try? paths.ensureDirectoriesExist()
+            if (try? result.state.write(to: paths.v3StatePath, options: .atomic)) != nil {
+                paths.lastSavedAt = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+            }
+            if let eeprom = result.eeprom {
+                try? eeprom.write(to: paths.v3EepromPath, options: .atomic)
+            }
+            return V3EmulatorEngine.peekScreen(romData: romData, eepromData: result.eeprom ?? savedEeprom, state: result.state)
+                .map { .v3(device, $0) }
+
         case .tomomix:
             // No emulator: the rules engine plays the missed minutes in
             // milliseconds, so there's no budget to worry about. Its calls
@@ -318,6 +351,7 @@ final class EngineGate: @unchecked Sendable {
         case .v1: key = "v1"
         case .t7: key = "t7"
         case .t18: key = "t18"
+        case .v3: key = "v3"
         case .tomomix: key = "tomomix"
         }
         registryLock.lock(); defer { registryLock.unlock() }

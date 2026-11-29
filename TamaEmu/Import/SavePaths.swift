@@ -52,6 +52,14 @@ struct SavePaths {
     /// real toy keeps through a battery change.
     var t18FlashPath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("t18flash") }
 
+    /// The Connection V3 (V3Emu) family's session: CPU, chips and RAM
+    /// (`ios_v3_save_state`'s format, which carries its own EEPROM copy).
+    var v3StatePath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("v3state") }
+
+    /// The Connection V3 game's own save, its 1 KB EEPROM. Like
+    /// t7EepromPath, the part the real toy keeps through a battery change.
+    var v3EepromPath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("v3eeprom") }
+
     func ensureDirectoriesExist() throws {
         try FileManager.default.createDirectory(at: romsDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: savesDir, withIntermediateDirectories: true)
@@ -131,7 +139,7 @@ struct SavePaths {
     /// wrong device was picked at import time and the data underneath it is
     /// simply wrong, not something worth keeping.
     func deleteAll() {
-        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath] {
+        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath] {
             try? FileManager.default.removeItem(at: url)
         }
         try? FileManager.default.removeItem(at: backupsDir)
@@ -162,7 +170,7 @@ struct SavePaths {
         // per-device, so any other device copying it would later restore
         // it over the tomomix.
         if device.family == .tomomix { return [TomomixStore.saveURL] }
-        return [liveFlashPath, stateFilePath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath]
+        return [liveFlashPath, stateFilePath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath]
     }
 
     private var backupsDir: URL {

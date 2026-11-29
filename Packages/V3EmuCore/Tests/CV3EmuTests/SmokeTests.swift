@@ -64,4 +64,32 @@ final class SmokeTests: XCTestCase {
         // Clock never set in this "game": not written.
         XCTAssertFalse(ios_v3_set_time(11, 28, 14, 30, 0))
     }
+
+    /// With a real dump (V3_ROM=/path/to/dump.bin swift test): boots to the
+    /// egg, two presses reach the clock screen, and the clock stands until
+    /// the game's own setup sets it (measured 2026-11-28 on the US/EU dump).
+    func testRealROMIfGiven() throws {
+        guard let path = ProcessInfo.processInfo.environment["V3_ROM"] else {
+            throw XCTSkip("set V3_ROM to a 512 KB Connection V3 dump")
+        }
+        let rom = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+        XCTAssertTrue(ios_v3_start(rom, UInt32(rom.count)))
+        defer { ios_v3_stop() }
+        func press(_ mask: Int32) {
+            ios_v3_set_buttons(mask); ios_v3_run_us(120_000)
+            ios_v3_set_buttons(0); ios_v3_run_us(400_000)
+        }
+        func litDots() -> Int {
+            var dots = [UInt8](repeating: 0, count: 32 * 30)
+            _ = ios_v3_get_frame(&dots, nil)
+            return dots.reduce(0) { $0 + Int($1) }
+        }
+        ios_v3_run_us(3_000_000)
+        XCTAssertTrue(ios_v3_screen_on())
+        XCTAssertGreaterThan(litDots(), 20, "the egg")
+        XCTAssertFalse(ios_v3_clock_running())
+        press(2); press(1) // B, A: the clock screen (inverted panel)
+        XCTAssertGreaterThan(litDots(), 300, "the clock screen's dark panel")
+        XCTAssertFalse(ios_v3_set_time(11, 28, 19, 5, 30), "a standing clock isn't written")
+    }
 }

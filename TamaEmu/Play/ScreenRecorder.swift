@@ -33,6 +33,15 @@ func renderT7Snapshot(state: T7ScreenState, isFriends: Bool, scale: CGFloat = 3)
     return renderer.cgImage
 }
 
+/// The Connection V3 screen as a square picture, the same way as
+/// renderT7Snapshot above.
+@MainActor
+func renderV3Snapshot(state: V3ScreenState, scale: CGFloat = 3) -> CGImage? {
+    let renderer = ImageRenderer(content: V3ScreenView(state: state, rounded: false).frame(width: 280, height: 280).environment(\.displayScale, scale))
+    renderer.scale = scale
+    return renderer.cgImage
+}
+
 /// What ScreenRecorder needs from whichever Tama is on screen: a picture
 /// of its display whenever asked, and a way to listen in on its sound.
 @MainActor

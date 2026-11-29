@@ -1,0 +1,467 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+import Observation
+import TamaCore
+
+/// Owns one Tamagotchi Connection V3 (V3Emu) Tama's engine lifecycle.
+/// Same shape as T7PlayViewModel (one instance per owned device, cached by
+/// GalleryViewModel, construction cheap and side-effect free), driving
+/// V3EmulatorEngine and this family's two save files (session + EEPROM,
+/// see SavePaths).
+@MainActor
+@Observable
+final class V3PlayViewModel: SaveBackupHost {
+    let selectedDevice: TamaDevice
+    private(set) var screenState: V3ScreenState = .blank
+    private(set) var errorMessage: String?
+    /// True while a resume's catch-up pass (time spent away) is running.
+    private(set) var isLoading = false
+    /// Mirrors DevicePauseState: a paused Tama has no live engine and no
+    /// time passes for it.
+    private(set) var isPaused: Bool
+    /// True while the screen is held down. Never persisted.
+    private(set) var isFastForwarding = false
+    private var hasShownFrame = false
+
+    @ObservationIgnored private var lastWidgetFrame = Date.distantPast
+    private var engine: V3EmulatorEngine?
+    private var recordingFrameCache: (state: V3ScreenState, image: CGImage)?
+    private var startGeneration = 0
+    private var loadCancel: CancelFlag?
+    private var holdsGate = false
+    /// See T7PlayViewModel.liveStartCaughtUpTo.
+    private var liveStartCaughtUpTo: Date?
+
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+
+    init(device: TamaDevice) {
+        selectedDevice = device
+        isPaused = DevicePauseState.isPaused(device)
+    }
+
+    static func removeDeviceData(_ device: TamaDevice) {
+        SavePaths(device: device).deleteAll()
+        DevicePauseState.clear(device)
+    }
+
+    func resumeIfNeeded() {
+        guard engine == nil, !isLoading else { return }
+        guard !isPaused else {
+            showSavedScreenIfNeeded()
+            return
+        }
+        startEngine()
+    }
+
+    /// Tapping the screen, or Pause/Resume in the ⋯ menu. Unpausing owes
+    /// nothing for the time paused and leaves the clock where it was.
+    func togglePause() {
+        isPaused.toggle()
+        DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        if isPaused {
+            stopEngine()
+        } else {
+            startEngine(discardingGap: true)
+        }
+    }
+
+    /// ⋯ "Set Points…" (0-9999 on this toy). Kept while paused and applied
+    /// as soon as play resumes.
+    func setPoints(_ value: Int) {
+        if let engine {
+            engine.setPoints(value)
+        } else {
+            pointsAwaitingEngine = value
+        }
+    }
+    private var pointsAwaitingEngine: Int?
+
+    /// ⋯ "Sync Clock to Now": the clock jumps to the real time and nothing
+    /// ages in between. Never automatic. A toy whose clock hasn't been set
+    /// in its own setup yet is left alone (the game would ignore it).
+    func syncClockToNow() {
+        guard engine != nil, !isPaused else { return }
+        stopEngine()
+        startEngine(discardingGap: true, syncClock: true)
+    }
+
+    func beginFastForward() {
+        guard !isPaused, !isFastForwarding, let engine else { return }
+        isFastForwarding = true
+        engine.setFastForward(true)
+    }
+
+    func endFastForward() {
+        guard isFastForwarding else { return }
+        isFastForwarding = false
+        engine?.setFastForward(false)
+    }
+
+    /// A paused Tama shows its saved screen (no engine runs).
+    private func showSavedScreenIfNeeded() {
+        guard !hasShownFrame else { return }
+        hasShownFrame = true
+        let paths = SavePaths(device: selectedDevice)
+        let gate = EngineGate.gate(for: selectedDevice)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard gate.acquire(timeout: 15) else { return }
+            var screen: V3ScreenState?
+            if let romData = try? Data(contentsOf: paths.importedROMPath),
+               let state = try? Data(contentsOf: paths.v3StatePath) {
+                let eeprom = try? Data(contentsOf: paths.v3EepromPath)
+                screen = V3EmulatorEngine.peekScreen(romData: romData, eepromData: eeprom, state: state)
+            }
+            gate.release()
+            guard let screen, let self else { return }
+            await MainActor.run {
+                guard self.isPaused, self.engine == nil else { return }
+                self.screenState = screen
+                self.publishWidgetFrame()
+            }
+        }
+    }
+
+    /// Stops the engine and saves both files (stop() joins the stepping
+    /// thread first, so the core is read without a concurrent writer).
+    func stopEngine() {
+        startGeneration += 1
+        loadCancel?.cancel()
+        loadCancel = nil
+        isLoading = false
+        isFastForwarding = false
+        guard let engine else { return }
+        engine.stop()
+        publishWidgetFrame()
+        let paths = SavePaths(device: selectedDevice)
+        try? paths.ensureDirectoriesExist()
+        if let state = engine.saveState(),
+           (try? state.write(to: paths.v3StatePath, options: .atomic)) != nil {
+            let now = Date()
+            let caughtUpTo = liveStartCaughtUpTo?.addingTimeInterval(engine.liveSecondsAdvanced) ?? now
+            paths.lastSavedAt = min(caughtUpTo, now.addingTimeInterval(engine.fastForwardExtraSeconds))
+        }
+        if let eeprom = engine.saveEeprom() {
+            try? eeprom.write(to: paths.v3EepromPath, options: .atomic)
+        }
+        engine.release()
+        // At most hourly, and still inside the gate.
+        paths.makeBackup(reason: .automatic)
+        self.engine = nil
+        if holdsGate {
+            holdsGate = false
+            EngineGate.gate(for: selectedDevice).release()
+        }
+    }
+
+    // MARK: - Export / import
+
+    /// A copy of this Tama's save as one file, for "save to Files" (never
+    /// the live files). Stops the engine so it's current, then restarts it.
+    func prepareExportURL() -> URL? {
+        let wasRunning = engine != nil
+        if wasRunning { stopEngine() }
+        defer { if wasRunning { startEngine() } }
+        let paths = SavePaths(device: selectedDevice)
+        guard let eeprom = try? Data(contentsOf: paths.v3EepromPath) else { return nil }
+        let state = try? Data(contentsOf: paths.v3StatePath)
+        let file = V3SaveFile.encode(deviceID: selectedDevice.id, eeprom: eeprom, state: state)
+
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("SaveExport", isDirectory: true)
+        try? fm.removeItem(at: folder)
+        let stamp = Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        let name = "\(selectedDevice.title) \(stamp)".replacingOccurrences(of: "/", with: "-")
+        let url = folder.appendingPathComponent(name).appendingPathExtension(V3SaveFile.fileExtension)
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try file.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    /// Replaces this Tama's save with an exported one. The current save is
+    /// backed up first, so Backups can undo it. Resumes with no time owed.
+    func importSave(from url: URL) throws {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let save = try V3SaveFile.decode(try Data(contentsOf: url))
+        guard save.deviceID == selectedDevice.id else {
+            let from = DeviceCatalog.find(name: save.deviceID)?.title ?? "another device"
+            throw V3SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+        }
+        stopEngine()
+        unpauseQuietly()
+        defer { startEngine() }
+        let paths = SavePaths(device: selectedDevice)
+        try paths.ensureDirectoriesExist()
+        paths.makeBackup(reason: .beforeImport)
+        try save.eeprom.write(to: paths.v3EepromPath, options: .atomic)
+        if let state = save.state {
+            try state.write(to: paths.v3StatePath, options: .atomic)
+        } else {
+            // The game save on its own: starts from it, like the toy after
+            // a battery change.
+            try? FileManager.default.removeItem(at: paths.v3StatePath)
+        }
+        paths.markSyncedNow()
+    }
+
+    func backupNow() {
+        guard engine != nil else {
+            SavePaths(device: selectedDevice).makeBackup(reason: .manual)
+            return
+        }
+        stopEngine()
+        SavePaths(device: selectedDevice).makeBackup(reason: .manual)
+        startEngine()
+    }
+
+    func restoreBackup(_ backup: SaveBackup) throws {
+        stopEngine()
+        try SavePaths(device: selectedDevice).restore(backup)
+        unpauseQuietly()
+        startEngine()
+    }
+
+    /// Restart: like taking the battery out and back in. The game's own
+    /// save (EEPROM) is kept and the session dropped, so it starts again
+    /// from that save. What's there is backed up first.
+    func restartTama() {
+        stopEngine()
+        let paths = SavePaths(device: selectedDevice)
+        paths.makeBackup(reason: .beforeRestart)
+        try? FileManager.default.removeItem(at: paths.v3StatePath)
+        unpauseQuietly()
+        startEngine(discardingGap: true)
+    }
+
+    private func unpauseQuietly() {
+        guard isPaused else { return }
+        isPaused = false
+        DevicePauseState.setPaused(false, for: selectedDevice)
+    }
+
+    // MARK: - Widget
+
+    /// Hands the home-screen widget this Tama's screen as it looks now.
+    /// Called when the page stops and every couple of minutes while it
+    /// plays (same pace as the other models).
+    func publishWidgetFrame() {
+        lastWidgetFrame = Date()
+        guard hasShownFrame, let image = renderV3Snapshot(state: screenState, scale: 2) else { return }
+        WidgetSharedState.publish(image: image, device: selectedDevice)
+    }
+
+    private func publishWidgetFrameIfDue() {
+        if Date().timeIntervalSince(lastWidgetFrame) > TomomixViewModel.widgetFrameInterval { publishWidgetFrame() }
+    }
+
+    // MARK: - Screenshot / video / buttons
+
+    func screenshot() -> CGImage? {
+        renderV3Snapshot(state: screenState)
+    }
+
+    func openMenuIcon(light: Int) {
+        engine?.openMenuIcon(light: light)
+    }
+
+    func pressButton(_ button: InputController.Button) {
+        engine?.input.press(button)
+    }
+
+    func releaseButton(_ button: InputController.Button) {
+        engine?.input.release(button)
+    }
+
+    /// `discardingGap` is for unpausing: the time spent paused is not owed.
+    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
+        let device = selectedDevice
+        let paths = SavePaths(device: device)
+        guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
+            errorMessage = "Couldn't read this Tama's firmware."
+            return
+        }
+        startGeneration += 1
+        let generation = startGeneration
+        let cancel = CancelFlag()
+        loadCancel = cancel
+        let gate = EngineGate.gate(for: device)
+        isLoading = true
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            // Same shape as T7PlayViewModel.startEngine().
+            let holdsGate = gate.acquire(timeout: 15)
+            @Sendable func releaseGate() { if holdsGate { gate.release() } }
+            guard !cancel.isCancelled else { releaseGate(); return }
+
+            if discardingGap { paths.markSyncedNow() }
+
+            var state = try? Data(contentsOf: paths.v3StatePath)
+            var eeprom = try? Data(contentsOf: paths.v3EepromPath)
+            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var madeProgress = false
+            if let loaded = state {
+                var current = loaded
+                while !cancel.isCancelled {
+                    let owed = Date().timeIntervalSince(caughtUpTo)
+                    guard owed > 0.5 else { break }
+                    let result = V3EmulatorEngine.catchUp(
+                        romData: romData,
+                        eepromData: eeprom,
+                        from: current,
+                        backlogSeconds: owed,
+                        wallClockBudget: Self.catchUpWallClockBudget,
+                        shouldAbort: { cancel.isCancelled }
+                    )
+                    guard result.advancedSeconds > 0 else { break }
+                    current = result.state
+                    eeprom = result.eeprom
+                    caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+                    madeProgress = true
+                }
+                state = current
+            }
+
+            func persistProgress() {
+                guard madeProgress, let state else { return }
+                if (try? state.write(to: paths.v3StatePath, options: .atomic)) != nil {
+                    paths.lastSavedAt = caughtUpTo
+                }
+                if let eeprom {
+                    try? eeprom.write(to: paths.v3EepromPath, options: .atomic)
+                }
+            }
+
+            guard !cancel.isCancelled, let self else {
+                persistProgress()
+                releaseGate()
+                return
+            }
+            persistProgress()
+            let stateToLoad = state
+            let eepromToLoad = eeprom
+            let stateCaughtUpTo = caughtUpTo
+            let didCatchUp = madeProgress
+            await MainActor.run {
+                guard self.startGeneration == generation else { releaseGate(); return }
+                let newEngine = V3EmulatorEngine(onFrame: { [weak self] state in
+                    self?.screenState = state
+                    self?.hasShownFrame = true
+                    self?.publishWidgetFrameIfDue()
+                }, onCallDetected: {
+                    NotificationScheduler.fireCallingNotification(device: device)
+                })
+                // The game's clock stands until its own setup sets it;
+                // from then on it keeps the real time.
+                guard newEngine.start(
+                    romData: romData, eepromData: eepromToLoad, stateData: stateToLoad,
+                    setClockTo: syncClock ? Date() : nil, setClockWhenItStarts: true
+                ) else {
+                    releaseGate()
+                    self.errorMessage = "Couldn't start this Tama's emulator core."
+                    self.isLoading = false
+                    return
+                }
+                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
+                self.liveStartCaughtUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
+                self.holdsGate = holdsGate
+                self.errorMessage = nil
+                self.isLoading = false
+                if let points = self.pointsAwaitingEngine {
+                    newEngine.setPoints(points)
+                    self.pointsAwaitingEngine = nil
+                }
+                self.engine = newEngine
+            }
+        }
+    }
+}
+
+/// The one-file export format for a Connection V3 save: the EEPROM (the
+/// game's own save) plus, optionally, the session. Same layout as
+/// T7SaveFile with its own magic (little-endian):
+///   "TAMAV3SV", version (1 byte), device id length (1 byte) + UTF-8 id,
+///   EEPROM length (4 bytes) + bytes, state length (4 bytes, 0 = none) + bytes.
+enum V3SaveFile {
+    static let fileExtension = "v3save"
+    private static let magic = Array("TAMAV3SV".utf8)
+    private static let version: UInt8 = 1
+
+    struct Contents {
+        var deviceID: String
+        var eeprom: Data
+        var state: Data?
+    }
+
+    struct Failure: LocalizedError {
+        let message: String
+        init(_ message: String) { self.message = message }
+        var errorDescription: String? { message }
+    }
+
+    static func encode(deviceID: String, eeprom: Data, state: Data?) -> Data {
+        var out = Data(magic)
+        out.append(version)
+        let id = Data(deviceID.utf8.prefix(255))
+        out.append(UInt8(id.count))
+        out.append(id)
+        func appendLength(_ n: Int) {
+            var v = UInt32(n).littleEndian
+            out.append(Data(bytes: &v, count: 4))
+        }
+        appendLength(eeprom.count)
+        out.append(eeprom)
+        appendLength(state?.count ?? 0)
+        if let state { out.append(state) }
+        return out
+    }
+
+    static func decode(_ data: Data) throws -> Contents {
+        let bytes = [UInt8](data)
+        let notASave = Failure("This isn't a Tamagotchi Connection V3 save file.")
+        var i = 0
+        func take(_ n: Int) throws -> ArraySlice<UInt8> {
+            guard n >= 0, i + n <= bytes.count else { throw notASave }
+            defer { i += n }
+            return bytes[i..<(i + n)]
+        }
+        func length() throws -> Int {
+            let b = try take(4)
+            return b.reversed().reduce(0) { $0 << 8 | Int($1) }
+        }
+        guard Array(try take(magic.count)) == magic else { throw notASave }
+        guard try take(1).first == version else {
+            throw Failure("This save was made by a newer version of the app.")
+        }
+        let idLength = Int(try take(1).first!)
+        guard let deviceID = String(bytes: try take(idLength), encoding: .utf8) else { throw notASave }
+        let eeprom = Data(try take(try length()))
+        guard eeprom.count == 1024 else { throw notASave }
+        let stateLength = try length()
+        let state = stateLength > 0 ? Data(try take(stateLength)) : nil
+        return Contents(deviceID: deviceID, eeprom: eeprom, state: state)
+    }
+}
+
+extension V3PlayViewModel: ScreenRecordable {
+    var audioFormat: AVAudioFormat? { engine?.audioFormat }
+
+    func installRecordingTap(format: AVAudioFormat, bufferSize: AVAudioFrameCount, block: @escaping AVAudioNodeTapBlock) {
+        engine?.installRecordingTap(format: format, bufferSize: bufferSize, block: block)
+    }
+
+    func removeRecordingTap() {
+        engine?.removeRecordingTap()
+    }
+
+    func recordingFrame(side: CGFloat) -> CGImage? {
+        if let cached = recordingFrameCache, cached.state == screenState { return cached.image }
+        guard let image = screenshot() else { return nil }
+        recordingFrameCache = (screenState, image)
+        return image
+    }
+}

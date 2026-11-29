@@ -76,6 +76,7 @@ struct TamaGalleryView: View {
         case .v1: .firstGen(gallery.v1ViewModel(for: device))
         case .t7: .t7(gallery.t7ViewModel(for: device))
         case .t18: .t18(gallery.t18ViewModel(for: device))
+        case .v3: .v3(gallery.v3ViewModel(for: device))
         case .tomomix: .tomomix(gallery.tomomixViewModel())
         }
     }
@@ -84,6 +85,12 @@ struct TamaGalleryView: View {
     private var selectedT18ViewModel: T18PlayViewModel? {
         guard let device = selectedDevice, device.family == .t18 else { return nil }
         return gallery.t18ViewModel(for: device)
+    }
+
+    /// A Connection V3 page's view model.
+    private var selectedV3ViewModel: V3PlayViewModel? {
+        guard let device = selectedDevice, device.family == .v3 else { return nil }
+        return gallery.v3ViewModel(for: device)
     }
 
     private var selectedTomomix: TomomixViewModel? {
@@ -184,6 +191,11 @@ struct TamaGalleryView: View {
         case .t18:
             // Reads its own theme (Ambient or not), like TamaPageView.
             T18PageView(viewModel: gallery.t18ViewModel(for: device))
+        case .v3:
+            V3PageView(
+                viewModel: gallery.v3ViewModel(for: device),
+                ambientBackgroundEnabled: purchases.isPremium
+            )
         case .tomomix:
             TomomixPageView(model: gallery.tomomixViewModel(), ambientBackgroundEnabled: true)
         }
@@ -441,6 +453,16 @@ struct TamaGalleryView: View {
         }
     }
 
+    @ToolbarContentBuilder
+    private func v3ToolbarContent(viewModel: V3PlayViewModel) -> some ToolbarContent {
+        topBar {
+            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            syncClockButton
+            setPointsButton
+        }
+        captureButtons(recordable: viewModel) { viewModel.screenshot() }
+    }
+
     /// The one-tap translate button (Premium), its own capsule. Shared by
     /// the color models and Meets/On.
     @available(iOS 27.0, *)
@@ -646,6 +668,8 @@ struct TamaGalleryView: View {
                             gallery.t7ViewModel(for: device).syncClockToNow()
                         } else if let viewModel = selectedT18ViewModel {
                             viewModel.syncClockToNow()
+                        } else if let viewModel = selectedV3ViewModel {
+                            viewModel.syncClockToNow()
                         }
                     }
                     Button("Cancel", role: .cancel) {}
@@ -669,13 +693,18 @@ struct TamaGalleryView: View {
                                 gallery.t7ViewModel(for: device).setPoints(value)
                             } else if let viewModel = selectedT18ViewModel {
                                 viewModel.setPoints(value)
+                            } else if let viewModel = selectedV3ViewModel {
+                                viewModel.setPoints(value)
                             }
                         }
                     }
                     .disabled(pointsInputText.isEmpty)
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Up to 5 digits (max 99999). This replaces the current total.")
+                    // The Connection V3 keeps four digits.
+                    Text(selectedV3ViewModel != nil
+                        ? "Up to 4 digits (max 9999). This replaces the current total."
+                        : "Up to 5 digits (max 99999). This replaces the current total.")
                 }
                 .sheet(isPresented: $showingNearbyLink) {
                     if let device = selectedDevice {
@@ -824,6 +853,8 @@ struct TamaGalleryView: View {
                     t7ToolbarContent(viewModel: gallery.t7ViewModel(for: device))
                 } else if let viewModel = selectedT18ViewModel {
                     t18ToolbarContent(viewModel: viewModel)
+                } else if let viewModel = selectedV3ViewModel {
+                    v3ToolbarContent(viewModel: viewModel)
                 }
             }
     }

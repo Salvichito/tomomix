@@ -16,7 +16,7 @@ let package = Package(
                 // while the CPU is stopped, time is skipped to the next event, so
                 // time away and a sleeping toy cost almost nothing.
                 .define("V3_TMFAST"),
-                .unsafeFlags(["-O3", "-fno-strict-aliasing"])
+                .unsafeFlags(["-O3", "-fno-strict-aliasing", "-Wno-bitwise-op-parentheses"])
             ]
         ),
         .testTarget(
