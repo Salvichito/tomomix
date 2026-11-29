@@ -27,7 +27,7 @@ struct V3ScreenView: View {
         "P1IconBathroom", // 2 toilet
         "P1IconGame", // 3 game (GAME / ITEM)
         "T7IconConnect", // 4 connection (PLAY / VISIT / PRESENT)
-        "P1IconTraining", // 5 discipline (TIME OUT / PRAISE)
+        "T7IconTalk", // 5 discipline (TIME OUT / PRAISE): the talk bubble, as on Tama-Go/Friends
         "P1IconMedicine", // 6 medicine
         "P1IconLight", // 7 light (ON / OFF)
         "T7IconMemory", // 8 friends / diary
