@@ -76,10 +76,10 @@ final class V3EmulatorEngine {
 
     private var pendingOwnerName: [UInt8]?
     private var pendingPetName: [UInt8]?
-    /// Settings → Your Name (3 codes) / Pet's Name (5 codes), see
+    /// Settings → Your Name / Pet's Name (5 codes each), see
     /// OwnerName. Applied between frames, like points. Safe from any thread.
     func setOwnerName(_ codes: [UInt8]) {
-        guard codes.count == 3 else { return }
+        guard codes.count == 5 else { return }
         pointsLock.lock(); pendingOwnerName = codes; pointsLock.unlock()
     }
     func setPetName(_ codes: [UInt8]) {
@@ -210,6 +210,12 @@ final class V3EmulatorEngine {
         setClockWhenItStarts: Bool = false
     ) -> Bool {
         guard thread == nil else { return true }
+        // Some screens only look at the buttons every so often. Measured
+        // headless 2026-11-29 (20 presses each, beep = taken): the home
+        // screen takes even 40 ms, but the shop's item list took none
+        // under 80 ms, 14/20 at 100 ms and 20/20 from 150 ms, so quick
+        // taps there needed several tries. 150 ms is still a tap.
+        input.setTiming(minimumHoldMs: 150, minimumGapMs: 25)
         guard Self.boot(romData: romData, eepromData: eepromData, stateData: stateData) else { return false }
         if let clockTime { _ = Self.setClock(clockTime) }
         // Only a clock that stands now: one already running is the

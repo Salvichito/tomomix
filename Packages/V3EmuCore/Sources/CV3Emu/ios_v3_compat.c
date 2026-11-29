@@ -192,10 +192,15 @@ bool ios_v3_set_time(int month, int day, int hour, int minute, int second) {
     return true;
 }
 
-void ios_v3_set_owner_name(const uint8_t codes[3]) {
+/* The owner name is 5 letters: RAM 0x394-0x398 and EEPROM 0x3F0-0x3F4
+ * (measured 2026-11-29 by typing ABCDE on the toy's own USER NAME screen).
+ * An earlier version wrote 3 letters from 0x396/0x3F2, i.e. into slots
+ * 3-5, so a toy named "A" became "A SAL". Unused slots are 0, as the
+ * toy leaves them. */
+void ios_v3_set_owner_name(const uint8_t codes[5]) {
     if (!g_rom || !codes) return;
     uint8_t *ee = v3_eeprom();
-    for (int i = 0; i < 3; i++) { ram(0x396 + i)[0] = codes[i]; ee[0x3F2 + i] = codes[i]; }
+    for (int i = 0; i < 5; i++) { ram(0x394 + i)[0] = codes[i]; ee[0x3F0 + i] = codes[i]; }
 }
 
 void ios_v3_set_pet_name(const uint8_t codes[5]) {

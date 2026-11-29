@@ -30,7 +30,7 @@ enum OwnerName {
         /// on the English On (as each toy writes it at setup). The English
         /// On only has A–Z and 0–9 (its letter strips have no kana).
         case t18(page: UInt8, latinOnly: Bool)
-        /// Connection V3: 3 letters, A–Z ! ?, its own codes (ios_v3.h).
+        /// Connection V3: 5 letters, A–Z ! ?, its own codes (ios_v3.h).
         case v3
     }
 
@@ -57,7 +57,7 @@ enum OwnerName {
     static func maxLength(for deviceID: String) -> Int {
         switch format(for: deviceID) {
         case .kana5: 5
-        case .v3: 3
+        case .v3: 5
         default: 8
         }
     }
@@ -74,7 +74,7 @@ enum OwnerName {
         case .tamaGo:
             "Up to 8 letters: A–Z, numbers, and . ! ?"
         case .v3:
-            "Up to 3 letters: A–Z, ! and ?"
+            "Up to 5 letters: A–Z, ! and ?"
         case nil:
             ""
         }
@@ -133,7 +133,7 @@ enum OwnerName {
                 codes.map(UInt8.init) + Array(repeating: 0, count: 8 - codes.count)
             }
         case .v3:
-            return encodeV3(trimmed, max: 3)
+            return encodeV3(trimmed, max: 5)
         }
     }
 
