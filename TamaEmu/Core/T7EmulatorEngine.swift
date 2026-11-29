@@ -380,6 +380,7 @@ final class T7EmulatorEngine {
         // nil until the first frame: a call already on when the engine
         // starts doesn't fire again, a new one does (as in V1EmulatorEngine).
         var lastAttentionOn: Bool?
+        var soundFast = false
 
         while true {
             stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
@@ -439,11 +440,15 @@ final class T7EmulatorEngine {
                 fastForwardExtraFrames += 1
             }
             audioOutput.tick(buttonsDown: mask != 0)
-            // No samples while the audio engine sleeps: they would pile up
-            // and play late when it wakes. None while fast-forwarding
-            // either: twice the audio per tick can't be played at the
-            // right pitch, so it's muted instead of garbled.
-            let wantAudio = audioOutput.isEngineWanted && !fast
+            // Fast-forward keeps its sound: two frames of game per frame
+            // of real time, so notes play twice as quick at their pitch
+            // (ios_t7_sound_speed). No samples while the audio engine
+            // sleeps: they would pile up and play late when it wakes.
+            if fast != soundFast {
+                ios_t7_sound_speed(fast ? 2 : 1)
+                soundFast = fast
+            }
+            let wantAudio = audioOutput.isEngineWanted
             if wantAudio != audioCapturing {
                 ios_t7_sound_capture(wantAudio)
                 audioCapturing = wantAudio

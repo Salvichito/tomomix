@@ -101,6 +101,7 @@ static uint64_t s_due[2];                // naechster Ueberlauf, absolut (16.16)
 
 // ---- Tonstrom ----
 static uint8_t  s_cap = 0;
+static uint32_t s_speed = 1;             // iOS port: fast-forward, game time per sample x this (same pitch)
 static uint64_t s_cps_fp = 0;            // CPU-Zyklen pro Ausgabe-Sample (16.16)
 static uint64_t s_rend = 0;              // bis hierhin gerendert (16.16)
 static uint64_t s_pos = 0;               // Anteil im laufenden Sample (16.16)
@@ -312,8 +313,9 @@ static void render_synth(void)
     return;
   }
   const float kAmp = 0.03f;                               // ~0,7 ms Glaettung (kein Klick, kein Reissverschluss)
-  while (s_rend + s_cps_fp <= target) {
-    s_rend += s_cps_fp;
+  uint64_t step_fp = s_cps_fp * s_speed;                  // iOS port: see t7_snd_speed
+  while (s_rend + step_fp <= target) {
+    s_rend += step_fp;
     while (s_syn_w - s_syn_r > 1 && (s_syn[(s_syn_r + 1) % SYN_N].c << 16) <= s_rend) s_syn_r++;
     uint32_t hz = 0; uint8_t lv = 0;
     if (s_syn_w != s_syn_r) { syn_t *e = &s_syn[s_syn_r % SYN_N]; hz = e->hz; lv = e->lv; }
@@ -399,6 +401,11 @@ void t7_snd_config(uint32_t emu_hz, uint32_t sample_rate)
   if (g_snd_on) { recalc_timer(0, 1); recalc_timer(1, 1); }
   reschedule();
 }
+
+/* iOS port: fast-forward. Each output sample covers k times the game time,
+ * while the tone phase still steps by hz / rate: notes play k times quicker
+ * at their own pitch (synth mode only, the one live play uses). */
+void t7_snd_speed(uint32_t k) { s_speed = k < 1 ? 1 : (k > 8 ? 8 : k); }
 
 void t7_snd_capture(int on)
 {

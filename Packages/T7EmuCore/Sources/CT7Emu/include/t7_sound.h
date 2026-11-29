@@ -12,6 +12,7 @@ void     t7_snd_service(void);
 void     t7_snd_flush(void);
 void     t7_snd_set_mode(int on);          // 1 = Originalton (Timer + DAC), 0 = alt
 void     t7_snd_config(uint32_t emu_hz, uint32_t sample_rate);
+void     t7_snd_speed(uint32_t k);         // iOS port: fast-forward (same pitch)
 void     t7_snd_capture(int on);           // Tonstrom aufzeichnen
 void     t7_snd_volume(int pct);           // 0..100
 void     t7_snd_reset(void);               // Ring leeren

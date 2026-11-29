@@ -37,6 +37,8 @@ is listed here and marked with an `// iOS port:` comment at the change site:
   not part of `t7_serialize_state`. `ios_t7_save_state` stores them in a small trailer
   after the core's own bytes so a resume in a fresh process keeps exact timing.
 
+- `t7_sound.c` / `t7_sound.h`: added `t7_snd_speed()` (2026-11-28): in fast-forward each synth
+  sample covers k times the game time at the same pitch.
 - `t7_sound.c` / `t7_sound.h`: added `t7_snd_get_timers()`/`t7_snd_set_timers()` (the
   two sound timers' phase, which is emulated state -- timer 1 drives the melody
   sequencer IRQ -- but not part of `t7_serialize_state`; `ios_t7_save_state` stores it

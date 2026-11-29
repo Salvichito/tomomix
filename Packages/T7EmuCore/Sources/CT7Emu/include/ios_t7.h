@@ -61,6 +61,9 @@ uint32_t ios_t7_tone_freq_hz(void);
  * melody or tone is playing right now. */
 void ios_t7_sound_live(bool on, uint32_t sample_rate);
 void ios_t7_sound_capture(bool on);
+/* Fast-forward factor for the sound: k frames of game per k frames of
+ * sound time, so notes play k times quicker at the same pitch. 1 = normal. */
+void ios_t7_sound_speed(uint32_t k);
 uint32_t ios_t7_sound_pull(int16_t *out, uint32_t n, uint32_t target);
 void ios_t7_sound_skip_to(uint32_t keep);
 bool ios_t7_sound_busy(void);

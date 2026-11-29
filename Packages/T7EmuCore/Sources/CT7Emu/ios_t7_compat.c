@@ -228,11 +228,17 @@ void ios_t7_sound_live(bool on, uint32_t sample_rate)
     t7_snd_set_mode(1); /* timers re-derived from the registers */
     t7_snd_synth(1);    /* clean band-limited square, as upstream's Android build */
     t7_snd_capture(1);
+    t7_snd_speed(1);
   } else {
     t7_snd_capture(0);
     t7_snd_synth(0);
     t7_snd_set_mode(0);
   }
+}
+
+void ios_t7_sound_speed(uint32_t k)
+{
+  t7_snd_speed(k);
 }
 
 void ios_t7_sound_capture(bool on)
