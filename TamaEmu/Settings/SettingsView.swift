@@ -126,6 +126,8 @@ struct SettingsView: View {
     @State private var showingPaywall = false
     @State private var showingOwnerNamePrompt = false
     @State private var ownerNameDraft = ""
+    @State private var showingPetNamePrompt = false
+    @State private var petNameDraft = ""
     /// Prefills "Your Name" on every Tama with the last name set.
     @AppStorage("ownerName.last") private var lastOwnerName = ""
 
@@ -241,6 +243,14 @@ struct SettingsView: View {
             } message: {
                 Text(OwnerName.hint(for: device.id))
             }
+            .alert("Pet's Name", isPresented: $showingPetNamePrompt) {
+                TextField("Name", text: $petNameDraft)
+                    .autocorrectionDisabled()
+                Button("Set") { setPetName() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(OwnerName.v3PetNameHint)
+            }
             .alert(toast ?? "", isPresented: Binding(get: { toast != nil }, set: { if !$0 { toast = nil } })) {
                 Button("OK") { toast = nil }
             }
@@ -299,6 +309,12 @@ struct SettingsView: View {
                     showingOwnerNamePrompt = true
                 }
             }
+            if case .v3 = target {
+                Button("Pet's Name…") {
+                    petNameDraft = ""
+                    showingPetNamePrompt = true
+                }
+            }
             if case .firstGen = target {
                 Button("Screen Style…") { showingScreenStyle = true }
             }
@@ -329,8 +345,8 @@ struct SettingsView: View {
     /// setup (see OwnerName for which models and how).
     private var supportsOwnerName: Bool {
         switch target {
-        case .color, .t7, .t18: OwnerName.supports(device.id)
-        case .firstGen, .v3, .tomomix: false
+        case .color, .t7, .t18, .v3: OwnerName.supports(device.id)
+        case .firstGen, .tomomix: false
         }
     }
 
@@ -344,9 +360,23 @@ struct SettingsView: View {
             case .color(let vm): vm.applyToEngine { _ = $0.setOwnerName(bytes) }
             case .t7(let vm): vm.setOwnerName(bytes)
             case .t18(let vm): vm.setOwnerName(bytes)
-            case .firstGen, .v3, .tomomix: break
+            case .v3(let vm): vm.setOwnerName(bytes)
+            case .firstGen, .tomomix: break
             }
             showToastAfterPrompt("Name set. \(device.title) will use it from now on.")
+        }
+    }
+
+    /// Settings → Pet's Name (Connection V3): the name on Status → NAME,
+    /// which friends also see when you connect.
+    private func setPetName() {
+        guard case .v3(let vm) = target else { return }
+        switch OwnerName.encodeV3PetName(petNameDraft) {
+        case .failure(let error):
+            showToastAfterPrompt(error.message)
+        case .success(let codes):
+            vm.setPetName(codes)
+            showToastAfterPrompt("Pet's name set. Friends will see it when you connect.")
         }
     }
 

@@ -30,6 +30,8 @@ enum OwnerName {
         /// on the English On (as each toy writes it at setup). The English
         /// On only has A–Z and 0–9 (its letter strips have no kana).
         case t18(page: UInt8, latinOnly: Bool)
+        /// Connection V3: 3 letters, A–Z ! ?, its own codes (ios_v3.h).
+        case v3
     }
 
     static func format(for deviceID: String) -> Format? {
@@ -42,6 +44,7 @@ enum OwnerName {
         case "4u": .pairs8(offset: 5044)   // 4U+ (Japanese and English patch)
         case "4u-plain": .pairs8(offset: 5308)
         case "tamago": .tamaGo
+        case "connection-v3": .v3
         case "on-fairy", "on-magic", "on-wonder-garden": .t18(page: 8, latinOnly: true)
         case "meets-fairy", "meets-magical", "meets-magical-v61", "meets-pastel",
              "meets-sanrio", "meets-sweets", "meets-fantasy": .t18(page: 4, latinOnly: false)
@@ -52,7 +55,11 @@ enum OwnerName {
     static func supports(_ deviceID: String) -> Bool { format(for: deviceID) != nil }
 
     static func maxLength(for deviceID: String) -> Int {
-        if case .kana5 = format(for: deviceID) { 5 } else { 8 }
+        switch format(for: deviceID) {
+        case .kana5: 5
+        case .v3: 3
+        default: 8
+        }
     }
 
     /// What the user can type, for the prompt.
@@ -66,6 +73,8 @@ enum OwnerName {
             "Up to 8 letters: A–Z and numbers."
         case .tamaGo:
             "Up to 8 letters: A–Z, numbers, and . ! ?"
+        case .v3:
+            "Up to 3 letters: A–Z, ! and ?"
         case nil:
             ""
         }
@@ -123,6 +132,8 @@ enum OwnerName {
             return codes(for: trimmed.uppercased(), table: tamaGoTable, max: 8).map { codes in
                 codes.map(UInt8.init) + Array(repeating: 0, count: 8 - codes.count)
             }
+        case .v3:
+            return encodeV3(trimmed, max: 3)
         }
     }
 
@@ -135,6 +146,22 @@ enum OwnerName {
         if !missing.isEmpty { return .failure(.unsupported(String(missing))) }
         if result.count > max { return .failure(.tooLong(max: max)) }
         return .success(result)
+    }
+
+    /// Connection V3 pet's name (Settings → Pet's Name): 5 letters, same
+    /// codes as its owner name. Shown on Status → NAME and sent in links.
+    static let v3PetNameHint = "Up to 5 letters: A–Z, ! and ?"
+
+    static func encodeV3PetName(_ text: String) -> Result<[UInt8], EncodeError> {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .failure(.empty) }
+        return encodeV3(trimmed, max: 5)
+    }
+
+    private static func encodeV3(_ text: String, max: Int) -> Result<[UInt8], EncodeError> {
+        codes(for: text.uppercased(), table: v3Table, max: max).map { codes in
+            codes.map(UInt8.init) + Array(repeating: 0, count: max - codes.count)
+        }
     }
 
     // MARK: - Letter tables
@@ -158,6 +185,12 @@ enum OwnerName {
         // Common look-alikes typed on iPhone keyboards.
         (81, "-"), (82, "~"), (86, "（）"), (90, "．"), (92, "！？"), (94, "＆"), (97, "❤"),
     ]
+
+    /// Connection V3, in the toy's own letter order (A–J, !, ?, K–Z): read
+    /// off its Status pages one code at a time (2026-11-28).
+    private static let v3Table: [Character: Int] = table([
+        (0x51, "ABCDEFGHIJ!?KLM"), (0x60, "NOPQRSTUVWXYZ"), (0x5B, "！"), (0x5C, "？"),
+    ])
 
     private static let kanaTable: [Character: Int] = table(kanaRuns + [(108, " 　")])
 

@@ -71,6 +71,14 @@ void ios_v3_get_time(int out5[5]);   /* month, day, hour, minute, second */
 void ios_v3_link_give(const uint8_t *bytes, uint32_t n);
 uint32_t ios_v3_link_take(uint8_t *out, uint32_t max);
 
+/* Names, as stored letter codes (0x51-0x5A A-J, 0x5B !, 0x5C ?, 0x5D-0x5F
+ * K-M, 0x60-0x6C N-Z, 0 = none; found headless 2026-11-28). The owner's
+ * (Status, USER NAME) is 3 letters: RAM 0x396 and EEPROM 0x3F2. The pet's
+ * (Status, NAME; sent in links) is 5: EEPROM 0x003, plus the copy the game
+ * draws from, RAM 0x133, two bytes per letter (font code 0x0501 = A). */
+void ios_v3_set_owner_name(const uint8_t codes[3]);
+void ios_v3_set_pet_name(const uint8_t codes[5]);
+
 /* Gotchi Points (BCD at 0x154/0x155, 0-9999). */
 int ios_v3_get_points(void);
 void ios_v3_set_points(int value);

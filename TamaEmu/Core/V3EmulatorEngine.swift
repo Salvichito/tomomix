@@ -74,6 +74,19 @@ final class V3EmulatorEngine {
         pointsLock.lock(); pendingPoints = max(0, min(9999, value)); pointsLock.unlock()
     }
 
+    private var pendingOwnerName: [UInt8]?
+    private var pendingPetName: [UInt8]?
+    /// Settings → Your Name (3 codes) / Pet's Name (5 codes), see
+    /// OwnerName. Applied between frames, like points. Safe from any thread.
+    func setOwnerName(_ codes: [UInt8]) {
+        guard codes.count == 3 else { return }
+        pointsLock.lock(); pendingOwnerName = codes; pointsLock.unlock()
+    }
+    func setPetName(_ codes: [UInt8]) {
+        guard codes.count == 5 else { return }
+        pointsLock.lock(); pendingPetName = codes; pointsLock.unlock()
+    }
+
     /// Tap-an-icon shortcut (icon_nav.c): the stepping thread presses the
     /// buttons until `light` is selected, then opens it. A steps through
     /// icons 0-8 and then none (measured headless 2026-11-28); 9 is the
@@ -341,8 +354,14 @@ final class V3EmulatorEngine {
                 ios_v3_set_buttons(Int32(mask))
                 lastMask = mask
             }
-            pointsLock.lock(); let points = pendingPoints; pendingPoints = nil; pointsLock.unlock()
+            pointsLock.lock()
+            let points = pendingPoints; pendingPoints = nil
+            let ownerName = pendingOwnerName; pendingOwnerName = nil
+            let petName = pendingPetName; pendingPetName = nil
+            pointsLock.unlock()
             if let points { ios_v3_set_points(Int32(points)) }
+            if let ownerName { ios_v3_set_owner_name(ownerName) }
+            if let petName { ios_v3_set_pet_name(petName) }
 
             if !deliverLinkInput() { break }
             ios_v3_run_us(16_667)

@@ -83,6 +83,17 @@ final class V3PlayViewModel: SaveBackupHost {
     }
     private var pointsAwaitingEngine: Int?
 
+    /// Settings → Your Name / Pet's Name (OwnerName's codes). Same timing
+    /// as setPoints: kept while paused, applied when play resumes.
+    func setOwnerName(_ codes: [UInt8]) {
+        if let engine { engine.setOwnerName(codes) } else { ownerNameAwaitingEngine = codes }
+    }
+    func setPetName(_ codes: [UInt8]) {
+        if let engine { engine.setPetName(codes) } else { petNameAwaitingEngine = codes }
+    }
+    private var ownerNameAwaitingEngine: [UInt8]?
+    private var petNameAwaitingEngine: [UInt8]?
+
     /// ⋯ "Sync Clock to Now": the clock jumps to the real time and nothing
     /// ages in between. Never automatic. A toy whose clock hasn't been set
     /// in its own setup yet is left alone (the game would ignore it).
@@ -386,6 +397,14 @@ final class V3PlayViewModel: SaveBackupHost {
                 self.errorMessage = nil
                 self.isLoading = false
                 newEngine.setLinkPort(self.linkPort)
+                if let name = self.ownerNameAwaitingEngine {
+                    newEngine.setOwnerName(name)
+                    self.ownerNameAwaitingEngine = nil
+                }
+                if let name = self.petNameAwaitingEngine {
+                    newEngine.setPetName(name)
+                    self.petNameAwaitingEngine = nil
+                }
                 if let points = self.pointsAwaitingEngine {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil

@@ -192,6 +192,24 @@ bool ios_v3_set_time(int month, int day, int hour, int minute, int second) {
     return true;
 }
 
+void ios_v3_set_owner_name(const uint8_t codes[3]) {
+    if (!g_rom || !codes) return;
+    uint8_t *ee = v3_eeprom();
+    for (int i = 0; i < 3; i++) { ram(0x396 + i)[0] = codes[i]; ee[0x3F2 + i] = codes[i]; }
+}
+
+void ios_v3_set_pet_name(const uint8_t codes[5]) {
+    if (!g_rom || !codes) return;
+    uint8_t *ee = v3_eeprom();
+    for (int i = 0; i < 5; i++) {
+        uint8_t c = codes[i];
+        ee[0x003 + i] = c;
+        /* the drawn copy: 0x5n -> 0x050n, 0x6n -> 0x060n, none -> 0 */
+        ram(0x133 + 2 * i)[0] = c ? (uint8_t)(c & 0x0F) : 0;
+        ram(0x134 + 2 * i)[0] = c ? (uint8_t)(c >> 4) : 0;
+    }
+}
+
 bool ios_v3_clock_running(void) {
     if (!g_rom) return false;
     uint8_t h = ram(0x85)[0];
