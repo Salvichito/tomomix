@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="472dp" android:height="180dp"
+    android:viewportWidth="472" android:viewportHeight="180">
+  <group android:translateX="0" android:translateY="-200">
+    <group >
+      <clip-path android:pathData="M0,0h595.656v595.656h-595.656z"/>
+      <path android:pathData="M3.60026 268.801C197.626 127.303 416.593 259.339 416.593 259.339V367.449C416.593 367.449 215.023 186.453 3.60111 296.405C-19.2455 316.489 -14.8678 287.828 3.60026 268.801Z">
+        <aapt:attr name="android:fillColor">
+          <gradient android:type="linear" android:startX="-14.2512" android:startY="265.881" android:endX="417.492" android:endY="265.881">
+            <item android:offset="0" android:color="#00F9FA93"/>
+            <item android:offset="1" android:color="#40F9FA93"/>
+          </gradient>
+        </aapt:attr>
+      </path>
+      <path android:pathData="M3.60026 285.801C197.626 144.302 416.593 278.339 416.593 278.339V337.449C416.593 337.449 196.144 171.948 3.60111 286.405C-19.2455 306.488 -14.8678 304.828 3.60026 285.801Z">
+        <aapt:attr name="android:fillColor">
+          <gradient android:type="linear" android:startX="-14.2512" android:startY="265.881" android:endX="417.492" android:endY="265.881">
+            <item android:offset="0" android:color="#00F9FA93"/>
+            <item android:offset="1" android:color="#40F9FA93"/>
+          </gradient>
+        </aapt:attr>
+      </path>
+      <path android:pathData="M414.227 240.329C414.797 238.099 417.965 238.099 418.535 240.329L428.049 277.613C429.794 284.453 434.541 290.135 440.961 293.069L468.634 305.715C470.366 306.506 470.366 308.967 468.634 309.758L440.961 322.404C434.541 325.338 429.794 331.02 428.049 337.86L418.535 375.143C417.965 377.374 414.797 377.374 414.227 375.143L404.713 337.86C402.968 331.02 398.221 325.338 391.801 322.404L364.128 309.758C362.396 308.967 362.396 306.506 364.128 305.715L391.801 293.069C398.221 290.135 402.968 284.453 404.713 277.613L414.227 240.329Z" android:fillColor="#FFFFEA60"/>
+    </group>
+  </group>
+</vector>

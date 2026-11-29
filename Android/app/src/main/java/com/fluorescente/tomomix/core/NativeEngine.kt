@@ -81,5 +81,3 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         @JvmStatic external fun nCtamaRomSize(id: String): Int
     }
 }
-
-enum class Family(val code: Int) { CTAMA(0), V1(1), T7(2), T18(3), V3(4), TOMOMIX(9) }

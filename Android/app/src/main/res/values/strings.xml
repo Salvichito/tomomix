@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Tomomix</string>
+    <string name="widget_description">Your Tama\'s screen, at a glance.</string>
 </resources>

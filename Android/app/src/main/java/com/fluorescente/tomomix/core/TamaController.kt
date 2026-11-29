@@ -1,0 +1,319 @@
+package com.fluorescente.tomomix.core
+
+import android.graphics.Bitmap
+import com.fluorescente.tomomix.data.Backups
+import com.fluorescente.tomomix.data.Paths
+import com.fluorescente.tomomix.data.SaveBackup
+import com.fluorescente.tomomix.data.Settings
+import com.fluorescente.tomomix.ui.Notifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Calendar
+
+data class PageState(
+    val loading: Boolean = false,
+    val paused: Boolean = false,
+    val fastForward: Boolean = false,
+    val error: String? = null,
+    val linkPeer: String? = null,
+    val message: String? = null,
+)
+
+/** What the gallery needs from any page, emulated or Tomomix. */
+interface PageController {
+    val device: TamaDevice
+    val state: StateFlow<PageState>
+    fun appear()
+    fun disappear()
+    fun togglePause()
+    fun backupNow()
+    fun restore(backup: SaveBackup)
+    fun currentFrameBitmap(): Bitmap?
+}
+
+/**
+ * One emulated Tama: owns its [NativeEngine] while its page is on screen.
+ * Port of the iOS PlayViewModel family (one class here: the per-family
+ * differences live in C). All engine calls run on [worker], one at a time.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TamaController(override val device: TamaDevice) : PageController {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val worker = Dispatchers.IO.limitedParallelism(1)
+
+    private val _state = MutableStateFlow(PageState(paused = Settings.isPaused(device.id)))
+    override val state: StateFlow<PageState> = _state.asStateFlow()
+
+    private val _frame = MutableStateFlow<ScreenFrame?>(null)
+    val frame: StateFlow<ScreenFrame?> = _frame.asStateFlow()
+
+    private var engine: NativeEngine? = null
+    private var liveStartCaughtUpTo = 0L
+    private var startJob: Job? = null
+    @Volatile private var cancelStart = false
+    private var lastWidgetFrame = 0L
+    private val decoder = FrameDecoder(device.family)
+    private val raw = ByteArray(FrameDecoder.frameBytes(device.family) + 16)
+
+    private val root get() = Paths.root.absolutePath
+
+    /** The page came on screen. */
+    override fun appear() {
+        if (engine != null || startJob?.isActive == true) return
+        if (_state.value.paused) showSavedScreen() else start()
+    }
+
+    /** The page left the screen (or the app went to the background). */
+    override fun disappear() {
+        cancelStart = true
+        _state.update { it.copy(loading = false, fastForward = false) }
+        scope.launch(worker) { stopAndSave() }
+    }
+
+    override fun togglePause() {
+        val paused = !_state.value.paused
+        Settings.setPaused(device.id, paused)
+        _state.update { it.copy(paused = paused, fastForward = false) }
+        if (paused) scope.launch(worker) { stopAndSave() } else start(discardingGap = true)
+    }
+
+    fun press(button: Int) { engine?.button(button, true) }
+    fun release(button: Int) { engine?.button(button, false) }
+
+    fun beginFastForward() {
+        val e = engine ?: return
+        if (_state.value.paused) return
+        e.setFastForward(true)
+        _state.update { it.copy(fastForward = true) }
+    }
+
+    fun endFastForward() {
+        engine?.setFastForward(false)
+        _state.update { it.copy(fastForward = false) }
+    }
+
+    fun openMenuIcon(light: Int, count: Int) { engine?.openIcon(light, count) }
+
+    /** Settings that a running core picks up at once. */
+    fun applySettings() { engine?.setOptions(Settings.speed(device), Settings.stayAwake(device)) }
+
+    private fun start(discardingGap: Boolean = false, syncClock: Boolean = false, beforeBoot: (() -> Unit)? = null) {
+        cancelStart = false
+        _state.update { it.copy(loading = true, error = null) }
+        startJob = scope.launch(worker) {
+            stopAndSave()
+            beforeBoot?.invoke()
+            if (discardingGap) Settings.markSyncedNow(device.id)
+            val e = NativeEngine(device.family, device.id, root)
+            e.setOptions(Settings.speed(device), Settings.stayAwake(device))
+            if (!e.boot()) {
+                e.destroy()
+                withContext(Dispatchers.Main) {
+                    _state.update { it.copy(loading = false, error = "Couldn't start this Tama. Its firmware may be missing or damaged.") }
+                }
+                return@launch
+            }
+            // Catch up on the time the Tama spent with the app closed.
+            val now = System.currentTimeMillis()
+            var caughtUpTo = Settings.caughtUpTo(device.id) ?: now
+            val capMs = (Settings.catchUpCapHours * 3_600_000).toLong()
+            if (now - caughtUpTo > capMs) caughtUpTo = now - capMs // older than the cap: skipped
+            var progressed = false
+            while (!cancelStart) {
+                val owed = (System.currentTimeMillis() - caughtUpTo) / 1000.0
+                if (owed < 0.5 || capMs == 0L) break
+                val advanced = e.catchUp(owed, 10.0)
+                if (advanced <= 0) break
+                caughtUpTo += (advanced * 1000).toLong()
+                progressed = true
+            }
+            if (progressed && e.save()) Settings.setCaughtUpTo(device.id, caughtUpTo)
+            if (e.takeCatchUpCall()) Notifier.calling(device)
+            if (cancelStart) {
+                e.releaseCore(); e.destroy()
+                return@launch
+            }
+            while (true) { val p = pendingPokes.poll() ?: break; p(e) }
+            if (syncClock) {
+                val c = Calendar.getInstance()
+                e.setClock(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH),
+                    c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), c.get(Calendar.SECOND))
+                caughtUpTo = System.currentTimeMillis()
+            }
+            val stillBehind = System.currentTimeMillis() - caughtUpTo > 1000
+            liveStartCaughtUpTo = if (stillBehind && !progressed) System.currentTimeMillis() else caughtUpTo
+            e.listener = { events -> onNative(e, events) }
+            // A first picture straight away (the live loop only sends changes).
+            val n = e.renderNow(raw)
+            if (n > 0) _frame.value = decoder.decode(raw, 0)
+            if (!e.start()) {
+                e.releaseCore(); e.destroy()
+                withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, error = "Couldn't start this Tama's emulator.") } }
+                return@launch
+            }
+            engine = e
+            withContext(Dispatchers.Main) { _state.update { it.copy(loading = false) } }
+        }
+    }
+
+    private fun onNative(e: NativeEngine, events: Int) {
+        if (events and NativeEngine.EV_FRAME != 0) {
+            val seq = e.copyFrame(raw)
+            _frame.value = decoder.decode(raw, seq)
+            val now = System.currentTimeMillis()
+            if (now - lastWidgetFrame > 60_000) {
+                lastWidgetFrame = now
+                scope.launch(Dispatchers.IO) { publishFrame() }
+            }
+        }
+        if (events and NativeEngine.EV_CALL != 0) Notifier.calling(device)
+    }
+
+    /** Stops the live core and writes everything to disk. Worker only. */
+    private fun stopAndSave() {
+        val e = engine ?: return
+        engine = null
+        e.stop()
+        val (live, ffExtra) = e.liveSeconds().let { it[0] to it[1] }
+        if (e.save()) {
+            val now = System.currentTimeMillis()
+            val caughtUpTo = minOf(liveStartCaughtUpTo + (live * 1000).toLong(), now + (ffExtra * 1000).toLong())
+            Settings.setCaughtUpTo(device.id, caughtUpTo)
+        }
+        e.releaseCore()
+        e.destroy()
+        publishFrame()
+        Backups.make(device.id, SaveBackup.Reason.AUTOMATIC)
+    }
+
+    /** A paused Tama shows the picture its save holds. */
+    private fun showSavedScreen() {
+        if (_frame.value != null) return
+        scope.launch(worker) {
+            val e = NativeEngine(device.family, device.id, root)
+            if (e.boot()) {
+                if (e.renderNow(raw) > 0) _frame.value = decoder.decode(raw, 0)
+                e.releaseCore()
+            }
+            e.destroy()
+        }
+    }
+
+    override fun currentFrameBitmap(): Bitmap? = _frame.value?.bitmap
+
+    /** Saves the screen for the widget and the backup list. */
+    private fun publishFrame() {
+        val f = _frame.value ?: return
+        runCatching {
+            val out = Paths.frame(device.id)
+            val tmp = File(out.path + ".tmp")
+            FileOutputStream(tmp).use { f.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            tmp.renameTo(out)
+            com.fluorescente.tomomix.widget.TamaWidget.refresh()
+        }
+    }
+
+    /** Runs [body] with the engine stopped and saved, then starts it again. */
+    private fun withStopped(discardingGap: Boolean = false, body: () -> Unit) {
+        val wasRunning = engine != null || startJob?.isActive == true
+        cancelStart = true
+        scope.launch(worker) {
+            stopAndSave()
+            runCatching(body).onFailure { err ->
+                withContext(Dispatchers.Main) { _state.update { it.copy(message = err.message ?: "Something went wrong.") } }
+            }
+            withContext(Dispatchers.Main) {
+                if (wasRunning || !_state.value.paused) {
+                    if (_state.value.paused) { Settings.setPaused(device.id, false); _state.update { it.copy(paused = false) } }
+                    start(discardingGap)
+                }
+            }
+        }
+    }
+
+    override fun backupNow() = withStopped {
+        Backups.make(device.id, SaveBackup.Reason.MANUAL)
+        postMessage("Backup saved.")
+    }
+
+    override fun restore(backup: SaveBackup) = withStopped { Backups.restore(device.id, backup) }
+
+    /** Battery out and in: drops the CPU snapshot, keeps the game's own save. */
+    fun restartTama() = withStopped(discardingGap = true) {
+        Backups.make(device.id, SaveBackup.Reason.BEFORE_RESTART)
+        listOf(".state", ".lock", ".v1state", ".t7state", ".t18state", ".v3state").forEach {
+            File(Paths.saves, device.id + it).delete()
+        }
+    }
+
+    fun syncClockToNow() {
+        if (_state.value.paused) return
+        cancelStart = true
+        scope.launch(worker) {
+            stopAndSave()
+            withContext(Dispatchers.Main) { start(discardingGap = true, syncClock = true) }
+        }
+    }
+
+    /** Changes made to the core between its boot and its first frame. */
+    private val pendingPokes = java.util.concurrent.ConcurrentLinkedQueue<(NativeEngine) -> Unit>()
+
+    /**
+     * Applies [poke] to the core: the colour core is only safe to poke while
+     * stopped (a raw RAM write), so it restarts around it; the others take
+     * it between two frames.
+     */
+    private fun poke(poke: (NativeEngine) -> Unit) {
+        val e = engine
+        if (e != null && device.family != Family.CTAMA) { poke(e); return }
+        pendingPokes += poke
+        if (e != null) withStopped { }
+    }
+
+    fun setPoints(value: Int) = poke { it.setPoints(value) }
+    fun setName(bytes: ByteArray, kind: Int = 0) = poke { it.setName(bytes, kind) }
+
+    private fun postMessage(text: String) = scope.launch(Dispatchers.Main) {
+        _state.update { it.copy(message = text) }
+    }
+
+    fun consumeMessage() = _state.update { it.copy(message = null) }
+
+    /** Deletes this Tama's files entirely. */
+    fun removeData() {
+        cancelStart = true
+        scope.launch(worker) {
+            engine?.let { it.stop(); it.releaseCore(); it.destroy() }
+            engine = null
+            Paths.rom(device.id).delete()
+            Paths.saveFiles(device.id).forEach { it.delete() }
+            Paths.frame(device.id).delete()
+            Backups.deleteAll(device.id)
+            Settings.clearDevice(device.id)
+        }
+    }
+
+    fun isRunning() = engine != null
+    internal fun engineForLink(): NativeEngine? = engine
+
+    fun audioSampleRate(): Int = engine?.sampleRate() ?: 48000
+    fun setRecording(on: Boolean) { engine?.setRecording(on) }
+    fun takeAudio(out: ShortArray): Int = engine?.takeAudio(out) ?: 0
+
+    fun dispose() { scope.launch(worker) { stopAndSave() } }
+
+    @Suppress("unused") private val keepActive get() = scope.isActive
+}

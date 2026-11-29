@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="256dp" android:height="256dp"
+    android:viewportWidth="256" android:viewportHeight="256">
+  <path android:pathData="M15.0608 139.204C9.04029 133.183 9.04028 123.422 15.0608 117.401L122.692 9.77051L154.772 9.77051L177.511 32.5089V62.958L154.772 85.6964H211.505L246.063 120.254V136.351L211.505 170.909H154.772L177.511 193.647V224.096L154.772 246.834H122.692L15.0608 139.204Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="4.1598" android:startY="128.303" android:endX="246.063" android:endY="128.302">
+        <item android:offset="0" android:color="#FFFCA5BF"/>
+        <item android:offset="0.3317" android:color="#FFFFEA60"/>
+        <item android:offset="0.6587" android:color="#FF7BC188"/>
+        <item android:offset="1" android:color="#FF8ED3F8"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+  <path android:pathData="M177.511 32.509V62.958L154.772 85.6965H211.506L246.064 120.254V136.351L211.506 170.908H154.772L177.511 193.647V224.096L154.772 246.834H122.692L15.0608 139.204C9.04029 133.183 9.04029 123.422 15.0608 117.401L122.692 9.77051H154.772L177.511 32.509ZM25.9622 128.302L129.078 231.418H148.387L162.094 217.71V200.033L117.554 155.492H205.12L230.647 129.965V126.64L205.12 101.113H117.554L162.094 56.5724V38.8939L148.387 25.187H129.078L25.9622 128.302Z" android:fillColor="#FFFFFFFF"/>
+  <path android:pathData="M147.309 45.0182V50.4501L81.8645 115.895H109.783L122.192 128.303L109.783 140.712H81.8645L147.309 206.156V211.588L142.26 216.638H135.195L46.8613 128.303L135.195 39.9688H142.26L147.309 45.0182Z" android:fillColor="#FFFFFFFF"/>
+  <path android:pathData="M211.402 128.303L198.993 140.712H174.738L187.146 128.303L174.738 115.895H198.993L211.402 128.303Z" android:fillColor="#FFFFFFFF"/>
+  <path android:pathData="M141.742 128.303L129.333 115.895H155.188L167.597 128.303L155.188 140.712H129.333L141.742 128.303Z" android:fillColor="#FFFFFFFF"/>
+</vector>

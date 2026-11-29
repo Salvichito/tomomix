@@ -1,0 +1,226 @@
+package com.fluorescente.tomomix.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.ScreenFrame
+import com.fluorescente.tomomix.core.TamaDevice
+
+private val ONCOLOR = Color(0xFF2B2A28)
+private val V1_BG = listOf(Color(0xFFDBE3CC), Color(0xFFBDC9B0))
+private val T7_BG = listOf(Color(0xFFCCCCC7), Color(0xFFB0B0AB))
+
+/** One icon slot around a dot-matrix screen (iOS V1IconProfile.Slot). */
+data class IconSlot(val light: Int, val label: String, val icon: Int, val x: Float, val y: Float, val lamp: Int = 0, val button: Int? = null)
+
+object IconProfiles {
+    private fun grid(icons: List<Pair<String, Int>>) = icons.mapIndexed { i, (label, res) ->
+        IconSlot(i, label, res, listOf(0.17f, 0.39f, 0.61f, 0.83f)[i % 4], if (i < 4) 0.14f else 0.86f)
+    }
+
+    private val original = grid(listOf("food" to R.drawable.p1_icon_food, "light" to R.drawable.p1_icon_light,
+        "game" to R.drawable.p1_icon_game, "medicine" to R.drawable.p1_icon_medicine, "bathroom" to R.drawable.p1_icon_bathroom,
+        "status" to R.drawable.p1_icon_status, "training" to R.drawable.p1_icon_training, "attention" to R.drawable.p1_icon_attention))
+    private val angel = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
+        "game" to R.drawable.p1_icon_game, "bathroom" to R.drawable.p1_icon_bathroom, "praise" to R.drawable.p1_icon_praise,
+        "medicine" to R.drawable.p1_icon_medicine, "light" to R.drawable.p1_icon_light, "attention" to R.drawable.p1_icon_attention))
+    private val umino = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
+        "game" to R.drawable.p1_icon_game, "bathroom" to R.drawable.p1_icon_bathroom, "calling box" to R.drawable.p1_icon_call,
+        "medicine" to R.drawable.p1_icon_medicine, "light" to R.drawable.p1_icon_light, "attention" to R.drawable.p1_icon_attention))
+    private val morino = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
+        "game" to R.drawable.p1_icon_game, "toilet" to R.drawable.p1_icon_bathroom, "? box" to R.drawable.p1_icon_predator,
+        "first aid" to R.drawable.p1_icon_medicine, "lights" to R.drawable.p1_icon_light, "attention" to R.drawable.p1_icon_attention))
+    private val mothra = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
+        "game" to R.drawable.p1_icon_game, "toilet" to R.drawable.p1_icon_bathroom, "discipline" to R.drawable.p1_icon_training,
+        "treatment" to R.drawable.p1_icon_medicine, "lights" to R.drawable.p1_icon_light, "attention" to R.drawable.p1_icon_attention))
+    private val tamaotch = grid(listOf("status" to R.drawable.p1_icon_status, "rest break" to R.drawable.p1_icon_food,
+        "slots" to R.drawable.p1_icon_game, "rehearsal" to R.drawable.p1_icon_rehearsal, "toilet" to R.drawable.p1_icon_bathroom,
+        "medicine" to R.drawable.p1_icon_medicine, "lights" to R.drawable.p1_icon_light, "discipline" to R.drawable.p1_icon_training))
+    private val digimon = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
+        "training" to R.drawable.p1_icon_training, "battle" to R.drawable.p1_icon_battle, "toilet" to R.drawable.p1_icon_bathroom,
+        "lights" to R.drawable.p1_icon_light, "treatment" to R.drawable.p1_icon_medicine, "call" to R.drawable.p1_icon_attention))
+    private val genjintch = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
+        "game" to R.drawable.p1_icon_game, "toilet" to R.drawable.p1_icon_bathroom, "praise" to R.drawable.p1_icon_praise,
+        "medicine" to R.drawable.p1_icon_medicine, "lights" to R.drawable.p1_icon_light, "attention" to R.drawable.p1_icon_attention))
+    // Yasashii: six lit care buttons on the screen (lamp bit, button pin).
+    private val yasashii = listOf(
+        Triple("meal", R.drawable.p1_icon_food, 1 to 7), Triple("happiness", R.drawable.p1_icon_happiness, 2 to 6),
+        Triple("affection", R.drawable.p1_icon_affection, 4 to 5), Triple("toilet", R.drawable.p1_icon_bathroom, 8 to 4),
+        Triple("lights", R.drawable.p1_icon_light, 16 to 3), Triple("status", R.drawable.p1_icon_status, 32 to 0),
+    ).mapIndexed { i, (label, res, lb) ->
+        IconSlot(0, label, res, listOf(0.22f, 0.5f, 0.78f)[i % 3], if (i < 3) 0.13f else 0.87f, lamp = lb.first, button = lb.second)
+    }
+
+    fun v1(id: String): List<IconSlot> = when (id) {
+        "angel" -> angel; "morino" -> morino; "umino" -> umino; "genjintch" -> genjintch; "tamaotch" -> tamaotch
+        "mothra" -> mothra; "yasashii" -> yasashii; "digimon-v1", "digimon-v2", "digimon-v3" -> digimon
+        else -> original
+    }
+
+    fun padButtons(id: String) = if (id == "yasashii") listOf(1, 2) else listOf(0, 1, 2)
+
+    fun tappableLights(id: String): Int? =
+        if (id in listOf("p1", "angel", "morino", "umino", "genjintch", "tamaotch", "mothra")) 7 else null
+
+    fun isTappable(light: Int, id: String): Boolean {
+        val n = tappableLights(id) ?: return false
+        return light < n && !(id == "morino" && light == 4)
+    }
+
+    val tamaGo = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.t7_icon_door,
+        R.drawable.t7_icon_figure, R.drawable.t7_icon_talk, R.drawable.p1_icon_medicine, R.drawable.t7_icon_connect,
+        R.drawable.t7_icon_memory, R.drawable.p1_icon_attention)
+    val friends = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.t7_icon_door,
+        R.drawable.t7_icon_connect, R.drawable.t7_icon_text, R.drawable.t7_icon_jewelry, R.drawable.t7_icon_memory,
+        R.drawable.p1_icon_medicine, R.drawable.p1_icon_attention)
+    val v3 = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.p1_icon_game,
+        R.drawable.t7_icon_connect, R.drawable.t7_icon_talk, R.drawable.p1_icon_medicine, R.drawable.p1_icon_light,
+        R.drawable.t7_icon_memory, R.drawable.p1_icon_attention)
+}
+
+/**
+ * A Tama's screen at [side], whatever its family: the colour panel, or the
+ * dot matrix with its ring of icons (tap an icon to jump to that menu).
+ */
+@Composable
+fun TamaScreen(
+    device: TamaDevice, frame: ScreenFrame?, side: Dp, sharp: Boolean,
+    onIcon: ((Int, Int) -> Unit)? = null, onButton: ((Int, Boolean) -> Unit)? = null,
+) {
+    when (device.family) {
+        Family.CTAMA, Family.T18 -> {
+            val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
+            Canvas(Modifier.size(side).background(Color.Black)) {
+                if (img != null) drawImage(img, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                    filterQuality = if (sharp) FilterQuality.None else FilterQuality.Low)
+            }
+        }
+        Family.V1 -> V1Screen(device, frame, side, onIcon, onButton)
+        Family.T7 -> RingScreen(frame, side, 48f / 31f, if (device.id == "tamagotchi-friends") IconProfiles.friends else IconProfiles.tamaGo,
+            T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.id == "tamago") setOf(4) else emptySet())
+        Family.V3 -> RingScreen(frame, side, 32f / 30f, IconProfiles.v3, T7_BG, levels = false, menuCount = 9,
+            onIcon = onIcon, gridWidth = 0.78f)
+        Family.TOMOMIX -> {}
+    }
+}
+
+@Composable
+private fun DotGrid(frame: ScreenFrame?, modifier: Modifier) {
+    val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
+    Canvas(modifier) {
+        if (img != null) drawImage(img, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low)
+    }
+}
+
+@Composable
+private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: ((Int, Int) -> Unit)?, onButton: ((Int, Boolean) -> Unit)?) {
+    val slots = IconProfiles.v1(device.id)
+    val count = IconProfiles.tappableLights(device.id)
+    Box(Modifier.size(side).background(Brush.verticalGradient(V1_BG))) {
+        DotGrid(frame, Modifier.size(side, side / 2).offset(y = side / 4))
+        for (slot in slots) {
+            if (slot.button != null) {
+                val lit = (frame?.lamps ?: 0) and slot.lamp != 0
+                LampButton(lit, slot, side, onButton)
+            } else {
+                val lit = (frame?.icons?.getOrNull(slot.light) ?: 0) > 0
+                val tappable = onIcon != null && count != null && IconProfiles.isTappable(slot.light, device.id)
+                IconAt(slot.icon, slot.label, side * slot.x, side * slot.y, side * 0.12f, if (lit) 1f else 0.35f,
+                    if (tappable) ({ onIcon!!(slot.light, count!!) }) else null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, Boolean) -> Unit)?) {
+    val s = side * 0.193f
+    Box(
+        Modifier
+            .offset(side * slot.x - s / 2, side * slot.y - s / 2)
+            .size(s)
+            .background(if (lit) Color(0xFFFFD159) else Color.White.copy(alpha = 0.35f), CircleShape)
+            .border(1.dp, ONCOLOR.copy(alpha = 0.3f), CircleShape)
+            .semantics { contentDescription = slot.label }
+            .pointerInput(onButton) {
+                val b = slot.button ?: return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(); onButton?.invoke(b, true)
+                    waitForUpOrCancellation(); onButton?.invoke(b, false)
+                }
+            },
+    ) {
+        Image(painterResource(slot.icon), null, colorFilter = ColorFilter.tint(ONCOLOR),
+            modifier = Modifier.size(s * 0.62f).offset(s * 0.19f, s * 0.19f))
+    }
+}
+
+@Composable
+private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, onTap: (() -> Unit)?) {
+    val hit = s * 1.5f
+    Box(
+        Modifier
+            .offset(x - hit / 2, y - hit / 2)
+            .size(hit)
+            .semantics { contentDescription = label }
+            .then(if (onTap != null) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = onTap) else Modifier),
+    ) {
+        Image(painterResource(res), null, colorFilter = ColorFilter.tint(ONCOLOR),
+            modifier = Modifier.size(s).offset((hit - s) / 2, (hit - s) / 2).alpha(alpha))
+    }
+}
+
+@Composable
+private fun RingScreen(
+    frame: ScreenFrame?, side: Dp, aspect: Float, icons: List<Int>, bg: List<Color>, levels: Boolean, menuCount: Int,
+    onIcon: ((Int, Int) -> Unit)?, gridWidth: Float = 1f, skip: Set<Int> = emptySet(),
+) {
+    BoxWithConstraints(Modifier.size(side).background(Brush.verticalGradient(bg))) {
+        val gw = side * gridWidth
+        val gh = gw / aspect
+        val band = (side - gh) / 2
+        val iconSize = band * 0.6f
+        DotGrid(frame, Modifier.size(gw, gh).offset((side - gw) / 2, band))
+        icons.forEachIndexed { i, res ->
+            val col = i % 5
+            val x = side * (0.1f + col * 0.2f)
+            val y = if (i < 5) band / 2 else side - band / 2
+            val v = frame?.icons?.getOrNull(i) ?: 0
+            val alpha = if (levels) (if (v > 0) v / 3f * 0.65f + 0.35f else 0.12f) else (if (v > 0) 1f else 0.12f)
+            val tappable = onIcon != null && i < menuCount && i !in skip
+            IconAt(res, "icon ${i + 1}", x, y, iconSize, alpha, if (tappable) ({ onIcon!!(i, menuCount) }) else null)
+        }
+    }
+}
+
+@Suppress("unused") private val keepFill = Modifier.fillMaxSize()

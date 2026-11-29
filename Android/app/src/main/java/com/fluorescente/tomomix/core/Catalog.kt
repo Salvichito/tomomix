@@ -1,0 +1,152 @@
+package com.fluorescente.tomomix.core
+
+/** Which emulator core plays a device (the iOS TamaDeviceFamily). */
+enum class Family(val code: Int, val hasColorScreen: Boolean) {
+    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), TOMOMIX(9, true)
+}
+
+data class TamaDevice(val id: String, val title: String, val romSize: Int, val family: Family)
+
+/** Port of the iOS DeviceCatalog + DeviceDetector. */
+object Catalog {
+    val tomomix = TamaDevice("tomomix", "Tomomix Original", 0, Family.TOMOMIX)
+
+    private val v1 = listOf(
+        TamaDevice("p1", "Tamagotchi (Original)", 12288, Family.V1),
+        TamaDevice("angel", "Tamagotchi Angel", 16384, Family.V1),
+        TamaDevice("morino", "Tamagotchi Morino", 16384, Family.V1),
+        TamaDevice("umino", "Tamagotchi Umino", 16384, Family.V1),
+        TamaDevice("genjintch", "Genjintch", 16384, Family.V1),
+        TamaDevice("tamaotch", "Tamaotch", 16384, Family.V1),
+        TamaDevice("mothra", "Mothra Tamagotchi", 16384, Family.V1),
+        TamaDevice("yasashii", "Yasashii Tamagotchi", 16384, Family.V1),
+        TamaDevice("digimon-v1", "Digital Monster Ver. 1", 16384, Family.V1),
+        TamaDevice("digimon-v2", "Digital Monster Ver. 2", 16384, Family.V1),
+        TamaDevice("digimon-v3", "Digital Monster Ver. 3", 16384, Family.V1),
+    )
+    private val v1Fingerprints = mapOf(
+        0x1A03E02AL to "p1", 0xEF932FA1L to "p1", 0xF0A58E57L to "p1", 0xD1BF093BL to "angel",
+        0x4E0B9922L to "morino", 0x0809B7FAL to "umino", 0x02E0C792L to "genjintch",
+        0x5E1091E3L to "tamaotch", 0x9EBAAAF8L to "mothra", 0xDFEA1952L to "yasashii",
+        0x58200E73L to "digimon-v1", 0x55DF2A89L to "digimon-v2", 0xD32D442CL to "digimon-v3",
+    )
+    private val t7 = listOf(
+        TamaDevice("tamago", "Tama-Go", 640 * 1024, Family.T7),
+        TamaDevice("tamagotchi-friends", "Tamagotchi Friends", 768 * 1024, Family.T7),
+    )
+    private val t18 = listOf(
+        TamaDevice("on-fairy", "Tamagotchi On (Fairy)", 0x800000, Family.T18),
+        TamaDevice("on-magic", "Tamagotchi On (Magic)", 0x800000, Family.T18),
+        TamaDevice("on-wonder-garden", "Tamagotchi On (Wonder Garden)", 0x800000, Family.T18),
+        TamaDevice("meets-fairy", "Tamagotchi Meets (Fairy)", 0x800000, Family.T18),
+        TamaDevice("meets-magical", "Tamagotchi Meets (Magical)", 0x800000, Family.T18),
+        TamaDevice("meets-magical-v61", "Tamagotchi Meets (Magical v61)", 0x800000, Family.T18),
+        TamaDevice("meets-pastel", "Tamagotchi Meets (Pastel)", 0x800000, Family.T18),
+        TamaDevice("meets-sanrio", "Tamagotchi Meets (Sanrio)", 0x800000, Family.T18),
+        TamaDevice("meets-sweets", "Tamagotchi Meets (Sweets)", 0x800000, Family.T18),
+        TamaDevice("meets-fantasy", "Tamagotchi Meets (Fantasy)", 0x800000, Family.T18),
+    )
+    private val t18Fingerprints = mapOf(
+        0xD780545288_33EB90uL.toLong() to "on-fairy", 0x831324F3B2FA6768uL.toLong() to "on-magic",
+        0xA38D22B676C53108uL.toLong() to "on-wonder-garden", 0x7056A91CC05E227FuL.toLong() to "meets-fairy",
+        0x40899249C2E46D53uL.toLong() to "meets-magical", 0x6EC1D7DD380F3378uL.toLong() to "meets-magical-v61",
+        0xA6FF6D0328E70278uL.toLong() to "meets-pastel", 0x3A68A53E2DB164B2uL.toLong() to "meets-sanrio",
+        0x28AD63C34FA9E369uL.toLong() to "meets-sweets", 0xEA187BF0CBFA04F3uL.toLong() to "meets-fantasy",
+    )
+    private val v3 = listOf(TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3))
+
+    private val ctama: List<TamaDevice> by lazy {
+        NativeEngine.nCtamaDevices().map {
+            val (id, title, size) = it.split('|')
+            TamaDevice(id, title, size.toInt(), Family.CTAMA)
+        }
+    }
+
+    /** Devices a firmware can be imported for. */
+    fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3
+
+    fun find(id: String): TamaDevice? =
+        if (id == tomomix.id) tomomix else all().firstOrNull { it.id == id }
+
+    private fun fnv32(b: ByteArray): Long {
+        var h = 2166136261L
+        for (x in b) h = ((h xor (x.toLong() and 0xFF)) * 16777619L) and 0xFFFFFFFFL
+        return h
+    }
+
+    private fun t18Id(rom: ByteArray): String? {
+        if (!isT18(rom)) return null
+        var h = 0xCBF29CE484222325uL
+        val n = minOf(rom.size, 0x1E0000)
+        for (i in 0 until n) h = (h xor (rom[i].toULong() and 0xFFu)) * 0x100000001B3uL
+        return t18Fingerprints[h.toLong()]
+    }
+
+    private fun isT18(rom: ByteArray) = rom.size == 0x800000 &&
+        rom[0] == 0x53.toByte() && rom[1] == 0x50.toByte() && rom[2] == 0x49.toByte() && rom[3] == 0x49.toByte() &&
+        rom[4] == 0x0C.toByte() && rom[5] == 0.toByte() && rom[6] == 0.toByte() && rom[7] == 0x20.toByte()
+
+    private fun isV3(rom: ByteArray): Boolean {
+        if (rom.size != 0x80000) return false
+        val reset = (rom[0x7FFC].toInt() and 0xFF) or ((rom[0x7FFD].toInt() and 0xFF) shl 8)
+        return reset in 0xC000 until 0xFFFA
+    }
+
+    private val knownResetVectors = mapOf(
+        0x024F6256L to "4u", 0x024C680AL to "4u-plain", 0x024FDFE6L to "ps", 0x024BD18AL to "idl",
+        0x024C14F6L to "idl", 0x00C907FAL to "id", 0x00C939EAL to "id-melody",
+        0x00C2F0ECL to "plus-color", 0x00C4215EL to "plus-color-hexa",
+    )
+
+    private fun contains(hay: ByteArray, needle: ByteArray): Boolean {
+        outer@ for (i in 0..hay.size - needle.size) {
+            for (j in needle.indices) if (hay[i + j] != needle[j]) continue@outer
+            return true
+        }
+        return false
+    }
+
+    data class Detection(val candidates: List<TamaDevice>, val certain: Boolean)
+
+    /** What a firmware dump most likely is: certain, or a short list to pick from. */
+    fun detect(rom: ByteArray): Detection {
+        var bySize = all().filter { it.romSize == rom.size }
+        if (bySize.any { it.family == Family.T18 }) {
+            if (isT18(rom)) {
+                val editions = bySize.filter { it.family == Family.T18 }
+                t18Id(rom)?.let { id -> editions.firstOrNull { it.id == id }?.let { return Detection(listOf(it), true) } }
+                return Detection(editions, editions.size == 1)
+            }
+            bySize = bySize.filter { it.family != Family.T18 }
+        }
+        if (bySize.any { it.family == Family.V3 } && !isV3(rom)) bySize = bySize.filter { it.family != Family.V3 }
+        if (bySize.size <= 1) return Detection(bySize, bySize.size == 1)
+        if (bySize.all { it.family == Family.V1 }) {
+            v1Fingerprints[fnv32(rom)]?.let { id -> bySize.firstOrNull { it.id == id }?.let { return Detection(listOf(it), true) } }
+            return Detection(bySize, false)
+        }
+        val offset = when (rom.size) { 0x400000 -> 0; 0x800000 -> 0x400000; else -> return Detection(bySize, false) }
+        var vector = 0L
+        for (i in 0 until 4) vector = vector or ((rom[offset + i].toLong() and 0xFF) shl (8 * i))
+        val ids = bySize.map { it.id }.toSet()
+        val family: Set<String>? = when (rom.size) {
+            0x800000 -> when {
+                contains(rom, "t4u_".toByteArray()) -> setOf("4u", "4u-plain")
+                contains(rom, "idn_".toByteArray()) -> setOf("ps")
+                contains(rom, "id2_".toByteArray()) -> setOf("idl")
+                else -> null
+            }
+            else -> {
+                val tag = "ODL_MDP".flatMap { listOf(it.code.toByte(), 0.toByte()) }.toByteArray()
+                if (contains(rom, tag)) setOf("id", "id-melody") else setOf("plus-color", "plus-color-hexa")
+            }
+        }
+        val narrowed = if (family != null && family.any { it in ids }) family.intersect(ids) else ids
+        val known = knownResetVectors[vector]?.takeIf { it in narrowed }
+        fun distance(id: String) = knownResetVectors.filter { it.value == id }.keys.minOfOrNull { kotlin.math.abs(it - vector) } ?: Long.MAX_VALUE
+        val best = known ?: if (narrowed.size == 1) narrowed.first() else narrowed.minByOrNull { distance(it) }
+        val certain = known != null || narrowed.size == 1
+        val ordered = bySize.sortedBy { if (it.id == best) 0 else if (it.id in narrowed) 1 else 2 }
+        return Detection(if (certain) listOf(ordered[0]) else ordered, certain)
+    }
+}

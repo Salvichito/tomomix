@@ -1,0 +1,172 @@
+package com.fluorescente.tomomix.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.fluorescente.tomomix.TomomixApp
+import com.fluorescente.tomomix.core.TamaDevice
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+
+/**
+ * Where everything lives. Same layout as the iOS app's Application
+ * Support/TamaEmu, so a device's files mean the same thing on both:
+ *   roms/<id>.bin         the imported firmware, never changed
+ *   saves/<id>.*          the save files (each family its own)
+ *   backups/<id>/<time>/  snapshots of the save files
+ */
+object Paths {
+    val root: File by lazy { File(TomomixApp.instance.filesDir, "tomomix").apply { mkdirs() } }
+    val roms: File get() = File(root, "roms").apply { mkdirs() }
+    val saves: File get() = File(root, "saves").apply { mkdirs() }
+    val frames: File get() = File(root, "frames").apply { mkdirs() }
+    fun rom(id: String) = File(roms, "$id.bin")
+    fun backups(id: String) = File(File(root, "backups"), id)
+    fun frame(id: String) = File(frames, "$id.png")
+
+    /** Every save file a device of any family may have. */
+    fun saveFiles(id: String): List<File> = listOf(
+        ".sav", ".state", ".lock", ".v1state", ".t7state", ".t7eeprom", ".t18state", ".t18flash",
+        ".v3state", ".v3eeprom",
+    ).map { File(saves, id + it) }
+}
+
+/** App-wide and per-Tama settings, mirroring the iOS AppSettings. */
+object Settings {
+    private val prefs: SharedPreferences by lazy {
+        TomomixApp.instance.getSharedPreferences("tomomix", Context.MODE_PRIVATE)
+    }
+
+    val speedLadder = listOf(1, 2, 5, 10, 30, 60, 120, 300, 600)
+    val catchUpCapOptions = listOf(0.0, 1.0, 6.0, 24.0)
+    val reminderIntervalOptions = listOf(4.0, 8.0, 12.0, 24.0)
+
+    private val _changes = MutableStateFlow(0)
+    /** Bumps on every change, so screens can recompose. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+    private fun bump() { _changes.value++ }
+
+    var volume: Float
+        get() = prefs.getFloat("volume", 0.6f).coerceIn(0f, 1f)
+        set(v) { prefs.edit { putFloat("volume", v.coerceIn(0f, 1f)) }; bump() }
+
+    var haptics: Boolean
+        get() = prefs.getBoolean("haptics", true)
+        set(v) { prefs.edit { putBoolean("haptics", v) }; bump() }
+
+    var catchUpCapHours: Double
+        get() = prefs.getFloat("catchUpCapHours", 24f).toDouble().takeIf { it in catchUpCapOptions } ?: 24.0
+        set(v) { prefs.edit { putFloat("catchUpCapHours", v.toFloat()) }; bump() }
+
+    /** "system", "light" or "dark". */
+    var appearance: String
+        get() = prefs.getString("appearance", "system") ?: "system"
+        set(v) { prefs.edit { putString("appearance", v) }; bump() }
+
+    var sharpPixels: Boolean
+        get() = prefs.getBoolean("sharpPixels", true)
+        set(v) { prefs.edit { putBoolean("sharpPixels", v) }; bump() }
+
+    /** Mute while the phone's ringer is on silent or vibrate. */
+    var respectSilentMode: Boolean
+        get() = prefs.getBoolean("respectSilent", true)
+        set(v) { prefs.edit { putBoolean("respectSilent", v) }; bump() }
+
+    /** Ask other apps' music to pause while a Tama makes sound. */
+    var pauseOtherAudio: Boolean
+        get() = prefs.getBoolean("pauseOtherAudio", false)
+        set(v) { prefs.edit { putBoolean("pauseOtherAudio", v) }; bump() }
+
+    var callNotifications: Boolean
+        get() = prefs.getBoolean("callNotifications", true)
+        set(v) { prefs.edit { putBoolean("callNotifications", v) }; bump() }
+
+    var remindersEnabled: Boolean
+        get() = prefs.getBoolean("reminders", false)
+        set(v) { prefs.edit { putBoolean("reminders", v) }; bump() }
+
+    var reminderIntervalHours: Double
+        get() = prefs.getFloat("reminderHours", 8f).toDouble().takeIf { it in reminderIntervalOptions } ?: 8.0
+        set(v) { prefs.edit { putFloat("reminderHours", v.toFloat()) }; bump() }
+
+    /** Test builds only, until Google Play billing exists. */
+    var premiumOverride: Boolean
+        get() = prefs.getBoolean("premiumOverride", true)
+        set(v) { prefs.edit { putBoolean("premiumOverride", v) }; bump() }
+
+    var ownerName: String
+        get() = prefs.getString("ownerName", "") ?: ""
+        set(v) { prefs.edit { putString("ownerName", v) }; bump() }
+
+    fun speed(d: TamaDevice): Int = prefs.getInt("speed.${d.id}", 1).takeIf { it in speedLadder } ?: 1
+    fun setSpeed(d: TamaDevice, v: Int) { prefs.edit { putInt("speed.${d.id}", v) }; bump() }
+
+    fun stayAwake(d: TamaDevice): Boolean = prefs.getBoolean("stayAwake.${d.id}", true)
+    fun setStayAwake(d: TamaDevice, v: Boolean) { prefs.edit { putBoolean("stayAwake.${d.id}", v) }; bump() }
+
+    fun theme(d: TamaDevice): AppTheme =
+        prefs.getString("theme.${d.id}", null)?.let { AppTheme.fromId(it) } ?: AppTheme.defaultFor(d)
+    fun setTheme(d: TamaDevice, t: AppTheme) { prefs.edit { putString("theme.${d.id}", t.id) }; bump() }
+
+    // --- per-device bookkeeping (not user-facing settings) ---
+
+    fun isPaused(id: String) = prefs.getBoolean("paused.$id", false)
+    fun setPaused(id: String, v: Boolean) = prefs.edit { putBoolean("paused.$id", v) }
+
+    /**
+     * The real moment (epoch ms) this device's saved state is caught up to.
+     * The next start owes everything after it. Absent = nothing owed.
+     */
+    fun caughtUpTo(id: String): Long? = prefs.getLong("caughtUpTo.$id", -1).takeIf { it > 0 }
+    fun setCaughtUpTo(id: String, ms: Long) = prefs.edit { putLong("caughtUpTo.$id", ms) }
+    fun markSyncedNow(id: String) = setCaughtUpTo(id, System.currentTimeMillis())
+
+    fun ownedOrder(): List<String> =
+        prefs.getString("owned", "")!!.split(',').filter { it.isNotBlank() }
+    fun setOwnedOrder(ids: List<String>) { prefs.edit { putString("owned", ids.joinToString(",")) } }
+
+    fun clearDevice(id: String) = prefs.edit {
+        remove("paused.$id"); remove("caughtUpTo.$id"); remove("speed.$id"); remove("stayAwake.$id")
+        remove("theme.$id")
+    }
+
+    var tomomixRemovedByPlayer: Boolean
+        get() = prefs.getBoolean("tomomixRemoved", false)
+        set(v) { prefs.edit { putBoolean("tomomixRemoved", v) } }
+
+    var welcomed: Boolean
+        get() = prefs.getBoolean("welcomed", false)
+        set(v) { prefs.edit { putBoolean("welcomed", v) } }
+}
+
+/** The per-Tama backdrop. Same set and colours as the iOS AppTheme. */
+enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Long>?, val dark: Pair<Long, Long>?) {
+    AMBIENT("ambient", "Ambient", null, null),
+    TOMOMIX("tomomix", "Tomomix Purple", 0xD9D1FAL to 0x9F90E2L, 0x2E2658L to 0x16132CL),
+    GAMEBOY("gameboy", "Handheld Grey", 0xDEDBD5L to 0xB3AEA6L, 0x3B3A3FL to 0x1F1E22L),
+    COTTON_CANDY("cottonCandy", "Cotton Candy", 0xF6C3E8L to 0xA9D2F6L, 0x4C2549L to 0x1B2F4CL),
+    SUNSHINE("sunshine", "Sunshine", 0xFFEA9EL to 0xFFBE6AL, 0x4A3812L to 0x281A07L),
+    PEACH("peach", "Peach", 0xFFD6B3L to 0xFFA175L, 0x4E2C1CL to 0x28150CL),
+    BUBBLEGUM("bubblegum", "Bubblegum", 0xFBB8D6L to 0xEA78AAL, 0x521A36L to 0x2A0B1CL),
+    CLEAR_BLUE("clearBlue", "Clear Blue", 0xB4D0FFL to 0x5E8FEFL, 0x13295AL to 0x07122CL),
+    SUNRISE("sunrise", "Sunrise", 0xA6D1FFL to 0xFFE3A1L, 0x15315CL to 0x3D2F12L),
+    MINT("mint", "Mint", 0xCDF2DDL to 0x8DD3B0L, 0x173E30L to 0x0A1F17L),
+    LAGOON("lagoon", "Lagoon", 0xC2EEF2L to 0x5FC2CEL, 0x103C44L to 0x06191DL),
+    CREAM("cream", "Cream", 0xFAF6ECL to 0xE2D9C5L, 0x302D27L to 0x1A1815L);
+
+    val isPremium get() = this != TOMOMIX
+
+    fun effective(premium: Boolean, d: TamaDevice): AppTheme = when {
+        isPremium && !premium -> TOMOMIX
+        this == AMBIENT && !supportsAmbient(d) -> TOMOMIX
+        else -> this
+    }
+
+    companion object {
+        fun fromId(id: String) = entries.firstOrNull { it.id == id }
+        fun supportsAmbient(d: TamaDevice) = d.family.hasColorScreen
+        fun defaultFor(d: TamaDevice) = if (supportsAmbient(d)) AMBIENT else TOMOMIX
+    }
+}

@@ -1,0 +1,434 @@
+package com.fluorescente.tomomix.tomomix
+
+import com.fluorescente.tomomix.TomomixApp
+import kotlinx.serialization.Serializable
+import java.util.Calendar
+import kotlin.random.Random
+
+/** Tomomix's own options (iOS TomoCareSettings). */
+object TomoCareSettings {
+    private val prefs get() = TomomixApp.instance.getSharedPreferences("tomomix", 0)
+
+    enum class Difficulty(val label: String, val pace: Double) { easy("Easy", 1.5), classic("Classic", 1.0), hard("Hard", 0.75) }
+
+    var noDeaths: Boolean
+        get() = prefs.getBoolean("tomomix.noDeaths", false)
+        set(v) { prefs.edit().putBoolean("tomomix.noDeaths", v).apply() }
+
+    var notifications: Boolean
+        get() = prefs.getBoolean("tomomix.notifications", true)
+        set(v) { prefs.edit().putBoolean("tomomix.notifications", v).apply() }
+
+    var difficulty: Difficulty
+        get() = prefs.getString("tomomix.difficulty", null)?.let { s -> Difficulty.entries.firstOrNull { it.name == s } } ?: Difficulty.classic
+        set(v) { prefs.edit().putString("tomomix.difficulty", v.name).apply() }
+
+    fun paced(minutes: Int) = maxOf(1, Math.round(minutes * difficulty.pace).toInt())
+}
+
+/**
+ * The pet itself: a pure, minute-stepped simulation (port of TomomixBrain.swift).
+ * No UI, no timers: [advance] replays whatever minutes passed.
+ */
+@Serializable
+class TomoBrain(
+    var rng: TomoRandom,
+    var clock: Long,
+    var bornAt: Long,
+) {
+    enum class Phase { star, alive, departed }
+    enum class DepartureCause { neglect, sickness, critical, oldAge }
+    enum class CallKind { hunger, happiness, bedtime, misbehavior, critical }
+
+    sealed class Event {
+        data object Born : Event()
+        data class Evolved(val from: TomoCharacter, val to: TomoCharacter) : Event()
+        data class CallStarted(val kind: CallKind) : Event()
+        data object CareMistake : Event()
+        data object DisciplineMistake : Event()
+        data object Pooped : Event()
+        data object GotSick : Event()
+        data object BecameOld : Event()
+        data object FellAsleep : Event()
+        data object WokeUp : Event()
+        data class Departed(val cause: DepartureCause) : Event()
+    }
+
+    var phase = Phase.star; private set
+    var character = TomoCharacter.baby; private set
+    var departureCause: DepartureCause? = null; private set
+    var departedAt: Long? = null; private set
+    var ageYears = 0; private set
+    var evolvedAt: Long? = null; private set
+    var evolvedFrom: TomoCharacter? = null; private set
+    var weight = 5; private set
+    var hunger = 0; private set
+    var happiness = 0; private set
+    var discipline = 0; private set
+    var careMistakes = 0; private set
+    var disciplineMistakes = 0; private set
+    var hungerInterval = 3; private set
+    var happyInterval = 4; private set
+    var hungerCountdown = 1; private set
+    var happyCountdown = 2; private set
+    var careDeadline: Int? = null; private set
+    var misbehaviorCountdown: Int? = null; private set
+    var misbehaving = false; private set
+    var disciplineDeadline: Int? = null; private set
+    var poop = 0; private set
+    var poopCountdown = TomoRules.firstPoop; private set
+    var healthyLeft = 45.0; private set
+    var sick = false; private set
+    var dosesGiven = 0; private set
+    var sicknessesThisForm = 0; private set
+    var sickMinutes = 0; private set
+    var criticalLeft: Int? = null; private set
+    var emptyMinutes = 0; private set
+    var lifetimeLeft = 60; private set
+    var isOld = false; private set
+    var oldAgeMistakes = 0; private set
+    var asleep = false; private set
+    var lightsOn = true; private set
+    var napCountdown: Int? = null; private set
+    var napLeft: Int? = null; private set
+    var bedtimeMinutes = 0; private set
+    var bedtimeMistakeCounted = false; private set
+
+    companion object {
+        fun new(now: Long, seed: ULong = Random.nextLong().toULong()) =
+            TomoBrain(TomoRandom(seed), now, now + (TomoRules.starPulseSeconds * 1000).toLong())
+    }
+
+    val birthTime get() = bornAt
+
+    fun shiftClock(deltaMs: Long) { clock += deltaMs; bornAt += deltaMs }
+
+    fun skipPause(to: Long) {
+        val gap = to - clock
+        if (gap <= 0) return
+        clock = to
+        if (phase == Phase.star) bornAt += gap
+    }
+
+    private fun beBorn(ev: MutableList<Event>) {
+        val p = TomoCharacter.baby.params
+        phase = Phase.alive
+        character = TomoCharacter.baby
+        ageYears = 0
+        weight = p.weight.first
+        hunger = 0; happiness = 0; discipline = 0
+        hungerInterval = p.hunger; happyInterval = p.happy
+        hungerCountdown = 1; happyCountdown = 2
+        healthyLeft = p.healthy.toDouble()
+        lifetimeLeft = p.lifetime
+        napCountdown = TomoRules.babyNapAfter
+        poopCountdown = TomoRules.firstPoop
+        lightsOn = true
+        ev += Event.Born
+        careDeadline = TomoCareSettings.paced(TomoRules.careDeadline)
+        ev += Event.CallStarted(CallKind.hunger)
+    }
+
+    fun advance(target: Long): List<Event> {
+        val ev = mutableListOf<Event>()
+        if (phase == Phase.star) {
+            if (target < bornAt) return ev
+            clock = bornAt
+            beBorn(ev)
+        }
+        val cal = Calendar.getInstance()
+        while (phase == Phase.alive && target - clock >= 60_000) {
+            clock += 60_000
+            stepMinute(cal, ev)
+        }
+        return ev
+    }
+
+    private fun stepMinute(cal: Calendar, ev: MutableList<Event>) {
+        criticalLeft?.let { left ->
+            criticalLeft = left - 1
+            if (left - 1 <= 0) depart(DepartureCause.critical, ev)
+            return
+        }
+        if (character.stage != TomoCharacter.Stage.baby) {
+            val night = isSleepTime(clock, cal)
+            if (night && !asleep) fallAsleep(ev)
+            if (!night && asleep) wakeUp(ev)
+        }
+        if (asleep) sleepMinute(ev) else awakeMinute(ev)
+    }
+
+    fun isSleepTime(at: Long, cal: Calendar = Calendar.getInstance()): Boolean {
+        val p = character.params
+        val wake = p.wake ?: return false
+        val sleep = p.sleep ?: return false
+        cal.timeInMillis = at
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        return if (sleep > wake) (hour >= sleep || hour < wake) else (hour >= sleep && hour < wake)
+    }
+
+    private fun fallAsleep(ev: MutableList<Event>) {
+        asleep = true
+        bedtimeMinutes = 0
+        bedtimeMistakeCounted = false
+        ev += Event.FellAsleep
+        if (lightsOn) ev += Event.CallStarted(CallKind.bedtime)
+    }
+
+    private fun wakeUp(ev: MutableList<Event>) {
+        asleep = false
+        napLeft = null
+        lightsOn = true
+        ageYears += TomoRules.yearsPerWake
+        if (isOld) {
+            hungerInterval = maxOf(TomoRules.oldAgeIntervalFloor, hungerInterval - hungerInterval / 4)
+            happyInterval = maxOf(TomoRules.oldAgeIntervalFloor, happyInterval - happyInterval / 4)
+        }
+        ev += Event.WokeUp
+    }
+
+    private fun sleepMinute(ev: MutableList<Event>) {
+        napLeft?.let { left ->
+            if (left <= 1) wakeUp(ev) else napLeft = left - 1
+            return
+        }
+        if (lightsOn) {
+            bedtimeMinutes += 1
+            if (bedtimeMinutes >= TomoRules.bedtimeDeadline && !bedtimeMistakeCounted) {
+                bedtimeMistakeCounted = true
+                addCareMistake(ev)
+            }
+        }
+    }
+
+    private fun awakeMinute(ev: MutableList<Event>) {
+        napCountdown?.let { left ->
+            if (left <= 1) {
+                napCountdown = null
+                napLeft = TomoRules.babyNapLength
+                asleep = true
+                ev += Event.FellAsleep
+                return
+            }
+            napCountdown = left - 1
+        }
+        hungerCountdown -= 1
+        if (hungerCountdown <= 0) {
+            hungerCountdown = rng.wobble(TomoCareSettings.paced(hungerInterval))
+            dropMeter(true, ev)
+        }
+        happyCountdown -= 1
+        if (happyCountdown <= 0) {
+            happyCountdown = rng.wobble(TomoCareSettings.paced(happyInterval))
+            dropMeter(false, ev)
+        }
+        careDeadline?.let { left ->
+            if (hunger > 0 && happiness > 0) careDeadline = null
+            else if (left <= 1) {
+                careDeadline = null
+                addCareMistake(ev)
+                if (phase != Phase.alive) return
+            } else careDeadline = left - 1
+        }
+        if (misbehaving) disciplineDeadline?.let { left ->
+            if (left <= 1) {
+                misbehaving = false
+                disciplineDeadline = null
+                disciplineMistakes = minOf(TomoRules.mistakeCap, disciplineMistakes + 1)
+                ev += Event.DisciplineMistake
+            } else disciplineDeadline = left - 1
+        }
+        poopCountdown -= 1
+        if (poopCountdown <= 0) {
+            poopCountdown = if (character == TomoCharacter.baby) TomoRules.babyPoopEvery else TomoRules.poopEvery
+            if (poop < TomoRules.maxPoop) { poop += 1; ev += Event.Pooped }
+        }
+        if (hunger == 0 || happiness == 0) {
+            emptyMinutes += 1
+            if (emptyMinutes >= TomoRules.emptyMeterDeath) { depart(DepartureCause.neglect, ev); return }
+        } else emptyMinutes = 0
+        if (sick) {
+            sickMinutes += 1
+            if (sickMinutes >= TomoRules.untreatedSicknessDeath) { depart(DepartureCause.sickness, ev); return }
+        } else {
+            healthyLeft -= (1 + TomoRules.poopSicknessSpeedup * poop) / TomoCareSettings.difficulty.pace
+            if (healthyLeft <= 0) {
+                getSick(ev)
+                if (criticalLeft != null) return
+            }
+        }
+        lifetimeLeft -= 1
+        if (lifetimeLeft <= 0) {
+            if (character.stage == TomoCharacter.Stage.adult) {
+                if (!isOld) { isOld = true; ev += Event.BecameOld }
+            } else evolve(ev)
+        }
+    }
+
+    private fun dropMeter(isHunger: Boolean, ev: MutableList<Event>) {
+        val before = if (isHunger) hunger else happiness
+        if (before > 0) {
+            if (isHunger) hunger -= 1 else happiness -= 1
+            if (before - 1 > 0) { countMisbehaviorDrop(ev); return }
+        }
+        if (careDeadline == null) {
+            careDeadline = TomoCareSettings.paced(TomoRules.careDeadline)
+            ev += Event.CallStarted(if (isHunger) CallKind.hunger else CallKind.happiness)
+        }
+    }
+
+    private fun countMisbehaviorDrop(ev: MutableList<Event>) {
+        var left = misbehaviorCountdown ?: return
+        if (misbehaving || discipline >= 100) return
+        left -= 1
+        if (left <= 0) {
+            misbehaving = true
+            disciplineDeadline = TomoCareSettings.paced(TomoRules.disciplineDeadline)
+            ev += Event.CallStarted(CallKind.misbehavior)
+            left = rng.int(misbehaviorRange)
+        }
+        misbehaviorCountdown = left
+    }
+
+    private val misbehaviorRange
+        get() = if (character.stage == TomoCharacter.Stage.adult) TomoRules.adultMisbehavior else TomoRules.childTeenMisbehavior
+
+    private fun addCareMistake(ev: MutableList<Event>) {
+        careMistakes = minOf(TomoRules.mistakeCap, careMistakes + 1)
+        ev += Event.CareMistake
+        if (isOld) {
+            oldAgeMistakes += 1
+            if (oldAgeMistakes >= TomoRules.oldAgeMistakesDeath) depart(DepartureCause.oldAge, ev)
+        }
+    }
+
+    private fun getSick(ev: MutableList<Event>) {
+        sick = true
+        dosesGiven = 0
+        sickMinutes = 0
+        sicknessesThisForm += 1
+        ev += Event.GotSick
+        if (sicknessesThisForm >= TomoRules.sicknessesBeforeCritical && !TomoCareSettings.noDeaths) {
+            criticalLeft = TomoRules.criticalMinutes
+            ev += Event.CallStarted(CallKind.critical)
+        }
+    }
+
+    private fun evolve(ev: MutableList<Event>) {
+        val from = character
+        val next = when (from.stage) {
+            TomoCharacter.Stage.baby -> TomoRules.child(careMistakes)
+            TomoCharacter.Stage.child -> TomoRules.teen(careMistakes)
+            TomoCharacter.Stage.teen -> TomoRules.adult(careMistakes, disciplineMistakes)
+            TomoCharacter.Stage.adult -> return
+        }
+        val p = next.params
+        character = next
+        hungerInterval = p.hunger
+        happyInterval = p.happy
+        weight = weight.coerceIn(p.weight.first, p.weight.last)
+        discipline = TomoRules.startingDiscipline(next, disciplineMistakes)
+        lifetimeLeft = p.lifetime
+        sicknessesThisForm = 0
+        if (!sick) healthyLeft = p.healthy.toDouble()
+        napCountdown = null
+        if (misbehaviorCountdown == null || from.stage == TomoCharacter.Stage.teen) {
+            misbehaviorCountdown = rng.int(misbehaviorRange)
+        }
+        evolvedAt = clock
+        evolvedFrom = from
+        ev += Event.Evolved(from, next)
+    }
+
+    private fun depart(cause: DepartureCause, ev: MutableList<Event>) {
+        if (TomoCareSettings.noDeaths) {
+            when (cause) {
+                DepartureCause.neglect -> { emptyMinutes = 0; if (!sick) getSick(ev) }
+                DepartureCause.sickness -> sickMinutes = 0
+                DepartureCause.oldAge -> oldAgeMistakes = 0
+                DepartureCause.critical -> criticalLeft = null
+            }
+            return
+        }
+        phase = Phase.departed
+        departureCause = cause
+        departedAt = clock
+        criticalLeft = null
+        careDeadline = null
+        misbehaving = false
+        ev += Event.Departed(cause)
+    }
+
+    val needsCare: Boolean
+        get() = phase == Phase.alive && (careDeadline != null || criticalLeft != null ||
+            (asleep && lightsOn && napLeft == null) || (!asleep && (hunger == 0 || happiness == 0)))
+
+    val attention: Boolean
+        get() = phase == Phase.alive && (careDeadline != null || misbehaving || criticalLeft != null ||
+            (asleep && lightsOn && napLeft == null) || (!asleep && (hunger == 0 || happiness == 0)))
+
+    val canCare get() = phase == Phase.alive && criticalLeft == null
+    val canPlay get() = canCare && !asleep && !sick && !misbehaving
+
+    enum class FoodResult { ate, refused }
+
+    fun feedMeal(): FoodResult {
+        if (!canCare || asleep || sick || misbehaving || hunger >= TomoRules.maxLevel) return FoodResult.refused
+        hunger += 1
+        weight = clampWeight(weight + 1)
+        careAnswered()
+        return FoodResult.ate
+    }
+
+    fun feedSnack(): FoodResult {
+        if (!canCare || asleep || sick || misbehaving) return FoodResult.refused
+        if (happiness >= TomoRules.maxLevel) healthyLeft -= TomoRules.snackSicknessPenalty else happiness += 1
+        weight = clampWeight(weight + 2)
+        careAnswered()
+        return FoodResult.ate
+    }
+
+    fun setLights(on: Boolean) { if (phase == Phase.alive) lightsOn = on }
+
+    enum class MedicineResult { notSick, needsMore, cured }
+
+    fun giveMedicine(): MedicineResult {
+        if (!canCare || asleep || !sick) return MedicineResult.notSick
+        dosesGiven += 1
+        if (dosesGiven < character.params.doses) return MedicineResult.needsMore
+        sick = false
+        dosesGiven = 0
+        sickMinutes = 0
+        healthyLeft = character.params.healthy.toDouble()
+        return MedicineResult.cured
+    }
+
+    fun clean(): Boolean {
+        if (!canCare || asleep || poop <= 0) return false
+        poop = 0
+        return true
+    }
+
+    enum class DisciplineResult { scolded, noEffect }
+
+    fun scold(): DisciplineResult {
+        if (!canCare || asleep || !misbehaving) return DisciplineResult.noEffect
+        misbehaving = false
+        disciplineDeadline = null
+        discipline = minOf(100, discipline + TomoRules.disciplineStep)
+        return DisciplineResult.scolded
+    }
+
+    fun finishGame(score: Int): Int {
+        if (!canPlay) return 0
+        val reward = TomoRules.gameReward(score)
+        happiness = minOf(TomoRules.maxLevel, happiness + reward)
+        weight = clampWeight(weight - TomoRules.gameWeightPerRound * maxOf(0, score))
+        careAnswered()
+        return reward
+    }
+
+    private fun clampWeight(v: Int): Int { val r = character.params.weight; return v.coerceIn(r.first, r.last) }
+
+    private fun careAnswered() { if (hunger > 0 && happiness > 0) careDeadline = null }
+}

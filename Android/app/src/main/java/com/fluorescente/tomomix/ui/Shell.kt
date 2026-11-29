@@ -1,0 +1,312 @@
+package com.fluorescente.tomomix.ui
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.fluorescente.tomomix.data.AppTheme
+import com.fluorescente.tomomix.data.Settings
+import kotlin.math.max
+
+/** One screen size for every Tama (iOS ScreenSize.side), plus its rim. */
+object ScreenSize {
+    val side = 300.dp
+    val bezel = 10.dp
+    const val cornerRatio = 0.08f
+}
+
+/** The per-Tama backdrop (iOS ThemeBackground / BlurredLCDBackground). */
+@Composable
+fun ThemeBackdrop(theme: AppTheme, ambient: Bitmap?, modifier: Modifier = Modifier) {
+    val dark = isAppDark()
+    if (theme == AppTheme.AMBIENT) {
+        AmbientBackdrop(ambient, dark, modifier)
+        return
+    }
+    val stops = (if (dark) theme.dark else theme.light) ?: return
+    val top = Color(0xFF000000 or stops.first)
+    val bottom = Color(0xFF000000 or stops.second)
+    Canvas(modifier.fillMaxSize()) {
+        val long = max(size.width, size.height)
+        drawRect(Brush.verticalGradient(listOf(top, bottom)))
+        val c = Offset(size.width * 0.35f, size.height * 0.05f)
+        drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.10f else 0.45f), Color.Transparent), c, long * 0.6f))
+        drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.06f else 0.30f), Color.Transparent), c, long * 0.45f))
+        drawRect(Brush.radialGradient(
+            0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = if (dark) 0.30f else 0.10f),
+            center = Offset(size.width * 0.5f, size.height * 0.4f), radius = long * 0.85f,
+        ))
+    }
+}
+
+/**
+ * The screen itself, hugely blurred, filling the background. Blurring by
+ * shrinking to a handful of pixels and stretching back with filtering looks
+ * the same as a real blur, costs nothing, and works on every Android version.
+ */
+@Composable
+private fun AmbientBackdrop(frame: Bitmap?, dark: Boolean, modifier: Modifier) {
+    val small = remember(frame?.generationId, frame) {
+        frame?.let {
+            val crop = (it.width / 1.7f).toInt().coerceAtLeast(1)
+            val off = (it.width - crop) / 2
+            val cut = Bitmap.createBitmap(it, off, off, crop, crop)
+            Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(cut, 12, 12, true), 6, 6, true).asImageBitmap()
+        }
+    }
+    Canvas(modifier.fillMaxSize()) {
+        drawRect(if (dark) Color(0xFF15121C) else Color(0xFFF6F1FF))
+        if (small != null) {
+            val side = max(size.width, size.height)
+            drawImage(small, srcOffset = IntOffset.Zero, srcSize = IntSize(small.width, small.height),
+                dstOffset = IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
+                dstSize = IntSize(side.toInt(), side.toInt()), filterQuality = FilterQuality.High)
+            if (!dark) drawRect(Color.White.copy(alpha = 0.5f), blendMode = androidx.compose.ui.graphics.BlendMode.Screen)
+            else drawRect(Color.Black.copy(alpha = 0.25f))
+        }
+    }
+}
+
+/** The glass rim around every screen (iOS GlassScreenFrame). */
+@Composable
+fun GlassRim(side: Dp, glow: Color? = null, content: @Composable () -> Unit) {
+    val corner = side * ScreenSize.cornerRatio
+    val outer = RoundedCornerShape(corner + ScreenSize.bezel)
+    val inner = RoundedCornerShape(corner)
+    val dark = isAppDark()
+    Box(
+        Modifier
+            .drawBehind {
+                if (glow != null) {
+                    drawRoundRect(
+                        Brush.radialGradient(listOf(glow.copy(alpha = 0.55f), Color.Transparent),
+                            center = Offset(size.width / 2, size.height / 2), radius = size.width * 0.85f),
+                        topLeft = Offset(-size.width * 0.15f, -size.height * 0.15f),
+                        size = Size(size.width * 1.3f, size.height * 1.3f),
+                    )
+                }
+            }
+            .shadow(8.dp, outer, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
+            .clip(outer)
+            .background(
+                Brush.verticalGradient(
+                    if (dark) listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
+                    else listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.34f)),
+                ),
+            )
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.12f))), outer)
+            .padding(ScreenSize.bezel),
+    ) {
+        Box(Modifier.size(side).clip(inner)) {
+            content()
+            // Sunk in: a soft shadow from the bezel's top lip, and a crisp seam.
+            Canvas(Modifier.fillMaxSize()) {
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.05f))),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()),
+                )
+            }
+            Box(Modifier.fillMaxSize().border(0.75.dp, Color.Black.copy(alpha = 0.18f), inner))
+        }
+    }
+}
+
+/** "TOMOMIX™" moulded into the shell above every screen (iOS ShellLogo). */
+@Composable
+fun ShellLogo(modifier: Modifier = Modifier) {
+    val dark = isAppDark()
+    Box(modifier.semantics { contentDescription = "" }) {
+        Text(
+            "TOMOMIX",
+            style = tomoStyle(34f).copy(fontWeight = FontWeight.Black, letterSpacing = 0.5.sp),
+            color = Color.Black.copy(alpha = if (dark) 0.35f else 0.22f),
+            modifier = Modifier.graphicsLayer { translationY = 2.dp.toPx() },
+        )
+        Text(
+            "TOMOMIX",
+            style = tomoStyle(34f).copy(
+                fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                brush = Brush.verticalGradient(
+                    if (dark) listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.22f))
+                    else listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.55f)),
+                ),
+            ),
+        )
+    }
+}
+
+/** The device's name moulded under the screen (iOS DeviceNameLabel). */
+@Composable
+fun DeviceName(title: String) {
+    val dark = isAppDark()
+    Box {
+        Text(title, style = tomoStyle(17f).copy(fontWeight = FontWeight.Black), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = Color.Black.copy(alpha = if (dark) 0.3f else 0.15f), textAlign = TextAlign.Center,
+            modifier = Modifier.graphicsLayer { translationY = 1.dp.toPx() })
+        Text(title, style = tomoStyle(17f).copy(fontWeight = FontWeight.Black), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (dark) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * Three round, unlabeled buttons standing in for the toy's A/B/C. Reports
+ * finger down and finger up separately (the core needs real holds), with a
+ * light haptic tick on press.
+ */
+@Composable
+fun ButtonPad(
+    enabled: Boolean,
+    onPress: (Int) -> Unit,
+    onRelease: (Int) -> Unit,
+    buttons: List<Int> = listOf(0, 1, 2),
+    labels: List<String> = listOf("A", "B", "C"),
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+        buttons.forEachIndexed { i, b -> RoundButton(enabled, labels.getOrElse(i) { "" }, { onPress(b) }, { onRelease(b) }) }
+    }
+}
+
+@Composable
+private fun RoundButton(enabled: Boolean, label: String, onPress: () -> Unit, onRelease: () -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
+    val dark = isAppDark()
+    Box(
+        Modifier
+            .size(64.dp)
+            .scale(scale)
+            .shadow(if (pressed) 2.dp else 6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    if (dark) listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f))
+                    else listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.45f)),
+                ),
+            )
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.8f), Color.White.copy(alpha = 0.1f))), CircleShape)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .semantics { contentDescription = "Button $label" }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    if (Settings.haptics) haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+                    onPress()
+                    waitForUpOrCancellation()
+                    pressed = false
+                    onRelease()
+                }
+            },
+    )
+}
+
+/** Draws a bitmap pixel-sharp (or smooth) into the whole box. */
+@Composable
+fun PixelImage(bitmap: ImageBitmap?, sharp: Boolean, modifier: Modifier = Modifier, seq: Int = 0) {
+    Canvas(modifier) {
+        @Suppress("UNUSED_EXPRESSION") seq
+        if (bitmap != null) drawImage(bitmap, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            filterQuality = if (sharp) FilterQuality.None else FilterQuality.Low)
+    }
+}
+
+/** "Paused" square, shared by every page. */
+@Composable
+fun PausedBadge() {
+    Box(
+        Modifier.size(96.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.PauseCircle, null, tint = Color.White,
+                modifier = Modifier.size(36.dp),
+            )
+            Text("Paused", style = tomoStyle(13f), color = Color.White)
+        }
+    }
+}
+
+@Composable
+fun LoadingBadge(text: String = "Catching up…") {
+    Box(
+        Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.material3.CircularWavyProgressIndicator(
+                modifier = Modifier.size(28.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.2f),
+            )
+            Text(text, style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+fun FastForwardChip(modifier: Modifier = Modifier) {
+    Box(modifier.padding(6.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 7.dp, vertical = 4.dp)) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FastForward, "Fast-forwarding",
+            tint = Color.White, modifier = Modifier.size(12.dp))
+    }
+}
+
+@Suppress("unused")
+private fun nativeDraw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, body: (android.graphics.Canvas) -> Unit) =
+    scope.drawIntoCanvas { body(it.nativeCanvas) }
+
+@Suppress("unused") private val keepBoxWithConstraints: @Composable () -> Unit = { BoxWithConstraints { } }
