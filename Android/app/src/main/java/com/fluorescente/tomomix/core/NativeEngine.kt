@@ -40,13 +40,19 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun sampleRate(): Int = nSampleRate(handle)
     fun setRecording(on: Boolean) = nSetRecording(handle, on)
     fun takeAudio(out: ShortArray): Int = nTakeAudio(handle, out)
-    fun linkEnable(on: Boolean) = nLinkEnable(handle, on)
-    fun linkGive(bytes: ByteArray) = nLinkGive(handle, bytes)
-    fun linkTake(): ByteArray = nLinkTake(handle)
+    /** Plugs this Tama into another phone's; [window] = frames one side may run ahead. */
+    fun linkEnable(on: Boolean, window: Int = 3) = nLinkEnable(handle, on, window)
+    /** Hands over a message from the other phone; returns a reply to send back, if any. */
+    fun linkReceive(bytes: ByteArray): ByteArray? = nLinkReceive(handle, bytes)
+    /** Messages this Tama wants sent to the other phone (called from the native thread). */
+    @Volatile var linkSender: ((ByteArray) -> Unit)? = null
 
     /** Called from the native thread. */
     @Suppress("unused")
     private fun onNative(events: Int) { listener?.invoke(events) }
+
+    @Suppress("unused")
+    private fun onLinkSend(bytes: ByteArray) { linkSender?.invoke(bytes) }
 
     private external fun nCreate(family: Int, id: String, root: String): Long
     private external fun nBoot(h: Long): Boolean
@@ -71,9 +77,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSampleRate(h: Long): Int
     private external fun nSetRecording(h: Long, on: Boolean)
     private external fun nTakeAudio(h: Long, out: ShortArray): Int
-    private external fun nLinkEnable(h: Long, on: Boolean)
-    private external fun nLinkGive(h: Long, bytes: ByteArray)
-    private external fun nLinkTake(h: Long): ByteArray
+    private external fun nLinkEnable(h: Long, on: Boolean, window: Int)
+    private external fun nLinkReceive(h: Long, bytes: ByteArray): ByteArray?
 
     companion object {
         init { System.loadLibrary("tomomix") }

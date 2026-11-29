@@ -159,6 +159,7 @@ class TamaController(override val device: TamaDevice) : PageController {
             // A first picture straight away (the live loop only sends changes).
             val n = e.renderNow(raw)
             if (n > 0) _frame.value = decoder.decode(raw, 0)
+            attachLink(e)
             if (!e.start()) {
                 e.releaseCore(); e.destroy()
                 withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, error = "Couldn't start this Tama's emulator.") } }
@@ -305,6 +306,25 @@ class TamaController(override val device: TamaDevice) : PageController {
             Settings.clearDevice(device.id)
         }
     }
+
+    // ---- Connect Nearby ----
+
+    @Volatile private var linkSend: ((ByteArray) -> Unit)? = null
+
+    /** Wires this Tama to another phone ([send] = null unplugs it). */
+    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?) {
+        linkSend = send
+        engine?.let { attachLink(it) }
+        scope.launch(Dispatchers.Main) { _state.update { it.copy(linkPeer = if (send == null) null else peerName) } }
+    }
+
+    private fun attachLink(e: NativeEngine) {
+        val send = linkSend
+        e.linkSender = send
+        e.linkEnable(send != null, NearbyLink.window(device.id))
+    }
+
+    fun linkReceive(bytes: ByteArray): ByteArray? = engine?.linkReceive(bytes)
 
     fun isRunning() = engine != null
     internal fun engineForLink(): NativeEngine? = engine

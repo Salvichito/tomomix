@@ -1,0 +1,123 @@
+#include "link_port.h"
+#include <string.h>
+
+enum { K_FRAME = 1, K_CONFIRM = 2, K_DONE = 3 };
+#define QUIET_TO_STOP 120
+
+void lp_init(LinkPort *p, uint32_t window) {
+    memset(p, 0, sizeof *p);
+    pthread_mutex_init(&p->lock, NULL);
+    p->window = window ? window : 1;
+}
+
+static void put32(LpMsg *m, uint32_t v) {
+    for (int i = 0; i < 4; i++) m->b[m->n++] = (uint8_t)(v >> (8 * i));
+}
+static uint32_t get32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
+
+static void start_talking(LinkPort *p) { p->talking = true; p->quiet = 0; p->peer_quiet = 0; p->played_events_this_frame = false; }
+static void stop_talking(LinkPort *p) {
+    p->talking = false;
+    p->played += (uint32_t)p->qcount;
+    p->qcount = 0; p->qhead = 0;
+    p->confirmed_by_peer = p->sent;
+}
+static void note_confirmed(LinkPort *p, uint32_t c) {
+    if ((int32_t)(c - p->confirmed_by_peer) > 0 && (int32_t)(c - p->sent) <= 0) p->confirmed_by_peer = c;
+}
+static void confirmation_if_needed(LinkPort *p, LpMsg *m) {
+    m->n = 0;
+    if (p->played == p->played_reported) return;
+    p->played_reported = p->played;
+    m->b[m->n++] = K_CONFIRM;
+    put32(m, p->played);
+}
+
+int lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm) {
+    confirm->n = 0;
+    pthread_mutex_lock(&p->lock);
+    if (!p->talking) { *n = 0; pthread_mutex_unlock(&p->lock); return 1; }
+    if (p->sent - p->confirmed_by_peer >= p->window || p->qcount == 0) {
+        confirmation_if_needed(p, confirm);
+        pthread_mutex_unlock(&p->lock);
+        return 0;
+    }
+    int i = p->qhead;
+    *n = p->qlen[i];
+    memcpy(out, p->q[i], (size_t)*n);
+    p->qhead = (p->qhead + 1) % LP_QUEUE;
+    p->qcount--;
+    p->played++;
+    p->played_events_this_frame = *n > 0;
+    pthread_mutex_unlock(&p->lock);
+    return 1;
+}
+
+void lp_finish_frame(LinkPort *p, const uint8_t *ev, int n, LpMsg *m) {
+    m->n = 0;
+    if (n > LP_MAXEV) n = LP_MAXEV;
+    pthread_mutex_lock(&p->lock);
+    if (!p->talking) {
+        if (n == 0) { pthread_mutex_unlock(&p->lock); return; }
+        start_talking(p);
+    }
+    if (n == 0 && !p->played_events_this_frame) p->quiet++; else p->quiet = 0;
+    p->played_events_this_frame = false;
+    if (p->quiet >= QUIET_TO_STOP && p->peer_quiet >= QUIET_TO_STOP - 20) {
+        stop_talking(p);
+        m->b[m->n++] = K_DONE;
+    } else {
+        m->b[m->n++] = K_FRAME;
+        put32(m, p->played);
+        m->b[m->n++] = (uint8_t)(p->quiet > 255 ? 255 : p->quiet);
+        memcpy(m->b + m->n, ev, (size_t)n);
+        m->n += n;
+        p->sent++;
+        p->played_reported = p->played;
+    }
+    pthread_mutex_unlock(&p->lock);
+}
+
+void lp_give_up(LinkPort *p, LpMsg *m) {
+    pthread_mutex_lock(&p->lock);
+    stop_talking(p);
+    pthread_mutex_unlock(&p->lock);
+    m->n = 1; m->b[0] = K_DONE;
+}
+
+void lp_receive(LinkPort *p, const uint8_t *msg, int n, LpMsg *reply) {
+    reply->n = 0;
+    if (n < 1) return;
+    const uint8_t *body = msg + 1;
+    int bn = n - 1;
+    pthread_mutex_lock(&p->lock);
+    switch (msg[0]) {
+    case K_FRAME: {
+        if (bn < 5) break;
+        note_confirmed(p, get32(body));
+        p->peer_quiet = body[4];
+        int en = bn - 5;
+        if (en > LP_MAXEV) en = LP_MAXEV;
+        if (!p->talking && en == 0) {
+            p->played++;
+            confirmation_if_needed(p, reply);
+        } else {
+            if (!p->talking) start_talking(p);
+            if (p->qcount < LP_QUEUE) {
+                int t = (p->qhead + p->qcount) % LP_QUEUE;
+                memcpy(p->q[t], body + 5, (size_t)en);
+                p->qlen[t] = en;
+                p->qcount++;
+            }
+        }
+        break;
+    }
+    case K_CONFIRM:
+        if (bn >= 4) note_confirmed(p, get32(body));
+        break;
+    case K_DONE:
+        stop_talking(p);
+        break;
+    }
+    pthread_mutex_unlock(&p->lock);
+}

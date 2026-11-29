@@ -12,6 +12,7 @@
 #include <pthread.h>
 #include "input.h"
 #include "call_detect.h"
+#include "link_port.h"
 
 enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4 };
 
@@ -87,6 +88,7 @@ struct Eng {
     uint8_t link_out[4096];
     int link_out_len;
     bool link_on;
+    LinkPort *port;               /* set while linked to another phone */
 };
 
 /* Per-family operations (fam_*.c). All return false/0 on failure. */

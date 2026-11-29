@@ -208,7 +208,7 @@ private fun OverflowMenu(
                 DropdownMenuItem(text = { Text("Record a Video") }, leadingIcon = { Icon(Icons.Rounded.Videocam, null) },
                     onClick = { open = false; onRecord() })
             }
-            if (c is TamaController && device.family in listOf(Family.CTAMA, Family.T7, Family.V3)) DropdownMenuItem(
+            if (c is TamaController && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
                 text = { Text("Connect Nearby") }, leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
                 onClick = { open = false; onLink() },
             )

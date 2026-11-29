@@ -1,0 +1,144 @@
+package com.fluorescente.tomomix.core
+
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import com.google.android.gms.nearby.Nearby
+import com.google.android.gms.nearby.connection.AdvertisingOptions
+import com.google.android.gms.nearby.connection.ConnectionInfo
+import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
+import com.google.android.gms.nearby.connection.ConnectionResolution
+import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo
+import com.google.android.gms.nearby.connection.DiscoveryOptions
+import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback
+import com.google.android.gms.nearby.connection.Payload
+import com.google.android.gms.nearby.connection.PayloadCallback
+import com.google.android.gms.nearby.connection.PayloadTransferUpdate
+import com.google.android.gms.nearby.connection.Strategy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Connect Nearby: two phones, two Tamas, talking over Bluetooth/Wi-Fi with
+ * Nearby Connections (the Android counterpart of the iOS app's Multipeer
+ * link). Only Tamas that have been seen to complete an exchange are paired
+ * (the iOS NearbyLinkSession.linkablePairs).
+ */
+object NearbyLink {
+    private const val SERVICE = "com.fluorescente.tomomix.link"
+
+    data class Peer(val endpointId: String, val name: String, val deviceId: String, val compatible: Boolean)
+    sealed class Phase {
+        data object Idle : Phase()
+        data object Searching : Phase()
+        data class Connecting(val name: String) : Phase()
+        data class Connected(val name: String) : Phase()
+        data class Failed(val message: String) : Phase()
+    }
+
+    private val _peers = MutableStateFlow<List<Peer>>(emptyList())
+    val peers: StateFlow<List<Peer>> = _peers.asStateFlow()
+    private val _phase = MutableStateFlow<Phase>(Phase.Idle)
+    val phase: StateFlow<Phase> = _phase.asStateFlow()
+
+    private var controller: TamaController? = null
+    private var endpoint: String? = null
+    private var ctx: Context? = null
+
+    private val pairs = listOf(
+        setOf("tamago"), setOf("connection-v3"), setOf("plus-color"), setOf("id"), setOf("idl"), setOf("ps"),
+        setOf("id", "idl"), setOf("idl", "ps"), setOf("id-melody"), setOf("id-melody", "id"), setOf("id-melody", "idl"),
+    )
+    private fun fam(id: String) = if (id == "plus-color-hexa") "plus-color" else id
+    fun supports(d: TamaDevice) = pairs.any { fam(d.id) in it }
+    fun canLink(a: String, b: String) = pairs.any { it == setOf(fam(a), fam(b)) }
+    fun window(id: String) = if (id == "connection-v3") 2 else 3
+
+    fun permissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.NEARBY_WIFI_DEVICES)
+        Build.VERSION.SDK_INT >= 31 -> arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.ACCESS_FINE_LOCATION)
+        else -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+    private fun client() = Nearby.getConnectionsClient(ctx!!)
+
+    fun start(context: Context, c: TamaController) {
+        stop()
+        ctx = context.applicationContext
+        controller = c
+        _peers.value = emptyList()
+        _phase.value = Phase.Searching
+        val name = "${Build.MODEL}|${c.device.id}"
+        client().startAdvertising(name, SERVICE, lifecycle, AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
+            .addOnFailureListener { _phase.value = Phase.Failed("Couldn't start looking for friends: ${it.localizedMessage}") }
+        client().startDiscovery(SERVICE, discovery, DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
+            .addOnFailureListener { _phase.value = Phase.Failed("Couldn't start looking for friends: ${it.localizedMessage}") }
+    }
+
+    fun connect(p: Peer) {
+        if (ctx == null) return
+        _phase.value = Phase.Connecting(p.name)
+        client().requestConnection("${Build.MODEL}|${controller?.device?.id}", p.endpointId, lifecycle)
+            .addOnFailureListener { _phase.value = Phase.Failed("Couldn't connect to ${p.name}.") }
+    }
+
+    /** Closing the sheet while still searching stops looking; a live link stays. */
+    fun sheetClosed() {
+        if (_phase.value !is Phase.Connected && _phase.value !is Phase.Connecting) stop()
+        else ctx?.let { runCatching { client().stopAdvertising(); client().stopDiscovery() } }
+    }
+
+    fun stop() {
+        ctx?.let {
+            runCatching { client().stopAdvertising(); client().stopDiscovery(); client().stopAllEndpoints() }
+        }
+        controller?.setLink(null, null)
+        endpoint = null
+        _peers.value = emptyList()
+        _phase.value = Phase.Idle
+    }
+
+    private val discovery = object : EndpointDiscoveryCallback() {
+        override fun onEndpointFound(id: String, info: DiscoveredEndpointInfo) {
+            val (name, dev) = info.endpointName.split('|').let { (it.getOrNull(0) ?: "Phone") to (it.getOrNull(1) ?: "") }
+            val mine = controller?.device?.id ?: return
+            _peers.value = _peers.value.filter { it.endpointId != id } + Peer(id, name, dev, canLink(mine, dev))
+        }
+        override fun onEndpointLost(id: String) { _peers.value = _peers.value.filter { it.endpointId != id } }
+    }
+
+    private val lifecycle = object : ConnectionLifecycleCallback() {
+        override fun onConnectionInitiated(id: String, info: ConnectionInfo) {
+            val dev = info.endpointName.substringAfter('|', "")
+            val mine = controller?.device?.id
+            if (mine == null || !canLink(mine, dev)) { client().rejectConnection(id); return }
+            _phase.value = Phase.Connecting(info.endpointName.substringBefore('|'))
+            client().acceptConnection(id, payloads)
+        }
+        override fun onConnectionResult(id: String, result: ConnectionResolution) {
+            if (!result.status.isSuccess) { _phase.value = Phase.Failed("The other phone didn't connect."); return }
+            endpoint = id
+            runCatching { client().stopAdvertising(); client().stopDiscovery() }
+            val name = (_phase.value as? Phase.Connecting)?.name ?: "a friend"
+            _phase.value = Phase.Connected(name)
+            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
+        }
+        override fun onDisconnected(id: String) {
+            if (id != endpoint) return
+            controller?.setLink(null, null)
+            endpoint = null
+            _phase.value = Phase.Idle
+        }
+    }
+
+    private val payloads = object : PayloadCallback() {
+        override fun onPayloadReceived(id: String, payload: Payload) {
+            val bytes = payload.asBytes() ?: return
+            controller?.linkReceive(bytes)?.let { reply -> client().sendPayload(id, Payload.fromBytes(reply)) }
+        }
+        override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {}
+    }
+}

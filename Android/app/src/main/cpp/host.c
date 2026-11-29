@@ -92,6 +92,60 @@ static void notify(Eng *e, JNIEnv *env, jmethodID mid, int events) {
     if (env && mid && e->jvm_obj) (*env)->CallVoidMethod(env, (jobject)e->jvm_obj, mid, events);
 }
 
+static void send_link(Eng *e, JNIEnv *env, jmethodID mid, const LpMsg *m) {
+    if (!m->n || !mid) return;
+    jbyteArray a = (*env)->NewByteArray(env, m->n);
+    (*env)->SetByteArrayRegion(env, a, 0, m->n, (const jbyte *)m->b);
+    (*env)->CallVoidMethod(env, (jobject)e->jvm_obj, mid, a);
+    (*env)->DeleteLocalRef(env, a);
+}
+
+/* Before a frame: the other Tama's next frame of events, waiting for it if
+ * needed (at most 0.5 s, then carry on alone). False if asked to stop. */
+static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
+    LinkPort *p = e->link_on ? e->port : NULL;
+    if (!p) return true;
+    uint8_t ev[LP_MAXEV];
+    int n = 0;
+    LpMsg confirm;
+    double started = now_secs();
+    for (;;) {
+        int run = lp_next_step(p, ev, &n, &confirm);
+        send_link(e, env, send, &confirm);
+        if (run) break;
+        if (e->stop) return false;
+        if (now_secs() - started > 0.5) {
+            LpMsg done; lp_give_up(p, &done); send_link(e, env, send, &done);
+            n = 0;
+            break;
+        }
+        struct timespec ts = {0, 2000000};
+        nanosleep(&ts, NULL);
+    }
+    if (n > 0) {
+        pthread_mutex_lock(&e->link_lock);
+        if (e->link_in_len + n <= (int)sizeof e->link_in) { memcpy(e->link_in + e->link_in_len, ev, (size_t)n); e->link_in_len += n; }
+        pthread_mutex_unlock(&e->link_lock);
+    }
+    return true;
+}
+
+static void link_after(Eng *e, JNIEnv *env, jmethodID send) {
+    LinkPort *p = e->link_on ? e->port : NULL;
+    if (!p) return;
+    uint8_t ev[LP_MAXEV];
+    int n;
+    pthread_mutex_lock(&e->link_lock);
+    n = e->link_out_len > LP_MAXEV ? LP_MAXEV : e->link_out_len;
+    memcpy(ev, e->link_out, (size_t)n);
+    memmove(e->link_out, e->link_out + n, (size_t)(e->link_out_len - n));
+    e->link_out_len -= n;
+    pthread_mutex_unlock(&e->link_lock);
+    LpMsg m;
+    lp_finish_frame(p, ev, n, &m);
+    send_link(e, env, send, &m);
+}
+
 static void *run_loop(void *arg) {
     Eng *e = arg;
     JNIEnv *env = NULL;
@@ -99,6 +153,7 @@ static void *run_loop(void *arg) {
     (*g_vm)->AttachCurrentThread(g_vm, &env, &aa);
     jclass cls = (*env)->GetObjectClass(env, (jobject)e->jvm_obj);
     jmethodID mid = (*env)->GetMethodID(env, cls, "onNative", "(I)V");
+    jmethodID send = (*env)->GetMethodID(env, cls, "onLinkSend", "([B)V");
     (*env)->DeleteLocalRef(env, cls);
     /* Like the iOS engines' .userInitiated: ahead of background work, but
      * the loop paces itself with its own sleep, not priority. */
@@ -115,7 +170,9 @@ static void *run_loop(void *arg) {
     while (!e->stop) {
         uint8_t mask = input_mask(&e->input);
         bool called = false, clock_set = false;
+        if (!link_before(e, env, send)) break;
         ops->frame(e, mask, e->ff != 0, &called, &clock_set);
+        link_after(e, env, send);
         audio_tick(e->audio, mask != 0);
 
         bool changed = false;
@@ -256,6 +313,7 @@ JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
     Eng *e = H(h);
     FN(nReleaseCore)(env, self, h);
     if (e->jvm_obj) (*env)->DeleteGlobalRef(env, (jobject)e->jvm_obj);
+    free(e->port);
     free(e);
 }
 
@@ -387,35 +445,37 @@ JNIEXPORT jint JNICALL FN(nGetPoints)(JNIEnv *env, jobject self, jlong h) {
     return e->priv && ops->get_points ? ops->get_points(e) : -1;
 }
 
-/* Nearby link: the bytes this Tama sent since last asked, and the other
- * Tama's bytes to hand it. */
-JNIEXPORT void JNICALL FN(nLinkEnable)(JNIEnv *env, jobject self, jlong h, jboolean on) {
+/* Nearby link: plug this Tama into the other phone's (window = how many
+ * frames one side may run ahead), and hand it what the other side sent.
+ * Returns a reply to send back, or null. */
+JNIEXPORT void JNICALL FN(nLinkEnable)(JNIEnv *env, jobject self, jlong h, jboolean on, jint window) {
     Eng *e = H(h);
     pthread_mutex_lock(&e->link_lock);
-    e->link_on = on;
     e->link_in_len = 0;
     e->link_out_len = 0;
-    pthread_mutex_unlock(&e->link_lock);
-}
-
-JNIEXPORT void JNICALL FN(nLinkGive)(JNIEnv *env, jobject self, jlong h, jbyteArray bytes) {
-    Eng *e = H(h);
-    jsize n = (*env)->GetArrayLength(env, bytes);
-    pthread_mutex_lock(&e->link_lock);
-    if (e->link_in_len + n <= (int)sizeof e->link_in) {
-        (*env)->GetByteArrayRegion(env, bytes, 0, n, (jbyte *)e->link_in + e->link_in_len);
-        e->link_in_len += n;
+    if (on && !e->port) {
+        LinkPort *p = malloc(sizeof *p);
+        lp_init(p, (uint32_t)window);
+        e->port = p;
     }
+    e->link_on = on;
     pthread_mutex_unlock(&e->link_lock);
+    /* The port itself is freed only with the engine (the loop may be using it). */
+    if (!on && e->port) { LpMsg m; lp_give_up(e->port, &m); }
 }
 
-JNIEXPORT jbyteArray JNICALL FN(nLinkTake)(JNIEnv *env, jobject self, jlong h) {
+JNIEXPORT jbyteArray JNICALL FN(nLinkReceive)(JNIEnv *env, jobject self, jlong h, jbyteArray msg) {
     Eng *e = H(h);
-    pthread_mutex_lock(&e->link_lock);
-    jbyteArray a = (*env)->NewByteArray(env, e->link_out_len);
-    if (e->link_out_len) (*env)->SetByteArrayRegion(env, a, 0, e->link_out_len, (const jbyte *)e->link_out);
-    e->link_out_len = 0;
-    pthread_mutex_unlock(&e->link_lock);
+    if (!e->port || !e->link_on) return NULL;
+    jsize n = (*env)->GetArrayLength(env, msg);
+    uint8_t buf[LP_MAXEV + 16];
+    if (n > (jsize)sizeof buf) n = sizeof buf;
+    (*env)->GetByteArrayRegion(env, msg, 0, n, (jbyte *)buf);
+    LpMsg reply;
+    lp_receive(e->port, buf, n, &reply);
+    if (!reply.n) return NULL;
+    jbyteArray a = (*env)->NewByteArray(env, reply.n);
+    (*env)->SetByteArrayRegion(env, a, 0, reply.n, (const jbyte *)reply.b);
     return a;
 }
 

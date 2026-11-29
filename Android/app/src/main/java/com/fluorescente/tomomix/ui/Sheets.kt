@@ -1,6 +1,10 @@
 package com.fluorescente.tomomix.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,10 +23,54 @@ import androidx.compose.runtime.setValue
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(24.dp).navigationBarsPadding()) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tc = c as? com.fluorescente.tomomix.core.TamaController
+    val link = com.fluorescente.tomomix.core.NearbyLink
+    val phase by link.phase.collectAsState()
+    val peers by link.peers.collectAsState()
+    var denied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.all { it } && tc != null) link.start(ctx, tc) else denied = true
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (tc != null && phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected) ask.launch(link.permissions())
+    }
+    ModalBottomSheet({ link.sheetClosed(); onDismiss() }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text("Connect Nearby", style = MaterialTheme.typography.headlineSmall)
-            Text("Linking two phones isn't ready on Android yet.", modifier = Modifier.padding(top = 8.dp))
+            Text("Both phones open Connect Nearby on their Tama. Then pick your friend below.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+            when {
+                tc == null || !link.supports(tc.device) -> Text("This Tama can't connect to another phone yet.")
+                denied -> Text("Connect Nearby needs permission to find phones around you. You can allow it in the system settings.")
+                else -> when (val p = phase) {
+                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected -> {
+                        Text("Connected to ${p.name}. Use your Tama's own connect menu now.", style = MaterialTheme.typography.titleMedium)
+                        androidx.compose.material3.OutlinedButton({ link.stop(); onDismiss() }, Modifier.padding(top = 12.dp)) { Text("Disconnect") }
+                    }
+                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Connecting -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("Connecting to ${p.name}…", modifier = Modifier.padding(start = 12.dp))
+                    }
+                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Failed -> Text(p.message, color = MaterialTheme.colorScheme.error)
+                    else -> {
+                        if (peers.isEmpty()) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text("Looking for friends nearby…", modifier = Modifier.padding(start = 12.dp))
+                        }
+                        peers.forEach { peer ->
+                            androidx.compose.material3.ListItem(
+                                headlineContent = { Text(peer.name) },
+                                supportingContent = { Text(com.fluorescente.tomomix.core.Catalog.find(peer.deviceId)?.title ?: peer.deviceId) },
+                                trailingContent = { if (!peer.compatible) Text("Can't connect", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                modifier = Modifier.clickable(enabled = peer.compatible) { link.connect(peer) },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

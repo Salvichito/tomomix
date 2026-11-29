@@ -31,5 +31,5 @@ add_library(v3 STATIC ${V3_SRC})
 target_include_directories(v3 PUBLIC ${PKG}/V3EmuCore/Sources/CV3Emu/include)
 target_compile_definitions(v3 PRIVATE V3_TMFAST)
 
-add_library(tomomix SHARED host.c input.c audio.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c call_detect.c)
+add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c call_detect.c)
 target_link_libraries(tomomix ctama tamalib t7 t18 v3 aaudio log m)
