@@ -211,3 +211,8 @@ table.results { margin: 0 0 16px; }
   .adults { grid-template-columns: repeat(4, 1fr); }
 }
 .stages + .tip { margin-top: 18px; }
+
+/* Compatible models list */
+.devices .card ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 16px; }
+.devices .card li { margin-bottom: 4px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 700; vertical-align: middle; margin-left: 4px; padding: 3px 9px; border-radius: 999px; background: var(--brand); color: #fff; }
