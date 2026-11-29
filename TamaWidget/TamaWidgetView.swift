@@ -46,8 +46,14 @@ struct TamaWidgetView: View {
                         .lcdScreenEffect(enabled: WidgetSharedState.lcdEffectEnabled && !isAccented)
                 } else {
                     VStack(spacing: 4) {
-                        Image(systemName: "pawprint.fill")
-                            .font(.title2)
+                        // The Tomomix app icon, a copy of the main app's
+                        // default icon preview (the widget can't read the
+                        // app's own asset catalog).
+                        Image("WidgetAppIcon")
+                            .resizable()
+                            .widgetAccentedRenderingMode(.fullColor)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(height: min(geo.size.height * 0.35, 56))
                         Text(entry.isConfigured ? "Open Tomomix" : "Long-press to choose a pet")
                             .font(.caption2)
                             .multilineTextAlignment(.center)
