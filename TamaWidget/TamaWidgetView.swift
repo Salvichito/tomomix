@@ -43,7 +43,7 @@ struct TamaWidgetView: View {
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
-                        .lcdScreenEffect(enabled: WidgetSharedState.lcdEffectEnabled && !isAccented)
+                        .lcdScreenEffect(enabled: entry.screenEffect && !isAccented)
                 } else {
                     VStack(spacing: 4) {
                         // The Tomomix app icon, a copy of the main app's
