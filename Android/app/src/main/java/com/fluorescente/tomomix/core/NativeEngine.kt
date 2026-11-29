@@ -9,7 +9,11 @@ package com.fluorescente.tomomix.core
  * [save] → [releaseCore]. Not thread-safe by itself: [Engine] serializes it.
  */
 class NativeEngine(val family: Family, val deviceId: String, root: String) {
-    private val handle: Long = nCreate(family.code, deviceId, root)
+    private val handle: Long = run {
+        // The cores write their saves straight to disk: the folder must exist.
+        java.io.File(root, "saves").mkdirs()
+        nCreate(family.code, deviceId, root)
+    }
     @Volatile var listener: ((Int) -> Unit)? = null
 
     fun boot(): Boolean = nBoot(handle)
