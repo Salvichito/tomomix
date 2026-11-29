@@ -166,7 +166,7 @@ enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Lon
 
     companion object {
         fun fromId(id: String) = entries.firstOrNull { it.id == id }
-        fun supportsAmbient(d: TamaDevice) = d.family.hasColorScreen
+        fun supportsAmbient(d: TamaDevice) = d.family == com.fluorescente.tomomix.core.Family.CTAMA || d.family == com.fluorescente.tomomix.core.Family.T18
         fun defaultFor(d: TamaDevice) = if (supportsAmbient(d)) AMBIENT else TOMOMIX
     }
 }

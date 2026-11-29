@@ -119,12 +119,17 @@ fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: ()
     // Backdrop follows the page on screen.
     val theme = Settings.theme(current).effective(Premium.isPremium, current)
     val frameFlow = (controller as? TamaController)?.frame
-    val frame = frameFlow?.collectAsState()?.value
     var ambientSource by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(frame?.seq, current.id) {
-        // At most a few updates a second: the blur hides the rest anyway.
-        ambientSource = frame?.bitmap?.let { Bitmap.createBitmap(it) }
-        delay(250)
+    // Sampled a few times a second at most: the blur hides the rest, and
+    // copying every frame would cost far more than it shows.
+    LaunchedEffect(current.id, theme) {
+        ambientSource = null
+        if (theme != AppTheme.AMBIENT || frameFlow == null) return@LaunchedEffect
+        var lastSeq = -1
+        while (true) {
+            frameFlow.value?.let { f -> if (f.seq != lastSeq) { lastSeq = f.seq; ambientSource = Bitmap.createBitmap(f.bitmap) } }
+            delay(300)
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -227,7 +232,7 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
             ShellLogo(Modifier.padding(bottom = 18.dp))
             when (c) {
                 is TomomixController -> {
-                    GlassRim(side, glow = Color.White.copy(alpha = 0.75f)) { TomomixScreen(c, side) }
+                    GlassRim(side, glow = { Color.White.copy(alpha = 0.75f) }) { TomomixScreen(c, side) }
                     Spacer(Modifier.height(16.dp))
                     DeviceName(device.title)
                     Spacer(Modifier.height(16.dp))
@@ -251,9 +256,9 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
 
 @Composable
 private fun EmulatedPage(device: TamaDevice, c: TamaController, state: com.fluorescente.tomomix.core.PageState, side: androidx.compose.ui.unit.Dp) {
-    val frame by c.frame.collectAsState()
     val theme = Settings.theme(device).effective(Premium.isPremium, device)
-    val glow = if (theme == AppTheme.AMBIENT) frame?.glow?.let { Color(it) } else null
+    // Read in the draw phase only: a new frame never recomposes the page.
+    val glow: (() -> Color?)? = if (theme == AppTheme.AMBIENT) ({ c.frame.value?.glow?.let { Color(it) } }) else null
     GlassRim(side, glow) {
         Box(
             Modifier.size(side).pointerInput(c) {
@@ -269,9 +274,7 @@ private fun EmulatedPage(device: TamaDevice, c: TamaController, state: com.fluor
                 }
             },
         ) {
-            TamaScreen(device, frame, side, Settings.sharpPixels,
-                onIcon = { light, count -> c.openMenuIcon(light, count) },
-                onButton = { b, down -> if (down) c.press(b) else c.release(b) })
+            LiveScreen(device, c, side)
             if (state.fastForward && !state.paused) FastForwardChip(Modifier.align(Alignment.TopEnd))
             AnimatedVisibility(state.paused, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { PausedBadge() }
             AnimatedVisibility(state.loading && !state.paused, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { LoadingBadge() }
@@ -282,7 +285,15 @@ private fun EmulatedPage(device: TamaDevice, c: TamaController, state: com.fluor
     Spacer(Modifier.height(16.dp))
     ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
         buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.id) else listOf(0, 1, 2))
-    @Suppress("unused") val keep = glow?.toArgb()
+}
+
+/** The only part of a page that changes with every frame. */
+@Composable
+private fun LiveScreen(device: TamaDevice, c: TamaController, side: androidx.compose.ui.unit.Dp) {
+    val frame by c.frame.collectAsState()
+    TamaScreen(device, frame, side, Settings.sharpPixels,
+        onIcon = { light, count -> c.openMenuIcon(light, count) },
+        onButton = { b, down -> if (down) c.press(b) else c.release(b) })
 }
 
 private suspend fun <T> androidx.compose.ui.input.pointer.AwaitPointerEventScope.withTimeoutOrNullCompat(ms: Long, block: suspend androidx.compose.ui.input.pointer.AwaitPointerEventScope.() -> T): T? =

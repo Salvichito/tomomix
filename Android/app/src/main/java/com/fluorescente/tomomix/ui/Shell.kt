@@ -121,7 +121,7 @@ private fun AmbientBackdrop(frame: Bitmap?, dark: Boolean, modifier: Modifier) {
 
 /** The glass rim around every screen (iOS GlassScreenFrame). */
 @Composable
-fun GlassRim(side: Dp, glow: Color? = null, content: @Composable () -> Unit) {
+fun GlassRim(side: Dp, glow: (() -> Color?)? = null, content: @Composable () -> Unit) {
     val corner = side * ScreenSize.cornerRatio
     val outer = RoundedCornerShape(corner + ScreenSize.bezel)
     val inner = RoundedCornerShape(corner)
@@ -129,10 +129,11 @@ fun GlassRim(side: Dp, glow: Color? = null, content: @Composable () -> Unit) {
     Box(
         Modifier
             .drawBehind {
+                val glow = glow?.invoke()
                 if (glow != null) {
                     drawRoundRect(
-                        Brush.radialGradient(listOf(glow.copy(alpha = 0.55f), Color.Transparent),
-                            center = Offset(size.width / 2, size.height / 2), radius = size.width * 0.85f),
+                        Brush.radialGradient(listOf(glow.copy(alpha = 0.55f), glow.copy(alpha = 0.25f), Color.Transparent),
+                            center = Offset(size.width / 2, size.height / 2), radius = size.width * 0.65f),
                         topLeft = Offset(-size.width * 0.15f, -size.height * 0.15f),
                         size = Size(size.width * 1.3f, size.height * 1.3f),
                     )
@@ -229,15 +230,22 @@ private fun RoundButton(enabled: Boolean, label: String, onPress: () -> Unit, on
         Modifier
             .size(64.dp)
             .scale(scale)
-            .shadow(if (pressed) 2.dp else 6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .drawBehind {
+                // Soft contact shadow under the disc.
+                drawCircle(
+                    Brush.radialGradient(listOf(Color.Black.copy(alpha = if (pressed) 0.10f else 0.18f), Color.Transparent),
+                        center = Offset(size.width / 2, size.height / 2 + 4.dp.toPx()), radius = size.width * 0.62f),
+                    radius = size.width * 0.62f, center = Offset(size.width / 2, size.height / 2 + 4.dp.toPx()),
+                )
+            }
             .clip(CircleShape)
             .background(
                 Brush.verticalGradient(
-                    if (dark) listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f))
-                    else listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.45f)),
+                    if (dark) listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f))
+                    else listOf(Color.White.copy(alpha = 0.92f), Color.White.copy(alpha = 0.55f)),
                 ),
             )
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.8f), Color.White.copy(alpha = 0.1f))), CircleShape)
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.06f))), CircleShape)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .semantics { contentDescription = "Button $label" }
             .pointerInput(enabled) {
