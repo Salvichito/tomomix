@@ -182,18 +182,21 @@ extension View {
 private struct MouldedText<Label: View>: View {
     /// 1 is the TOMOMIX™ logo; smaller text scales the edges down.
     let depth: CGFloat
+    /// How dark the shadows are; 1 is the logo's. Small text needs less,
+    /// or its edges read heavier than the letters themselves.
+    var shadow: CGFloat = 1
     let label: Label
 
     var body: some View {
         ZStack {
             ZStack {
                 label
-                    .foregroundStyle(.black.opacity(0.14))
+                    .foregroundStyle(.black.opacity(0.14 * shadow))
                     .offset(y: 3 * depth)
                     .blur(radius: 3 * depth)
                 label
-                    .foregroundStyle(.black.opacity(0.3))
-                    .offset(y: max(1, 1.2 * depth))
+                    .foregroundStyle(.black.opacity(0.3 * shadow))
+                    .offset(y: max(0.6, 1.2 * depth))
                     .blur(radius: 0.3)
             }
             // Cut out from under the letters so the shadows don't darken
@@ -209,7 +212,7 @@ private struct MouldedText<Label: View>: View {
                     Color.white.opacity(0.5)
                         .shadow(.inner(color: .white, radius: 0.2, y: max(1, 1.4 * depth)))
                         .shadow(.inner(color: .white.opacity(0.7), radius: 2.5 * depth, y: 3 * depth))
-                        .shadow(.inner(color: .black.opacity(0.22), radius: 0.4, y: -max(1, 1.2 * depth)))
+                        .shadow(.inner(color: .black.opacity(0.22 * shadow), radius: 0.4, y: -max(0.6, 1.2 * depth)))
                 )
         }
         .compositingGroup()
@@ -240,7 +243,8 @@ struct DeviceNameLabel: View {
 
     var body: some View {
         MouldedText(
-            depth: 0.6,
+            depth: 0.5,
+            shadow: 0.5,
             label: Text(title)
                 .font(.system(size: 17, weight: .heavy, design: .rounded))
                 .lineLimit(1)
