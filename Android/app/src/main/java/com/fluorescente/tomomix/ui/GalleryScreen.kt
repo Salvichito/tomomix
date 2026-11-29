@@ -208,6 +208,10 @@ private fun OverflowMenu(
                 DropdownMenuItem(text = { Text("Record a Video") }, leadingIcon = { Icon(Icons.Rounded.Videocam, null) },
                     onClick = { open = false; onRecord() })
             }
+            if (c is TamaController && device.family == Family.J2ME && !paused) DropdownMenuItem(
+                text = { Text("Game Menu") }, leadingIcon = { Icon(Icons.Rounded.MoreHoriz, null) },
+                onClick = { open = false; c.tapKey(3) },
+            )
             if (c is TamaController && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
                 text = { Text("Connect Nearby") }, leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
                 onClick = { open = false; onLink() },
@@ -288,7 +292,8 @@ private fun EmulatedScreen(device: TamaDevice, c: TamaController, state: com.flu
             Modifier.size(side).pointerInput(c) {
                 // Tap: pause/resume. Hold: fast-forward while held (Premium).
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                        .let { if (it.isConsumed) return@awaitEachGesture }
                     val held = withTimeoutOrNullCompat(180) { waitForUpOrCancellation() }
                     if (held != null) { c.togglePause(); return@awaitEachGesture }
                     if (!Premium.isPremium || c.state.value.paused) { waitForUpOrCancellation(); return@awaitEachGesture }

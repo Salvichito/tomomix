@@ -2,7 +2,7 @@ package com.fluorescente.tomomix.core
 
 /** Which emulator core plays a device (the iOS TamaDeviceFamily). */
 enum class Family(val code: Int, val hasColorScreen: Boolean) {
-    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), TOMOMIX(9, true)
+    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), TOMOMIX(9, true)
 }
 
 data class TamaDevice(val id: String, val title: String, val romSize: Int, val family: Family)
@@ -55,6 +55,27 @@ object Catalog {
     )
     private val v3 = listOf(TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3))
 
+    /** Old-phone Java games (.jar), told apart by their MIDlet-Name. */
+    private val j2me = listOf(TamaDevice("tamagotchi-monster", "Tamagotchi Monster", 0, Family.J2ME))
+    private val j2meNames = mapOf("Tamagotchi Monster" to "tamagotchi-monster")
+
+    /** The MIDlet-Name of a .jar, or null if the bytes aren't a phone game. */
+    private fun midletName(bytes: ByteArray): String? {
+        if (bytes.size < 4 || bytes[0] != 'P'.code.toByte() || bytes[1] != 'K'.code.toByte()) return null
+        return runCatching {
+            java.util.zip.ZipInputStream(bytes.inputStream()).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: return@use null
+                    if (e.name.equals("META-INF/MANIFEST.MF", ignoreCase = true)) {
+                        return@use z.readBytes().toString(Charsets.UTF_8).lineSequence()
+                            .firstOrNull { it.startsWith("MIDlet-Name:") }?.substringAfter(':')?.trim()
+                    }
+                }
+                @Suppress("UNREACHABLE_CODE") null
+            }
+        }.getOrNull()
+    }
+
     private val ctama: List<TamaDevice> by lazy {
         NativeEngine.nCtamaDevices().map {
             val (id, title, size) = it.split('|')
@@ -63,7 +84,7 @@ object Catalog {
     }
 
     /** Devices a firmware can be imported for. */
-    fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3
+    fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3 + j2me
 
     fun find(id: String): TamaDevice? =
         if (id == tomomix.id) tomomix else all().firstOrNull { it.id == id }
@@ -110,6 +131,10 @@ object Catalog {
 
     /** What a firmware dump most likely is: certain, or a short list to pick from. */
     fun detect(rom: ByteArray): Detection {
+        midletName(rom)?.let { name ->
+            val d = j2meNames[name]?.let { id -> j2me.firstOrNull { it.id == id } }
+            return Detection(listOfNotNull(d), d != null)
+        }
         var bySize = all().filter { it.romSize == rom.size }
         if (bySize.any { it.family == Family.T18 }) {
             if (isT18(rom)) {

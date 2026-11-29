@@ -93,6 +93,9 @@ class TamaController(override val device: TamaDevice) : PageController {
     fun press(button: Int) { engine?.button(button, true) }
     fun release(button: Int) { engine?.button(button, false) }
 
+    /** A quick press of one input (the input timing holds it long enough). */
+    fun tapKey(button: Int) { engine?.let { it.button(button, true); it.button(button, false) } }
+
     fun beginFastForward() {
         val e = engine ?: return
         if (_state.value.paused) return
@@ -203,6 +206,20 @@ class TamaController(override val device: TamaDevice) : PageController {
     /** A paused Tama shows the picture its save holds. */
     private fun showSavedScreen() {
         if (_frame.value != null) return
+        if (device.family == Family.J2ME) {
+            // A phone game only draws while running: show its last picture.
+            scope.launch(worker) {
+                val bmp = android.graphics.BitmapFactory.decodeFile(Paths.frame(device.id).path) ?: return@launch
+                if (bmp.width != 240 || bmp.height != 320) return@launch
+                fun pink(x: Int, y: Int) = bmp.getPixel(x, y).let { c ->
+                    val r = c shr 16 and 255; val g = c shr 8 and 255; val bl = c and 255
+                    r > 200 && g > 150 && bl > 160 && r > g + 15
+                }
+                val crop = listOf(62 to 93, 180 to 93, 62 to 212, 180 to 212).count { pink(it.first, it.second) } >= 3
+                _frame.value = ScreenFrame(bmp.copy(Bitmap.Config.ARGB_8888, false), IntArray(0), 0, true, 0, 0, crop)
+            }
+            return
+        }
         scope.launch(worker) {
             val e = NativeEngine(device.family, device.id, root)
             if (e.boot()) {

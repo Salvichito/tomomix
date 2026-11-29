@@ -103,5 +103,6 @@ fun familyLabel(f: Family) = when (f) {
     Family.T7 -> "Tama-Go / Friends"
     Family.T18 -> "Meets / On"
     Family.V3 -> "Connection"
+    Family.J2ME -> "Phone game"
     Family.TOMOMIX -> "Built in"
 }

@@ -29,7 +29,7 @@ object Paths {
     /** Every save file a device of any family may have. */
     fun saveFiles(id: String): List<File> = listOf(
         ".sav", ".state", ".lock", ".v1state", ".t7state", ".t7eeprom", ".t18state", ".t18flash",
-        ".v3state", ".v3eeprom",
+        ".v3state", ".v3eeprom", ".j2me",
     ).map { File(saves, id + it) }
 }
 

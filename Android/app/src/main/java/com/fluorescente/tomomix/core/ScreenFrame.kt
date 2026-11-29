@@ -16,6 +16,8 @@ class ScreenFrame(
     val screenOn: Boolean,
     val glow: Int,            // average colour, ARGB (ambient theme)
     val seq: Int,
+    /** Phone games: the virtual device is on screen, so show just its LCD. */
+    val crop: Boolean = false,
 )
 
 /**
@@ -35,6 +37,7 @@ class FrameDecoder(private val family: Family) {
         }
         fun frameBytes(family: Family): Int = when (family) {
             Family.CTAMA, Family.T18 -> 128 * 128 * 4
+            Family.J2ME -> 240 * 320 * 4 + 1
             Family.V1 -> 32 * 16 + 8 + 1
             Family.T7 -> 48 * 31 + 10
             Family.V3 -> 32 * 30 + 10 + 1
@@ -44,7 +47,8 @@ class FrameDecoder(private val family: Family) {
 
     private val grid = gridFor(family)
     private val bitmaps = Array(3) {
-        if (grid == null) Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        if (family == Family.J2ME) Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888)
+        else if (grid == null) Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         else Bitmap.createBitmap(grid.first * grid.third, grid.second * grid.third, Bitmap.Config.ARGB_8888)
     }
     private var next = 0
@@ -78,6 +82,10 @@ class FrameDecoder(private val family: Family) {
                 drawGrid(bmp, raw, 32, 30, 16) { v -> if (on && v != 0.toByte()) 3 else 0 }
                 val icons = IntArray(10) { if (on && raw[32 * 30 + it] != 0.toByte()) 3 else 0 }
                 ScreenFrame(bmp, icons, 0, on, 0, seq)
+            }
+            Family.J2ME -> {
+                bmp.copyPixelsFromBuffer(ByteBuffer.wrap(raw, 0, 240 * 320 * 4))
+                ScreenFrame(bmp, IntArray(0), 0, true, 0, seq, crop = raw[240 * 320 * 4] != 0.toByte())
             }
             Family.TOMOMIX -> error("no core")
         }

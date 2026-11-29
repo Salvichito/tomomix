@@ -14,7 +14,7 @@
 #include "call_detect.h"
 #include "link_port.h"
 
-enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4 };
+enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4, FAM_J2ME = 5 };
 
 /* What one frame looks like, family by family (the "frame" bytes Kotlin
  * copies out):
@@ -22,7 +22,7 @@ enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4 };
  *   V1:  32x16 dots (0/1), then 8 icons (0/1), then 1 byte of lamps.
  *   T7:  48x31 grey levels (0..3), then 10 icons (0..3).
  *   V3:  32x30 dots (0/1), then 10 icons (0/1), then 1 byte screen-on.  */
-#define FRAME_MAX (128 * 128 * 4 + 16)
+#define FRAME_MAX (240 * 320 * 4 + 16)
 
 /* Flags handed to Kotlin with each frame notification. */
 #define EV_FRAME   1  /* a new picture is ready */
@@ -115,7 +115,7 @@ typedef struct {
     int    (*link_take)(Eng *e, uint8_t *b, int max);
 } FamOps;
 
-extern const FamOps fam_ctama_ops, fam_v1_ops, fam_t7_ops, fam_t18_ops, fam_v3_ops;
+extern const FamOps fam_ctama_ops, fam_v1_ops, fam_t7_ops, fam_t18_ops, fam_v3_ops, fam_j2me_ops;
 const FamOps *fam_ops(int family);
 
 /* Helpers shared by the families. */

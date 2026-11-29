@@ -26,6 +26,7 @@ const FamOps *fam_ops(int f) {
     case FAM_V1: return &fam_v1_ops;
     case FAM_T7: return &fam_t7_ops;
     case FAM_T18: return &fam_t18_ops;
+    case FAM_J2ME: return &fam_j2me_ops;
     default: return &fam_v3_ops;
     }
 }
@@ -78,9 +79,9 @@ void local_time_now(int t[6]) {
     t[3] = lt.tm_hour; t[4] = lt.tm_min; t[5] = lt.tm_sec;
 }
 
-static pthread_mutex_t g_gates[5] = {
+static pthread_mutex_t g_gates[6] = {
     PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
+    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
 };
 /* The colour core keeps its state in its own struct: no gate needed. */
 void fam_gate_lock(int f) { if (f != FAM_CTAMA) pthread_mutex_lock(&g_gates[f]); }
@@ -230,7 +231,7 @@ JNIEXPORT jlong JNICALL FN(nCreate)(JNIEnv *env, jobject self, jint family, jstr
     e->req_points = -1;
     e->rtc_mult = 1;
     e->stay_awake = true;
-    e->sound_pcm = family == FAM_T7 || family == FAM_T18 || family == FAM_V3;
+    e->sound_pcm = family == FAM_T7 || family == FAM_T18 || family == FAM_V3 || family == FAM_J2ME;
     e->jvm_obj = (*env)->NewGlobalRef(env, self);
     return (jlong)(intptr_t)e;
 }

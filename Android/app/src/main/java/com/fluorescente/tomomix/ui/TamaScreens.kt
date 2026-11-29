@@ -130,7 +130,46 @@ fun TamaScreen(
             T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.id == "tamago") setOf(4) else emptySet())
         Family.V3 -> RingScreen(frame, side, 32f / 30f, IconProfiles.v3, T7_BG, levels = false, menuCount = 9,
             onIcon = onIcon, gridWidth = 0.78f)
+        Family.J2ME -> PhoneGameScreen(frame, side, onButton)
         Family.TOMOMIX -> {}
+    }
+}
+
+/**
+ * A phone game: when its virtual device is showing, just that device's LCD,
+ * square; otherwise (menus, help, title) the whole phone screen.
+ */
+@Composable
+private fun PhoneGameScreen(frame: ScreenFrame?, side: Dp, onButton: ((Int, Boolean) -> Unit)?) {
+    val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
+    val crop = frame?.crop == true
+    Canvas(Modifier.size(side).background(Color(0xFF1C1A22)).pointerInput(crop, onButton) {
+        // The phone's soft keys: their labels sit in the bottom corners of
+        // the phone screen, so a tap there presses them.
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (crop || onButton == null) return@awaitEachGesture
+            val w = size.height * 240f / 320f
+            val left = (size.width - w) / 2
+            val x = (down.position.x - left) / w
+            val y = down.position.y / size.height
+            val key = if (y > 0.88f && x in 0f..0.3f) 3 else if (y > 0.88f && x in 0.7f..1f) 4 else -1
+            if (key < 0) return@awaitEachGesture
+            down.consume()
+            onButton(key, true)
+            waitForUpOrCancellation()?.consume()
+            onButton(key, false)
+        }
+    }) {
+        val i = img ?: return@Canvas
+        if (frame?.crop == true) {
+            drawImage(i, srcOffset = androidx.compose.ui.unit.IntOffset(60, 91), srcSize = IntSize(123, 124),
+                dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low)
+        } else {
+            val h = size.height; val w = h * 240f / 320f
+            drawImage(i, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), 0),
+                dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.Low)
+        }
     }
 }
 
