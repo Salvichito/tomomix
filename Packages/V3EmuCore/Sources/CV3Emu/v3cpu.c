@@ -172,7 +172,7 @@ static void set_ps(int ps) { NF = ps >> 7 & 1; VF = (ps & 0x40) > 0; BF = (ps & 
 
 static void tm_sync(void);
 /* ---- SFRs ---- */
-static int sfr_read(int a)
+__attribute__((noinline)) static int sfr_read(int a)   /* iOS port: noinline, see step_inl */
 {
 #ifdef V3_TMFAST
   if (a == 0x0C || (a >= 0x10 && a <= 0x15) || a == 0x01 || a == 0x18 || a == 0x38) tm_sync();
@@ -210,7 +210,7 @@ static void snd_data(int ch, int ctrl, int data)
   if (ctrl & 0x40) S.snd_env[ch] = (uint8_t)data;
   else S.snd_env[ch] = 0;   /* PCM samples: not on the buzzer */
 }
-static void sfr_write(int a, int v)
+__attribute__((noinline)) static void sfr_write(int a, int v)
 {
   v &= 0xFF;
   int sy = a == 0x0C || a == 0x0F || (a >= 0x10 && a <= 0x15) || a == 0x38;
@@ -256,7 +256,7 @@ static void sfr_write(int a, int v)
   if (sy) tm_sync();   /* the next event after the change */
 }
 /* ---- memory ---- */
-static inline int RD(int addr)
+static inline __attribute__((always_inline)) int RD(int addr)
 {
   if (addr >= 0xC000) return rom_byte((uint32_t)addr & 0x7FFF);
   if (addr >= 0x4000) return rom_byte(((uint32_t)addr & 0x7FFF) | S.rom_bank);
@@ -264,13 +264,13 @@ static inline int RD(int addr)
   if (addr >= RAM_OFF && addr < RAM_OFF + RAM_SIZE) return S.ram[addr - RAM_OFF];
   return sfr_read(addr);
 }
-static inline void WR(int addr, int v)
+static inline __attribute__((always_inline)) void WR(int addr, int v)
 {
   if (addr >= RAM_OFF && addr < RAM_OFF + RAM_SIZE) S.ram[addr - RAM_OFF] = (uint8_t)v;
   else if (addr >= DP_OFF && addr < DP_OFF + (int)V3_DPRAM) S.dpram[addr - DP_OFF] = (uint8_t)v;
   else sfr_write(addr, v);
 }
-static void irq_enter(void)
+__attribute__((noinline)) static void irq_enter(void)
 {
   WR(SP | 0x100, PC >> 8); SP = (SP - 1) & 0xFF;
   WR(SP | 0x100, PC & 0xFF); SP = (SP - 1) & 0xFF;
@@ -447,7 +447,11 @@ static void tm_sync(void) { if (S.pend) { timers_fast(S.pend); S.pend = 0; } tm_
 #else
 static void tm_sync(void) { if (S.pend) { timers(S.pend); S.pend = 0; } tm_next(); }
 #endif
-uint32_t v3_step(void)
+/* iOS port: the step is inlined into v3_run and memory reads into every
+ * instruction (the rare register and interrupt paths kept out of line).
+ * Same steps in the same order: a 24 h run ends byte-identical to the
+ * unchanged core, ~1.35x faster (measured 2026-11-28). */
+static inline __attribute__((always_inline)) uint32_t step_inl(void)
 {
   if (S.cpu_enbl) {
     int op = RD(PC); PC = (PC + 1) & 0xFFFF;
@@ -462,6 +466,7 @@ uint32_t v3_step(void)
   ir_clock(SUB_DIV);
   return SUB_DIV;
 }
+uint32_t v3_step(void) { return step_inl(); }
 /* runs at least ticks (the rest of the last call counted in); while stopped, the 32 kHz steps without an event at once */
 #ifndef V3_BATCH
 #define V3_BATCH 1
@@ -479,7 +484,7 @@ uint64_t v3_run(uint64_t ticks)
         if (S.clk32k) { uint32_t e = (S.next - S.pend - 1u) / SUB_DIV; if (e < k) k = e; }
         if (k > 1) { k--; if (S.clk32k) S.pend += k * SUB_DIV; d += (int32_t)(k * SUB_DIV); if (S.ir_txs < 0x40000000) S.ir_txs += (int32_t)(k < 0x8000u ? k * SUB_DIV : 0x40000000u); continue; }
       }
-      d += (int32_t)v3_step();
+      d += (int32_t)step_inl();
     }
     g_debt = d - want;
     return (uint64_t)d;
@@ -492,7 +497,7 @@ uint64_t v3_run(uint64_t ticks)
       if (S.clk32k) { uint32_t e = (S.next - S.pend - 1u) / SUB_DIV; if (e < k) k = e; }   /* steps before the event */
       if (k > 1) { k--; if (S.clk32k) S.pend += k * SUB_DIV; d += (uint64_t)k * SUB_DIV; if (S.ir_txs < 0x40000000) S.ir_txs += (int32_t)(k < 0x8000u ? k * SUB_DIV : 0x40000000u); continue; }
     }
-    d += v3_step();
+    d += step_inl();
   }
   g_debt = (int64_t)d - want;
   return d;
