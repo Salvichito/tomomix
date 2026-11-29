@@ -1,4 +1,5 @@
 import SwiftUI
+import TamaCore
 
 /// Tomomix's page in the gallery: the screen and the A/B/C buttons. The
 /// gallery starts and stops it like any other Tama's page, and its ⋯ menu
@@ -20,15 +21,8 @@ struct TomomixPageView: View {
                     .frame(width: side, height: side)
                     .glassScreenFrame(cornerRadius: corner)
                     .modifier(TomoScreenGlow(cornerRadius: corner + GlassScreenFrame.bezel))
-                if ambientBackgroundEnabled {
-                    Text("Tomomix")
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.black.opacity(0.25))
-                } else {
-                    Text("Tomomix")
-                        .font(.system(size: 17, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.secondary)
-                }
+                    .shellLogo()
+                DeviceNameLabel(title: DeviceCatalog.tomomix.title)
                 ButtonPad(
                     onPress: { model.press($0) },
                     onRelease: { model.release($0) }

@@ -64,6 +64,7 @@ struct V1PageView: View {
                 )
                 .frame(maxWidth: ScreenSize.side)
                 .glassScreenFrame(cornerRadius: P1ScreenView.cornerRadius, glare: true)
+                .shellLogo()
                 .modifier(ShellWobble(taps: viewModel.sensorTaps))
                 .overlay(alignment: .topTrailing) {
                     if viewModel.isFastForwarding && !viewModel.isPaused {
@@ -104,15 +105,7 @@ struct V1PageView: View {
                 }
             }
 
-            if ambientBackgroundEnabled {
-                Text(viewModel.selectedDevice.title)
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.3))
-            } else {
-                Text(viewModel.selectedDevice.title)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            DeviceNameLabel(title: viewModel.selectedDevice.title)
 
             ButtonPad(
                 onPress: { viewModel.pressButton($0) },

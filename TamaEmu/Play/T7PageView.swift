@@ -32,6 +32,7 @@ struct T7PageView: View {
                 )
                     .frame(maxWidth: ScreenSize.side)
                     .glassScreenFrame(cornerRadius: T7ScreenView.cornerRadius, glare: true)
+                    .shellLogo()
                     .overlay(alignment: .topTrailing) {
                         if viewModel.isFastForwarding && !viewModel.isPaused {
                             FastForwardIndicator()
@@ -71,15 +72,7 @@ struct T7PageView: View {
                 }
             }
 
-            if ambientBackgroundEnabled {
-                Text(viewModel.selectedDevice.title)
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.3))
-            } else {
-                Text(viewModel.selectedDevice.title)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            DeviceNameLabel(title: viewModel.selectedDevice.title)
 
             if let peerName = viewModel.linkPeerName {
                 Label("Connected to \(peerName)", systemImage: "antenna.radiowaves.left.and.right")

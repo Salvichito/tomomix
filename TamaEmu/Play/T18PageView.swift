@@ -38,6 +38,7 @@ struct T18PageView: View {
     @ViewBuilder
     private var screen: some View {
         T18LiveLCD(viewModel: viewModel, glow: ambientBackgroundEnabled)
+            .shellLogo()
     }
 
     private var pageContent: some View {
@@ -87,15 +88,7 @@ struct T18PageView: View {
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.translatedText)
 
-            if ambientBackgroundEnabled {
-                Text(viewModel.selectedDevice.title)
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.black.opacity(0.25))
-            } else {
-                Text(viewModel.selectedDevice.title)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            DeviceNameLabel(title: viewModel.selectedDevice.title)
 
             ButtonPad(
                 onPress: { viewModel.pressButton($0) },

@@ -157,7 +157,7 @@ struct SettingsView: View {
     }
 
     /// "your tomomix" reads better than the device title in sentences.
-    private var deviceName: String { target.isTomomix ? "Tomomix" : device.title }
+    private var deviceName: String { target.isTomomix ? DeviceCatalog.tomomix.title : device.title }
 
     var body: some View {
         NavigationStack {

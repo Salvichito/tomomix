@@ -31,6 +31,7 @@ struct V3PageView: View {
                 )
                     .frame(maxWidth: ScreenSize.side)
                     .glassScreenFrame(cornerRadius: V3ScreenView.cornerRadius, glare: true)
+                    .shellLogo()
                     .overlay(alignment: .topTrailing) {
                         if viewModel.isFastForwarding && !viewModel.isPaused {
                             FastForwardIndicator()
@@ -70,15 +71,7 @@ struct V3PageView: View {
                 }
             }
 
-            if ambientBackgroundEnabled {
-                Text(viewModel.selectedDevice.title)
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.3))
-            } else {
-                Text(viewModel.selectedDevice.title)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            DeviceNameLabel(title: viewModel.selectedDevice.title)
 
 
             if let peerName = viewModel.linkPeerName {

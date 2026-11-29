@@ -150,7 +150,7 @@ private let v3Devices: [TamaDevice] = [
 public enum DeviceCatalog {
     /// The built-in pet. Not part of `all()`, which lists devices a ROM
     /// can be imported for.
-    public static let tomomix = TamaDevice(id: "tomomix", title: "Tomomix", romSize: 0, family: .tomomix)
+    public static let tomomix = TamaDevice(id: "tomomix", title: "Tomomix Original", romSize: 0, family: .tomomix)
 
     public static func all() -> [TamaDevice] {
         var result: [TamaDevice] = []

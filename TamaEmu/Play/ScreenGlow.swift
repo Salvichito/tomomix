@@ -172,3 +172,93 @@ extension View {
         modifier(GlassScreenFrame(cornerRadius: cornerRadius, glare: glare))
     }
 }
+
+/// Text that looks moulded out of the shell, like the screen's rim:
+/// see-through light plastic (so it takes on whatever is behind it, shell
+/// color, Ambient glow or Tomomix's sky), a shiny lip along the top edge, a
+/// crisp 1-point shadow along the bottom edge and a softer one under it.
+/// The light fill plus the dark edge keep it readable on light and dark
+/// backgrounds alike. Text only, no glass, so it costs nothing to draw.
+private struct MouldedText<Label: View>: View {
+    /// 1 is the TOMOMIX™ logo; smaller text scales the edges down.
+    let depth: CGFloat
+    let label: Label
+
+    var body: some View {
+        ZStack {
+            ZStack {
+                label
+                    .foregroundStyle(.black.opacity(0.14))
+                    .offset(y: 3 * depth)
+                    .blur(radius: 3 * depth)
+                label
+                    .foregroundStyle(.black.opacity(0.3))
+                    .offset(y: max(1, 1.2 * depth))
+                    .blur(radius: 0.3)
+            }
+            // Cut out from under the letters so the shadows don't darken
+            // the see-through plastic.
+            .mask {
+                Rectangle()
+                    .padding(-20)
+                    .overlay { label.blendMode(.destinationOut) }
+                    .compositingGroup()
+            }
+            label
+                .foregroundStyle(
+                    Color.white.opacity(0.5)
+                        .shadow(.inner(color: .white, radius: 0.2, y: max(1, 1.4 * depth)))
+                        .shadow(.inner(color: .white.opacity(0.7), radius: 2.5 * depth, y: 3 * depth))
+                        .shadow(.inner(color: .black.opacity(0.22), radius: 0.4, y: -max(1, 1.2 * depth)))
+                )
+        }
+        .compositingGroup()
+    }
+}
+
+/// The TOMOMIX™ mark above every screen, moulded into the shell.
+struct ShellLogo: View {
+    var body: some View {
+        MouldedText(depth: 1, label: mark)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
+
+    private var mark: some View {
+        Text("TOMOMIX\(Text("™").font(.system(size: 13, weight: .heavy, design: .rounded)).baselineOffset(15))")
+            .font(.system(size: 34, weight: .black, design: .rounded))
+            .tracking(0.5)
+            .fixedSize()
+    }
+}
+
+/// The Tama's name under its screen, moulded like the logo so it stays
+/// readable but quiet over any background (a light theme, a dark one, the
+/// Ambient glow, Tomomix's night sky).
+struct DeviceNameLabel: View {
+    let title: String
+
+    var body: some View {
+        MouldedText(
+            depth: 0.6,
+            label: Text(title)
+                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+    }
+}
+
+extension View {
+    /// Puts the TOMOMIX™ mark centered above a framed screen without
+    /// moving anything: it hangs above the rim (an overlay, not layout), so
+    /// the screen, name and buttons stay where they are on every page.
+    func shellLogo() -> some View {
+        overlay(alignment: .top) {
+            ShellLogo()
+                .alignmentGuide(.top) { $0[.bottom] + 22 }
+        }
+    }
+}
