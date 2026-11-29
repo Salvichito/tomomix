@@ -158,7 +158,7 @@
 		0166CB9A3B0725D2C7861438 /* P1ScreenView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = P1ScreenView.swift; sourceTree = "<group>"; };
 		023C1973A2D15C0221C66D74 /* V1PlayViewModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V1PlayViewModel.swift; sourceTree = "<group>"; };
 		04981D1305DB4733ACBC657E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		04D920AB897EAF6AA846A4D4 /* ScreenGlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ScreenGlow.swift; path = ScreenGlow.swift; sourceTree = "<group>"; };
+		04D920AB897EAF6AA846A4D4 /* ScreenGlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScreenGlow.swift; sourceTree = "<group>"; };
 		08FA2CA12A7E453DB3633ED9 /* CallDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallDetector.swift; sourceTree = "<group>"; };
 		0A958E0CD980C3FF23A48260 /* NearbyLinkSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NearbyLinkSession.swift; sourceTree = "<group>"; };
 		0DA411496FA6DB2410E96335 /* TamaEmuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TamaEmuApp.swift; sourceTree = "<group>"; };
@@ -181,7 +181,7 @@
 		34D4D638AFBB5007B1C1FA18 /* CloudTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudTranslator.swift; sourceTree = "<group>"; };
 		36E1506F6C754F9FAE07B3BB /* BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefresh.swift; sourceTree = "<group>"; };
 		382CE8A382C98053A51E7AB9 /* V1PageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V1PageView.swift; sourceTree = "<group>"; };
-		3B8FE7E50C065E0898DF5BA4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		3B8FE7E50C065E0898DF5BA4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		40947BF2F88D49FF8BBEB7E5 /* ActiveDeviceLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveDeviceLookup.swift; sourceTree = "<group>"; };
 		42C69E5D204FC126CB4FCC3A /* SelectTamaIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectTamaIntent.swift; sourceTree = "<group>"; };
 		42D45A04487E1B1C19010476 /* V1EmulatorEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V1EmulatorEngine.swift; sourceTree = "<group>"; };
@@ -212,7 +212,7 @@
 		94B7C07FCF0F4912B54971C1 /* EmulatorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorEngine.swift; sourceTree = "<group>"; };
 		995001D81748AAE98644E3CE /* TamaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TamaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9CC7FDF7922F47E85A83DFA2 /* DownloadsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
-		9D05FFCDB210ED3D163095DA /* BlurredLCDBackground.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = BlurredLCDBackground.swift; path = BlurredLCDBackground.swift; sourceTree = "<group>"; };
+		9D05FFCDB210ED3D163095DA /* BlurredLCDBackground.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BlurredLCDBackground.swift; sourceTree = "<group>"; };
 		9F8E7D6C5B4A39281706F5E4 /* LCDScreenEffect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LCDScreenEffect.swift; sourceTree = "<group>"; };
 		A5716255715B6041550C3112 /* TomomixSettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TomomixSettingsView.swift; sourceTree = "<group>"; };
 		A6F23E2FAB4441C29D62B880 /* TamaEmu.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = TamaEmu.icon; sourceTree = "<group>"; };
@@ -223,7 +223,7 @@
 		ABE647F4A560420EAE69A61E /* SavePaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavePaths.swift; sourceTree = "<group>"; };
 		AE4595FCF428E95973D802C6 /* TamaCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TamaCore; path = Packages/TamaCore; sourceTree = SOURCE_ROOT; };
 		B094FAC77A244A49BB27D76A /* AudioOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOutput.swift; sourceTree = "<group>"; };
-		B13BA0BC3698C849674338E2 /* TamaEmu.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = TamaEmu.storekit; sourceTree = "<group>"; };
+		B13BA0BC3698C849674338E2 /* TamaEmu.storekit */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = TamaEmu.storekit; sourceTree = "<group>"; };
 		B18BC5317FCCF9E6847BDB8E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B73A464D9A5B4C551857E6F9 /* LinkPort.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LinkPort.swift; sourceTree = "<group>"; };
 		B981F7475F4CBC8F947FA893 /* ScreenImagePrep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenImagePrep.swift; sourceTree = "<group>"; };
@@ -245,14 +245,14 @@
 		DAC65AB60CC9468EB0045C7E /* TomomixAlbum.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TomomixAlbum.swift; sourceTree = "<group>"; };
 		DD14E4B6BAD9088286020959 /* T18EmulatorEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = T18EmulatorEngine.swift; sourceTree = "<group>"; };
 		DD6FF958D9CD425B0A3FFBF6 /* V3PageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3PageView.swift; sourceTree = "<group>"; };
-		DDC96E110C87F61493FCCEBE /* CGImage+GlowColor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = "CGImage+GlowColor.swift"; path = "CGImage+GlowColor.swift"; sourceTree = "<group>"; };
+		DDC96E110C87F61493FCCEBE /* CGImage+GlowColor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "CGImage+GlowColor.swift"; sourceTree = "<group>"; };
 		E08562CC07BFCF9D4D79FB6F /* ShakeDetector.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShakeDetector.swift; sourceTree = "<group>"; };
 		E4188174545C83BE2D508C72 /* TamaEmu-blueyellow.icon */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.iconcomposer.icon; path = "TamaEmu-blueyellow.icon"; sourceTree = "<group>"; };
 		EC3EFD7B65F21B22F5FA0251 /* TamaWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TamaWatchApp.swift; sourceTree = "<group>"; };
 		ECF7CC09DBAABE2135CD15BC /* WatchLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
 		F058EEC27A45730B3595D812 /* WelcomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		F396781857FA48021B9F38A2 /* TamaEmu-pastelorange.icon */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.iconcomposer.icon; path = "TamaEmu-pastelorange.icon"; sourceTree = "<group>"; };
-		F61FF087E5191BB61E5AD116 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		F61FF087E5191BB61E5AD116 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F78256880EA69DD157D2EBEE /* TamaGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TamaGalleryView.swift; sourceTree = "<group>"; };
 		FBF0829034B81AFFB641BD6F /* TamaEmu-clearblue.icon */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.iconcomposer.icon; path = "TamaEmu-clearblue.icon"; sourceTree = "<group>"; };
 		FDF68407DC4F46E7A7C9C951 /* WidgetSharedState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSharedState.swift; sourceTree = "<group>"; };
@@ -302,7 +302,6 @@
 				A5716255715B6041550C3112 /* TomomixSettingsView.swift */,
 				DAC65AB60CC9468EB0045C7E /* TomomixAlbum.swift */,
 			);
-			name = Tomomix;
 			path = Tomomix;
 			sourceTree = "<group>";
 		};
@@ -349,7 +348,6 @@
 				D84430D056A70D9AEBAA670C /* WatchScreenView.swift */,
 				BEE0D1033C088B2FC846B324 /* Info.plist */,
 			);
-			name = TamaWatch;
 			path = TamaWatch;
 			sourceTree = "<group>";
 		};
@@ -592,11 +590,11 @@
 			mainGroup = C3C94697C2E99148C09374B1;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				9C4F7219BFB510234668F893 /* XCLocalSwiftPackageReference "TamaCore" */,
-				82CC1501310E2505E5BECCF0 /* XCLocalSwiftPackageReference "TamaLibCore" */,
-				07FA170E0C61BE360F584EB5 /* XCLocalSwiftPackageReference "T7EmuCore" */,
-				5B529E69416012F8E6DB96E9 /* XCLocalSwiftPackageReference "T18EmuCore" */,
-				BBAD104A5C563532A39A2E08 /* XCLocalSwiftPackageReference "V3EmuCore" */,
+				9C4F7219BFB510234668F893 /* XCLocalSwiftPackageReference "Packages/TamaCore" */,
+				82CC1501310E2505E5BECCF0 /* XCLocalSwiftPackageReference "Packages/TamaLibCore" */,
+				07FA170E0C61BE360F584EB5 /* XCLocalSwiftPackageReference "Packages/T7EmuCore" */,
+				5B529E69416012F8E6DB96E9 /* XCLocalSwiftPackageReference "Packages/T18EmuCore" */,
+				BBAD104A5C563532A39A2E08 /* XCLocalSwiftPackageReference "Packages/V3EmuCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B0CC56E460754400D65818A7 /* Products */;
@@ -973,6 +971,7 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
@@ -995,6 +994,7 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
@@ -1055,23 +1055,23 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		07FA170E0C61BE360F584EB5 /* XCLocalSwiftPackageReference "T7EmuCore" */ = {
+		07FA170E0C61BE360F584EB5 /* XCLocalSwiftPackageReference "Packages/T7EmuCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/T7EmuCore;
 		};
-		5B529E69416012F8E6DB96E9 /* XCLocalSwiftPackageReference "T18EmuCore" */ = {
+		5B529E69416012F8E6DB96E9 /* XCLocalSwiftPackageReference "Packages/T18EmuCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/T18EmuCore;
 		};
-		82CC1501310E2505E5BECCF0 /* XCLocalSwiftPackageReference "TamaLibCore" */ = {
+		82CC1501310E2505E5BECCF0 /* XCLocalSwiftPackageReference "Packages/TamaLibCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TamaLibCore;
 		};
-		9C4F7219BFB510234668F893 /* XCLocalSwiftPackageReference "TamaCore" */ = {
+		9C4F7219BFB510234668F893 /* XCLocalSwiftPackageReference "Packages/TamaCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TamaCore;
 		};
-		BBAD104A5C563532A39A2E08 /* XCLocalSwiftPackageReference "V3EmuCore" */ = {
+		BBAD104A5C563532A39A2E08 /* XCLocalSwiftPackageReference "Packages/V3EmuCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/V3EmuCore;
 		};
@@ -1080,12 +1080,12 @@
 /* Begin XCSwiftPackageProductDependency section */
 		25705C1AFE21BBBE608456B1 /* T7EmuCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 07FA170E0C61BE360F584EB5 /* XCLocalSwiftPackageReference "T7EmuCore" */;
+			package = 07FA170E0C61BE360F584EB5 /* XCLocalSwiftPackageReference "Packages/T7EmuCore" */;
 			productName = T7EmuCore;
 		};
 		4B354EE978D5BB98ECBDCBCC /* V3EmuCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = BBAD104A5C563532A39A2E08 /* XCLocalSwiftPackageReference "V3EmuCore" */;
+			package = BBAD104A5C563532A39A2E08 /* XCLocalSwiftPackageReference "Packages/V3EmuCore" */;
 			productName = V3EmuCore;
 		};
 		7594ABE9067A97A1A2D888F3 /* TamaCore */ = {
@@ -1094,12 +1094,12 @@
 		};
 		A11D632E4B54DF8C670B5778 /* TamaLibCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 82CC1501310E2505E5BECCF0 /* XCLocalSwiftPackageReference "TamaLibCore" */;
+			package = 82CC1501310E2505E5BECCF0 /* XCLocalSwiftPackageReference "Packages/TamaLibCore" */;
 			productName = TamaLibCore;
 		};
 		C07577E373B93FF3534CD92B /* T18EmuCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 5B529E69416012F8E6DB96E9 /* XCLocalSwiftPackageReference "T18EmuCore" */;
+			package = 5B529E69416012F8E6DB96E9 /* XCLocalSwiftPackageReference "Packages/T18EmuCore" */;
 			productName = T18EmuCore;
 		};
 		DC388A891AB0A5E539584A3B /* TamaCore */ = {
