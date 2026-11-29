@@ -62,7 +62,7 @@ struct V1PageView: View {
                     },
                     onIconTap: buttonsDisabled ? nil : { viewModel.openMenuIcon(light: $0) }
                 )
-                .frame(maxWidth: 280)
+                .frame(maxWidth: ScreenSize.side)
                 .glassScreenFrame(cornerRadius: P1ScreenView.cornerRadius, glare: true)
                 .modifier(ShellWobble(taps: viewModel.sensorTaps))
                 .overlay(alignment: .topTrailing) {

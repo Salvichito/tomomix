@@ -37,12 +37,7 @@ struct T18PageView: View {
 
     @ViewBuilder
     private var screen: some View {
-        if ambientBackgroundEnabled {
-            T18LiveLCD(viewModel: viewModel, glow: true)
-        } else {
-            T18LiveLCD(viewModel: viewModel, glow: false)
-                .glassScreenFrame(cornerRadius: T18LiveLCD.width * LCDView.cornerRadiusRatio)
-        }
+        T18LiveLCD(viewModel: viewModel, glow: ambientBackgroundEnabled)
     }
 
     private var pageContent: some View {
@@ -153,16 +148,21 @@ private struct T18LiveLCD: View {
     let viewModel: T18PlayViewModel
     let glow: Bool
 
-    static let width: CGFloat = 280
+    static let width = ScreenSize.side
+    private static let corner = width * LCDView.cornerRadiusRatio
 
+    // The glass rim is always on (same as every other Tama); with Ambient
+    // the glow sits behind the rim instead of replacing it. The rim lives
+    // here, not in the page, so the per-frame glow color never re-renders
+    // the page (its glass only takes a number, so it isn't rebuilt).
     var body: some View {
+        let framed = LCDView(image: viewModel.screenImage)
+            .frame(maxWidth: Self.width)
+            .glassScreenFrame(cornerRadius: Self.corner)
         if glow {
-            LCDView(image: viewModel.screenImage)
-                .frame(maxWidth: Self.width)
-                .screenGlow(color: viewModel.glowColor)
+            framed.rimGlow(color: viewModel.glowColor, cornerRadius: Self.corner + GlassScreenFrame.bezel)
         } else {
-            LCDView(image: viewModel.screenImage)
-                .frame(maxWidth: Self.width)
+            framed
         }
     }
 }

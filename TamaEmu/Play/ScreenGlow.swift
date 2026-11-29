@@ -33,7 +33,43 @@ private struct ScreenGlow: ViewModifier {
     }
 }
 
+/// One screen size for every Tama, Tomomix included: the screen itself is
+/// `side` points square (smaller only on a narrow window), and the glass
+/// rim adds `GlassScreenFrame.bezel` on each side, so every framed screen
+/// is the same 320-point block in the gallery.
+enum ScreenSize {
+    static let side: CGFloat = 300
+}
+
+/// Ambient's halo for a screen that keeps its glass rim: just the wide,
+/// soft glow, drawn behind the rim (so it tints the glass and bleeds into
+/// the backdrop) rather than hugging the bare screen.
+private struct RimGlow: ViewModifier {
+    let color: Color
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                GeometryReader { geo in
+                    let side = min(geo.size.width, geo.size.height)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(color)
+                        .blur(radius: side * 0.12)
+                        .opacity(0.65)
+                }
+                .allowsHitTesting(false)
+            }
+    }
+}
+
 extension View {
+    /// Ambient glow behind a framed screen. `cornerRadius` is the outer
+    /// (rim) corner.
+    func rimGlow(color: Color, cornerRadius: CGFloat) -> some View {
+        modifier(RimGlow(color: color, cornerRadius: cornerRadius))
+    }
+
     /// `color` is the Tama's current live frame's ambient color (see
     /// `CGImage.vividGlowColor()`), computed once per frame change by
     /// whoever owns the image rather than here — recomputing it inline in
@@ -55,11 +91,11 @@ extension View {
 /// rebuilds the glass — rebuilding Liquid Glass that often made the A/B/C
 /// buttons flicker. It never takes touches, for the same reason the
 /// buttons' glass doesn't (see ButtonPad).
-private struct GlassScreenFrame: ViewModifier {
+struct GlassScreenFrame: ViewModifier {
     let cornerRadius: CGFloat
     let glare: Bool
 
-    private static let bezel: CGFloat = 10
+    static let bezel: CGFloat = 10
 
     func body(content: Content) -> some View {
         let screen = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

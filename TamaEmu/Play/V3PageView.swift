@@ -29,7 +29,7 @@ struct V3PageView: View {
                     state: viewModel.screenState,
                     onIconTap: buttonsDisabled ? nil : { viewModel.openMenuIcon(light: $0) }
                 )
-                    .frame(maxWidth: 280)
+                    .frame(maxWidth: ScreenSize.side)
                     .glassScreenFrame(cornerRadius: V3ScreenView.cornerRadius, glare: true)
                     .overlay(alignment: .topTrailing) {
                         if viewModel.isFastForwarding && !viewModel.isPaused {

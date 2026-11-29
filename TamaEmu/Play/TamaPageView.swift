@@ -55,16 +55,11 @@ struct TamaPageView: View {
             }
     }
 
-    /// With Ambient Background on, the screen glows into the blurred
-    /// backdrop; otherwise it sits in a glass bezel over the theme.
+    /// The screen in its glass rim; with Ambient Background on it also
+    /// glows into the blurred backdrop.
     @ViewBuilder
     private var screen: some View {
-        if ambientBackgroundEnabled {
-            LiveLCD(viewModel: viewModel, glow: true)
-        } else {
-            LiveLCD(viewModel: viewModel, glow: false)
-                .glassScreenFrame(cornerRadius: LiveLCD.width * LCDView.cornerRadiusRatio)
-        }
+        LiveLCD(viewModel: viewModel, glow: ambientBackgroundEnabled)
     }
 
     private var pageContent: some View {
@@ -202,16 +197,21 @@ private struct LiveLCD: View {
     let viewModel: PlayViewModel
     let glow: Bool
 
-    static let width: CGFloat = 280
+    static let width = ScreenSize.side
+    private static let corner = width * LCDView.cornerRadiusRatio
 
+    // The glass rim is always on (same as every other Tama); with Ambient
+    // the glow sits behind the rim instead of replacing it. The rim lives
+    // here, not in the page, so the per-frame glow color never re-renders
+    // the page (its glass only takes a number, so it isn't rebuilt).
     var body: some View {
+        let framed = LCDView(image: viewModel.lcdImage)
+            .frame(maxWidth: Self.width)
+            .glassScreenFrame(cornerRadius: Self.corner)
         if glow {
-            LCDView(image: viewModel.lcdImage)
-                .frame(maxWidth: Self.width)
-                .screenGlow(color: viewModel.lcdGlowColor)
+            framed.rimGlow(color: viewModel.lcdGlowColor, cornerRadius: Self.corner + GlassScreenFrame.bezel)
         } else {
-            LCDView(image: viewModel.lcdImage)
-                .frame(maxWidth: Self.width)
+            framed
         }
     }
 }

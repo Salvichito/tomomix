@@ -10,16 +10,16 @@ struct TomomixPageView: View {
 
     var body: some View {
         // Laid out like the other Tamas' pages (TamaPageView): one block,
-        // 16 points apart, centered on the page. The Tomomix screen is
-        // bigger (up to 320 vs their 280), so the block is lifted by half
-        // the difference: the name and buttons land exactly where theirs
-        // do, and the extra size goes upward.
+        // 16 points apart, centered on the page, with the same screen size
+        // and the same glass rim (ScreenSize).
         GeometryReader { geo in
-            let tomoSide = min(320, geo.size.width - 48)
-            let tamaSide = min(280, geo.size.width - 32)
+            let side = min(ScreenSize.side, geo.size.width - 32 - 2 * GlassScreenFrame.bezel)
+            let corner = side * LCDView.cornerRadiusRatio
             VStack(spacing: 16) {
                 TomoScreen(model: model)
-                    .frame(width: tomoSide, height: tomoSide)
+                    .frame(width: side, height: side)
+                    .glassScreenFrame(cornerRadius: corner)
+                    .modifier(TomoScreenGlow(cornerRadius: corner + GlassScreenFrame.bezel))
                 if ambientBackgroundEnabled {
                     Text("Tomomix")
                         .font(.system(size: 17, weight: .heavy, design: .rounded))
@@ -36,7 +36,6 @@ struct TomomixPageView: View {
             }
             .padding()
             .frame(width: geo.size.width, height: geo.size.height)
-            .offset(y: -max(0, tomoSide - tamaSide) / 2)
         }
     }
 }
@@ -60,32 +59,20 @@ private struct TomoCaptureHost<Content: View>: UIViewControllerRepresentable {
     }
 }
 
-/// Sets the screen apart from the full-screen sky behind it, a little like
-/// iOS's glass buttons: a big soft halo behind it, a small discreet inner
-/// shadow along the top edge, and a thin crisp highlight on the rim.
+/// Sets the framed screen apart from the full-screen sky behind it: a big
+/// soft white halo behind the glass rim.
 private struct TomoScreenGlow: ViewModifier {
+    let cornerRadius: CGFloat
+
     func body(content: Content) -> some View {
         content
             .background {
                 GeometryReader { geo in
                     let side = min(geo.size.width, geo.size.height)
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(.white)
                         .blur(radius: side * 0.11)
                         .opacity(0.75)
-                }
-            }
-            .overlay {
-                GeometryReader { _ in
-                    ZStack {
-                        // The glassy rim: bright at the top left, fading round.
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .white.opacity(0.6)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                                lineWidth: 1.5)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 }
                 .allowsHitTesting(false)
             }
@@ -106,9 +93,7 @@ private struct TomoScreen: View {
             // just this square, without the rounded corners cut below.
             TomoCaptureHost(model: model, content: screen(side: side))
                 .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                // On the screen square itself (its frame can be taller than it).
-                .modifier(TomoScreenGlow())
+                .clipShape(RoundedRectangle(cornerRadius: side * LCDView.cornerRadiusRatio, style: .continuous))
         }
     }
 
