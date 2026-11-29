@@ -40,7 +40,8 @@ int main(int argc, char **argv) {
         }
         j2me_run(t0 + (int64_t)(now * 1000));
         uint32_t seq = j2me_frame(NULL);
-        if ((i % 30 == 29) && seq != last) {
+        int every = getenv("J2_EVERY") ? atoi(getenv("J2_EVERY")) : 30;
+        if ((i % every == every - 1) && seq != last) {
             last = seq;
             j2me_frame(px);
             char path[512]; snprintf(path, sizeof path, "%s/f%05d.ppm", argv[3], i);

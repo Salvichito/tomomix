@@ -2,3 +2,4 @@ JavaLib/out/
 JavaLib/boot.zip
 Tools/j2mecheck
 Tools/*.dSYM
+.build/
