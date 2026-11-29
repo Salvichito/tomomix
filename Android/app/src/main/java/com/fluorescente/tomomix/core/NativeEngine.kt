@@ -1,0 +1,85 @@
+package com.fluorescente.tomomix.core
+
+/**
+ * One emulator core, driven from C (host.c). Everything time-critical --
+ * stepping, input timing, sound, pacing -- runs on a native thread; this
+ * class only starts and stops it and hears about new frames.
+ *
+ * Lifecycle: [boot] (load files) → optional [catchUp] → [start] … [stop] →
+ * [save] → [releaseCore]. Not thread-safe by itself: [Engine] serializes it.
+ */
+class NativeEngine(val family: Family, val deviceId: String, root: String) {
+    private val handle: Long = nCreate(family.code, deviceId, root)
+    @Volatile var listener: ((Int) -> Unit)? = null
+
+    fun boot(): Boolean = nBoot(handle)
+    fun catchUp(seconds: Double, budgetSeconds: Double): Double = nCatchUp(handle, seconds, budgetSeconds)
+    fun takeCatchUpCall(): Boolean = nTakeCatchUpCall(handle)
+    fun start(): Boolean = nStart(handle)
+    fun stop() = nStop(handle)
+    fun save(): Boolean = nSave(handle)
+    fun releaseCore() = nReleaseCore(handle)
+    fun destroy() = nDestroy(handle)
+
+    fun button(index: Int, down: Boolean) = nButton(handle, index, down)
+    fun setFastForward(on: Boolean) = nSetFastForward(handle, on)
+    fun copyFrame(out: ByteArray): Int = nCopyFrame(handle, out)
+    fun renderNow(out: ByteArray): Int = nRenderNow(handle, out)
+    fun setClock(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) = nSetClock(handle, y, mo, d, h, mi, s)
+    fun setPoints(v: Int) = nSetPoints(handle, v)
+    fun setName(bytes: ByteArray, kind: Int) = nSetName(handle, bytes, kind)
+    fun getPoints(): Int = nGetPoints(handle)
+    fun openIcon(light: Int, count: Int) = nOpenIcon(handle, light, count)
+    fun setOptions(rtcMult: Int, stayAwake: Boolean) = nSetOptions(handle, rtcMult, stayAwake)
+    /** Emulated seconds this live session advanced, and the fast-forward part of that. */
+    fun liveSeconds(): DoubleArray = nLiveSecs(handle)
+    fun sampleRate(): Int = nSampleRate(handle)
+    fun setRecording(on: Boolean) = nSetRecording(handle, on)
+    fun takeAudio(out: ShortArray): Int = nTakeAudio(handle, out)
+    fun linkEnable(on: Boolean) = nLinkEnable(handle, on)
+    fun linkGive(bytes: ByteArray) = nLinkGive(handle, bytes)
+    fun linkTake(): ByteArray = nLinkTake(handle)
+
+    /** Called from the native thread. */
+    @Suppress("unused")
+    private fun onNative(events: Int) { listener?.invoke(events) }
+
+    private external fun nCreate(family: Int, id: String, root: String): Long
+    private external fun nBoot(h: Long): Boolean
+    private external fun nCatchUp(h: Long, secs: Double, budget: Double): Double
+    private external fun nTakeCatchUpCall(h: Long): Boolean
+    private external fun nStart(h: Long): Boolean
+    private external fun nStop(h: Long)
+    private external fun nSave(h: Long): Boolean
+    private external fun nReleaseCore(h: Long)
+    private external fun nDestroy(h: Long)
+    private external fun nButton(h: Long, b: Int, down: Boolean)
+    private external fun nSetFastForward(h: Long, on: Boolean)
+    private external fun nCopyFrame(h: Long, out: ByteArray): Int
+    private external fun nRenderNow(h: Long, out: ByteArray): Int
+    private external fun nSetClock(h: Long, y: Int, mo: Int, d: Int, hh: Int, mi: Int, s: Int): Boolean
+    private external fun nSetPoints(h: Long, v: Int): Boolean
+    private external fun nSetName(h: Long, bytes: ByteArray, kind: Int): Boolean
+    private external fun nGetPoints(h: Long): Int
+    private external fun nOpenIcon(h: Long, light: Int, count: Int)
+    private external fun nSetOptions(h: Long, rtcMult: Int, stayAwake: Boolean)
+    private external fun nLiveSecs(h: Long): DoubleArray
+    private external fun nSampleRate(h: Long): Int
+    private external fun nSetRecording(h: Long, on: Boolean)
+    private external fun nTakeAudio(h: Long, out: ShortArray): Int
+    private external fun nLinkEnable(h: Long, on: Boolean)
+    private external fun nLinkGive(h: Long, bytes: ByteArray)
+    private external fun nLinkTake(h: Long): ByteArray
+
+    companion object {
+        init { System.loadLibrary("tomomix") }
+        const val EV_FRAME = 1
+        const val EV_CALL = 2
+        const val EV_CLOCK = 4
+        @JvmStatic external fun nSetVolume(v: Float)
+        @JvmStatic external fun nCtamaDevices(): Array<String>
+        @JvmStatic external fun nCtamaRomSize(id: String): Int
+    }
+}
+
+enum class Family(val code: Int) { CTAMA(0), V1(1), T7(2), T18(3), V3(4), TOMOMIX(9) }

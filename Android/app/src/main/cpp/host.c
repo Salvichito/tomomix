@@ -1,0 +1,443 @@
+/* Engine lifecycle, the live 60 Hz loop and the JNI bridge. */
+#include "host.h"
+#include "audio.h"
+#include "emu.h"
+#include <jni.h>
+#include <android/log.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "TomoHost", __VA_ARGS__)
+
+static JavaVM *g_vm;
+
+/* ---- helpers ------------------------------------------------------------ */
+
+const FamOps *fam_ops(int f) {
+    switch (f) {
+    case FAM_CTAMA: return &fam_ctama_ops;
+    case FAM_V1: return &fam_v1_ops;
+    case FAM_T7: return &fam_t7_ops;
+    case FAM_T18: return &fam_t18_ops;
+    default: return &fam_v3_ops;
+    }
+}
+
+void path_of(const Eng *e, char *out, int n, const char *dir, const char *ext) {
+    snprintf(out, n, "%s/%s/%s%s", e->root, dir, e->id, ext);
+}
+
+uint8_t *read_file(const char *path, uint32_t *len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (n <= 0) { fclose(f); return NULL; }
+    uint8_t *b = malloc((size_t)n);
+    if (fread(b, 1, (size_t)n, f) != (size_t)n) { free(b); fclose(f); return NULL; }
+    fclose(f);
+    *len = (uint32_t)n;
+    return b;
+}
+
+bool write_file_atomic(const char *path, const uint8_t *data, uint32_t len) {
+    char tmp[700];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return false;
+    uint32_t done = 0;
+    while (done < len) {
+        ssize_t w = write(fd, data + done, len - done);
+        if (w <= 0) { close(fd); unlink(tmp); return false; }
+        done += (uint32_t)w;
+    }
+    fsync(fd);
+    close(fd);
+    return rename(tmp, path) == 0;
+}
+
+bool file_exists(const char *path) { struct stat st; return stat(path, &st) == 0; }
+
+double now_secs(void) {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+void local_time_now(int t[6]) {
+    time_t now = time(NULL);
+    struct tm lt; localtime_r(&now, &lt);
+    t[0] = lt.tm_year + 1900; t[1] = lt.tm_mon + 1; t[2] = lt.tm_mday;
+    t[3] = lt.tm_hour; t[4] = lt.tm_min; t[5] = lt.tm_sec;
+}
+
+static pthread_mutex_t g_gates[5] = {
+    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
+    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
+};
+/* The colour core keeps its state in its own struct: no gate needed. */
+void fam_gate_lock(int f) { if (f != FAM_CTAMA) pthread_mutex_lock(&g_gates[f]); }
+void fam_gate_unlock(int f) { if (f != FAM_CTAMA) pthread_mutex_unlock(&g_gates[f]); }
+
+/* ---- the live loop -------------------------------------------------------- */
+
+static void notify(Eng *e, JNIEnv *env, jmethodID mid, int events) {
+    if (env && mid && e->jvm_obj) (*env)->CallVoidMethod(env, (jobject)e->jvm_obj, mid, events);
+}
+
+static void *run_loop(void *arg) {
+    Eng *e = arg;
+    JNIEnv *env = NULL;
+    JavaVMAttachArgs aa = {JNI_VERSION_1_6, "TamaEngine", NULL};
+    (*g_vm)->AttachCurrentThread(g_vm, &env, &aa);
+    jclass cls = (*env)->GetObjectClass(env, (jobject)e->jvm_obj);
+    jmethodID mid = (*env)->GetMethodID(env, cls, "onNative", "(I)V");
+    (*env)->DeleteLocalRef(env, cls);
+    /* Like the iOS engines' .userInitiated: ahead of background work, but
+     * the loop paces itself with its own sleep, not priority. */
+    setpriority(PRIO_PROCESS, 0, -2);
+
+    const FamOps *ops = fam_ops(e->family);
+    static uint8_t scratch_dummy;
+    (void)scratch_dummy;
+    uint8_t *scratch = malloc(FRAME_MAX);
+    const long frame_ns = 1000000000L / 60;
+    struct timespec next;
+    clock_gettime(CLOCK_MONOTONIC, &next);
+
+    while (!e->stop) {
+        uint8_t mask = input_mask(&e->input);
+        bool called = false, clock_set = false;
+        ops->frame(e, mask, e->ff != 0, &called, &clock_set);
+        audio_tick(e->audio, mask != 0);
+
+        bool changed = false;
+        int len = ops->render(e, scratch, &changed);
+        int events = 0;
+        if (changed) {
+            pthread_mutex_lock(&e->frame_lock);
+            memcpy(e->frame, scratch, (size_t)len);
+            e->frame_len = len;
+            e->frame_seq++;
+            pthread_mutex_unlock(&e->frame_lock);
+            events |= EV_FRAME;
+        }
+        if (called) events |= EV_CALL;
+        if (clock_set) events |= EV_CLOCK;
+        if (events) notify(e, env, mid, events);
+
+        /* One sleep per frame, to an absolute deadline. */
+        next.tv_nsec += frame_ns;
+        while (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long behind = (now.tv_sec - next.tv_sec) * 1000000000L + (now.tv_nsec - next.tv_nsec);
+        if (behind > 250000000L) { next = now; } /* fell far behind (process frozen): resync */
+        else if (behind < 0) {
+            while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}
+        }
+    }
+    free(scratch);
+    (*g_vm)->DetachCurrentThread(g_vm);
+    return NULL;
+}
+
+/* ---- JNI ------------------------------------------------------------------ */
+
+#define H(h) ((Eng *)(intptr_t)(h))
+#define FN(name) Java_com_fluorescente_tomomix_core_NativeEngine_##name
+
+JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) { g_vm = vm; return JNI_VERSION_1_6; }
+
+JNIEXPORT jlong JNICALL FN(nCreate)(JNIEnv *env, jobject self, jint family, jstring id, jstring root) {
+    Eng *e = calloc(1, sizeof *e);
+    e->family = family;
+    const char *s = (*env)->GetStringUTFChars(env, id, NULL);
+    snprintf(e->id, sizeof e->id, "%s", s);
+    (*env)->ReleaseStringUTFChars(env, id, s);
+    s = (*env)->GetStringUTFChars(env, root, NULL);
+    snprintf(e->root, sizeof e->root, "%s", s);
+    (*env)->ReleaseStringUTFChars(env, root, s);
+    input_init(&e->input);
+    pthread_mutex_init(&e->req_lock, NULL);
+    pthread_mutex_init(&e->frame_lock, NULL);
+    pthread_mutex_init(&e->link_lock, NULL);
+    e->req_nav_light = -1;
+    e->req_points = -1;
+    e->rtc_mult = 1;
+    e->stay_awake = true;
+    e->sound_pcm = family == FAM_T7 || family == FAM_T18 || family == FAM_V3;
+    e->jvm_obj = (*env)->NewGlobalRef(env, self);
+    return (jlong)(intptr_t)e;
+}
+
+JNIEXPORT jboolean JNICALL FN(nBoot)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    if (e->priv) return JNI_TRUE;
+    fam_gate_lock(e->family);
+    bool ok = fam_ops(e->family)->boot(e);
+    if (!ok) { fam_gate_unlock(e->family); return JNI_FALSE; }
+    const FamOps *ops = fam_ops(e->family);
+    if (ops->apply_settings) ops->apply_settings(e);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jdouble JNICALL FN(nCatchUp)(JNIEnv *env, jobject self, jlong h, jdouble secs, jdouble budget) {
+    Eng *e = H(h);
+    if (!e->priv || e->running || secs <= 0) return 0;
+    bool called = false;
+    double adv = fam_ops(e->family)->catchup(e, secs, budget, &called);
+    if (called) e->catchup_called = 1;
+    return adv;
+}
+
+JNIEXPORT jboolean JNICALL FN(nTakeCatchUpCall)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    bool c = e->catchup_called;
+    e->catchup_called = 0;
+    return c;
+}
+
+JNIEXPORT jboolean JNICALL FN(nStart)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    if (!e->priv) return JNI_FALSE;
+    if (e->running) return JNI_TRUE;
+    const FamOps *ops = fam_ops(e->family);
+    e->audio = audio_open(e);
+    e->sample_rate = audio_sample_rate(e->audio);
+    if (e->sound_pcm && ops->sound_live) ops->sound_live(e, true, e->sample_rate);
+    e->stop = false;
+    e->live_secs = 0;
+    e->ff_extra_secs = 0;
+    e->running = true;
+    if (pthread_create(&e->thread, NULL, run_loop, e) != 0) {
+        e->running = false;
+        audio_close(e->audio);
+        e->audio = NULL;
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL FN(nStop)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    if (!e->running) return;
+    e->stop = true;
+    pthread_join(e->thread, NULL);
+    e->running = false;
+    e->ff = 0;
+    audio_close(e->audio);
+    e->audio = NULL;
+}
+
+JNIEXPORT jboolean JNICALL FN(nSave)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    if (!e->priv || e->running) return JNI_FALSE;
+    return fam_ops(e->family)->save(e);
+}
+
+JNIEXPORT void JNICALL FN(nReleaseCore)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    if (e->running) FN(nStop)(env, self, h);
+    if (!e->priv) return;
+    fam_ops(e->family)->release(e);
+    e->priv = NULL;
+    fam_gate_unlock(e->family);
+}
+
+JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    FN(nReleaseCore)(env, self, h);
+    if (e->jvm_obj) (*env)->DeleteGlobalRef(env, (jobject)e->jvm_obj);
+    free(e);
+}
+
+JNIEXPORT void JNICALL FN(nButton)(JNIEnv *env, jobject self, jlong h, jint b, jboolean down) {
+    Eng *e = H(h);
+    if (down) input_press(&e->input, b); else input_release(&e->input, b);
+}
+
+JNIEXPORT void JNICALL FN(nSetFastForward)(JNIEnv *env, jobject self, jlong h, jboolean on) {
+    H(h)->ff = on ? 1 : 0;
+}
+
+/* Copies the newest frame; returns its sequence number (0 = none yet). */
+JNIEXPORT jint JNICALL FN(nCopyFrame)(JNIEnv *env, jobject self, jlong h, jbyteArray out) {
+    Eng *e = H(h);
+    pthread_mutex_lock(&e->frame_lock);
+    jint seq = (jint)e->frame_seq;
+    int n = e->frame_len;
+    jsize cap = (*env)->GetArrayLength(env, out);
+    if (n > cap) n = cap;
+    if (n > 0) (*env)->SetByteArrayRegion(env, out, 0, n, (const jbyte *)e->frame);
+    pthread_mutex_unlock(&e->frame_lock);
+    return seq;
+}
+
+/* Renders the current state synchronously (engine not running): for the
+ * paused screen, the widget and backups. Returns the frame length. */
+JNIEXPORT jint JNICALL FN(nRenderNow)(JNIEnv *env, jobject self, jlong h, jbyteArray out) {
+    Eng *e = H(h);
+    if (!e->priv || e->running) return 0;
+    uint8_t *buf = malloc(FRAME_MAX);
+    bool changed;
+    if (e->family == FAM_T18) {
+        /* draw_for_peek: wake the toy long enough to draw a picture */
+        extern bool ios_t18_draw_for_peek(void);
+        ios_t18_draw_for_peek();
+    }
+    int n = fam_ops(e->family)->render(e, buf, &changed);
+    jsize cap = (*env)->GetArrayLength(env, out);
+    if (n > cap) n = cap;
+    (*env)->SetByteArrayRegion(env, out, 0, n, (const jbyte *)buf);
+    free(buf);
+    return n;
+}
+
+JNIEXPORT jboolean JNICALL FN(nSetClock)(JNIEnv *env, jobject self, jlong h, jint y, jint mo, jint d, jint hh, jint mi, jint s) {
+    Eng *e = H(h);
+    if (!e->priv || e->running) return JNI_FALSE;
+    const FamOps *ops = fam_ops(e->family);
+    return ops->set_clock ? ops->set_clock(e, y, mo, d, hh, mi, s) : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL FN(nSetPoints)(JNIEnv *env, jobject self, jlong h, jint v) {
+    Eng *e = H(h);
+    const FamOps *ops = fam_ops(e->family);
+    if (e->family == FAM_CTAMA) {
+        if (e->running || !e->priv) return JNI_FALSE;
+        return ops->set_points(e, v);
+    }
+    pthread_mutex_lock(&e->req_lock);
+    e->req_points = v;
+    pthread_mutex_unlock(&e->req_lock);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL FN(nSetName)(JNIEnv *env, jobject self, jlong h, jbyteArray bytes, jint kind) {
+    Eng *e = H(h);
+    jsize n = (*env)->GetArrayLength(env, bytes);
+    if (n > 32) n = 32;
+    uint8_t b[32];
+    (*env)->GetByteArrayRegion(env, bytes, 0, n, (jbyte *)b);
+    if (e->family == FAM_CTAMA) {
+        if (e->running || !e->priv) return JNI_FALSE;
+        return fam_ops(e->family)->set_name(e, b, n, kind);
+    }
+    pthread_mutex_lock(&e->req_lock);
+    memcpy(e->req_name, b, n);
+    e->req_name_len = n;
+    e->req_name_kind = kind;
+    pthread_mutex_unlock(&e->req_lock);
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL FN(nOpenIcon)(JNIEnv *env, jobject self, jlong h, jint light, jint count) {
+    Eng *e = H(h);
+    pthread_mutex_lock(&e->req_lock);
+    e->req_nav_light = light;
+    e->req_nav_count = count;
+    pthread_mutex_unlock(&e->req_lock);
+}
+
+JNIEXPORT void JNICALL FN(nSetOptions)(JNIEnv *env, jobject self, jlong h, jint rtc_mult, jboolean stay_awake) {
+    Eng *e = H(h);
+    e->rtc_mult = rtc_mult;
+    e->stay_awake = stay_awake;
+    const FamOps *ops = fam_ops(e->family);
+    if (e->priv && ops->apply_settings) ops->apply_settings(e);
+}
+
+JNIEXPORT jdoubleArray JNICALL FN(nLiveSecs)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    jdouble v[2] = {e->live_secs, e->ff_extra_secs};
+    jdoubleArray a = (*env)->NewDoubleArray(env, 2);
+    (*env)->SetDoubleArrayRegion(env, a, 0, 2, v);
+    return a;
+}
+
+JNIEXPORT void JNICALL FN(nSetVolume)(JNIEnv *env, jclass cls, jfloat v) { audio_set_volume(v); }
+
+JNIEXPORT jint JNICALL FN(nSampleRate)(JNIEnv *env, jobject self, jlong h) { return H(h)->sample_rate; }
+
+JNIEXPORT void JNICALL FN(nSetRecording)(JNIEnv *env, jobject self, jlong h, jboolean on) {
+    audio_set_recording(H(h)->audio, on);
+}
+
+JNIEXPORT jint JNICALL FN(nTakeAudio)(JNIEnv *env, jobject self, jlong h, jshortArray out) {
+    Eng *e = H(h);
+    jsize n = (*env)->GetArrayLength(env, out);
+    int16_t *buf = malloc(sizeof(int16_t) * (size_t)n);
+    uint32_t got = audio_take_recorded(e->audio, buf, (uint32_t)n);
+    if (got) (*env)->SetShortArrayRegion(env, out, 0, (jsize)got, buf);
+    free(buf);
+    return (jint)got;
+}
+
+JNIEXPORT jint JNICALL FN(nGetPoints)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    const FamOps *ops = fam_ops(e->family);
+    return e->priv && ops->get_points ? ops->get_points(e) : -1;
+}
+
+/* Nearby link: the bytes this Tama sent since last asked, and the other
+ * Tama's bytes to hand it. */
+JNIEXPORT void JNICALL FN(nLinkEnable)(JNIEnv *env, jobject self, jlong h, jboolean on) {
+    Eng *e = H(h);
+    pthread_mutex_lock(&e->link_lock);
+    e->link_on = on;
+    e->link_in_len = 0;
+    e->link_out_len = 0;
+    pthread_mutex_unlock(&e->link_lock);
+}
+
+JNIEXPORT void JNICALL FN(nLinkGive)(JNIEnv *env, jobject self, jlong h, jbyteArray bytes) {
+    Eng *e = H(h);
+    jsize n = (*env)->GetArrayLength(env, bytes);
+    pthread_mutex_lock(&e->link_lock);
+    if (e->link_in_len + n <= (int)sizeof e->link_in) {
+        (*env)->GetByteArrayRegion(env, bytes, 0, n, (jbyte *)e->link_in + e->link_in_len);
+        e->link_in_len += n;
+    }
+    pthread_mutex_unlock(&e->link_lock);
+}
+
+JNIEXPORT jbyteArray JNICALL FN(nLinkTake)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    pthread_mutex_lock(&e->link_lock);
+    jbyteArray a = (*env)->NewByteArray(env, e->link_out_len);
+    if (e->link_out_len) (*env)->SetByteArrayRegion(env, a, 0, e->link_out_len, (const jbyte *)e->link_out);
+    e->link_out_len = 0;
+    pthread_mutex_unlock(&e->link_lock);
+    return a;
+}
+
+/* Import helpers: identify a firmware dump. */
+JNIEXPORT jobjectArray JNICALL FN(nCtamaDevices)(JNIEnv *env, jclass cls) {
+    int n = 0;
+    while (device_at((size_t)n)) n++;
+    jobjectArray a = (*env)->NewObjectArray(env, n, (*env)->FindClass(env, "java/lang/String"), NULL);
+    for (int i = 0; i < n; i++) {
+        const DeviceProfile *p = device_at((size_t)i);
+        char buf[256];
+        snprintf(buf, sizeof buf, "%s|%s|%u", p->name, p->title, p->rom_size);
+        jstring js = (*env)->NewStringUTF(env, buf);
+        (*env)->SetObjectArrayElement(env, a, i, js);
+        (*env)->DeleteLocalRef(env, js);
+    }
+    return a;
+}
+
+JNIEXPORT jint JNICALL FN(nCtamaRomSize)(JNIEnv *env, jclass cls, jstring id) {
+    const char *s = (*env)->GetStringUTFChars(env, id, NULL);
+    const DeviceProfile *p = device_find(s);
+    (*env)->ReleaseStringUTFChars(env, id, s);
+    return p ? (jint)p->rom_size : 0;
+}

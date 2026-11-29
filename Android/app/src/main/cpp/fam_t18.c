@@ -1,0 +1,180 @@
+/* Tamagotchi Meets / On: T18Emu. Port of the iOS T18EmulatorEngine.
+ * Global-state core: one per process (fam_gate). */
+#include "host.h"
+#include "ios_t18.h"
+#include "audio.h"
+#include <stdlib.h>
+#include <string.h>
+
+#define T18_N (128 * 128 * 4)
+
+typedef struct {
+    uint64_t frames;
+    uint8_t last_mask;
+    uint32_t last_seq;
+    int last_backlight;
+    bool att_known, att;
+    uint64_t wake_tap_until, next_wake_allowed;
+    bool off_known; uint64_t off_since;
+    int sound_fast;
+    uint64_t boost_until;
+    bool boosted;
+    bool capturing;
+} T18;
+#define T18P(e) ((T18 *)(e)->priv)
+
+static void set_clock_now(void) {
+    int t[6]; local_time_now(t);
+    ios_t18_set_time(t[0], t[1], t[2], t[3], t[4], t[5]);
+}
+
+static bool f18_boot(Eng *e) {
+    char rom[600], st[600], fl[600];
+    path_of(e, rom, sizeof rom, "roms", ".bin");
+    path_of(e, st, sizeof st, "saves", ".t18state");
+    path_of(e, fl, sizeof fl, "saves", ".t18flash");
+    uint32_t n = 0;
+    uint8_t *data = read_file(rom, &n);
+    if (!data) return false;
+    bool ok = ios_t18_start(data, n);
+    free(data);
+    if (!ok) return false;
+    uint8_t *flash = read_file(fl, &n);
+    if (flash) { ios_t18_flash_load(flash, n); free(flash); }
+    bool resumed = false;
+    uint8_t *state = read_file(st, &n);
+    if (state) { resumed = ios_t18_load_state(state, n); free(state); }
+    if (!resumed) set_clock_now();
+    T18 *t = calloc(1, sizeof *t);
+    t->last_seq = 0xFFFFFFFF;
+    t->last_backlight = -1;
+    t->next_wake_allowed = 36;
+    t->sound_fast = -1;
+    e->priv = t;
+    input_set_timing(&e->input, 60, 25);
+    return true;
+}
+
+static double f18_catchup(Eng *e, double secs, double budget, bool *called) {
+    T18 *t = T18P(e);
+    if (secs < 0.1) return 0;
+    double deadline = now_secs() + budget;
+    long steps = (long)(secs * 2), done = 0;
+    while (done < steps) {
+        ios_t18_run_us(500000);
+        done++;
+        bool a = ios_t18_attention();
+        if (t->att_known && a && !t->att) *called = true;
+        t->att = a; t->att_known = true;
+        if (done % 8 == 0 && (now_secs() >= deadline || e->stop)) break;
+    }
+    return done / 2.0;
+}
+
+static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set) {
+    T18 *t = T18P(e);
+    if (t->frames == 0) ios_t18_set_keep_awake(e->stay_awake);
+    uint64_t f = t->frames;
+    /* The game switches itself off; one short C press wakes it (like the
+     * iOS engine), at most once a minute. */
+    if (mask == 0 && f >= t->next_wake_allowed && !ios_t18_power()) {
+        if (t->off_known && (f - t->off_since >= 30 || f < 60)) {
+            t->wake_tap_until = f + 6;
+            t->next_wake_allowed = f + 3600;
+            t->off_known = false;
+        } else if (!t->off_known) { t->off_known = true; t->off_since = f; }
+    } else if (ios_t18_power()) t->off_known = false;
+    if (mask == 0 && f < t->wake_tap_until) mask = 1 << 2;
+    if (mask) t->boost_until = f + 90;
+    bool want_boost = f < t->boost_until;
+    if (want_boost != t->boosted) { ios_t18_set_cpu_boost(want_boost ? 4 : 1); t->boosted = want_boost; }
+    if (mask != t->last_mask) { ios_t18_set_buttons(mask & 7); t->last_mask = mask; }
+
+    pthread_mutex_lock(&e->req_lock);
+    int points = e->req_points; e->req_points = -1;
+    int nlen = e->req_name_len; uint8_t name[32]; memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
+    pthread_mutex_unlock(&e->req_lock);
+    if (points >= 0) ios_t18_set_points(points);
+    if (nlen) ios_t18_set_owner_name(name, (uint32_t)nlen);
+
+    ios_t18_run_us(16667);
+    t->frames++;
+    e->live_secs += 1.0 / 60;
+    if (fast) {
+        ios_t18_run_us(16667);
+        t->frames++;
+        e->live_secs += 1.0 / 60;
+        e->ff_extra_secs += 1.0 / 60;
+    }
+    if (t->sound_fast != fast) { ios_t18_sound_speed(fast ? 2 : 1); t->sound_fast = fast; }
+    bool want = audio_wanted(e->audio);
+    if (want != t->capturing) { ios_t18_sound_capture(want); t->capturing = want; }
+    if (t->frames % 30 == 0) {
+        bool a = ios_t18_attention();
+        if (t->att_known && a && !t->att) *called = true;
+        t->att = a; t->att_known = true;
+    }
+}
+
+static int f18_render(Eng *e, uint8_t *out, bool *changed) {
+    T18 *t = T18P(e);
+    uint32_t seq = ios_t18_get_frame(NULL);
+    int bl = ios_t18_backlight();
+    *changed = seq != t->last_seq || bl != t->last_backlight;
+    if (*changed) {
+        t->last_seq = seq;
+        t->last_backlight = bl;
+        ios_t18_get_frame_rgba(out);
+        for (int i = 0; i < 128 * 128; i++) out[i * 4 + 3] = 0xFF;
+    }
+    return T18_N;
+}
+
+static bool f18_save(Eng *e) {
+    char st[600], fl[600];
+    path_of(e, st, sizeof st, "saves", ".t18state");
+    path_of(e, fl, sizeof fl, "saves", ".t18flash");
+    bool ok = false;
+    uint32_t need = ios_t18_save_state(NULL, 0);
+    if (need) {
+        uint8_t *b = malloc(need);
+        uint32_t w = ios_t18_save_state(b, need);
+        ok = w && write_file_atomic(st, b, w);
+        free(b);
+    }
+    need = ios_t18_flash_save(NULL, 0);
+    if (need) {
+        uint8_t *b = malloc(need);
+        uint32_t w = ios_t18_flash_save(b, need);
+        if (w) write_file_atomic(fl, b, w);
+        free(b);
+    }
+    return ok;
+}
+
+static void f18_release(Eng *e) {
+    ios_t18_sound_live(false, 0);
+    ios_t18_stop();
+    free(e->priv);
+    e->priv = NULL;
+}
+
+static uint32_t f18_pcm(Eng *e, int16_t *out, uint32_t n, bool restarted) {
+    if (restarted) ios_t18_sound_skip_to(1920);
+    return ios_t18_sound_pull(out, n, 1920);
+}
+static void f18_sound_live(Eng *e, bool on, int rate) { ios_t18_sound_live(on, (uint32_t)rate); }
+static bool f18_busy(Eng *e) { return ios_t18_sound_busy(); }
+static bool f18_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
+    ios_t18_set_time(y, mo, d, h, mi, s);
+    return true;
+}
+static int f18_get_points(Eng *e) { return ios_t18_get_points(); }
+static void f18_apply(Eng *e) { if (T18P(e) && T18P(e)->frames) ios_t18_set_keep_awake(e->stay_awake); }
+
+const FamOps fam_t18_ops = {
+    .boot = f18_boot, .catchup = f18_catchup, .frame = f18_frame, .render = f18_render,
+    .save = f18_save, .release = f18_release, .pcm = f18_pcm, .sound_live = f18_sound_live,
+    .sound_busy = f18_busy, .set_clock = f18_set_clock, .get_points = f18_get_points,
+    .apply_settings = f18_apply,
+};

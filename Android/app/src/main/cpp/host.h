@@ -1,0 +1,132 @@
+/* Tomomix Android: one running Tama, whatever core plays it.
+ *
+ * The whole live loop runs here in C on its own thread: input, stepping,
+ * sound, screen. Kotlin only starts/stops it, feeds button presses and
+ * draws the frames it is told about. Same split as the iOS engines, minus
+ * the per-frame trips through a managed language. */
+#ifndef TOMOMIX_HOST_H
+#define TOMOMIX_HOST_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <pthread.h>
+#include "input.h"
+#include "call_detect.h"
+
+enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4 };
+
+/* What one frame looks like, family by family (the "frame" bytes Kotlin
+ * copies out):
+ *   CTAMA, T18: RGBA, 128x128x4.
+ *   V1:  32x16 dots (0/1), then 8 icons (0/1), then 1 byte of lamps.
+ *   T7:  48x31 grey levels (0..3), then 10 icons (0..3).
+ *   V3:  32x30 dots (0/1), then 10 icons (0/1), then 1 byte screen-on.  */
+#define FRAME_MAX (128 * 128 * 4 + 16)
+
+/* Flags handed to Kotlin with each frame notification. */
+#define EV_FRAME   1  /* a new picture is ready */
+#define EV_CALL    2  /* the Tama just started calling for attention */
+#define EV_CLOCK   4  /* the app set the toy's clock by itself (V3) */
+
+typedef struct Eng Eng;
+
+struct Eng {
+    int family;
+    char id[64];
+    char root[512];      /* files dir: <root>/roms/<id>.bin, <root>/saves/... */
+
+    /* Family-private state. */
+    void *priv;
+
+    /* Live thread. */
+    pthread_t thread;
+    bool running;
+    volatile bool stop;
+    volatile int ff;               /* fast-forward on (2x) */
+    InputCtl input;
+
+    /* Pending one-shot requests from the UI, taken by the live thread. */
+    pthread_mutex_t req_lock;
+    int req_nav_light;             /* -1 none */
+    int req_nav_count;
+    int req_points;                /* -1 none */
+    uint8_t req_name[32];
+    int req_name_len;              /* 0 none */
+    int req_name_kind;             /* 0 owner, 1 pet (V3) */
+
+    /* Time bookkeeping: emulated seconds advanced while live, and the
+     * part of that which was fast-forward extra. */
+    double live_secs;
+    double ff_extra_secs;
+
+    /* Frame handoff. */
+    pthread_mutex_t frame_lock;
+    uint8_t frame[FRAME_MAX];
+    int frame_len;
+    uint32_t frame_seq;
+    uint8_t glow[3];               /* average screen colour (ambient theme) */
+
+    /* Sound. */
+    int sound_pcm;                 /* 1: core makes PCM (T7/T18/V3); 0: tone synth */
+    void *audio;
+    int sample_rate;
+
+    /* Callback into Kotlin. */
+    void *jvm_obj;                 /* global ref to the NativeEngine */
+
+    /* Settings pushed from Kotlin. */
+    int rtc_mult;
+    bool stay_awake;
+    bool notify_catchup_calls;
+    int catchup_called;            /* a call was seen during catch-up */
+
+    /* Link (nearby play): bytes the other side sent / this side sent. */
+    pthread_mutex_t link_lock;
+    uint8_t link_in[4096];
+    int link_in_len;
+    uint8_t link_out[4096];
+    int link_out_len;
+    bool link_on;
+};
+
+/* Per-family operations (fam_*.c). All return false/0 on failure. */
+typedef struct {
+    bool   (*boot)(Eng *e);                       /* load firmware + save files */
+    double (*catchup)(Eng *e, double secs, double budget_secs, bool *called);
+    void   (*frame)(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set);
+    int    (*render)(Eng *e, uint8_t *out, bool *changed); /* returns frame byte length */
+    bool   (*save)(Eng *e);                       /* writes this family's files */
+    void   (*release)(Eng *e);                    /* frees the core */
+    void   (*tone)(Eng *e, bool *on, float *hz);  /* synth families */
+    uint32_t (*pcm)(Eng *e, int16_t *out, uint32_t n, bool restarted); /* PCM families */
+    void   (*sound_live)(Eng *e, bool on, int rate);
+    void   (*sound_capture)(Eng *e, bool on);
+    void   (*sound_speed)(Eng *e, int k);
+    bool   (*sound_busy)(Eng *e);
+    bool   (*set_clock)(Eng *e, int y, int mo, int d, int h, int mi, int s);
+    bool   (*set_points)(Eng *e, int value);
+    bool   (*set_name)(Eng *e, const uint8_t *bytes, int len, int kind);
+    int    (*get_points)(Eng *e);
+    uint16_t (*lights)(Eng *e);                   /* menu lights, for icon nav */
+    void   (*apply_settings)(Eng *e);
+    void   (*link_give)(Eng *e, const uint8_t *b, int n);
+    int    (*link_take)(Eng *e, uint8_t *b, int max);
+} FamOps;
+
+extern const FamOps fam_ctama_ops, fam_v1_ops, fam_t7_ops, fam_t18_ops, fam_v3_ops;
+const FamOps *fam_ops(int family);
+
+/* Helpers shared by the families. */
+void path_of(const Eng *e, char *out, int outsz, const char *dir, const char *ext);
+uint8_t *read_file(const char *path, uint32_t *len);
+bool write_file_atomic(const char *path, const uint8_t *data, uint32_t len);
+bool file_exists(const char *path);
+double now_secs(void);
+void local_time_now(int out6[6]); /* y mo d h mi s */
+
+/* One core of each global-state family may exist per process: the
+ * gate serializes boots (live engine, catch-up, peek, widget). */
+void fam_gate_lock(int family);
+void fam_gate_unlock(int family);
+
+#endif

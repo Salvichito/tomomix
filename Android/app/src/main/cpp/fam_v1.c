@@ -1,0 +1,238 @@
+/* First-generation toys (P1/P2, Angel, Morino, Umino, Yasashii, Digimon,
+ * ...): TamaLib. Port of the iOS V1EmulatorEngine. TamaLib keeps its state
+ * in globals: one core per process (fam_gate). */
+#include "host.h"
+#include "ios_hal.h"
+#include "icon_nav.h"
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    uint16_t *words;
+    uint32_t nwords;
+    int model;
+    bool batched;
+    bool last_tone;
+    uint8_t last_mask;
+    bool last_attention_known, last_attention;
+    bool lamp_lit_known;
+    uint32_t lamp_last_lit_us;
+    icon_nav_t nav;
+    uint8_t last[32 * 16 + 8 + 1];
+    int speed_fast;
+} V1;
+
+#define V1P(e) ((V1 *)(e)->priv)
+
+static uint32_t fnv1a32(const uint8_t *b, uint32_t n) {
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+
+static int model_for(const uint8_t *rom, uint32_t len) {
+    switch (fnv1a32(rom, len)) {
+    case 0x0809B7FA: return IOS_HAL_MODEL_ICON_PER_SEGMENT; /* umino */
+    case 0x02E0C792: return IOS_HAL_MODEL_GENJINTCH;
+    case 0x5E1091E3: return IOS_HAL_MODEL_TAMAOTCH;
+    case 0x9EBAAAF8: return IOS_HAL_MODEL_MOTHRA;
+    case 0xDFEA1952: return IOS_HAL_MODEL_YASASHII;
+    case 0x58200E73: case 0x55DF2A89: case 0xD32D442C: return IOS_HAL_MODEL_DIGIMON;
+    default: return IOS_HAL_MODEL_P1;
+    }
+}
+
+static bool load_into_core(V1 *v, const uint8_t *state, uint32_t n) {
+    if (ios_hal_start(v->words, v->nwords, v->model) != 0) return false;
+    if (state && !ios_hal_load_state(state, n)) return false;
+    return true;
+}
+
+static bool f1_boot(Eng *e) {
+    char rom[600], st[600];
+    path_of(e, rom, sizeof rom, "roms", ".bin");
+    path_of(e, st, sizeof st, "saves", ".v1state");
+    uint32_t len = 0;
+    uint8_t *data = read_file(rom, &len);
+    if (!data) return false;
+    V1 *v = calloc(1, sizeof *v);
+    v->nwords = len / 2;
+    v->words = malloc(v->nwords * sizeof(uint16_t));
+    for (uint32_t i = 0; i < v->nwords; i++) v->words[i] = (uint16_t)(data[2 * i] << 8 | data[2 * i + 1]);
+    v->model = model_for(data, len);
+    v->speed_fast = -1;
+    free(data);
+    e->priv = v;
+
+    InputCtl *in = &e->input;
+    if (v->model == IOS_HAL_MODEL_TAMAOTCH) {
+        input_set_timing(in, 200, 300);
+    } else if (v->model == IOS_HAL_MODEL_YASASHII) {
+        input_set_timing(in, 250, 300);
+        /* a, b, tap, k10..k13 held until the toy beeps (150..600 ms) */
+        input_set_ack_hold(in, 0x01 | 0x02 | 0x08 | 0x10 | 0x20 | 0x40 | 0x80, 150, 600);
+    } else {
+        input_set_timing(in, 60, 25);
+        input_set_hold_override(in, 3, 200);
+    }
+    if (v->model != IOS_HAL_MODEL_YASASHII) input_set_ack_hold(in, 0, 0, 0);
+
+    uint32_t sn = 0;
+    uint8_t *state = read_file(st, &sn);
+    bool ok = load_into_core(v, state, sn);
+    if (!ok && state) ok = load_into_core(v, NULL, 0); /* unreadable save: fresh start */
+    free(state);
+    if (!ok) { free(v->words); free(v); e->priv = NULL; return false; }
+    return true;
+}
+
+static bool lamp_calling(V1 *v, uint8_t lamps, uint32_t now_us) {
+    if (lamps) { v->lamp_lit_known = true; v->lamp_last_lit_us = now_us; return true; }
+    if (!v->lamp_lit_known) return false;
+    return now_us - v->lamp_last_lit_us < 5000000u;
+}
+
+static void check_attention(V1 *v, bool *called) {
+    bool on = ios_hal_get_icon(7) || lamp_calling(v, ios_hal_get_lamps(), ios_hal_elapsed_us());
+    if (v->last_attention_known && on && !v->last_attention) *called = true;
+    v->last_attention = on;
+    v->last_attention_known = true;
+}
+
+static double f1_catchup(Eng *e, double secs, double budget, bool *called) {
+    V1 *v = V1P(e);
+    if (v->batched) { ios_hal_set_batched(false); v->batched = false; }
+    double deadline = now_secs() + budget;
+    uint64_t advanced_us = 0;
+    bool out = false;
+    uint32_t size = ios_hal_state_size();
+    uint8_t *buf = malloc(size);
+    while (!out) {
+        double remaining = secs - advanced_us / 1e6;
+        if (remaining <= 0.001) break;
+        double hop = remaining < 600 ? remaining : 600;
+        uint32_t start = ios_hal_elapsed_us();
+        uint32_t target = (uint32_t)(hop * 1e6);
+        int batches = 0;
+        ios_hal_set_fast_forward(true);
+        while (ios_hal_elapsed_us() - start < target) {
+            ios_hal_step_many(32);
+            check_attention(v, called);
+            if (++batches >= 64) {
+                batches = 0;
+                if (now_secs() >= deadline || e->stop) { out = true; break; }
+            }
+        }
+        uint32_t got = ios_hal_elapsed_us() - start;
+        ios_hal_set_fast_forward(false);
+        advanced_us += got;
+        /* Re-base TamaLib's 32-bit clock: save, restart, load. */
+        uint32_t w = ios_hal_save_state(buf, size);
+        ios_hal_stop();
+        if (!w || !load_into_core(v, buf, w)) { load_into_core(v, NULL, 0); break; }
+    }
+    free(buf);
+    return advanced_us / 1e6;
+}
+
+static uint8_t forward_input(Eng *e, V1 *v, uint8_t mask) {
+    pthread_mutex_lock(&e->req_lock);
+    int light = e->req_nav_light, count = e->req_nav_count;
+    e->req_nav_light = -1;
+    pthread_mutex_unlock(&e->req_lock);
+    if (light >= 0) icon_nav_start(&v->nav, (uint8_t)light, (uint8_t)count, ios_hal_elapsed_us());
+    if (icon_nav_active(&v->nav)) {
+        if (mask) icon_nav_cancel(&v->nav);
+        else {
+            uint16_t lights = 0;
+            for (int i = 0; i < 8; i++) if (ios_hal_get_icon((uint8_t)i)) lights |= 1 << i;
+            mask = icon_nav_tick(&v->nav, ios_hal_elapsed_us(), lights);
+        }
+    }
+    uint8_t changed = mask ^ v->last_mask;
+    for (int b = 0; b < 8; b++)
+        if (changed & (1 << b)) ios_hal_set_button(b, (mask >> b) & 1);
+    v->last_mask = mask;
+    return mask;
+}
+
+static void f1_frame(Eng *e, uint8_t mask_in, bool fast, bool *called, bool *clock_set) {
+    V1 *v = V1P(e);
+    if (!v->batched) { ios_hal_set_batched(true); v->batched = true; }
+    if (v->speed_fast != fast) { ios_hal_set_speed(fast ? 2 : 1); v->speed_fast = fast; }
+    uint32_t t0 = ios_hal_elapsed_us();
+    uint8_t mask = forward_input(e, v, mask_in);
+    int edges = 0;
+    while (ios_hal_run_to_now(200000) && edges < 256) {
+        edges++;
+        bool tone = ios_hal_tone_on();
+        if (tone && !v->last_tone) input_acknowledge(&e->input);
+        v->last_tone = tone;
+        mask = forward_input(e, v, input_mask(&e->input));
+    }
+    bool tone = ios_hal_tone_on();
+    if (tone && !v->last_tone) input_acknowledge(&e->input);
+    v->last_tone = tone;
+    double adv = (uint32_t)(ios_hal_elapsed_us() - t0) / 1e6;
+    e->live_secs += adv;
+    if (fast) e->ff_extra_secs += adv / 2;
+    check_attention(v, called);
+}
+
+static int f1_render(Eng *e, uint8_t *out, bool *changed) {
+    uint8_t bits[64], icons = 0;
+    ios_hal_get_frame(bits, &icons);
+    for (int i = 0; i < 32 * 16; i++) out[i] = (bits[i / 8] & (0x80 >> (i % 8))) ? 1 : 0;
+    for (int i = 0; i < 8; i++) out[512 + i] = (icons >> i) & 1;
+    out[520] = ios_hal_get_lamps();
+    V1 *v = V1P(e);
+    *changed = memcmp(out, v->last, 521) != 0;
+    if (*changed) memcpy(v->last, out, 521);
+    return 521;
+}
+
+static bool f1_save(Eng *e) {
+    V1 *v = V1P(e);
+    if (v->batched) { ios_hal_set_batched(false); v->batched = false; }
+    uint32_t size = ios_hal_state_size();
+    uint8_t *buf = malloc(size);
+    uint32_t w = ios_hal_save_state(buf, size);
+    char st[600];
+    path_of(e, st, sizeof st, "saves", ".v1state");
+    bool ok = w && write_file_atomic(st, buf, w);
+    free(buf);
+    return ok;
+}
+
+static void f1_release(Eng *e) {
+    V1 *v = V1P(e);
+    if (!v) return;
+    ios_hal_set_speed(1);
+    ios_hal_stop();
+    free(v->words);
+    free(v);
+    e->priv = NULL;
+}
+
+static void f1_tone(Eng *e, bool *on, float *hz) {
+    *on = ios_hal_tone_on();
+    *hz = ios_hal_tone_freq_dhz() / 10.0f;
+}
+
+static bool f1_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
+    V1 *v = V1P(e);
+    if (v->batched) { ios_hal_set_batched(false); v->batched = false; }
+    return ios_hal_set_clock(h, mi, s);
+}
+
+static uint16_t f1_lights(Eng *e) {
+    uint16_t l = 0;
+    for (int i = 0; i < 8; i++) if (ios_hal_get_icon((uint8_t)i)) l |= 1 << i;
+    return l;
+}
+
+const FamOps fam_v1_ops = {
+    .boot = f1_boot, .catchup = f1_catchup, .frame = f1_frame, .render = f1_render,
+    .save = f1_save, .release = f1_release, .tone = f1_tone, .set_clock = f1_set_clock,
+    .lights = f1_lights,
+};
