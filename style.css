@@ -223,3 +223,14 @@ table.results { margin: 0 0 16px; }
 .more a { text-decoration: none; }
 .more a:hover { text-decoration: underline; }
 @media (max-width: 760px) { .grid.two { grid-template-columns: 1fr; } }
+.grid.four { grid-template-columns: repeat(4, 1fr); }
+.card.pic { padding: 0 0 20px; overflow: hidden; }
+.card.pic h3, .card.pic p { padding: 0 18px; }
+.card.pic h3 { margin-top: 16px; }
+.shot { height: 210px; overflow: hidden; background: var(--brand); }
+.shot img { width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
+.shot.sils { display: flex; justify-content: center; align-items: flex-end; background: var(--brand); }
+.shot.sils img { width: auto; height: 150px; margin: 0 -30px -18px; object-fit: contain; }
+.card.feat .tile { width: 52px; height: 52px; background: var(--brand); border-radius: 15px; padding: 6px; margin-bottom: 14px; }
+@media (max-width: 960px) { .grid.four { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .grid.four { grid-template-columns: 1fr; } }
