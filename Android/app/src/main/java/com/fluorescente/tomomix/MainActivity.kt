@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +30,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.fluorescente.tomomix.core.Gallery
+import com.fluorescente.tomomix.core.GamepadInput
 import com.fluorescente.tomomix.core.PageController
 import com.fluorescente.tomomix.ui.ImportDialogs
 import com.fluorescente.tomomix.ui.ImportStep
@@ -42,6 +45,14 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_DEVICE = "device" }
 
+    // Game controllers play the Tama on screen (see GamepadInput). Taken
+    // here, before Compose, so the D-pad doesn't move focus around instead.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        GamepadInput.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        GamepadInput.onMotion(event) || super.dispatchGenericMotionEvent(event)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
@@ -55,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
             }
             override fun onStop(owner: LifecycleOwner) {
+                GamepadInput.releaseAll()
                 Gallery.setForeground(false)
                 com.fluorescente.tomomix.core.ReminderWorker.scheduleIfEnabled(this@MainActivity)
             }

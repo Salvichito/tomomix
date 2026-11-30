@@ -194,6 +194,9 @@ final class GalleryViewModel {
         page.resumeIfNeeded()
         // The Apple Watch remote mirrors whichever page is on screen.
         WatchRemote.shared.show(page)
+        // Game controllers play whichever page is on screen too.
+        GamepadInput.shared.gallery = self
+        GamepadInput.shared.show(page)
     }
 
     /// The watch opened while the phone app is in the background: start
@@ -213,7 +216,10 @@ final class GalleryViewModel {
     /// and publishing its last frame, same as backgrounding today.
     func pageDidDisappear(_ device: TamaDevice) {
         guard let page = cachedEngine(for: device.id) else { return }
-        if let mirrored = page as? WatchMirrorable { WatchRemote.shared.hide(mirrored) }
+        if let mirrored = page as? WatchMirrorable {
+            WatchRemote.shared.hide(mirrored)
+            GamepadInput.shared.hide(mirrored)
+        }
         page.stopEngine()
     }
 

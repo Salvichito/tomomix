@@ -9,6 +9,7 @@ struct TamaEmuApp: App {
         NotificationScheduler.configure()
         BackgroundRefresh.observeAppState()
         WatchRemote.shared.start()
+        GamepadInput.shared.start()
         // The gallery's page dots run with backgroundDisplayMode(.never), so there's
         // no system scrim behind them — the default translucent-gray dot tint reads
         // fine on dark content but nearly disappears on a light background. .label
@@ -22,6 +23,7 @@ struct TamaEmuApp: App {
         WindowGroup {
             TamaGalleryView()
                 .environment(purchases)
+                .onAppear { GamepadInput.shared.purchases = purchases }
         }
         .backgroundTask(.appRefresh(BackgroundRefresh.taskID)) {
             await BackgroundRefresh.run()
