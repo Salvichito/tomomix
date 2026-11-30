@@ -93,17 +93,25 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
     var transferMsg by remember { mutableStateOf<String?>(null) }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument(com.fluorescente.tomomix.data.SaveTransfer.MIME)) { uri ->
-        val d = device; val tc = d?.let { Gallery.controller(it) } as? TamaController
-        if (uri != null && d != null && tc != null) tc.withSaveFiles {
+        val d = device; val c = d?.let { Gallery.controller(it) }
+        if (uri != null && d != null && c is TamaController) c.withSaveFiles {
             com.fluorescente.tomomix.data.SaveTransfer.export(ctxT, d, uri); transferMsg = "Save exported."
+        }
+        if (uri != null && c is TomomixController) {
+            runCatching { ctxT.contentResolver.openOutputStream(uri)!!.use { it.write(c.exportJson().toByteArray()) } }
+                .onSuccess { transferMsg = "Save exported." }.onFailure { transferMsg = it.message ?: "Couldn't export the save." }
         }
     }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        val d = device; val tc = d?.let { Gallery.controller(it) } as? TamaController
-        if (uri != null && d != null && tc != null) tc.withSaveFiles {
+        val d = device; val c = d?.let { Gallery.controller(it) }
+        if (uri != null && d != null && c is TamaController) c.withSaveFiles {
             runCatching { com.fluorescente.tomomix.data.SaveTransfer.import(ctxT, d, uri) }
                 .onSuccess { transferMsg = "Save imported." }.onFailure { transferMsg = it.message }
+        }
+        if (uri != null && c is TomomixController) {
+            runCatching { c.importJson(ctxT.contentResolver.openInputStream(uri)!!.use { it.readBytes() }.toString(Charsets.UTF_8)) }
+                .onSuccess { transferMsg = "Save imported."; refresh++ }.onFailure { transferMsg = it.message ?: "This isn't a Tomomix save file." }
         }
     }
 
@@ -169,6 +177,13 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                 item { Row2("Back up now", "Keep a copy of this Tama's progress") { c.backupNow(); refresh++ } }
                 if (c is TamaController && c.supportsDownloads) item {
                     Row2("Downloads", "Add or remove downloaded items") { dialog = "downloads" }
+                }
+                if (c is TomomixController) {
+                    item { Row2("Export save", "Your tomomix, your name and the album, as one file") {
+                        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                        exportLauncher.launch("${c.displayName} $stamp.${com.fluorescente.tomomix.tomomix.TomomixExport.EXTENSION}".replace('/', '-'))
+                    } }
+                    item { Row2("Import save", "Replace your tomomix with one from a file") { importLauncher.launch(arrayOf("*/*")) } }
                 }
                 if (c is TamaController) {
                     item { Row2("Export save", "Save this Tama's progress as a file") { exportLauncher.launch(com.fluorescente.tomomix.data.SaveTransfer.fileName(device)) } }

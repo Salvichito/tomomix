@@ -835,11 +835,12 @@ class TomomixController : PageController {
     fun exportJson(): String {
         save()
         val export = TomomixExport(save = saveFile(), playerName = playerName, album = TomomixAlbum.load())
-        return TomomixStore.json.encodeToString(TomomixExport.serializer(), export)
+        // In the iOS app's layout, so the file opens on an iPhone too.
+        return TomomixTransfer.toIos(TomomixStore.json.encodeToString(TomomixExport.serializer(), export))
     }
 
     fun importJson(text: String) {
-        val export = runCatching { TomomixStore.json.decodeFromString(TomomixExport.serializer(), text) }.getOrNull()
+        val export = runCatching { TomomixStore.json.decodeFromString(TomomixExport.serializer(), TomomixTransfer.fromAny(text)) }.getOrNull()
         require(export != null && export.format == TomomixExport.FORMAT) { "This isn't a Tomomix save file." }
         val wasRunning = isRunning
         if (wasRunning) disappear() else save()

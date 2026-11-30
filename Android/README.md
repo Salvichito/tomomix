@@ -58,6 +58,18 @@ colour core), so a `.sav`/`.state` pair means the same thing on both.
     backup before each change; also in a release build.
   - Screen Style (P1): background and icon sheet from the photo picker, reset.
   - Retro Screen, Paper Cut (Tomomix) and LCD Screen Effect (colour Tamas, on by default like iOS).
+- Save export/import now uses the iOS file formats (.sav, .v1save, .t7save,
+  .t18save, .v3save, .j2me), so saves move between iPhone and Android.
+  Checked: Tama-Go export matches the iOS layout byte for byte; iOS-format
+  Tama-Go (with and without CPU state) and P1 files import; a Plus Color .sav
+  round trip boots; a save from another model is refused. Meets/On, V3 and
+  phone-game files use the same code but weren't tried.
+- Tomomix export/import (Settings): files in the iOS layout (tomomix/TomomixTransfer.kt
+  converts dates: iOS seconds since 2001 vs Android ms). Checked: an Android export
+  decodes with the iOS Swift model code (TomomixRules/Brain.swift compiled with a
+  small test); a file encoded by that Swift code imports on Android with every pet
+  field identical except the clock (moved to now on import, like iOS) and album
+  dates exact to the millisecond.
 - Fixed the same day:
   - Leaving the app during "Catching up…" left the Tama blank on return.
   - Settings switches didn't move until you left the screen.
