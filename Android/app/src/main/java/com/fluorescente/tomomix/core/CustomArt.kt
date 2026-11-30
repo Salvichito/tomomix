@@ -34,8 +34,11 @@ object CustomArt {
     private fun bgFile(id: String) = File(dir(id), "background.png")
     private fun sheetFile(id: String) = File(dir(id), "icons.png")
 
-    fun background(id: String): Bitmap? = backgrounds.getOrPut(id) { BitmapFactory.decodeFile(bgFile(id).path) }
-    fun icons(id: String): List<Bitmap>? = icons.getOrPut(id) { BitmapFactory.decodeFile(sheetFile(id).path)?.let(::slice) }
+    // Cached, including "none" (a plain getOrPut would retry a missing file every time).
+    fun background(id: String): Bitmap? =
+        if (id in backgrounds) backgrounds[id] else bgFile(id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }.also { backgrounds[id] = it }
+    fun icons(id: String): List<Bitmap>? =
+        if (id in icons) icons[id] else sheetFile(id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path)?.let(::slice) }.also { icons[id] = it }
 
     private fun decode(ctx: Context, uri: Uri): Bitmap {
         val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("That image couldn't be opened.")

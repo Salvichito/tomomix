@@ -266,6 +266,10 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
             onStopOrDispose { shake.stop() }
         }
     }
+    // One root for the page: a pager page shows a single layout, so the
+    // shell's tap layer and the Tama must share a parent (a second sibling
+    // was never drawn, which left sensor models blank).
+    Box(Modifier.fillMaxSize()) {
     if (sensor) Box(Modifier.fillMaxSize().pointerInput(live) {
         detectTapGestures { tapShell() }
     })
@@ -317,6 +321,7 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
                 controls()
             }
         }
+    }
     }
 }
 
