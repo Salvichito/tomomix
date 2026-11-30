@@ -165,7 +165,7 @@ fun GlassRim(side: Dp, glow: (() -> Color?)? = null, content: @Composable () -> 
     }
 }
 
-/** "TOMOMIX™" moulded into the shell above every screen (iOS ShellLogo). */
+/** "TOMOMIX" moulded into the shell above every screen (iOS ShellLogo). */
 @Composable
 fun ShellLogo(modifier: Modifier = Modifier) {
     val dark = isAppDark()
@@ -189,17 +189,20 @@ fun ShellLogo(modifier: Modifier = Modifier) {
     }
 }
 
-/** The device's name moulded under the screen (iOS DeviceNameLabel). */
+/**
+ * The page dots' colors: the theme's own text color, faded, so they are dark
+ * in light mode and light in dark mode by themselves (iOS pageDotCurrent /
+ * pageDotOther). The device name uses the other-pages color so they match.
+ */
+@Composable
+fun pageDotColor(current: Boolean): Color =
+    MaterialTheme.colorScheme.onSurface.copy(alpha = if (current) 0.75f else 0.22f)
+
+/** The device's name under the screen, flat, in the other-pages dot color (iOS DeviceNameLabel). */
 @Composable
 fun DeviceName(title: String) {
-    val dark = isAppDark()
-    Box {
-        Text(title, style = tomoStyle(17f).copy(fontWeight = FontWeight.Black), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = Color.Black.copy(alpha = if (dark) 0.3f else 0.15f), textAlign = TextAlign.Center,
-            modifier = Modifier.graphicsLayer { translationY = 1.dp.toPx() })
-        Text(title, style = tomoStyle(17f).copy(fontWeight = FontWeight.Black), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (dark) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center)
-    }
+    Text(title, style = tomoStyle(17f).copy(fontWeight = FontWeight.Black), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        color = pageDotColor(current = false), textAlign = TextAlign.Center)
 }
 
 /**

@@ -187,10 +187,9 @@ private fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
 @Composable
 private fun PageDots(count: Int, current: Int) {
     if (count < 2) { Spacer(Modifier.size(1.dp)); return }
-    val on = MaterialTheme.colorScheme.onSurface
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(count) { i ->
-            Box(Modifier.size(if (i == current) 8.dp else 6.dp).background(on.copy(alpha = if (i == current) 0.75f else 0.22f), CircleShape))
+            Box(Modifier.size(if (i == current) 8.dp else 6.dp).background(pageDotColor(i == current), CircleShape))
         }
     }
 }

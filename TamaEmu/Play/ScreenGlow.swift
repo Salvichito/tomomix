@@ -1,4 +1,6 @@
 import SwiftUI
+import CoreText
+import UIKit
 
 /// Wraps the LCD in two soft halos: a wider one behind it that bleeds into
 /// the blurred backdrop, and a smaller, more subtle one right at its edge
@@ -180,7 +182,7 @@ extension View {
 /// The light fill plus the dark edge keep it readable on light and dark
 /// backgrounds alike. Text only, no glass, so it costs nothing to draw.
 private struct MouldedText<Label: View>: View {
-    /// 1 is the TOMOMIX™ logo; smaller text scales the edges down.
+    /// 1 is the TOMOMIX logo; smaller text scales the edges down.
     let depth: CGFloat
     /// How dark the shadows are; 1 is the logo's. Small text needs less,
     /// or its edges read heavier than the letters themselves.
@@ -219,44 +221,55 @@ private struct MouldedText<Label: View>: View {
     }
 }
 
-/// The TOMOMIX™ mark above every screen, moulded into the shell.
+/// The TOMOMIX mark above every screen: real Liquid Glass letters on
+/// iOS 27+, moulded into the shell below that.
 struct ShellLogo: View {
+    private static let word = TextOutlineShape("TOMOMIX", size: 34, weight: .black, tracking: 0.5)
+
     var body: some View {
-        MouldedText(depth: 1, label: mark)
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
+        Group {
+            if #available(iOS 27.0, *) {
+                GlassLetters(shape: Self.word)
+            } else {
+                MouldedText(depth: 1, label: mark)
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 
     private var mark: some View {
-        Text("TOMOMIX\(Text("™").font(.system(size: 13, weight: .heavy, design: .rounded)).baselineOffset(15))")
+        Text("TOMOMIX")
             .font(.system(size: 34, weight: .black, design: .rounded))
             .tracking(0.5)
             .fixedSize()
     }
 }
 
-/// The Tama's name under its screen, moulded like the logo so it stays
-/// readable but quiet over any background (a light theme, a dark one, the
-/// Ambient glow, Tomomix's night sky).
+extension UIColor {
+    /// The page dots' colors. Built from the system's own text color, so
+    /// they are dark in light mode and light in dark mode by themselves.
+    /// The device name uses the other-pages dot color, so they always match.
+    static let pageDotCurrent = UIColor.label.withAlphaComponent(0.8)
+    static let pageDotOther = UIColor.label.withAlphaComponent(0.2)
+}
+
+/// The Tama's name under its screen, in a flat color that matches the
+/// other-pages dots (dark in light mode, light in dark mode).
 struct DeviceNameLabel: View {
     let title: String
 
     var body: some View {
-        MouldedText(
-            depth: 0.5,
-            shadow: 0.5,
-            label: Text(title)
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        Text(title)
+            .font(.system(size: 17, weight: .heavy, design: .rounded))
+            .foregroundStyle(Color(uiColor: .pageDotOther))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 }
 
 extension View {
-    /// Puts the TOMOMIX™ mark centered above a framed screen without
+    /// Puts the TOMOMIX mark centered above a framed screen without
     /// moving anything: it hangs above the rim (an overlay, not layout), so
     /// the screen, name and buttons stay where they are on every page.
     func shellLogo() -> some View {
@@ -264,5 +277,67 @@ extension View {
             ShellLogo()
                 .alignmentGuide(.top) { $0[.bottom] + 22 }
         }
+    }
+}
+
+
+/// Text turned into a real outline shape (the letters' own curves, via
+/// CoreText), so Liquid Glass can be poured into it: `.glassEffect(in:)`
+/// takes any Shape, and this makes each letter one. Built once per string,
+/// not per frame.
+struct TextOutlineShape: Shape {
+    let outline: Path
+    let size: CGSize
+
+    init(_ string: String, size pointSize: CGFloat, weight: UIFont.Weight, tracking: CGFloat = 0) {
+        var font = UIFont.systemFont(ofSize: pointSize, weight: weight)
+        if let rounded = font.fontDescriptor.withDesign(.rounded) {
+            font = UIFont(descriptor: rounded, size: pointSize)
+        }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+            string: string,
+            attributes: [.font: font, .kern: tracking]
+        ))
+        var ascent: CGFloat = 0, descent: CGFloat = 0
+        let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+
+        let path = CGMutablePath()
+        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+            let attrs = CTRunGetAttributes(run) as NSDictionary
+            let runFont = attrs[kCTFontAttributeName] as! CTFont
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
+            CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
+            for i in 0..<count {
+                // CoreText draws upward from the baseline; SwiftUI is y-down.
+                var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1,
+                                             tx: positions[i].x, ty: ascent - positions[i].y)
+                if let glyph = CTFontCreatePathForGlyph(runFont, glyphs[i], &flip) {
+                    path.addPath(glyph)
+                }
+            }
+        }
+        outline = Path(path)
+        size = CGSize(width: ceil(width), height: ceil(ascent + descent))
+    }
+
+    func path(in rect: CGRect) -> Path {
+        outline.offsetBy(dx: rect.midX - size.width / 2, dy: rect.midY - size.height / 2)
+    }
+}
+
+/// Letters made of system Liquid Glass (iOS 27+; callers keep their own
+/// look on older systems, same as the buttons). Not `.interactive()`, and
+/// never faded with `.opacity()` — see ButtonPad for why.
+@available(iOS 27.0, *)
+struct GlassLetters: View {
+    let shape: TextOutlineShape
+
+    var body: some View {
+        Color.clear
+            .frame(width: shape.size.width, height: shape.size.height)
+            .glassEffect(.regular, in: shape)
     }
 }
