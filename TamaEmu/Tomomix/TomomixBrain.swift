@@ -5,6 +5,11 @@ enum TomoCareSettings {
     static let noDeathsKey = "tomomix.noDeaths"
     static let difficultyKey = "tomomix.difficulty"
     static let notificationsKey = "tomomix.notifications"
+    static let hintsKey = "tomomix.hints"
+
+    /// Short words on screen that say what it needs and why something
+    /// didn't work (on by default). Off: the classic, wordless care.
+    static var hints: Bool { UserDefaults.standard.object(forKey: hintsKey) as? Bool ?? true }
 
     /// No endings: neglect, untreated sickness and old age never end its life.
     static var noDeaths: Bool { UserDefaults.standard.bool(forKey: noDeathsKey) }
@@ -151,10 +156,16 @@ struct TomoBrain: Codable, Sendable {
         bornAt = bornAt.addingTimeInterval(delta)
     }
 
+    /// Jumps over paused time without living through it. Lands one minute
+    /// short of `date`, so the very next `advance` steps one real minute and
+    /// runs the usual checks (bedtime, waking up) right away. Landing exactly
+    /// on `date` left a pet paused overnight asleep for up to a minute after
+    /// unpausing in the afternoon.
     mutating func skipPause(to date: Date) {
-        let gap = date.timeIntervalSince(clock)
+        let target = date.addingTimeInterval(-60)
+        let gap = target.timeIntervalSince(clock)
         guard gap > 0 else { return }
-        clock = date
+        clock = target
         if phase == .star { bornAt = bornAt.addingTimeInterval(gap) }
     }
 
@@ -499,6 +510,12 @@ struct TomoBrain: Codable, Sendable {
     var canCare: Bool { phase == .alive && criticalLeft == nil }
 
     var canPlay: Bool { canCare && !asleep && !sick && !misbehaving }
+
+    /// Asleep with the light still on (the bedtime call). A nap doesn't count.
+    var wantsLightOff: Bool { phase == .alive && asleep && lightsOn && napLeft == nil }
+
+    /// Doses still to give before it's cured (0 when not sick).
+    var dosesLeft: Int { sick ? max(0, character.params.doses - dosesGiven) : 0 }
 
     // MARK: - Care actions
 

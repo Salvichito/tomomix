@@ -103,10 +103,18 @@ class TomoBrain(
 
     fun shiftClock(deltaMs: Long) { clock += deltaMs; bornAt += deltaMs }
 
+    /**
+     * Jumps over paused time without living through it. Lands one minute
+     * short of [to], so the very next advance() steps one real minute and
+     * runs the usual checks (bedtime, waking up) right away. Landing exactly
+     * on [to] left a pet paused overnight asleep for up to a minute after
+     * unpausing in the afternoon.
+     */
     fun skipPause(to: Long) {
-        val gap = to - clock
+        val target = to - 60_000
+        val gap = target - clock
         if (gap <= 0) return
-        clock = to
+        clock = target
         if (phase == Phase.star) bornAt += gap
     }
 
