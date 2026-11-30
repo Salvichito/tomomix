@@ -35,6 +35,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun getPoints(): Int = nGetPoints(handle)
     fun openIcon(light: Int, count: Int) = nOpenIcon(handle, light, count)
     fun setOptions(rtcMult: Int, stayAwake: Boolean) = nSetOptions(handle, rtcMult, stayAwake)
+    /** Phone games: the language a first start picks in the game's menu (0-4 = en es fr de it). */
+    fun setGameLanguage(lang: Int) = nSetGameLanguage(handle, lang)
     /** Emulated seconds this live session advanced, and the fast-forward part of that. */
     fun liveSeconds(): DoubleArray = nLiveSecs(handle)
     fun sampleRate(): Int = nSampleRate(handle)
@@ -61,6 +63,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nStart(h: Long): Boolean
     private external fun nStop(h: Long)
     private external fun nSave(h: Long): Boolean
+    private external fun nSetGameLanguage(h: Long, lang: Int)
     private external fun nReleaseCore(h: Long)
     private external fun nDestroy(h: Long)
     private external fun nButton(h: Long, b: Int, down: Boolean)

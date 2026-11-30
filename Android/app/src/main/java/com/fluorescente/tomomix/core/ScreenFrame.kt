@@ -18,7 +18,33 @@ class ScreenFrame(
     val seq: Int,
     /** Phone games: the virtual device is on screen, so show just its LCD. */
     val crop: Boolean = false,
-)
+) {
+    /** Phone games: the screen size and where the device's LCD sits. */
+    val phoneLayout: PhoneLayout get() = PhoneLayout.of(bitmap.width, bitmap.height)
+}
+
+/**
+ * Tamagotchi Monster comes in two builds: one for 240x320 phones and a
+ * Nokia one for 128x128 (fam_j2me.c tells them apart). Each keeps its
+ * virtual device's LCD at a fixed place (same numbers as iOS J2MELayout).
+ */
+data class PhoneLayout(val width: Int, val height: Int, val lcdX: Int, val lcdY: Int, val lcdW: Int, val lcdH: Int) {
+    /** The LCD's pink frame, checked just inside its corners. */
+    fun deviceShowing(pixel: (Int, Int) -> Int): Boolean {
+        val xs = listOf(lcdX + 2, lcdX + lcdW - 3); val ys = listOf(lcdY + 2, lcdY + lcdH - 3)
+        return ys.sumOf { y -> xs.count { x ->
+            val c = pixel(x, y); val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255
+            r > 200 && g > 150 && b > 160 && r > g + 15
+        } } >= 3
+    }
+
+    companion object {
+        val big = PhoneLayout(240, 320, 60, 91, 123, 124)
+        val small = PhoneLayout(128, 128, 34, 34, 62, 61)
+        fun of(width: Int, height: Int) = if (width == small.width && height == small.height) small else big
+        fun known(width: Int, height: Int) = listOf(big, small).any { it.width == width && it.height == height }
+    }
+}
 
 /**
  * Turns a family's raw frame bytes (see host.h) into a [ScreenFrame].
@@ -37,7 +63,7 @@ class FrameDecoder(private val family: Family) {
         }
         fun frameBytes(family: Family): Int = when (family) {
             Family.CTAMA, Family.T18 -> 128 * 128 * 4
-            Family.J2ME -> 240 * 320 * 4 + 1
+            Family.J2ME -> 240 * 320 * 4 + 2
             Family.V1 -> 32 * 16 + 8 + 1
             Family.T7 -> 48 * 31 + 10
             Family.V3 -> 32 * 30 + 10 + 1
@@ -52,6 +78,8 @@ class FrameDecoder(private val family: Family) {
         else Bitmap.createBitmap(grid.first * grid.third, grid.second * grid.third, Bitmap.Config.ARGB_8888)
     }
     private var next = 0
+    /** Phone games: the small Nokia build's 128x128 screens. */
+    private val smallPhone by lazy { Array(3) { Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888) } }
     private val paints = IntArray(4) { level ->
         // T7 grey levels 1..3; dot screens use level 3
         val a = (level / 3.0 * 0.92 * 255).toInt()
@@ -84,8 +112,11 @@ class FrameDecoder(private val family: Family) {
                 ScreenFrame(bmp, icons, 0, on, 0, seq)
             }
             Family.J2ME -> {
-                bmp.copyPixelsFromBuffer(ByteBuffer.wrap(raw, 0, 240 * 320 * 4))
-                ScreenFrame(bmp, IntArray(0), 0, true, 0, seq, crop = raw[240 * 320 * 4] != 0.toByte())
+                // After the pixels (w*h RGBA): "device showing", then the layout (1 = 128x128).
+                val small = raw[240 * 320 * 4 + 1] != 0.toByte()
+                val out = if (small) smallPhone[(next + 2) % 3] else bmp
+                out.copyPixelsFromBuffer(ByteBuffer.wrap(raw, 0, out.width * out.height * 4))
+                ScreenFrame(out, IntArray(0), 0, true, 0, seq, crop = raw[240 * 320 * 4] != 0.toByte())
             }
             Family.TOMOMIX -> error("no core")
         }

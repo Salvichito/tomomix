@@ -414,6 +414,11 @@ JNIEXPORT void JNICALL FN(nSetOptions)(JNIEnv *env, jobject self, jlong h, jint 
     if (e->priv && ops->apply_settings) ops->apply_settings(e);
 }
 
+/* Phone games: the language a first start picks in the game's own menu. */
+JNIEXPORT void JNICALL FN(nSetGameLanguage)(JNIEnv *env, jobject self, jlong h, jint lang) {
+    H(h)->game_lang = lang;
+}
+
 JNIEXPORT jdoubleArray JNICALL FN(nLiveSecs)(JNIEnv *env, jobject self, jlong h) {
     Eng *e = H(h);
     jdouble v[2] = {e->live_secs, e->ff_extra_secs};

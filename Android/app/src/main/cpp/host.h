@@ -68,6 +68,7 @@ struct Eng {
     uint8_t glow[3];               /* average screen colour (ambient theme) */
 
     /* Sound. */
+    int game_lang;                 /* J2ME menu language: 0-4 = en es fr de it */
     int sound_pcm;                 /* 1: core makes PCM (T7/T18/V3); 0: tone synth */
     void *audio;
     int sample_rate;

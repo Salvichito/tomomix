@@ -7,31 +7,31 @@ set(PKG ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../Packages)
 set(CMAKE_C_STANDARD 11)
 add_compile_options(-O3 -fno-strict-aliasing -w)
 
-file(GLOB CTAMA_SRC ${PKG}/TamaCore/Sources/CTama/*.c)
+file(GLOB CTAMA_SRC CONFIGURE_DEPENDS ${PKG}/TamaCore/Sources/CTama/*.c)
 add_library(ctama STATIC ${CTAMA_SRC})
 target_include_directories(ctama PUBLIC ${PKG}/TamaCore/Sources/CTama/include)
 
-file(GLOB TAMALIB_SRC ${PKG}/TamaLibCore/Sources/CTamaLib/*.c)
+file(GLOB TAMALIB_SRC CONFIGURE_DEPENDS ${PKG}/TamaLibCore/Sources/CTamaLib/*.c)
 add_library(tamalib STATIC ${TAMALIB_SRC})
 # os/lock.h stand-in (os_unfair_lock -> pthread mutex) comes first.
 target_include_directories(tamalib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/compat ${PKG}/TamaLibCore/Sources/CTamaLib/include)
 
-file(GLOB T7_SRC ${PKG}/T7EmuCore/Sources/CT7Emu/*.c)
+file(GLOB T7_SRC CONFIGURE_DEPENDS ${PKG}/T7EmuCore/Sources/CT7Emu/*.c)
 add_library(t7 STATIC ${T7_SRC})
 target_include_directories(t7 PUBLIC ${PKG}/T7EmuCore/Sources/CT7Emu/include)
 target_compile_definitions(t7 PRIVATE T7_VIDEO_CYCLES T7_FASTRUN T7_IDLE T7_LINK)
 
-file(GLOB T18_SRC ${PKG}/T18EmuCore/Sources/CT18Emu/*.c)
+file(GLOB T18_SRC CONFIGURE_DEPENDS ${PKG}/T18EmuCore/Sources/CT18Emu/*.c)
 add_library(t18 STATIC ${T18_SRC})
 target_include_directories(t18 PUBLIC ${PKG}/T18EmuCore/Sources/CT18Emu/include)
 target_compile_definitions(t18 PRIVATE T18_RADIO T18_IDLE_MEMO T18_BL_STRICT)
 
-file(GLOB V3_SRC ${PKG}/V3EmuCore/Sources/CV3Emu/*.c)
+file(GLOB V3_SRC CONFIGURE_DEPENDS ${PKG}/V3EmuCore/Sources/CV3Emu/*.c)
 add_library(v3 STATIC ${V3_SRC})
 target_include_directories(v3 PUBLIC ${PKG}/V3EmuCore/Sources/CV3Emu/include)
 target_compile_definitions(v3 PRIVATE V3_TMFAST)
 
-file(GLOB J2ME_SRC ${PKG}/J2MECore/Sources/CJ2ME/*.c)
+file(GLOB J2ME_SRC CONFIGURE_DEPENDS ${PKG}/J2MECore/Sources/CJ2ME/*.c)
 add_library(j2me STATIC ${J2ME_SRC})
 target_include_directories(j2me PUBLIC ${PKG}/J2MECore/Sources/CJ2ME/include PRIVATE ${PKG}/J2MECore/Sources/CJ2ME)
 

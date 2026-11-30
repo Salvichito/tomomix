@@ -122,6 +122,7 @@ class TamaController(override val device: TamaDevice) : PageController {
             if (discardingGap) Settings.markSyncedNow(device.id)
             val e = NativeEngine(device.family, device.id, root)
             e.setOptions(Settings.speed(device), Settings.stayAwake(device))
+            if (device.family == Family.J2ME) e.setGameLanguage(phoneGameLanguage())
             if (!e.boot()) {
                 e.destroy()
                 withContext(Dispatchers.Main) {
@@ -203,6 +204,15 @@ class TamaController(override val device: TamaDevice) : PageController {
         Backups.make(device.id, SaveBackup.Reason.AUTOMATIC)
     }
 
+    /** Phone games: the first of the phone's languages the game's menu has
+     *  (English, Español, Français, Deutsch, Italiano). */
+    private fun phoneGameLanguage(): Int {
+        val order = listOf("en", "es", "fr", "de", "it")
+        val locales = android.content.res.Resources.getSystem().configuration.locales
+        for (i in 0 until locales.size()) order.indexOf(locales[i].language).let { if (it >= 0) return it }
+        return 0
+    }
+
     /** A paused Tama shows the picture its save holds. */
     private fun showSavedScreen() {
         if (_frame.value != null) return
@@ -210,12 +220,8 @@ class TamaController(override val device: TamaDevice) : PageController {
             // A phone game only draws while running: show its last picture.
             scope.launch(worker) {
                 val bmp = android.graphics.BitmapFactory.decodeFile(Paths.frame(device.id).path) ?: return@launch
-                if (bmp.width != 240 || bmp.height != 320) return@launch
-                fun pink(x: Int, y: Int) = bmp.getPixel(x, y).let { c ->
-                    val r = c shr 16 and 255; val g = c shr 8 and 255; val bl = c and 255
-                    r > 200 && g > 150 && bl > 160 && r > g + 15
-                }
-                val crop = listOf(62 to 93, 180 to 93, 62 to 212, 180 to 212).count { pink(it.first, it.second) } >= 3
+                if (!PhoneLayout.known(bmp.width, bmp.height)) return@launch
+                val crop = PhoneLayout.of(bmp.width, bmp.height).deviceShowing { x, y -> bmp.getPixel(x, y) }
                 _frame.value = ScreenFrame(bmp.copy(Bitmap.Config.ARGB_8888, false), IntArray(0), 0, true, 0, 0, crop)
             }
             return

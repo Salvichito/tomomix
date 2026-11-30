@@ -1,6 +1,11 @@
 /* Old-phone Java games (Tamagotchi Monster): the J2ME core.
  * Global-state core: one per process (fam_gate). The game keeps its own
- * time from the real clock, so there is nothing to catch up. */
+ * time from the real clock, so there is nothing to catch up.
+ *
+ * Two builds of the game: 240x320 and a Nokia one at 128x128 (the core's
+ * j2me_tm_layout tells them apart). Boot plays the start-up screens unseen
+ * (j2me_tm_skip_intro), and save first closes the game (destroyApp), the
+ * only time it writes its pet. Same as the iOS app (J2MEEngine.swift). */
 #include "host.h"
 #include "j2me.h"
 #include <stdlib.h>
@@ -9,9 +14,21 @@
 
 #define JW 240
 #define JH 320
-#define J_N (JW * JH * 4 + 1)
+/* Frame: w*h RGBA pixels, then at JW*JH*4 the "device showing" byte and
+ * a layout byte (0 = 240x320, 1 = 128x128). */
+#define J_N (JW * JH * 4 + 2)
 
-typedef struct { uint32_t last_seq; uint32_t px[JW * JH]; bool capturing; } J2;
+/* How far back the game's clock starts: the unseen intro takes ~16 s of
+ * game time, run in a fraction of a second so it catches up to now. */
+#define INTRO_HEAD_START_MS 40000
+
+typedef struct {
+    uint32_t last_seq;
+    int w, h, lcd[4];
+    bool reached;   /* got to the pet this run: only then is its save good */
+    bool closed;    /* destroyApp sent */
+    uint32_t px[JW * JH];
+} J2;
 #define JP(e) ((J2 *)(e)->priv)
 
 static int64_t wall_ms(void) {
@@ -27,11 +44,19 @@ static bool fj_boot(Eng *e) {
     uint8_t *jar = read_file(rom, &n);
     if (!jar) return false;
     uint8_t *save = read_file(sv, &sn);
-    bool ok = j2me_start(jar, n, JW, JH, save, sn, wall_ms());
+    int lay[6] = {JW, JH, 60, 91, 123, 124};
+    bool monster = j2me_tm_layout(jar, n, lay);
+    int64_t start = wall_ms() - (monster ? INTRO_HEAD_START_MS : 0);
+    bool ok = j2me_start(jar, n, lay[0], lay[1], save, sn, start);
     free(jar); free(save);
     if (!ok) { j2me_stop(); return false; }
     J2 *j = calloc(1, sizeof *j);
     j->last_seq = 0xFFFFFFFF;
+    j->w = lay[0]; j->h = lay[1];
+    memcpy(j->lcd, lay + 2, sizeof j->lcd);
+    /* The small build is English only, with no language menu. */
+    int lang = lay[0] == JW ? e->game_lang : -1;
+    j->reached = monster ? j2me_tm_skip_intro(wall_ms(), lang) : true;
     e->priv = j;
     input_set_timing(&e->input, 80, 40);
     return true;
@@ -53,12 +78,13 @@ static void fj_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     e->live_secs += 1.0 / 60;
 }
 
-/* Is the virtual device on screen? Its LCD's pink frame is at fixed spots. */
-static bool device_view(const uint32_t *px) {
-    static const int pts[][2] = {{62, 93}, {180, 93}, {62, 212}, {180, 212}};
+/* Is the virtual device on screen? Its LCD's pink frame, just inside
+ * its corners. */
+static bool device_view(const J2 *j) {
+    int xs[2] = {j->lcd[0] + 2, j->lcd[0] + j->lcd[2] - 3}, ys[2] = {j->lcd[1] + 2, j->lcd[1] + j->lcd[3] - 3};
     int hits = 0;
     for (int i = 0; i < 4; i++) {
-        uint32_t c = px[pts[i][1] * JW + pts[i][0]];
+        uint32_t c = j->px[ys[i >> 1] * j->w + xs[i & 1]];
         int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
         if (r > 200 && g > 150 && b > 160 && r > g + 15) hits++;
     }
@@ -72,15 +98,24 @@ static int fj_render(Eng *e, uint8_t *out, bool *changed) {
     if (!*changed) return J_N;
     j->last_seq = seq;
     j2me_frame(j->px);
-    for (int i = 0; i < JW * JH; i++) {
+    for (int i = 0; i < j->w * j->h; i++) {
         uint32_t v = j->px[i];
         out[i * 4] = v >> 16; out[i * 4 + 1] = v >> 8; out[i * 4 + 2] = v; out[i * 4 + 3] = 0xFF;
     }
-    out[JW * JH * 4] = device_view(j->px) ? 1 : 0;
+    bool dev = device_view(j);
+    if (dev) j->reached = true;
+    out[JW * JH * 4] = dev ? 1 : 0;
+    out[JW * JH * 4 + 1] = j->w == JW ? 0 : 1;
     return J_N;
 }
 
 static bool fj_save(Eng *e) {
+    J2 *j = JP(e);
+    /* Before the pet showed, the game's record store is mid-loading:
+     * keep the save on disk. Saving closes the game (the host releases
+     * it right after). */
+    if (!j->reached) return false;
+    if (!j->closed) { j2me_destroy(); j->closed = true; }
     char sv[600];
     path_of(e, sv, sizeof sv, "saves", ".j2me");
     uint32_t n = j2me_save(NULL, 0);
@@ -93,7 +128,6 @@ static bool fj_save(Eng *e) {
 }
 
 static void fj_release(Eng *e) {
-    j2me_pause();
     j2me_stop();
     last_mask = 0;
     free(e->priv);

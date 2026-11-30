@@ -143,16 +143,17 @@ fun TamaScreen(
 private fun PhoneGameScreen(frame: ScreenFrame?, side: Dp, onButton: ((Int, Boolean) -> Unit)?) {
     val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
     val crop = frame?.crop == true
-    Canvas(Modifier.size(side).background(Color(0xFF1C1A22)).pointerInput(crop, onButton) {
+    val layout = frame?.phoneLayout ?: com.fluorescente.tomomix.core.PhoneLayout.big
+    val aspect = layout.width.toFloat() / layout.height
+    Canvas(Modifier.size(side).background(Color(0xFF1C1A22)).pointerInput(crop, onButton, layout) {
         // The phone's soft keys: their labels sit in the bottom corners of
         // the phone screen, so a tap there presses them.
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (crop || onButton == null) return@awaitEachGesture
-            val w = size.height * 240f / 320f
-            val left = (size.width - w) / 2
-            val x = (down.position.x - left) / w
-            val y = down.position.y / size.height
+            val w = size.width * minOf(1f, aspect); val h = size.height * minOf(1f, 1f / aspect)
+            val x = (down.position.x - (size.width - w) / 2) / w
+            val y = (down.position.y - (size.height - h) / 2) / h
             val key = if (y > 0.88f && x in 0f..0.3f) 3 else if (y > 0.88f && x in 0.7f..1f) 4 else -1
             if (key < 0) return@awaitEachGesture
             down.consume()
@@ -163,11 +164,11 @@ private fun PhoneGameScreen(frame: ScreenFrame?, side: Dp, onButton: ((Int, Bool
     }) {
         val i = img ?: return@Canvas
         if (frame?.crop == true) {
-            drawImage(i, srcOffset = androidx.compose.ui.unit.IntOffset(60, 91), srcSize = IntSize(123, 124),
+            drawImage(i, srcOffset = androidx.compose.ui.unit.IntOffset(layout.lcdX, layout.lcdY), srcSize = IntSize(layout.lcdW, layout.lcdH),
                 dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low)
         } else {
-            val h = size.height; val w = h * 240f / 320f
-            drawImage(i, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), 0),
+            val w = size.width * minOf(1f, aspect); val h = size.height * minOf(1f, 1f / aspect)
+            drawImage(i, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
                 dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.Low)
         }
     }
