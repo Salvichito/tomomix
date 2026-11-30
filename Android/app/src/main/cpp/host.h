@@ -54,6 +54,12 @@ struct Eng {
     uint8_t req_name[32];
     int req_name_len;              /* 0 none */
     int req_name_kind;             /* 0 owner, 1 pet (V3) */
+    /* Gotchi Figure (Tama-Go): a plug/unplug waiting for the core. Set
+     * before boot, boot plugs it in at once; set while live, the next
+     * frame unplugs and plugs the new one in a moment later. */
+    bool req_fig_set;
+    uint8_t *req_fig;              /* NULL = unplug */
+    uint32_t req_fig_len;
 
     /* Time bookkeeping: emulated seconds advanced while live, and the
      * part of that which was fast-forward extra. */

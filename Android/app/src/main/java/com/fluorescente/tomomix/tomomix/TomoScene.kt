@@ -208,11 +208,28 @@ class TomoSceneRenderer {
         val time = timeOfDay(simNow, true)
         if (time == "night") { nightSky(c, w, h, System.currentTimeMillis()); return }
         val colors = skyColors(time)
+        if (retro) {
+            // Retro Screen: flat bands, so nothing dithers when blown up.
+            val bands = 16
+            fill.alpha = 255
+            for (i in 0 until bands) {
+                val f = i / (bands - 1f)
+                fill.color = android.graphics.Color.rgb(
+                    mixC(colors[0] shr 16, colors[1] shr 16, f), mixC(colors[0] shr 8, colors[1] shr 8, f), mixC(colors[0], colors[1], f))
+                c.drawRect(0f, h * i / bands, w, h * (i + 1) / bands + 1, fill)
+            }
+            return
+        }
         fill.shader = LinearGradient(0f, 0f, 0f, h, colors[0], colors[1], Shader.TileMode.CLAMP)
         fill.alpha = 255
         c.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
     }
+
+    private fun mixC(a: Int, b: Int, f: Float) = ((a and 255) + ((b and 255) - (a and 255)) * f).roundToInt()
+
+    /** Retro Screen is on: flat colours instead of smooth gradients. */
+    var retro = false
 
     /** The paper scenery layers, composited once per size. */
     private fun scenery(name: String, side: Int, paper: Boolean): Bitmap {

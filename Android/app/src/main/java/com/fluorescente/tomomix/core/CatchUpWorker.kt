@@ -35,6 +35,7 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
             try {
                 e.setOptions(Settings.speed(d), Settings.stayAwake(d))
+                Figures.pluggedData(d)?.let { e.setFigure(it) }
                 if (!e.boot()) continue
                 val now = System.currentTimeMillis()
                 var caughtUpTo = Settings.caughtUpTo(id) ?: now

@@ -21,7 +21,23 @@ typedef struct {
     bool capturing;
     uint8_t last[T7_N];
     uint16_t lights;
+    uint8_t *fig_wait;            /* a figure waiting to go on... */
+    uint32_t fig_wait_len;
+    uint64_t fig_at;              /* ...at this frame (swap = unplug, wait, plug) */
 } T7;
+
+/* Like the real toy: a swap takes the old figure off and waits a moment. */
+#define FIG_SWAP_FRAMES 150
+
+/* Takes the UI's pending figure request, if any (caller owns the bytes). */
+static bool take_figure(Eng *e, uint8_t **data, uint32_t *len) {
+    pthread_mutex_lock(&e->req_lock);
+    bool set = e->req_fig_set;
+    *data = e->req_fig; *len = e->req_fig_len;
+    e->req_fig_set = false; e->req_fig = NULL; e->req_fig_len = 0;
+    pthread_mutex_unlock(&e->req_lock);
+    return set;
+}
 #define T7P(e) ((T7 *)(e)->priv)
 
 static bool f7_boot(Eng *e) {
@@ -42,6 +58,9 @@ static bool f7_boot(Eng *e) {
     T7 *t = calloc(1, sizeof *t);
     t->sound_fast = -1;
     e->priv = t;
+    /* Plugged in from the start: no "figure arrived" scene each launch. */
+    uint8_t *fig; uint32_t flen;
+    if (take_figure(e, &fig, &flen) && fig) { ios_t7_figure_insert(fig, flen); free(fig); }
     input_set_timing(&e->input, 60, 25);
     return true;
 }
@@ -91,6 +110,17 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     t->last_mask = mask;
     if (points >= 0) write_points(points);
     for (int i = 0; i < nlen; i++) t7_ram_write((uint16_t)(0x308 + i), name[i]);
+    uint8_t *fig; uint32_t flen;
+    if (take_figure(e, &fig, &flen)) {
+        ios_t7_figure_remove();
+        free(t->fig_wait);
+        t->fig_wait = fig; t->fig_wait_len = flen;
+        t->fig_at = t->frames + FIG_SWAP_FRAMES;
+    }
+    if (t->fig_wait && t->frames >= t->fig_at) {
+        ios_t7_figure_insert(t->fig_wait, t->fig_wait_len);
+        free(t->fig_wait); t->fig_wait = NULL;
+    }
 
     if (e->link_on) {
         pthread_mutex_lock(&e->link_lock);
@@ -164,6 +194,7 @@ static bool f7_save(Eng *e) {
 static void f7_release(Eng *e) {
     ios_t7_sound_live(false, 0);
     ios_t7_stop();
+    free(T7P(e)->fig_wait);
     free(e->priv);
     e->priv = NULL;
 }

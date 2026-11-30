@@ -220,3 +220,6 @@ const FamOps fam_ctama_ops = {
     .save = fc_save, .release = fc_release, .tone = fc_tone, .set_clock = fc_set_clock,
     .set_points = fc_set_points, .set_name = fc_set_name, .apply_settings = fc_apply,
 };
+
+/* The booted core's emulator, for the download installer (dlc_jni.c). */
+Emu *fc_emu_of(Eng *e) { return e->family == FAM_CTAMA && e->priv ? CT(e)->emu : NULL; }

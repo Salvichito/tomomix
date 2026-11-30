@@ -37,6 +37,12 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun setOptions(rtcMult: Int, stayAwake: Boolean) = nSetOptions(handle, rtcMult, stayAwake)
     /** Phone games: the language a first start picks in the game's menu (0-4 = en es fr de it). */
     fun setGameLanguage(lang: Int) = nSetGameLanguage(handle, lang)
+    /** Gotchi Figure (Tama-Go): plug a figure's dump in, or unplug with null. */
+    fun setFigure(bytes: ByteArray?) = nSetFigure(handle, bytes)
+    /** Downloads (colour Tamas; booted, not running). Raw records, see dlc_jni.c. */
+    fun dlcList(): String? = nDlcList(handle)
+    fun dlcInstall(path: String): String? = nDlcInstall(handle, path)
+    fun dlcFree(kind: Int, slot: Int): Boolean = nDlcFree(handle, kind, slot)
     /** Emulated seconds this live session advanced, and the fast-forward part of that. */
     fun liveSeconds(): DoubleArray = nLiveSecs(handle)
     fun sampleRate(): Int = nSampleRate(handle)
@@ -76,6 +82,10 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nGetPoints(h: Long): Int
     private external fun nOpenIcon(h: Long, light: Int, count: Int)
     private external fun nSetOptions(h: Long, rtcMult: Int, stayAwake: Boolean)
+    private external fun nSetFigure(h: Long, bytes: ByteArray?)
+    private external fun nDlcList(h: Long): String?
+    private external fun nDlcInstall(h: Long, path: String): String?
+    private external fun nDlcFree(h: Long, kind: Int, slot: Int): Boolean
     private external fun nLiveSecs(h: Long): DoubleArray
     private external fun nSampleRate(h: Long): Int
     private external fun nSetRecording(h: Long, on: Boolean)
@@ -91,5 +101,6 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         @JvmStatic external fun nSetVolume(v: Float)
         @JvmStatic external fun nCtamaDevices(): Array<String>
         @JvmStatic external fun nCtamaRomSize(id: String): Int
+        @JvmStatic external fun nDlcSupported(id: String): Boolean
     }
 }

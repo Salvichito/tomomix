@@ -49,6 +49,19 @@ colour core), so a `.sav`/`.state` pair means the same thing on both.
   hatching into the room, food menu, eating animation.
 - Video recording: MP4 with picture and sound tracks of matching length.
 - Settings, dark mode, landscape.
+- Added 2026-11-30 (parity with iOS):
+  - Rearrange Tamas (⋯ menu and Settings): order saved, the Tama on screen stays put.
+  - Check-in reminders: scheduled when the app leaves the screen, cancelled on return.
+  - Gotchi Figures (Tama-Go): import from Files, plug in/out, stays plugged across launches.
+    No arrival scene seen on the test Tama-Go (a baby), but the core shows none for that save headless either.
+  - Downloads (4U+): list, add 2 genuine records sliced from the firmware, refusal message, remove,
+    backup before each change; also in a release build.
+  - Screen Style (P1): background and icon sheet from the photo picker, reset.
+  - Retro Screen, Paper Cut (Tomomix) and LCD Screen Effect (colour Tamas, on by default like iOS).
+- Fixed the same day:
+  - Leaving the app during "Catching up…" left the Tama blank on return.
+  - Settings switches didn't move until you left the screen.
+  - Adding a Tama could select the page you were on instead of the new one.
 
 ## Not checked yet (needs a real phone)
 
@@ -68,13 +81,15 @@ colour core), so a `.sav`/`.state` pair means the same thing on both.
 - **Your Name, Set Points, Restart, Sync Clock, backups restore, save
   export/import**: built, not exercised in a game.
 - The icon tap-to-menu shortcut on first-gen, Tama-Go and V3 screens.
+- **Shake / tap the shell** (Angel, Morino, Umino): built (linear-acceleration
+  sensor, 1.3 g, only while the page is live), no such Tama on the emulator.
+- The reminder notification actually arriving hours later.
+- The LCD effect and custom P1 art are on screen only, not in the widget or pictures.
 
 ## Not ported yet
 
 - Wear OS (iOS: Apple Watch remote), internet play (Game Center), live
   translation, Google Play purchases. Premium is a switch in Settings → Test
   build, present only in debug builds.
-- Tama-Go Gotchi Figures, DLC/Downloads, P1 custom art, tap-the-shell
-  (shake), check-in reminders, alternate app icons, the Tomomix retro
-  screen option.
+- Alternate app icons.
 - Release signing: release builds are signed with the debug key for now.

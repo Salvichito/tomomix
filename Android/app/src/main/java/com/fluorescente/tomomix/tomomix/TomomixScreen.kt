@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,11 +84,16 @@ private fun iconArt(i: TomomixController.Icon) = when (i) {
     else -> "tomo-icon-${i.name}"
 }
 
+private const val RETRO_PX = 128
+
 /** Tomomix's whole screen, [side] square (iOS TomoScreen). */
 @Composable
 fun TomomixScreen(m: TomomixController, side: Dp) {
     val version by m.version.collectAsState()
     val renderer = remember { TomoSceneRenderer() }
+    @Suppress("UNUSED_VARIABLE") val settingsTick by com.fluorescente.tomomix.data.Settings.changes.collectAsState()
+    val retro = com.fluorescente.tomomix.data.Settings.tomoRetro
+    val retroBitmap = remember { Bitmap.createBitmap(RETRO_PX, RETRO_PX, Bitmap.Config.ARGB_8888) }
     val sidePx = with(LocalDensity.current) { side.toPx() }
     var frameTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -95,7 +101,8 @@ fun TomomixScreen(m: TomomixController, side: Dp) {
     LaunchedEffect(m, sidePx) {
         m.snapshot = { px ->
             val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-            renderer.draw(android.graphics.Canvas(bmp), px.toFloat(), m, System.currentTimeMillis())
+            renderer.retro = false
+            renderer.draw(android.graphics.Canvas(bmp), px.toFloat(), m, System.currentTimeMillis(), com.fluorescente.tomomix.data.Settings.tomoPaper)
             bmp
         }
     }
@@ -123,8 +130,22 @@ fun TomomixScreen(m: TomomixController, side: Dp) {
             },
         ) {
             @Suppress("UNUSED_EXPRESSION") frameTime
-            drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, m, frameTime) }
+            val paper = com.fluorescente.tomomix.data.Settings.tomoPaper
+            if (retro) {
+                // Retro Screen: drawn at the colour Tamas' 128 dots across,
+                // blown up without smoothing, under their scanlines.
+                val b = retroBitmap
+                b.eraseColor(0)
+                renderer.retro = true
+                renderer.draw(android.graphics.Canvas(b), RETRO_PX.toFloat(), m, frameTime, paper)
+                drawImage(b.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
+            } else {
+                renderer.retro = false
+                drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, m, frameTime, paper) }
+            }
         }
+        if (retro) com.fluorescente.tomomix.ui.LcdEffect(Modifier.fillMaxSize(), RETRO_PX)
 
         // Icons, top and bottom rows.
         if (!m.waitingForStar) {

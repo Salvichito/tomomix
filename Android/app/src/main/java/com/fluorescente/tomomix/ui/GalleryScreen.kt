@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.DropdownMenuItem
@@ -79,6 +82,7 @@ import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.tomomix.TomomixController
 import com.fluorescente.tomomix.tomomix.TomomixScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
@@ -96,10 +100,17 @@ fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: ()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    var reorder by remember { mutableStateOf(false) }
+    if (reorder) ReorderSheet { reorder = false }
+    var figureFor by remember { mutableStateOf<TamaController?>(null) }
+    figureFor?.let { FigureSheet(it) { figureFor = null } }
 
     // Pager <-> selected Tama.
     LaunchedEffect(pager, owned) {
-        snapshotFlow { pager.settledPage }.collect { i -> owned.getOrNull(i)?.let { Gallery.select(it.id) } }
+        // Only real swipes: when the list itself changes (a Tama added or
+        // moved), the page the pager is still sitting on must not win over
+        // the Tama the app just selected.
+        snapshotFlow { pager.settledPage }.drop(1).collect { i -> owned.getOrNull(i)?.let { Gallery.select(it.id) } }
     }
     LaunchedEffect(selected, owned) {
         val i = owned.indexOfFirst { it.id == selected }
@@ -155,7 +166,7 @@ fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: ()
                                 snackbar.showSnackbar(if (ok) "Picture saved to Photos" else "Couldn't save the picture")
                             }
                         },
-                        onRecord = { onRecord(controller) })
+                        onRecord = { onRecord(controller) }, onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController })
                 }
             },
         ) { pad ->
@@ -187,7 +198,7 @@ private fun PageDots(count: Int, current: Int) {
 @Composable
 private fun OverflowMenu(
     device: TamaDevice, c: PageController, paused: Boolean, onImport: () -> Unit, onAddTomomix: () -> Unit,
-    onLink: () -> Unit, onPicture: () -> Unit, onRecord: () -> Unit,
+    onLink: () -> Unit, onPicture: () -> Unit, onRecord: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -208,6 +219,10 @@ private fun OverflowMenu(
                 DropdownMenuItem(text = { Text("Record a Video") }, leadingIcon = { Icon(Icons.Rounded.Videocam, null) },
                     onClick = { open = false; onRecord() })
             }
+            if (c is TamaController && com.fluorescente.tomomix.core.Figures.supports(device)) DropdownMenuItem(
+                text = { Text("Figure") }, leadingIcon = { Icon(Icons.Rounded.Extension, null) },
+                onClick = { open = false; onFigure() },
+            )
             if (c is TamaController && device.family == Family.J2ME && !paused) DropdownMenuItem(
                 text = { Text("Game Menu") }, leadingIcon = { Icon(Icons.Rounded.MoreHoriz, null) },
                 onClick = { open = false; c.tapKey(3) },
@@ -219,6 +234,8 @@ private fun OverflowMenu(
             HorizontalDivider()
             DropdownMenuItem(text = { Text("Add a Tama…") }, leadingIcon = { Icon(Icons.Rounded.Add, null) },
                 onClick = { open = false; onImport() })
+            if (Gallery.owned.value.size > 1) DropdownMenuItem(text = { Text("Rearrange Tamas") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
+                onClick = { open = false; onReorder() })
             if (!Gallery.hasTomomix) DropdownMenuItem(text = { Text("Add Tomomix") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
                 onClick = { open = false; onAddTomomix() })
         }
@@ -230,6 +247,28 @@ private fun OverflowMenu(
 @Composable
 private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
     val state by c.state.collectAsState()
+    // Angel, Morino, Umino: tapping around the screen, or shaking the
+    // phone, taps the shell's sensor. The sensor runs only while live.
+    val sensor = c is TamaController && com.fluorescente.tomomix.core.ShakeDetector.hasTapSensor(device.id)
+    val live = sensor && isCurrent && !state.paused && !state.loading
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val tapShell = {
+        if (live) {
+            (c as TamaController).tapKey(3)
+            if (Settings.haptics) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        }
+    }
+    if (live) {
+        val ctx = LocalContext.current
+        val shake = remember(c) { com.fluorescente.tomomix.core.ShakeDetector(ctx) { tapShell() } }
+        androidx.lifecycle.compose.LifecycleStartEffect(shake) {
+            shake.start()
+            onStopOrDispose { shake.stop() }
+        }
+    }
+    if (sensor) Box(Modifier.fillMaxSize().pointerInput(live) {
+        detectTapGestures { tapShell() }
+    })
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.Center) {
         val landscape = maxWidth > maxHeight
         val rim = ScreenSize.bezel * 2
@@ -279,7 +318,6 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
             }
         }
     }
-    @Suppress("UNUSED_EXPRESSION") isCurrent
 }
 
 @Composable

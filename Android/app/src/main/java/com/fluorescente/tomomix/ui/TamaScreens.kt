@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
@@ -120,9 +122,12 @@ fun TamaScreen(
     when (device.family) {
         Family.CTAMA, Family.T18 -> {
             val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
-            Canvas(Modifier.size(side).background(Color.Black)) {
-                if (img != null) drawImage(img, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                    filterQuality = if (sharp) FilterQuality.None else FilterQuality.Low)
+            Box(Modifier.size(side)) {
+                Canvas(Modifier.size(side).background(Color.Black)) {
+                    if (img != null) drawImage(img, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                        filterQuality = if (sharp) FilterQuality.None else FilterQuality.Low)
+                }
+                if (com.fluorescente.tomomix.data.Settings.lcdEffect) LcdEffect(Modifier.size(side))
             }
         }
         Family.V1 -> V1Screen(device, frame, side, onIcon, onButton)
@@ -186,24 +191,30 @@ private fun DotGrid(frame: ScreenFrame?, modifier: Modifier) {
 private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: ((Int, Int) -> Unit)?, onButton: ((Int, Boolean) -> Unit)?) {
     val slots = IconProfiles.v1(device.id)
     val count = IconProfiles.tappableLights(device.id)
+    // The player's own art (Screen Style), if any.
+    val artVersion by com.fluorescente.tomomix.core.CustomArt.version.collectAsState()
+    val bg = remember(device.id, artVersion) { com.fluorescente.tomomix.core.CustomArt.background(device.id)?.asImageBitmap() }
+    val custom = remember(device.id, artVersion) { com.fluorescente.tomomix.core.CustomArt.icons(device.id)?.map { it.asImageBitmap() } }
     Box(Modifier.size(side).background(Brush.verticalGradient(V1_BG))) {
+        if (bg != null) Image(bg, null, Modifier.size(side), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         DotGrid(frame, Modifier.size(side, side / 2).offset(y = side / 4))
-        for (slot in slots) {
+        slots.forEachIndexed { i, slot ->
+            val art = custom?.getOrNull(i)
             if (slot.button != null) {
                 val lit = (frame?.lamps ?: 0) and slot.lamp != 0
-                LampButton(lit, slot, side, onButton)
+                LampButton(lit, slot, side, onButton, art)
             } else {
                 val lit = (frame?.icons?.getOrNull(slot.light) ?: 0) > 0
                 val tappable = onIcon != null && count != null && IconProfiles.isTappable(slot.light, device.id)
                 IconAt(slot.icon, slot.label, side * slot.x, side * slot.y, side * 0.12f, if (lit) 1f else 0.35f,
-                    if (tappable) ({ onIcon!!(slot.light, count!!) }) else null)
+                    if (tappable) ({ onIcon!!(slot.light, count!!) }) else null, art)
             }
         }
     }
 }
 
 @Composable
-private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, Boolean) -> Unit)?) {
+private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, Boolean) -> Unit)?, art: androidx.compose.ui.graphics.ImageBitmap? = null) {
     val s = side * 0.193f
     Box(
         Modifier
@@ -220,13 +231,15 @@ private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, 
                 }
             },
     ) {
-        Image(painterResource(slot.icon), null, colorFilter = ColorFilter.tint(ONCOLOR),
+        // A custom slot is 128 px with a 96 px safe area: drawn larger so its art matches.
+        if (art != null) Image(art, null, Modifier.size(s * 0.62f * 128 / 96).offset(s * 0.19f - s * 0.62f / 6, s * 0.19f - s * 0.62f / 6))
+        else Image(painterResource(slot.icon), null, colorFilter = ColorFilter.tint(ONCOLOR),
             modifier = Modifier.size(s * 0.62f).offset(s * 0.19f, s * 0.19f))
     }
 }
 
 @Composable
-private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, onTap: (() -> Unit)?) {
+private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, onTap: (() -> Unit)?, art: androidx.compose.ui.graphics.ImageBitmap? = null) {
     val hit = s * 1.5f
     Box(
         Modifier
@@ -235,7 +248,10 @@ private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, o
             .semantics { contentDescription = label }
             .then(if (onTap != null) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = onTap) else Modifier),
     ) {
-        Image(painterResource(res), null, colorFilter = ColorFilter.tint(ONCOLOR),
+        if (art != null) {
+            val a = s * 128 / 96
+            Image(art, null, Modifier.size(a).offset((hit - a) / 2, (hit - a) / 2).alpha(alpha))
+        } else Image(painterResource(res), null, colorFilter = ColorFilter.tint(ONCOLOR),
             modifier = Modifier.size(s).offset((hit - s) / 2, (hit - s) / 2).alpha(alpha))
     }
 }

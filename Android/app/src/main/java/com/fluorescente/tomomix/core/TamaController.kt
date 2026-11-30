@@ -72,12 +72,29 @@ class TamaController(override val device: TamaDevice) : PageController {
 
     /** The page came on screen. */
     override fun appear() {
-        if (engine != null || startJob?.isActive == true) return
+        wantLive = true
+        if (engine != null) return
+        val job = startJob
+        if (job?.isActive == true) {
+            // A start that is still going will finish by itself. One that was
+            // called off (the page left mid catch-up) is about to quit: wait
+            // for it, then start afresh, or the Tama would stay blank.
+            if (!cancelStart) return
+            scope.launch {
+                job.join()
+                if (wantLive && engine == null && startJob === job && !_state.value.paused) start()
+            }
+            return
+        }
         if (_state.value.paused) showSavedScreen() else start()
     }
 
+    /** True while this page should be running (on screen, app in front). */
+    @Volatile private var wantLive = false
+
     /** The page left the screen (or the app went to the background). */
     override fun disappear() {
+        wantLive = false
         cancelStart = true
         _state.update { it.copy(loading = false, fastForward = false) }
         scope.launch(worker) { stopAndSave() }
@@ -123,6 +140,7 @@ class TamaController(override val device: TamaDevice) : PageController {
             val e = NativeEngine(device.family, device.id, root)
             e.setOptions(Settings.speed(device), Settings.stayAwake(device))
             if (device.family == Family.J2ME) e.setGameLanguage(phoneGameLanguage())
+            Figures.pluggedData(device)?.let { e.setFigure(it) }
             if (!e.boot()) {
                 e.destroy()
                 withContext(Dispatchers.Main) {
@@ -312,6 +330,56 @@ class TamaController(override val device: TamaDevice) : PageController {
 
     fun setPoints(value: Int) = poke { it.setPoints(value) }
     fun setName(bytes: ByteArray, kind: Int = 0) = poke { it.setName(bytes, kind) }
+
+    // --- Gotchi Figures (Tama-Go) ---
+
+    /** Plugs a figure in (null unplugs). A running Tama sees it right away. */
+    fun plugFigure(figure: TamaFigure?) {
+        if (figure?.id == Figures.pluggedId(device.id)) return
+        Figures.setPluggedId(device.id, figure?.id)
+        val bytes = figure?.file?.takeIf { it.exists() }?.readBytes()
+        engine?.setFigure(bytes)
+        _state.update { it.copy() }
+    }
+
+    // --- Downloads (colour Tamas) ---
+
+    val supportsDownloads: Boolean get() = device.family == Family.CTAMA && Downloads.supported(device.id)
+
+    /**
+     * Runs [body] on this Tama's saved core, booted off-screen with the live
+     * one stopped and saved first; saves it again if [body] says it changed
+     * something, then lets the Tama carry on. [done] gets the result on the
+     * main thread.
+     */
+    private fun <T> withCore(body: (NativeEngine) -> Pair<T, Boolean>, fallback: T, done: (T) -> Unit) = withStopped {
+        val e = NativeEngine(device.family, device.id, root)
+        var result = fallback
+        try {
+            if (e.boot()) {
+                val (r, changed) = body(e)
+                result = r
+                if (changed) e.save()
+                e.releaseCore()
+            }
+        } finally { e.destroy() }
+        scope.launch(Dispatchers.Main) { done(result) }
+    }
+
+    fun downloads(done: (List<Downloads.Category>) -> Unit) =
+        withCore({ Downloads.parseList(it.dlcList()) to false }, emptyList(), done)
+
+    fun installDownloads(files: List<File>, done: (List<Downloads.Result>) -> Unit) = withCore({ e ->
+        Backups.make(device.id, SaveBackup.Reason.BEFORE_DOWNLOADS)
+        val results = files.map { Downloads.parseResult(it.name, e.dlcInstall(it.path)) }
+        results to results.any { it.failure == null }
+    }, emptyList(), done)
+
+    fun removeDownload(kind: Int, slot: Int, done: (Boolean) -> Unit) = withCore({ e ->
+        Backups.make(device.id, SaveBackup.Reason.BEFORE_DOWNLOADS)
+        val ok = e.dlcFree(kind, slot)
+        ok to ok
+    }, false, done)
 
     private fun postMessage(text: String) = scope.launch(Dispatchers.Main) {
         _state.update { it.copy(message = text) }

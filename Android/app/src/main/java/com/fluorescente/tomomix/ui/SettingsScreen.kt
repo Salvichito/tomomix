@@ -138,6 +138,8 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                     }
                     item { Toggle("Gentle mode", "Your tomomix never leaves for good.", TomoCareSettings.noDeaths) { TomoCareSettings.noDeaths = it; refresh++ } }
                     item { Toggle("Sounds", null, !t.muted) { t.setMuted(!it) } }
+                    item { Toggle("Retro Screen", "Big pixels and scan lines, like an old screen.", Settings.tomoRetro) { Settings.tomoRetro = it } }
+                    item { Toggle("Paper Cut", "The characters look cut out of paper, with soft shadows.", Settings.tomoPaper) { Settings.tomoPaper = it } }
                     item { Toggle("Calls while you're away", null, TomoCareSettings.notifications) { TomoCareSettings.notifications = it; refresh++ } }
                 } else {
                     val tc = c as TamaController
@@ -154,11 +156,20 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                     if (com.fluorescente.tomomix.core.OwnerName.supports(device.id)) item {
                         Row2("Your name", "Write your name into this Tama, as its owner") { dialog = "ownerName" }
                     }
+                    if (device.family == Family.V1) item {
+                        Row2("Screen Style", "Your own background and icons") { dialog = "screenStyle" }
+                    }
+                    if (com.fluorescente.tomomix.core.Figures.supports(device)) item {
+                        Row2("Figures", com.fluorescente.tomomix.core.Figures.pluggedId(device.id)?.let { "Plugged in: $it" } ?: "Plug in or import a Gotchi Figure") { dialog = "figures" }
+                    }
                     if (supportsPoints(device)) item { Row2("Set Gotchi Points", "Change the points total") { dialog = "points" } }
                     item { Row2("Restart this Tama", "Like taking the battery out. Its save is kept.") { dialog = "restart" } }
                 }
                 item { Section("Save") }
                 item { Row2("Back up now", "Keep a copy of this Tama's progress") { c.backupNow(); refresh++ } }
+                if (c is TamaController && c.supportsDownloads) item {
+                    Row2("Downloads", "Add or remove downloaded items") { dialog = "downloads" }
+                }
                 if (c is TamaController) {
                     item { Row2("Export save", "Save this Tama's progress as a file") { exportLauncher.launch(com.fluorescente.tomomix.data.SaveTransfer.fileName(device)) } }
                     item { Row2("Import save", "Replace its progress with a save file") { importLauncher.launch(arrayOf("*/*")) } }
@@ -188,6 +199,20 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                 }
             }
             item { Hint("When you come back, your Tamas live through the time you were away, up to this limit.") }
+            item {
+                val askPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+                Toggle("Check-in reminders", "A nudge when you haven't opened the app for a while.", Settings.remindersEnabled) {
+                    Settings.remindersEnabled = it
+                    if (it && android.os.Build.VERSION.SDK_INT >= 33) askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            if (Settings.remindersEnabled) item {
+                Choice("Remind me after", Settings.reminderIntervalOptions.map { "${it.toInt()} h" },
+                    Settings.reminderIntervalOptions.indexOf(Settings.reminderIntervalHours)) {
+                    Settings.reminderIntervalHours = Settings.reminderIntervalOptions[it]
+                }
+            }
             item { Toggle("Calls for attention", "A notification when a Tama needs you while the app is closed.", Settings.callNotifications) { Settings.callNotifications = it } }
             item { Section("Look") }
             item {
@@ -196,8 +221,10 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
                 }
             }
             item { Toggle("Sharp pixels", "Draw colour screens with crisp, square pixels.", Settings.sharpPixels) { Settings.sharpPixels = it } }
+            item { Toggle("LCD Screen Effect", "Scanlines and a glass reflection on colour screens, like a real device.", Settings.lcdEffect) { Settings.lcdEffect = it } }
             item { Section("Tamas") }
             item { Row2("Add a Tama", "Import a firmware file") { onImport() } }
+            if (Gallery.owned.value.size > 1) item { Row2("Rearrange Tamas", "Change the order of the pages") { dialog = "reorder" } }
             if (!Gallery.hasTomomix) item { Row2("Add Tomomix", "The built-in pet") { Gallery.addTomomix() } }
             if (BuildConfig.DEBUG) {
                 item { Section("Test build") }
@@ -222,6 +249,10 @@ fun SettingsScreen(onBack: () -> Unit, onImport: () -> Unit) {
         "remove" -> Confirm("Remove ${device?.title}?", "This deletes its save and all its backups. It can't be undone.", "Remove", danger = true) {
             device?.let { Gallery.remove(it) }; dialog = null; onBack()
         } ?: run { dialog = null }
+        "reorder" -> ReorderSheet { dialog = null }
+        "screenStyle" -> device?.let { ScreenStyleSheet(it) { dialog = null } }
+        "figures" -> (device?.let { Gallery.controller(it) } as? TamaController)?.let { FigureSheet(it) { dialog = null } }
+        "downloads" -> (device?.let { Gallery.controller(it) } as? TamaController)?.let { DownloadsSheet(it) { dialog = null } }
         "points" -> TextPrompt("Gotchi Points", "", KeyboardType.Number, { dialog = null }) { v ->
             v.toIntOrNull()?.let { p -> (device?.let { Gallery.controller(it) } as? TamaController)?.setPoints(p) }
             dialog = null

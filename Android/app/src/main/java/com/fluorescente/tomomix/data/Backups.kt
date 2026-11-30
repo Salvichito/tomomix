@@ -9,7 +9,7 @@ data class SaveBackup(val folder: File, val createdAt: Long, val reason: Reason)
     enum class Reason(val label: String) {
         AUTOMATIC("Automatic"), MANUAL("Saved by you"), BEFORE_IMPORT("Before importing a save"),
         BEFORE_RESTART("Before a restart"), BEFORE_RESTORE("Before restoring a backup"),
-        BEFORE_NEW_STAR("Before a new shooting star"),
+        BEFORE_NEW_STAR("Before a new shooting star"), BEFORE_DOWNLOADS("Before changing downloads"),
     }
     val frame: File? get() = File(folder, FRAME).takeIf { it.exists() }
 

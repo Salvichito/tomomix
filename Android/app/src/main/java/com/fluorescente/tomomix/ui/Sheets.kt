@@ -3,6 +3,7 @@ package com.fluorescente.tomomix.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -104,6 +107,34 @@ fun RecordSheet(c: PageController, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(vertical = 12.dp))
             androidx.compose.material3.Button(onClick = { finish() }, enabled = state != "saving") {
                 Text(if (state == "recording") "Stop" else "Done")
+            }
+        }
+    }
+}
+
+/** Lets the player put the Tamas in a new page order (iOS ReorderTamasView). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReorderSheet(onDismiss: () -> Unit) {
+    val owned by com.fluorescente.tomomix.core.Gallery.owned.collectAsState()
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding()) {
+            Text("Rearrange Tamas", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            owned.forEachIndexed { i, d ->
+                androidx.compose.material3.ListItem(
+                    headlineContent = { Text(d.title) },
+                    trailingContent = {
+                        Row {
+                            androidx.compose.material3.IconButton({ com.fluorescente.tomomix.core.Gallery.move(i, i - 1) }, enabled = i > 0) {
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, "Move up")
+                            }
+                            androidx.compose.material3.IconButton({ com.fluorescente.tomomix.core.Gallery.move(i, i + 1) }, enabled = i < owned.size - 1) {
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, "Move down")
+                            }
+                        }
+                    },
+                    colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                )
             }
         }
     }

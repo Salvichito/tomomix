@@ -45,6 +45,8 @@ object Notifier {
         if (!Settings.callNotifications) return
         if (!force && appInForeground()) return
         post(device.id.hashCode(), CALLS, "${device.title} is calling!", "Your Tama needs some attention.", device.id)
+        // A real call is the better heads-up: no plain reminder on top of it.
+        com.fluorescente.tomomix.core.ReminderWorker.cancel(TomomixApp.instance)
     }
 
     /** Tomomix's own scheduled calls (already timed for when the app is away). */
@@ -53,7 +55,7 @@ object Notifier {
         post(4242, CALLS, title, text, "tomomix")
     }
 
-    fun reminder(text: String) = post(1, REMINDERS, "Your Tamas miss you", text, null)
+    fun reminder() = post(1, REMINDERS, "Check on your Tama", "It's been a while since you last opened Tomomix.", null)
 
     private fun post(id: Int, channel: String, title: String, text: String, deviceId: String?) {
         val ctx = TomomixApp.instance

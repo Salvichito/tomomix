@@ -46,68 +46,89 @@ object Settings {
     private val _changes = MutableStateFlow(0)
     /** Bumps on every change, so screens can recompose. */
     val changes: StateFlow<Int> = _changes.asStateFlow()
-    private fun bump() { _changes.value++ }
+    /**
+     * The same counter as Compose state: every getter reads it, so any
+     * composable showing a setting redraws when that setting changes, even
+     * inside a list whose rows Compose would otherwise skip.
+     */
+    private val version = androidx.compose.runtime.mutableIntStateOf(0)
+    private fun bump() { _changes.value++; version.intValue++ }
+    private fun <T> tracked(read: () -> T): T { version.intValue; return read() }
 
     var volume: Float
-        get() = prefs.getFloat("volume", 0.6f).coerceIn(0f, 1f)
+        get() = tracked { prefs.getFloat("volume", 0.6f).coerceIn(0f, 1f) }
         set(v) { prefs.edit { putFloat("volume", v.coerceIn(0f, 1f)) }; bump() }
 
     var haptics: Boolean
-        get() = prefs.getBoolean("haptics", true)
+        get() = tracked { prefs.getBoolean("haptics", true) }
         set(v) { prefs.edit { putBoolean("haptics", v) }; bump() }
 
     var catchUpCapHours: Double
-        get() = prefs.getFloat("catchUpCapHours", 24f).toDouble().takeIf { it in catchUpCapOptions } ?: 24.0
+        get() = tracked { prefs.getFloat("catchUpCapHours", 24f).toDouble().takeIf { it in catchUpCapOptions } ?: 24.0 }
         set(v) { prefs.edit { putFloat("catchUpCapHours", v.toFloat()) }; bump() }
 
     /** "system", "light" or "dark". */
     var appearance: String
-        get() = prefs.getString("appearance", "system") ?: "system"
+        get() = tracked { prefs.getString("appearance", "system") ?: "system" }
         set(v) { prefs.edit { putString("appearance", v) }; bump() }
 
     var sharpPixels: Boolean
-        get() = prefs.getBoolean("sharpPixels", true)
+        get() = tracked { prefs.getBoolean("sharpPixels", true) }
         set(v) { prefs.edit { putBoolean("sharpPixels", v) }; bump() }
+
+    /** Scanlines and a glass sheen over the colour screens (iOS: on by default). */
+    var lcdEffect: Boolean
+        get() = tracked { prefs.getBoolean("lcdEffect", true) }
+        set(v) { prefs.edit { putBoolean("lcdEffect", v) }; bump() }
+
+    /** Tomomix: big pixels and scan lines, like an old screen. */
+    var tomoRetro: Boolean
+        get() = tracked { prefs.getBoolean("tomomix.retroScreen", false) }
+        set(v) { prefs.edit { putBoolean("tomomix.retroScreen", v) }; bump() }
+
+    /** Tomomix: drawings look cut out of paper, with soft shadows. */
+    var tomoPaper: Boolean
+        get() = tracked { prefs.getBoolean("tomomix.paperCut", true) }
+        set(v) { prefs.edit { putBoolean("tomomix.paperCut", v) }; bump() }
 
     /** Mute while the phone's ringer is on silent or vibrate. */
     var respectSilentMode: Boolean
-        get() = prefs.getBoolean("respectSilent", true)
+        get() = tracked { prefs.getBoolean("respectSilent", true) }
         set(v) { prefs.edit { putBoolean("respectSilent", v) }; bump() }
 
     /** Ask other apps' music to pause while a Tama makes sound. */
     var pauseOtherAudio: Boolean
-        get() = prefs.getBoolean("pauseOtherAudio", false)
+        get() = tracked { prefs.getBoolean("pauseOtherAudio", false) }
         set(v) { prefs.edit { putBoolean("pauseOtherAudio", v) }; bump() }
 
     var callNotifications: Boolean
-        get() = prefs.getBoolean("callNotifications", true)
+        get() = tracked { prefs.getBoolean("callNotifications", true) }
         set(v) { prefs.edit { putBoolean("callNotifications", v) }; bump() }
 
     var remindersEnabled: Boolean
-        get() = prefs.getBoolean("reminders", false)
+        get() = tracked { prefs.getBoolean("reminders", false) }
         set(v) { prefs.edit { putBoolean("reminders", v) }; bump() }
 
     var reminderIntervalHours: Double
-        get() = prefs.getFloat("reminderHours", 8f).toDouble().takeIf { it in reminderIntervalOptions } ?: 8.0
+        get() = tracked { prefs.getFloat("reminderHours", 8f).toDouble().takeIf { it in reminderIntervalOptions } ?: 8.0 }
         set(v) { prefs.edit { putFloat("reminderHours", v.toFloat()) }; bump() }
 
     /** Test builds only, until Google Play billing exists. */
     var premiumOverride: Boolean
-        get() = prefs.getBoolean("premiumOverride", true)
+        get() = tracked { prefs.getBoolean("premiumOverride", true) }
         set(v) { prefs.edit { putBoolean("premiumOverride", v) }; bump() }
 
     var ownerName: String
-        get() = prefs.getString("ownerName", "") ?: ""
+        get() = tracked { prefs.getString("ownerName", "") ?: "" }
         set(v) { prefs.edit { putString("ownerName", v) }; bump() }
 
-    fun speed(d: TamaDevice): Int = prefs.getInt("speed.${d.id}", 1).takeIf { it in speedLadder } ?: 1
+    fun speed(d: TamaDevice): Int = tracked { prefs.getInt("speed.${d.id}", 1).takeIf { it in speedLadder } ?: 1 }
     fun setSpeed(d: TamaDevice, v: Int) { prefs.edit { putInt("speed.${d.id}", v) }; bump() }
 
-    fun stayAwake(d: TamaDevice): Boolean = prefs.getBoolean("stayAwake.${d.id}", true)
+    fun stayAwake(d: TamaDevice): Boolean = tracked { prefs.getBoolean("stayAwake.${d.id}", true) }
     fun setStayAwake(d: TamaDevice, v: Boolean) { prefs.edit { putBoolean("stayAwake.${d.id}", v) }; bump() }
 
-    fun theme(d: TamaDevice): AppTheme =
-        prefs.getString("theme.${d.id}", null)?.let { AppTheme.fromId(it) } ?: AppTheme.defaultFor(d)
+    fun theme(d: TamaDevice): AppTheme = tracked { prefs.getString("theme.${d.id}", null)?.let { AppTheme.fromId(it) } ?: AppTheme.defaultFor(d) }
     fun setTheme(d: TamaDevice, t: AppTheme) { prefs.edit { putString("theme.${d.id}", t.id) }; bump() }
 
     // --- per-device bookkeeping (not user-facing settings) ---

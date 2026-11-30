@@ -50,8 +50,14 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(EXTRA_DEVICE)?.let { Gallery.select(it) }
         // Only the page on screen runs, and only while the app is in front.
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = Gallery.setForeground(true)
-            override fun onStop(owner: LifecycleOwner) = Gallery.setForeground(false)
+            override fun onStart(owner: LifecycleOwner) {
+                Gallery.setForeground(true)
+                com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                Gallery.setForeground(false)
+                com.fluorescente.tomomix.core.ReminderWorker.scheduleIfEnabled(this@MainActivity)
+            }
         })
 
         setContent {

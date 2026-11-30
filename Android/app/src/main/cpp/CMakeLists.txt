@@ -35,5 +35,5 @@ file(GLOB J2ME_SRC CONFIGURE_DEPENDS ${PKG}/J2MECore/Sources/CJ2ME/*.c)
 add_library(j2me STATIC ${J2ME_SRC})
 target_include_directories(j2me PUBLIC ${PKG}/J2MECore/Sources/CJ2ME/include PRIVATE ${PKG}/J2MECore/Sources/CJ2ME)
 
-add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c call_detect.c)
+add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c call_detect.c dlc_jni.c)
 target_link_libraries(tomomix ctama tamalib t7 t18 v3 j2me aaudio log m z)

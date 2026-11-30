@@ -314,6 +314,7 @@ JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
     Eng *e = H(h);
     FN(nReleaseCore)(env, self, h);
     if (e->jvm_obj) (*env)->DeleteGlobalRef(env, (jobject)e->jvm_obj);
+    free(e->req_fig);
     free(e->port);
     free(e);
 }
@@ -321,6 +322,22 @@ JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
 JNIEXPORT void JNICALL FN(nButton)(JNIEnv *env, jobject self, jlong h, jint b, jboolean down) {
     Eng *e = H(h);
     if (down) input_press(&e->input, b); else input_release(&e->input, b);
+}
+
+/* Gotchi Figure: plug in (bytes) or unplug (null). See Eng.req_fig. */
+JNIEXPORT void JNICALL FN(nSetFigure)(JNIEnv *env, jobject self, jlong h, jbyteArray bytes) {
+    Eng *e = H(h);
+    uint8_t *copy = NULL;
+    uint32_t n = 0;
+    if (bytes) {
+        n = (uint32_t)(*env)->GetArrayLength(env, bytes);
+        copy = malloc(n ? n : 1);
+        (*env)->GetByteArrayRegion(env, bytes, 0, (jsize)n, (jbyte *)copy);
+    }
+    pthread_mutex_lock(&e->req_lock);
+    free(e->req_fig);
+    e->req_fig = copy; e->req_fig_len = n; e->req_fig_set = true;
+    pthread_mutex_unlock(&e->req_lock);
 }
 
 JNIEXPORT void JNICALL FN(nSetFastForward)(JNIEnv *env, jobject self, jlong h, jboolean on) {
