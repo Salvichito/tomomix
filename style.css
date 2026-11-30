@@ -75,6 +75,7 @@ img { max-width: 100%; display: block; }
   font-weight: 700; padding: 12px 20px; border-radius: 999px; text-decoration: none;
   box-shadow: 0 4px 14px rgba(0,0,0,0.15);
 }
+.badges { display: flex; flex-wrap: wrap; gap: 10px; }
 .note { font-size: 14px; opacity: 0.85; margin-top: 12px; }
 .phone {
   border-radius: 34px; overflow: hidden;
