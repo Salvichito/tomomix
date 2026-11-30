@@ -61,18 +61,18 @@ final class J2MEPlayViewModel: SaveBackupHost {
               let url = WidgetSharedState.latestFramePath(for: selectedDevice),
               let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(src, 0, nil),
-              image.width == J2MEScreen.width, image.height == J2MEScreen.height else { return }
-        screen = J2MEScreen(image: image, cropped: Self.deviceShowing(image), seq: 0)
+              let layout = J2MELayout.forImage(image) else { return }
+        screen = J2MEScreen(image: image, cropped: Self.deviceShowing(image, layout: layout), seq: 0, layout: layout)
     }
 
-    private static func deviceShowing(_ image: CGImage) -> Bool {
-        var px = [UInt32](repeating: 0, count: J2MEScreen.width * J2MEScreen.height)
-        guard let ctx = CGContext(data: &px, width: J2MEScreen.width, height: J2MEScreen.height, bitsPerComponent: 8,
-                                  bytesPerRow: J2MEScreen.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+    private static func deviceShowing(_ image: CGImage, layout: J2MELayout) -> Bool {
+        var px = [UInt32](repeating: 0, count: layout.width * layout.height)
+        guard let ctx = CGContext(data: &px, width: layout.width, height: layout.height, bitsPerComponent: 8,
+                                  bytesPerRow: layout.width * 4, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
         else { return false }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: J2MEScreen.width, height: J2MEScreen.height))
-        return J2MEEngine.deviceShowing(px)
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: layout.width, height: layout.height))
+        return layout.deviceShowing(px)
     }
 
     private func startEngine() {
@@ -91,11 +91,16 @@ final class J2MEPlayViewModel: SaveBackupHost {
             let save = try? Data(contentsOf: paths.j2meSavePath)
             await MainActor.run {
                 guard let self, self.startGeneration == generation else { if held { gate.release() }; return }
+                // The spinner stays up until the first picture: with the
+                // intro skipped, that's the pet, a fraction of a second on.
                 let newEngine = J2MEEngine(onFrame: { [weak self] screen in
-                    self?.screen = screen
-                    self?.publishWidgetFrameIfDue()
+                    guard let self, self.startGeneration == generation else { return }
+                    self.screen = screen
+                    self.isLoading = false
+                    self.publishWidgetFrameIfDue()
                 })
-                if let why = newEngine.start(jar: jar, save: save) {
+                let skipIntro = device.id == "tamagotchi-monster"
+                if let why = newEngine.start(jar: jar, save: save, skipIntro: skipIntro) {
                     if held { gate.release() }
                     self.errorMessage = why
                     self.isLoading = false
@@ -104,7 +109,6 @@ final class J2MEPlayViewModel: SaveBackupHost {
                 self.holdsGate = held
                 self.engine = newEngine
                 self.errorMessage = nil
-                self.isLoading = false
             }
         }
     }
@@ -117,7 +121,7 @@ final class J2MEPlayViewModel: SaveBackupHost {
         publishWidgetFrame()
         let paths = SavePaths(device: selectedDevice)
         try? paths.ensureDirectoriesExist()
-        if let data = engine.save() { try? data.write(to: paths.j2meSavePath, options: .atomic) }
+        if let data = engine.close() { try? data.write(to: paths.j2meSavePath, options: .atomic) }
         engine.release()
         paths.makeBackup(reason: .automatic)
         self.engine = nil

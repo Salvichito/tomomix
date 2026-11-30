@@ -175,6 +175,8 @@ void j2me_run(int64_t now_ms) {
     if (vm->allocs_since_gc > 20000) vm_gc();
 }
 
+int64_t j2me_now(void) { return vm ? vm->now_ms : 0; }
+
 void j2me_key(int code, bool down) {
     if (nkeys < 64) { keys[nkeys].code = code; keys[nkeys].down = down; nkeys++; }
 }
@@ -197,6 +199,9 @@ bool j2me_sound_busy(void) { return j2me_midi_busy(); }
 int j2me_take_vibrate(void) { if (!vm) return 0; int v = vm->vibrate_ms; vm->vibrate_ms = 0; return v; }
 bool j2me_exited(void) { return vm && vm->destroyed; }
 void j2me_pause(void) { if (vm) call_void(vm->midlet, "pauseApp", "()V", 0, false); }
+/* destroyApp(true): the game's "closing now" hook, where games write their
+ * save. Call it before j2me_save() when stopping. */
+void j2me_destroy(void) { if (vm && !vm->destroyed) call_void(vm->midlet, "destroyApp", "(Z)V", 1, true); }
 void j2me_resume(void) { if (vm) call_void(vm->midlet, "startApp", "()V", 0, false); }
 const char *j2me_error(void) { return vm ? vm->error : "not started"; }
 uint64_t j2me_instructions(void) { return vm_steps; }

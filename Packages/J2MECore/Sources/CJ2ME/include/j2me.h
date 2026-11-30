@@ -28,6 +28,7 @@ bool j2me_running(void);
 /* Runs the game's threads up to the wall-clock time `now_ms` (epoch ms;
  * the game reads it as System.currentTimeMillis), then repaints if asked. */
 void j2me_run(int64_t now_ms);
+int64_t j2me_now(void);         /* the game's clock: the latest now_ms run */
 
 void j2me_key(int code, bool down);
 
@@ -49,9 +50,24 @@ int j2me_take_vibrate(void);   /* ms the game asked to vibrate since last call *
 bool j2me_exited(void);         /* the game called notifyDestroyed */
 void j2me_pause(void);          /* pauseApp */
 void j2me_resume(void);         /* startApp again */
+void j2me_destroy(void);        /* destroyApp(true): the game saves; call before j2me_save */
 const char *j2me_error(void);
 /* A manifest value (e.g. "MIDlet-Name") of a .jar, without starting it.
  * Returns its length, or -1 if the bytes aren't a phone game. */
 int j2me_manifest_value(const uint8_t *jar, uint32_t len, const char *key, char *out, int cap);
 uint64_t j2me_instructions(void);
+
+/* Tamagotchi Monster only (intro_monster.c). Two builds exist: 240x320
+ * (5 languages) and Nokia Series 40 at 128x128 (English only).
+ * j2me_tm_layout: the build's screen size and where its device's LCD sits
+ * in it: out = {width, height, lcd x, lcd y, lcd w, lcd h}; false if the
+ * jar isn't this game. Start the VM at that size.
+ * j2me_tm_skip_intro: plays the start-up screens (language menu, sound
+ * prompt, logo, title, loading) unseen, running game time from the VM's
+ * clock up to limit_ms; language 0-4 = en es fr de it, the menu's order
+ * (only asked on a first start), or -1 for the build without the menu.
+ * True once the pet's device is on screen. */
+bool j2me_tm_layout(const uint8_t *jar, uint32_t len, int out[6]);
+bool j2me_tm_skip_intro(int64_t limit_ms, int language);
+bool j2me_tm_device_showing(void);
 #endif

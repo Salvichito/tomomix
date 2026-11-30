@@ -105,9 +105,11 @@ struct FirmwareImportView: View {
             return
         }
         // Size narrows it down; the file's contents usually settle it (see
-        // DeviceDetector). Only read the file when size alone isn't enough.
+        // DeviceDetector). Only read the file when size alone isn't enough:
+        // several sizes match, or none does (a phone game's .jar has no
+        // fixed size and is told by its manifest).
         let sizeMatches = DeviceDetector.candidates(forFileSize: size, in: devices)
-        let rom = sizeMatches.count > 1 ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
+        let rom = sizeMatches.count != 1 ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
         let detection = DeviceDetector.detect(size: size, rom: rom, in: devices)
         let candidates = detection.candidates
         errorMessage = nil

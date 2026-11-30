@@ -49,7 +49,7 @@ struct J2MEPageView: View {
 }
 
 /// The game's screen: just the virtual device's LCD (square) while it's
-/// showing, otherwise the whole 240x320 phone screen, fitted.
+/// showing, otherwise the whole phone screen (240x320 or 128x128), fitted.
 struct J2MEScreenView: View {
     let screen: J2MEScreen?
     let onSoftKey: (Bool) -> Void
@@ -69,11 +69,13 @@ struct J2MEScreenView: View {
                 }
             }
             .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * LCDView.cornerRadiusRatio, style: .continuous))
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { p in
                 guard let screen, !screen.cropped else { onTapElsewhere(); return }
-                let w = side * 240 / 320
-                let x = (p.x - (side - w) / 2) / w, y = p.y / side
+                let aspect = CGFloat(screen.layout.width) / CGFloat(screen.layout.height)
+                let w = side * min(1, aspect), h = side * min(1, 1 / aspect)
+                let x = (p.x - (side - w) / 2) / w, y = (p.y - (side - h) / 2) / h
                 if y > 0.88 && (0...0.3).contains(x) { onSoftKey(true) }
                 else if y > 0.88 && (0.7...1).contains(x) { onSoftKey(false) }
                 else { onTapElsewhere() }
