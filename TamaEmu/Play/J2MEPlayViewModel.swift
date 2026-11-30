@@ -89,28 +89,35 @@ final class J2MEPlayViewModel: SaveBackupHost {
         Task.detached(priority: .userInitiated) { [weak self] in
             let held = gate.acquire(timeout: 15)
             let save = try? Data(contentsOf: paths.j2meSavePath)
-            await MainActor.run {
-                guard let self, self.startGeneration == generation else { if held { gate.release() }; return }
-                // The spinner stays up until the first picture: with the
-                // intro skipped, that's the pet, a fraction of a second on.
-                let newEngine = J2MEEngine(onFrame: { [weak self] screen in
-                    guard let self, self.startGeneration == generation else { return }
-                    self.screen = screen
-                    self.isLoading = false
-                    self.publishWidgetFrameIfDue()
-                })
-                let skipIntro = device.id == "tamagotchi-monster"
-                if let why = newEngine.start(jar: jar, save: save, skipIntro: skipIntro) {
-                    if held { gate.release() }
-                    self.errorMessage = why
-                    self.isLoading = false
-                    return
-                }
-                self.holdsGate = held
-                self.engine = newEngine
-                self.errorMessage = nil
-            }
+            guard let self else { if held { gate.release() }; return }
+            await self.finishStart(device: device, jar: jar, save: save,
+                                   generation: generation, gate: gate, held: held)
         }
+    }
+
+    /// Second half of `startEngine`, back on the main actor once the gate
+    /// and save file have been read off the main thread.
+    private func finishStart(device: TamaDevice, jar: Data, save: Data?,
+                             generation: Int, gate: EngineGate, held: Bool) {
+        guard startGeneration == generation else { if held { gate.release() }; return }
+        // The spinner stays up until the first picture: with the
+        // intro skipped, that's the pet, a fraction of a second on.
+        let newEngine = J2MEEngine(onFrame: { [weak self] screen in
+            guard let self, self.startGeneration == generation else { return }
+            self.screen = screen
+            self.isLoading = false
+            self.publishWidgetFrameIfDue()
+        })
+        let skipIntro = device.id == "tamagotchi-monster"
+        if let why = newEngine.start(jar: jar, save: save, skipIntro: skipIntro) {
+            if held { gate.release() }
+            errorMessage = why
+            isLoading = false
+            return
+        }
+        holdsGate = held
+        engine = newEngine
+        errorMessage = nil
     }
 
     func stopEngine() {
