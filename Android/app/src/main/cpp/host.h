@@ -54,6 +54,10 @@ struct Eng {
     uint8_t req_name[32];
     int req_name_len;              /* 0 none */
     int req_name_kind;             /* 0 owner, 1 pet (V3) */
+    /* Meets/On marriage (marry_jni.c): 0 none, -1 cancel, else IOS_T18_MM_FROM_* + 1 */
+    int req_mm;
+    int req_mm_ids[4], req_mm_pal[4];
+    int req_mm_sex, req_mm_english, req_mm_dna, req_mm_seed;
     /* Gotchi Figure (Tama-Go): a plug/unplug waiting for the core. Set
      * before boot, boot plugs it in at once; set while live, the next
      * frame unplugs and plugs the new one in a moment later. */

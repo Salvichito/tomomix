@@ -20,7 +20,11 @@ let package = Package(
                 //   it has already seen (same results, instruction by instruction).
                 // - T18_BL_STRICT: the screen light only comes from the timer's
                 //   PWM output, so the minute wake-ups don't flash the screen.
+                // - T18_LINK: the toy's infrared port (visits between two
+                //   Meets/On) goes through ios_t18_link_give/_take, for
+                //   Connect Nearby / Game Center. Off-link it drops the light.
                 .define("T18_RADIO"),
+                .define("T18_LINK"),
                 .define("T18_IDLE_MEMO"),
                 .define("T18_BL_STRICT"),
                 .unsafeFlags(["-O3", "-fno-strict-aliasing", "-Wno-macro-redefined"])

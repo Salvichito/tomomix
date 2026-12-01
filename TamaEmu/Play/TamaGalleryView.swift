@@ -27,6 +27,7 @@ struct TamaGalleryView: View {
     /// Same, for a friend far away (Game Center).
     @State private var onlineLink = OnlineLinkSession()
     @State private var showingNearbyLink = false
+    @State private var showingMarriage = false
     @State private var showingNewStarConfirm = false
 
     /// First Tama is always free; anything past that needs Premium.
@@ -453,6 +454,12 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton
+            nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
+            Button {
+                showingMarriage = true
+            } label: {
+                Label("Marriage…", systemImage: "heart")
+            }
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
@@ -730,6 +737,11 @@ struct TamaGalleryView: View {
                         ? "Up to 4 digits (max 9999). This replaces the current total."
                         : "Up to 5 digits (max 99999). This replaces the current total.")
                 }
+                .sheet(isPresented: $showingMarriage) {
+                    if let device = selectedDevice, device.family == .t18 {
+                        MarriageView(viewModel: gallery.t18ViewModel(for: device))
+                    }
+                }
                 .sheet(isPresented: $showingNearbyLink) {
                     if let device = selectedDevice {
                         NearbyLinkView(session: nearbyLink, online: onlineLink, device: device) { linkedDevice, port, peerName in
@@ -737,6 +749,8 @@ struct TamaGalleryView: View {
                                 gallery.t7ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             } else if linkedDevice.family == .v3 {
                                 gallery.v3ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
+                            } else if linkedDevice.family == .t18 {
+                                gallery.t18ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             } else {
                                 gallery.viewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             }

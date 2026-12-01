@@ -15,6 +15,15 @@ public struct DownloadSlot: Identifiable, Hashable, Sendable {
 
     public var id: String { "\(kind)-\(index)" }
 
+    public init(kind: Int, index: Int, isOccupied: Bool, name: String, englishName: String?, itemID: String) {
+        self.kind = kind
+        self.index = index
+        self.isOccupied = isOccupied
+        self.name = name
+        self.englishName = englishName
+        self.itemID = itemID
+    }
+
     public var displayName: String {
         if let englishName, !englishName.isEmpty { return englishName }
         if !name.isEmpty { return name }
@@ -31,6 +40,12 @@ public struct DownloadCategory: Identifiable, Hashable, Sendable {
 
     public var id: Int { kind }
     public var usedCount: Int { slots.filter(\.isOccupied).count }
+
+    public init(kind: Int, label: String, slots: [DownloadSlot]) {
+        self.kind = kind
+        self.label = label
+        self.slots = slots
+    }
 }
 
 /// What happened to one file handed to `DownloadStore.install`.

@@ -72,8 +72,16 @@ final class NearbyLinkSession: NSObject {
     /// The regular and the Hexagontchi Plus Color are the same toy in
     /// different shells.
     private static func family(of deviceID: String) -> String {
-        deviceID == "plus-color-hexa" ? "plus-color" : deviceID
+        if isMeetsOn(deviceID) { return "meets-on" }
+        return deviceID == "plus-color-hexa" ? "plus-color" : deviceID
     }
+
+    /// Every Meets and On edition talks to every other (same TG18
+    /// firmware family, same infrared protocol).
+    nonisolated static func isMeetsOn(_ deviceID: String) -> Bool {
+        meetsOnIDs.contains(deviceID)
+    }
+    nonisolated private static let meetsOnIDs = Set(DeviceCatalog.all().filter { $0.family == .t18 }.map(\.id))
 
     /// Every pairing that has actually been seen to complete an exchange
     /// between two emulated Tamas. A set of one means "with its own kind".
@@ -107,6 +115,10 @@ final class NearbyLinkSession: NSObject {
         ["id-melody"],
         ["id-melody", "id"],
         ["id-melody", "idl"],
+        // Meets / On, any edition with any (2026-11-30, headless, EN On
+        // Fairy with EN On Magic, through LinkPort with a simulated
+        // network): a PLAYDATE completes, the guest visits and goes home.
+        ["meets-on"],
     ]
 
     /// Bonjour service name; also listed in Info.plist (NSBonjourServices),

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -104,6 +105,8 @@ fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: ()
     if (reorder) ReorderSheet { reorder = false }
     var figureFor by remember { mutableStateOf<TamaController?>(null) }
     figureFor?.let { FigureSheet(it) { figureFor = null } }
+    var marriageFor by remember { mutableStateOf<TamaController?>(null) }
+    marriageFor?.let { MarriageSheet(it) { marriageFor = null } }
 
     // Pager <-> selected Tama.
     LaunchedEffect(pager, owned) {
@@ -166,7 +169,8 @@ fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: ()
                                 snackbar.showSnackbar(if (ok) "Picture saved to Photos" else "Couldn't save the picture")
                             }
                         },
-                        onRecord = { onRecord(controller) }, onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController })
+                        onRecord = { onRecord(controller) }, onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
+                        onMarriage = { marriageFor = controller as? TamaController })
                 }
             },
         ) { pad ->
@@ -198,6 +202,7 @@ private fun PageDots(count: Int, current: Int) {
 private fun OverflowMenu(
     device: TamaDevice, c: PageController, paused: Boolean, onImport: () -> Unit, onAddTomomix: () -> Unit,
     onLink: () -> Unit, onPicture: () -> Unit, onRecord: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
+    onMarriage: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -225,6 +230,10 @@ private fun OverflowMenu(
             if (c is TamaController && device.family == Family.J2ME && !paused) DropdownMenuItem(
                 text = { Text("Game Menu") }, leadingIcon = { Icon(Icons.Rounded.MoreHoriz, null) },
                 onClick = { open = false; c.tapKey(3) },
+            )
+            if (c is TamaController && device.family == Family.T18) DropdownMenuItem(
+                text = { Text("Marriage…") }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null) },
+                onClick = { open = false; onMarriage() },
             )
             if (c is TamaController && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
                 text = { Text("Connect Nearby") }, leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
@@ -291,6 +300,10 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
                     is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) })
                     is TamaController -> ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
                         buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.id) else listOf(0, 1, 2))
+                }
+                if (c is TamaController) {
+                    val marriage by c.marriage.collectAsState()
+                    marriage?.let { Spacer(Modifier.height(10.dp)); MarriageBanner(c, it) }
                 }
                 state.linkPeer?.let {
                     Spacer(Modifier.height(10.dp))

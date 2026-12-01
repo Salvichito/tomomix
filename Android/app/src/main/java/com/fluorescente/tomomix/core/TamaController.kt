@@ -342,9 +342,50 @@ class TamaController(override val device: TamaDevice) : PageController {
         _state.update { it.copy() }
     }
 
+    // --- Marriage (Meets/On, MyMeets parts; port of the iOS T18PlayViewModel marriage) ---
+
+    /** Where a marriage stands: [state] is the core's IOS_T18_MM_* value (1 wait visit .. 7 done, 8 failed). */
+    data class Marriage(val state: Int, val progress: Int = 0, val bringHomeOnly: Boolean = false)
+    private val _marriage = MutableStateFlow<Marriage?>(null)
+    val marriage: StateFlow<Marriage?> = _marriage.asStateFlow()
+    private var lastMarriage: IntArray? = null   // ids, pals, sex, english, dna
+    private var marriagePoll: kotlinx.coroutines.Job? = null
+
+    val canMarry: Boolean get() = engine != null && !_state.value.paused
+    /** The game's growth stage (4 = adult), or null if it isn't running. */
+    fun tamaStage(): Int? = engine?.mmStatus()?.get(3)
+
+    /** from: 0 visit first, 1 the Tama is already away (marry it), 2 just bring it home. */
+    fun beginMarriage(ids: List<Int>, pals: List<Int>, sex: Int, english: Boolean, dna: Int, from: Int = 0): Boolean {
+        val e = engine ?: return false
+        if (!e.mmBegin(ids.toIntArray(), pals.toIntArray(), sex, english, dna, from, kotlin.random.Random.nextInt())) return false
+        lastMarriage = (ids + pals + listOf(sex, if (english) 1 else 0, dna)).toIntArray()
+        _marriage.value = Marriage(state = if (from == 0) 1 else 4, bringHomeOnly = from == 2)
+        marriagePoll?.cancel()
+        marriagePoll = scope.launch {
+            while (_marriage.value != null) {
+                kotlinx.coroutines.delay(250)
+                val st = engine?.mmStatus() ?: break
+                val cur = _marriage.value ?: break
+                if (st[0] in 1..8 && (st[0] != cur.state || st[1] / 5 != cur.progress / 5)) _marriage.value = cur.copy(state = st[0], progress = st[1])
+                if (st[0] == 7 || st[0] == 8) break
+            }
+        }
+        return true
+    }
+
+    fun retryMarriage(bringHomeOnly: Boolean) {
+        val m = lastMarriage ?: run { _marriage.value = null; return }
+        beginMarriage(m.slice(0..3), m.slice(4..7), m[8], m[9] == 1, m[10], if (bringHomeOnly) 2 else 1)
+    }
+
+    fun cancelMarriage() { engine?.mmCancel(); marriagePoll?.cancel(); _marriage.value = null }
+    fun dismissMarriage() { marriagePoll?.cancel(); _marriage.value = null }
+
     // --- Downloads (colour Tamas) ---
 
-    val supportsDownloads: Boolean get() = device.family == Family.CTAMA && Downloads.supported(device.id)
+    val supportsDownloads: Boolean get() =
+        device.family == Family.T18 || (device.family == Family.CTAMA && Downloads.supported(device.id))
 
     /**
      * Runs [body] on this Tama's saved core, booted off-screen with the live
@@ -371,7 +412,9 @@ class TamaController(override val device: TamaDevice) : PageController {
 
     fun installDownloads(files: List<File>, done: (List<Downloads.Result>) -> Unit) = withCore({ e ->
         Backups.make(device.id, SaveBackup.Reason.BEFORE_DOWNLOADS)
-        val results = files.map { Downloads.parseResult(it.name, e.dlcInstall(it.path)) }
+        // Meets/On item packs come as .zip: each file in it is tried on its own.
+        val picked = if (device.family == Family.T18) files.flatMap { Downloads.unzipIfZip(it) } else files
+        val results = picked.map { Downloads.parseResult(it.name, e.dlcInstall(it.path)) }
         results to results.any { it.failure == null }
     }, emptyList(), done)
 

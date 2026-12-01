@@ -30,4 +30,10 @@ Added for this port (not upstream source):
   8 MB guest flash with a record of which 4 KB sectors the game wrote, the 128 KB guest
   SRAM), the Param-block search (same as Paramix Studio's `t18Param`), save/load of the
   session and of the game's own flash save, and a 1 ms sound timeline rendered as a
-  square wave.
+  square wave. Also the platform side of upstream's `T18_LINK` switch (the infrared
+  bytes of a visit, for Connect) and downloads: MyMeets "TAMAGO" records written into
+  the game's save, following the layout in Paramix Studio's `t18ItemAdd` (`src/emu.js`).
+- `ios_t18_marry.c` — marriages the way MyMeets (by Bolter) does them: the player's own MyMeets
+  character part files read and drawn, the partner package built, and the phone side of the
+  toy's Bluetooth (visit, marriage, way home) driving the emulated module. Written from what
+  MyMeets 2.3.7 does; no MyMeets code or files are included.

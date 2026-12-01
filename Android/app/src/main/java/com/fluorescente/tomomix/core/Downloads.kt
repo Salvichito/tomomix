@@ -17,6 +17,29 @@ object Downloads {
 
     fun supported(id: String) = runCatching { NativeEngine.nDlcSupported(id) }.getOrDefault(false)
 
+    /** The files inside a .zip (to a folder next to it), or the file itself. */
+    fun unzipIfZip(file: java.io.File): List<java.io.File> {
+        val head = runCatching { file.inputStream().use { it.readNBytes(4) } }.getOrNull() ?: return listOf(file)
+        if (!(head.size == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 3.toByte() && head[3] == 4.toByte())) return listOf(file)
+        val dir = java.io.File(file.parentFile, file.name + ".unzipped").apply { deleteRecursively(); mkdirs() }
+        val out = mutableListOf<java.io.File>()
+        runCatching {
+            java.util.zip.ZipInputStream(file.inputStream()).use { zip ->
+                var entry = zip.nextEntry
+                var n = 0
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        val f = java.io.File(dir, "${n++}_" + entry.name.substringAfterLast('/'))
+                        f.outputStream().use { zip.copyTo(it) }
+                        out += f
+                    }
+                    entry = zip.nextEntry
+                }
+            }
+        }
+        return out.ifEmpty { listOf(file) }
+    }
+
     private const val FS = '\u001f'
     private const val RS = '\u001e'
 
@@ -49,6 +72,8 @@ object Downloads {
         "MAC mismatch" in error -> "This download file is damaged."
         "no route" in error -> "This download isn't made for this Tama."
         "cannot open" in error || "short read" in error -> "The file couldn't be read."
+        "set up first" in error -> "Set up this Tama first (name, birthday), then add items."
+        "cannot read" in error -> "This item couldn't be read."
         else -> error.replaceFirstChar { it.uppercase() }
     }
 }

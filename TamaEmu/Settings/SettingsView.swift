@@ -339,6 +339,11 @@ struct SettingsView: View {
                     DownloadsView(device: device, viewModel: colorViewModel)
                 }
             }
+            if case .t18(let vm) = target {
+                NavigationLink("Downloads") {
+                    DownloadsView(device: device, viewModel: vm)
+                }
+            }
         } header: {
             Text(deviceName)
         } footer: {

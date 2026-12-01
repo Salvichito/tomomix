@@ -73,6 +73,14 @@ final class LinkPort: @unchecked Sendable {
     /// Three frames suits every model but the Connection V3, which gives
     /// up when an answer is 4 frames late (measured headless 2026-11-28:
     /// 3 frames of delay completes a game, 4 doesn't), so it gets 2.
+    ///
+    /// The Meets/On is far stricter (an answer more than ~25 ms late
+    /// fails) yet works with 3: one side starts and the other only
+    /// answers, so the frames pair up one to one and each answer arrives
+    /// the very next frame whatever the window. Measured 2026-11-30 with
+    /// this class between two cores: a playdate completes at 15, 50 and
+    /// 200 ms one-way delay with window 3; with 1, every frame waits a
+    /// full round trip, and at 200 ms that passes the 500 ms give-up.
     static func window(for deviceID: String) -> UInt32 {
         deviceID == "connection-v3" ? 2 : 3
     }

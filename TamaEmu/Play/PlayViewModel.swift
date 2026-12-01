@@ -12,7 +12,7 @@ import TamaCore
 /// selected.
 @MainActor
 @Observable
-final class PlayViewModel: SaveBackupHost {
+final class PlayViewModel: SaveBackupHost, DownloadsHost {
     let selectedDevice: TamaDevice
     private(set) var lcdImage: CGImage?
     /// The screen's ambient glow color, recomputed only when `lcdImage`
@@ -362,6 +362,10 @@ final class PlayViewModel: SaveBackupHost {
     /// have to restart, which needs it loaded -- not paused, not still
     /// loading.
     var canChangeDownloads: Bool { engine != nil }
+
+    var downloadFilesHint: String {
+        "Choose download files (.jpg or .bin) made for the \(selectedDevice.title). For a set that comes in several parts, select all the parts together. \(selectedDevice.title) is backed up first."
+    }
 
     /// Every download slot on this Tama and what's in it.
     func downloadCategories() -> [DownloadCategory] {

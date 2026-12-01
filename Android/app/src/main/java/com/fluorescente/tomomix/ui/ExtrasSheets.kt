@@ -165,7 +165,9 @@ fun DownloadsSheet(c: TamaController, onDismiss: () -> Unit) {
             item {
                 FilledTonalButton({ picker.launch(arrayOf("image/jpeg", "application/octet-stream", "*/*")) }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) { Icon(Icons.Rounded.Add, null); Text("  Add Downloads…") }
-                Text("Choose download files (.jpg or .bin) made for the $title. For a set that comes in several parts, select all the parts together. $title is backed up first.",
+                Text(if (c.device.family == com.fluorescente.tomomix.core.Family.T18)
+                        "Choose MyMeets item files (.txt, or a .zip of them) for the Meets or On. Each goes into the first free slot of its kind. $title is backed up first."
+                    else "Choose download files (.jpg or .bin) made for the $title. For a set that comes in several parts, select all the parts together. $title is backed up first.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }

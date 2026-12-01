@@ -24,7 +24,7 @@ target_compile_definitions(t7 PRIVATE T7_VIDEO_CYCLES T7_FASTRUN T7_IDLE T7_LINK
 file(GLOB T18_SRC CONFIGURE_DEPENDS ${PKG}/T18EmuCore/Sources/CT18Emu/*.c)
 add_library(t18 STATIC ${T18_SRC})
 target_include_directories(t18 PUBLIC ${PKG}/T18EmuCore/Sources/CT18Emu/include)
-target_compile_definitions(t18 PRIVATE T18_RADIO T18_IDLE_MEMO T18_BL_STRICT)
+target_compile_definitions(t18 PRIVATE T18_RADIO T18_LINK T18_IDLE_MEMO T18_BL_STRICT)
 
 file(GLOB V3_SRC CONFIGURE_DEPENDS ${PKG}/V3EmuCore/Sources/CV3Emu/*.c)
 add_library(v3 STATIC ${V3_SRC})
@@ -35,5 +35,5 @@ file(GLOB J2ME_SRC CONFIGURE_DEPENDS ${PKG}/J2MECore/Sources/CJ2ME/*.c)
 add_library(j2me STATIC ${J2ME_SRC})
 target_include_directories(j2me PUBLIC ${PKG}/J2MECore/Sources/CJ2ME/include PRIVATE ${PKG}/J2MECore/Sources/CJ2ME)
 
-add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c call_detect.c dlc_jni.c)
+add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c call_detect.c dlc_jni.c marry_jni.c)
 target_link_libraries(tomomix ctama tamalib t7 t18 v3 j2me aaudio log m z)

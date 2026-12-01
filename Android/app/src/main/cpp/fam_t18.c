@@ -10,6 +10,7 @@
 
 typedef struct {
     uint64_t frames;
+    bool link_core;   /* the core's infrared port is plugged in (ios_t18_link_enable) */
     uint8_t last_mask;
     uint32_t last_seq;
     int last_backlight;
@@ -96,11 +97,42 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
     pthread_mutex_unlock(&e->req_lock);
     if (points >= 0) ios_t18_set_points(points);
     if (nlen) ios_t18_set_owner_name(name, (uint32_t)nlen);
+    /* a marriage asked for (marry_jni.c); its steps then run inside ios_t18_run_us */
+    pthread_mutex_lock(&e->req_lock);
+    int mm = e->req_mm; e->req_mm = 0;
+    ios_t18_mm_spec spec;
+    memset(&spec, 0, sizeof spec);
+    memcpy(spec.ids, e->req_mm_ids, sizeof spec.ids); memcpy(spec.palette, e->req_mm_pal, sizeof spec.palette);
+    spec.baby_sex = (uint8_t)e->req_mm_sex; spec.english = e->req_mm_english != 0; spec.dna_type = e->req_mm_dna;
+    uint32_t seed = (uint32_t)e->req_mm_seed;
+    pthread_mutex_unlock(&e->req_lock);
+    if (mm == -1) ios_t18_mm_cancel();
+    else if (mm > 0) { ios_t18_mm_seed(seed); ios_t18_mm_begin(&spec, mm - 1); }
 
+    /* Connect (as fam_v3.c): the other Tama's infrared in before the frame, this one's out after it. Fast-forward
+     * runs no extra frame while linked: the two Tamas step one frame per frame together. */
+    if (e->link_on != t->link_core) { t->link_core = e->link_on; ios_t18_link_enable(t->link_core); }
+    if (e->link_on) {
+        pthread_mutex_lock(&e->link_lock);
+        if (e->link_in_len) { ios_t18_link_give(e->link_in, (uint32_t)e->link_in_len); e->link_in_len = 0; }
+        pthread_mutex_unlock(&e->link_lock);
+    }
     ios_t18_run_us(16667);
     t->frames++;
     e->live_secs += 1.0 / 60;
-    if (fast) {
+    {
+        uint8_t buf[512];
+        uint32_t n = ios_t18_link_take(buf, sizeof buf);
+        if (e->link_on && n) {
+            pthread_mutex_lock(&e->link_lock);
+            if (e->link_out_len + (int)n <= (int)sizeof e->link_out) {
+                memcpy(e->link_out + e->link_out_len, buf, n);
+                e->link_out_len += n;
+            }
+            pthread_mutex_unlock(&e->link_lock);
+        }
+    }
+    if (fast && !e->link_on) {
         ios_t18_run_us(16667);
         t->frames++;
         e->live_secs += 1.0 / 60;

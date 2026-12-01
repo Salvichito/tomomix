@@ -64,6 +64,130 @@ final class T18EmulatorEngine {
         stopLock.lock(); fastForward = on; stopLock.unlock()
     }
 
+    // MARK: - Work on the running core
+
+    /// Jobs the stepping thread runs between two frames (downloads read and
+    /// change the game's save while it plays, as the toy's own DOWNLOAD does).
+    private let jobLock = NSLock()
+    private var jobs: [() -> Void] = []
+
+    /// Runs `job` on the stepping thread between two frames and waits for
+    /// it (a frame or less). False if the engine isn't running or stopped
+    /// before getting to it.
+    func performBetweenFrames(_ job: @escaping () -> Void) -> Bool {
+        guard thread != nil else { return false }
+        let done = DispatchSemaphore(value: 0)
+        jobLock.lock()
+        jobs.append { job(); done.signal() }
+        jobLock.unlock()
+        return done.wait(timeout: .now() + 3) == .success
+    }
+
+    private func runJobs() {
+        jobLock.lock()
+        let pending = jobs
+        jobs.removeAll()
+        jobLock.unlock()
+        for job in pending { job() }
+    }
+
+    // MARK: - MyMeets-style marriage
+
+    /// Called on the main thread when the marriage steps (ios_t18_marry.c,
+    /// run inside the core's own stepping) change state or progress.
+    var onMarriage: ((_ state: Int32, _ progress: Int32, _ error: Int32) -> Void)?
+    private var lastMarriage: (Int32, Int32) = (0, 0)
+
+    /// Starts the steps on the running core. False if the engine isn't
+    /// running or a part is missing.
+    func beginMarriage(_ spec: ios_t18_mm_spec, from: Int32) -> Bool {
+        var spec = spec
+        var ok = false
+        _ = performBetweenFrames { ok = ios_t18_mm_begin(&spec, from) }
+        return ok
+    }
+
+    func cancelMarriage() {
+        _ = performBetweenFrames { ios_t18_mm_cancel() }
+    }
+
+    /// The game's growth stage (4 = adult), or nil if the engine isn't running.
+    func tamaStage() -> Int? {
+        var stage: Int32 = -1
+        guard performBetweenFrames({ stage = ios_t18_mm_tama_stage() }) else { return nil }
+        return Int(stage)
+    }
+
+    private func reportMarriage() {
+        let now = (ios_t18_mm_state(), ios_t18_mm_progress() / 5 * 5)
+        guard now != lastMarriage else { return }
+        lastMarriage = now
+        let error = ios_t18_mm_error()
+        let callback = onMarriage
+        DispatchQueue.main.async { callback?(now.0, now.1, error) }
+    }
+
+    // MARK: - Connecting to another Meets/On
+
+    /// Set from the main thread (T18PlayViewModel), read once per frame by
+    /// the stepping thread, as in V3EmulatorEngine.
+    private let linkLock = NSLock()
+    private var requestedLinkPort: LinkPort?
+    /// Stepping thread only.
+    private var attachedLinkPort: LinkPort?
+    private var linkEnabledInCore = false
+    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+
+    /// Wires this Tama's infrared port to `port` (nil unplugs it). Takes
+    /// effect at the next frame. Safe from any thread, also before start().
+    /// The core hands over the bytes its IrDA port sent each frame and
+    /// plays the other side's back at line rate; LinkPort keeps the two
+    /// in step: the Meets/On gives up when an answer is more than ~25 ms
+    /// late, and LinkPort's one-to-one frame pairing gets every answer to
+    /// it the next frame (see LinkPort.window(for:)).
+    func setLinkPort(_ port: LinkPort?) {
+        linkLock.lock(); requestedLinkPort = port; linkLock.unlock()
+    }
+
+    /// Before the frame's stepping. False if a stop came while waiting.
+    private func deliverLinkInput() -> Bool {
+        linkLock.lock(); let requested = requestedLinkPort; linkLock.unlock()
+        attachedLinkPort = requested
+        if (requested != nil) != linkEnabledInCore {
+            linkEnabledInCore = requested != nil
+            ios_t18_link_enable(linkEnabledInCore)
+        }
+        guard let port = attachedLinkPort else { return true }
+        let started = DispatchTime.now().uptimeNanoseconds
+        while true {
+            switch port.nextStep() {
+            case .run(let data):
+                if !data.isEmpty {
+                    data.withUnsafeBytes { raw in
+                        ios_t18_link_give(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+                    }
+                }
+                return true
+            case .wait:
+                stopLock.lock(); let stop = shouldStop; stopLock.unlock()
+                if stop { return false }
+                if DispatchTime.now().uptimeNanoseconds &- started > Self.linkWaitLimitNanos {
+                    port.giveUpWaiting()
+                    return true
+                }
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+        }
+    }
+
+    /// After the frame's stepping: what the game sent, if anything.
+    private func collectLinkOutput() {
+        var bytes = [UInt8](repeating: 0, count: 512)
+        let n = Int(ios_t18_link_take(&bytes, 512))
+        guard let port = attachedLinkPort else { return }
+        port.finishFrame(n > 0 ? Data(bytes[0..<n]) : Data())
+    }
+
     private let pointsLock = NSLock()
     private var pendingPoints: Int?
     /// Gotchi Points (the game's Param block, +0x20). Applied by the
@@ -286,13 +410,17 @@ final class T18EmulatorEngine {
             if let points { _ = ios_t18_set_points(Int32(points)) }
             if let name { _ = name.withUnsafeBufferPointer { ios_t18_set_owner_name($0.baseAddress, UInt32($0.count)) } }
 
+            runJobs()
+            if !deliverLinkInput() { break }
             ios_t18_run_us(16_667)
             liveFramesStepped += 1
-            if fast {
+            if fast && attachedLinkPort == nil {
                 ios_t18_run_us(16_667)
                 liveFramesStepped += 1
                 fastForwardExtraFrames += 1
             }
+            collectLinkOutput()
+            reportMarriage()
             audioOutput.tick(buttonsDown: mask != 0)
             // Fast-forward keeps its sound: two frames of game per frame
             // of real time, so notes play twice as quick at their pitch.
@@ -337,6 +465,27 @@ final class T18EmulatorEngine {
 }
 
 extension T18EmulatorEngine {
+    /// For a Tama that isn't running (paused): loads its save into a
+    /// throwaway core, runs `body` on it, and hands back the save as it is
+    /// afterwards. The game doesn't run a single step. Caller holds the gate.
+    static func editSavedGame<T>(
+        romData: Data, flashData: Data?, stateData: Data?, _ body: () -> T
+    ) -> (result: T, flash: Data?, state: Data?)? {
+        guard boot(romData: romData, flashData: flashData, stateData: stateData) else { return nil }
+        let result = body()
+        let flash = saveFlashNow()
+        let state = stateData == nil ? nil : saveStateNow()
+        ios_t18_stop()
+        return (result, flash, state)
+    }
+
+    /// The save as it is right now, read on the stepping thread.
+    func currentSave() -> (flash: Data?, state: Data?)? {
+        var out: (Data?, Data?)?
+        let ran = performBetweenFrames { out = (Self.saveFlashNow(), Self.saveStateNow()) }
+        return ran ? out : nil
+    }
+
     /// Advances a saved Tama by up to `backlogSeconds` of emulated time
     /// (time the app was closed) within `wallClockBudget` real seconds.
     /// Same contract as T7EmulatorEngine.catchUp. Cheap while the toy has

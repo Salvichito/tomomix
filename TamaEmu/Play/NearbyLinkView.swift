@@ -273,6 +273,12 @@ struct NearbyLinkView: View {
                 "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one.",
                 "When both screens show STANDBY, one of you presses B.",
             ]
+        case _ where NearbyLinkSession.isMeetsOn(deviceID):
+            return [
+                "Close this sheet. On both Tamas, press A until CONNECTION (the heart with waves) is lit, then press B.",
+                "Choose TAMAGOTCHI with B, then PLAYDATE, GIFT or MARRY (A moves down) with B. Both of you pick the same one.",
+                "When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both Tamas slow down until it's done.",
+            ]
         case "id", "id-melody":
             return [open, "Choose たまごっちiD, the first option, with B.", start]
         case "idl":

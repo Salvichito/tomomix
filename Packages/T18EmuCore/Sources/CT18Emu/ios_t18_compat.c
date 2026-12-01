@@ -17,6 +17,7 @@ static uint8_t g_written[SECTORS];   /* sectors the game has erased or programme
 static tg18_t *g_t;
 static int g_boost = 1;   /* CPU speed-up for live play, see ios_t18_set_cpu_boost */
 static bool s_live, s_capture;   /* sound, see below (tentative definitions) */
+static bool s_ble_on; static uint32_t s_bh, s_bt;   /* phone Bluetooth, see below */
 
 /* ---- what the core asks of the platform (t18soc.h) ---- */
 uint8_t t18_flash_rd(uint32_t a) { return g_flash[a & (IOS_T18_FLASH_SIZE - 1)]; }
@@ -62,6 +63,7 @@ static uint32_t find_param(const uint8_t *fw, uint32_t len) {
     return 0;
 }
 
+void ios_t18__mm_reset(void);   /* ios_t18_marry.c */
 bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     if (!ios_t18_is_firmware(rom, len)) return false;
     ios_t18_stop();
@@ -70,6 +72,8 @@ bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     g_t = calloc(1, tg18_struct_size());
     if (!g_flash || !t18_sram || !g_t) { ios_t18_stop(); return false; }
     s_live = s_capture = false;
+    ios_t18_link_enable(false);
+    s_ble_on = false; s_bh = s_bt = 0;
     memcpy(g_flash, rom, IOS_T18_FLASH_SIZE);
     memset(g_written, 0, sizeof g_written);
     for (int i = 0; i < 128; i++) t18_fblk[i] = g_flash + ((uint32_t)i << 16);
@@ -80,6 +84,7 @@ bool ios_t18_start(const uint8_t *rom, uint32_t len) {
 }
 
 void ios_t18_stop(void) {
+    ios_t18__mm_reset();
     free(g_t); g_t = NULL;
     free(t18_sram); t18_sram = NULL;
     free(g_flash); g_flash = NULL;
@@ -87,6 +92,77 @@ void ios_t18_stop(void) {
 }
 
 bool ios_t18_running(void) { return g_t != NULL; }
+tg18_t *ios_t18__core(void) { return g_t; }   /* for ios_t18_marry.c */
+
+/* ---- infrared link to another Meets/On (Connect: Nearby / Game Center) ----
+ * Built with upstream's T18_LINK switch: the core's UART (the toy's IrDA
+ * port) sends every byte through tg18_link_ir_out and takes incoming ones
+ * from tg18_link_ir_in at line rate, the same hooks Paramix's Paradise uses
+ * for a visit between two devices. Here they are two rings the stepping
+ * thread fills and drains once a frame (ios_t18_link_give / _take). */
+#define IRQ_SIZE 4096u
+static uint8_t s_ir_in[IRQ_SIZE], s_ir_out[IRQ_SIZE];
+static uint32_t s_in_h, s_in_t, s_out_h, s_out_t;
+static bool s_link_on;
+void tg18_link_ir_out(uint8_t b) {
+    if (!s_link_on || s_out_t - s_out_h >= IRQ_SIZE) return;   /* nobody listening: the light goes nowhere */
+    s_ir_out[s_out_t++ & (IRQ_SIZE - 1)] = b;
+}
+int tg18_link_ir_avail(void) { return s_in_h != s_in_t; }
+int tg18_link_ir_in(uint8_t *b) {
+    if (s_in_h == s_in_t) return 0;
+    *b = s_ir_in[s_in_h++ & (IRQ_SIZE - 1)];
+    return 1;
+}
+/* The Bluetooth module's side of a phone app (MyMeets-style marriages): the
+ * core hands each notification for the phone to tg18_link_out; the phone's
+ * writes go in with tg18_ble_from_phone. Notifications wait in a small queue
+ * for ios_t18_ble_take. Only while a phone is "connected"; otherwise they go
+ * nowhere, as with no phone near the real toy. */
+#define BLEQ 256
+static uint8_t s_bleq[BLEQ][24];
+static uint8_t s_blen[BLEQ];
+static uint32_t s_bh, s_bt;
+static bool s_ble_on;
+void tg18_link_out(const uint8_t *d, int n) {
+    if (!s_ble_on || n <= 0 || s_bt - s_bh >= BLEQ) return;
+    if (n > 24) n = 24;
+    memcpy(s_bleq[s_bt % BLEQ], d, (size_t)n);
+    s_blen[s_bt % BLEQ] = (uint8_t)n;
+    s_bt++;
+}
+void ios_t18_ble_connect(bool on) {
+    s_ble_on = on;
+    s_bh = s_bt = 0;
+    if (g_t) tg18_ble_connect(g_t, on);
+}
+bool ios_t18_ble_ready(void) { return g_t && s_ble_on && tg18_ble_ready(g_t); }
+bool ios_t18_ble_write(const uint8_t *d, uint32_t n) {
+    if (!g_t || !s_ble_on || !d || n == 0 || n > 60) return false;
+    return tg18_ble_from_phone(g_t, d, (int)n) != 0;
+}
+uint32_t ios_t18_ble_take(uint8_t *out, uint32_t max) {
+    if (s_bh == s_bt) return 0;
+    uint32_t n = s_blen[s_bh % BLEQ];
+    if (n > max) n = max;
+    memcpy(out, s_bleq[s_bh % BLEQ], n);
+    s_bh++;
+    return n;
+}
+
+void ios_t18_link_enable(bool on) {
+    s_link_on = on;
+    s_in_h = s_in_t = s_out_h = s_out_t = 0;
+}
+void ios_t18_link_give(const uint8_t *bytes, uint32_t n) {
+    if (!s_link_on || !bytes) return;
+    for (uint32_t i = 0; i < n && s_in_t - s_in_h < IRQ_SIZE; i++) s_ir_in[s_in_t++ & (IRQ_SIZE - 1)] = bytes[i];
+}
+uint32_t ios_t18_link_take(uint8_t *out, uint32_t max) {
+    uint32_t n = 0;
+    while (n < max && s_out_h != s_out_t) out[n++] = s_ir_out[s_out_h++ & (IRQ_SIZE - 1)];
+    return n;
+}
 
 /* ---- sound: the buzzer's pitch sampled every millisecond of emulated time,
  * rendered as a square wave into a ring the audio thread pulls from (same
@@ -157,6 +233,20 @@ bool ios_t18_sound_busy(void) { return s_live && s_quiet_ms < 200; }
 
 void ios_t18_run_us(uint32_t us) {
     if (!g_t) return;
+    /* A marriage in progress (ios_t18_marry.c) talks to the toy a millisecond at a time, as MyMeets does */
+    if (ios_t18_mm_active()) {
+        while (us && g_t) {
+            uint32_t step = us < 1000 ? us : 1000;
+            tg18_run_us(g_t, step);
+            us -= step;
+            uint32_t hz = tg18_tone_hz(g_t);
+            if (hz < 20 || hz > 20000) hz = 0;
+            if (hz) s_quiet_ms = 0; else if (s_quiet_ms < 100000) s_quiet_ms++;
+            if (s_live && s_capture) snd_render(hz, step);
+            ios_t18_mm_run_ms();
+        }
+        return;
+    }
     /* Not live, or the audio engine is asleep (the Tama is quiet nearly all
      * the time): one go, and just note whether a tone is playing so the
      * engine can wake. 1 ms slices only while samples are being made. */
@@ -271,6 +361,495 @@ bool ios_t18_set_points(int value) {
     if (value < 0) value = 0;
     if (value > 65535) value = 65535;
     return tg18_param_set16(g_t, 0x20, value) == 0;
+}
+
+/* ---- downloads: MyMeets "TAMAGO" records into the game's own save ----
+ * What the toy's CONNECTION > DOWNLOAD receives from the phone app, written
+ * where the game keeps it. Layout from Paramix Studio's t18ItemAdd (src/emu.js,
+ * measured on the device by the Android T18Emu): the save partition is guest
+ * flash 0x5E0000; food, item and accessory slots of fixed size; a slot shows
+ * only with its record AND its 2-bit counter (Param+0x53, at most 3); the
+ * room at 0x0F0000 with its choice byte Param+0x70 (0 = downloaded, 8 =
+ * built-in); games and destinations in two 64 KB slots (TRAVEL TO OTHER
+ * TOWN). The counters and the room choice live in the Param block, which the
+ * game keeps in SRAM while it runs and copies to flash 0x21E000 when it
+ * saves: both copies are written, so the running game sees the item at once. */
+#define DL_PART 0x5E0000u
+#define DL_PARAM 0x21E000u
+#define DL_CNT 0x53u
+#define DL_ROOM 0x0F0000u
+#define DL_ROOMLEN 0x4000u
+#define DL_ROOMSEL 0x70u
+#define DL_GAMELEN 0x10000u
+static const uint32_t DL_GAME[2] = { 0x130000u, 0x140000u };
+static const struct { uint32_t base, step; int n, idx0; } DL_AREA[3] = {
+    { 0x050000u, 0x800u, 22, 0 },    /* food (meals, snacks) */
+    { 0x0A0000u, 0x2000u, 24, 53 },  /* items */
+    { 0x060000u, 0x2000u, 16, 37 },  /* accessories */
+};
+static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static uint16_t be16v(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+
+static int dl_kind(uint32_t z) {
+    switch (z) {
+    case 0x81010101u: case 0x81010102u: return IOS_T18_DL_FOOD;
+    case 0x81042A01u: case 0x81042A03u: return IOS_T18_DL_ITEM;
+    case 0x81023400u: case 0x81023500u: return IOS_T18_DL_ACCESSORY;
+    case 0x81071F00u: return IOS_T18_DL_ROOM;
+    }
+    if ((z >> 24) == 0x94) return IOS_T18_DL_TRAVEL;
+    if ((z >> 16) == 0x8101) return IOS_T18_DL_FOOD;
+    return 0;
+}
+
+uint32_t ios_t18_dl_scan(const uint8_t *b, uint32_t n, uint32_t at, uint32_t *start, uint32_t *len, int *kind) {
+    for (uint32_t a = at; b && a + 0x60 <= n; a++) {
+        if (memcmp(b + a, "TAMAGO", 7) != 0) continue;
+        bool travel = b[a + 0x4E] == 0x94;
+        if (b[a + 0x4E] != 0x81 && !travel) continue;
+        uint32_t l = be32(b + a + 0x48);
+        if (l < 0x100 || l > 0x1F000 || a + l > n) continue;
+        uint32_t sum = 0;
+        for (uint32_t i = a; i < a + l - 2; i++) sum = (sum + b[i]) & 0xFFFF;
+        if (sum != be16v(b + a + l - 2)) {
+            /* games and destinations: the sum may sit behind the length, or not
+             * match at all; their code starts at 0xB0 (as Paramix) */
+            if (!travel || l > DL_GAMELEN - 2) continue;
+            uint16_t e = be16v(b + a + 0xB0);
+            if (e < 0x200 || e >= l) continue;
+            if (a + l + 2 <= n) l += 2;
+        }
+        int k = dl_kind(be32(b + a + 78));
+        if (!k) continue;
+        *start = a; *len = l; *kind = k;
+        return a + l;
+    }
+    return 0;
+}
+
+static bool dl_has_save(void) {
+    if (!g_flash) return false;
+    const uint8_t *p = g_flash + DL_PART + DL_PARAM;
+    for (int i = 0; i < 0x60; i++) if (p[i] != 0xFF && p[i] != 0) return true;
+    return false;
+}
+static void dl_put(uint32_t off, const uint8_t *rec, uint32_t len, uint32_t room) {
+    uint32_t a = DL_PART + off;
+    memset(g_flash + a, 0xFF, room);
+    memcpy(g_flash + a, rec, len);
+    for (uint32_t s = a / SECTOR; s <= (a + room - 1) / SECTOR; s++) g_written[s] = 1;
+}
+/* The game's SRAM copy of Param is live (it has loaded or made its save).
+ * Before the first run after a flash-only load it is still empty, and the
+ * game will read Param from flash at boot. */
+static bool dl_sram_live(void) {
+    if (!g_t) return false;
+    for (uint32_t o = 0; o < 0x60; o += 2) { int w = tg18_param_get16(g_t, o); if (w > 0) return true; if (w < 0) return false; }
+    return false;
+}
+/* one Param byte, in flash and (while running) in the game's SRAM copy */
+static void dl_param_byte(uint32_t off, uint8_t v) {
+    uint32_t a = DL_PART + DL_PARAM + off;
+    g_flash[a] = v;
+    g_written[a / SECTOR] = 1;
+    if (dl_sram_live()) {
+        uint32_t even = off & ~1u;
+        int w = tg18_param_get16(g_t, even);
+        if (w >= 0) tg18_param_set16(g_t, even, (off & 1) ? ((w & 0xFF) | (v << 8)) : ((w & 0xFF00) | v));
+    }
+}
+static uint8_t dl_param_get(uint32_t off) {
+    if (dl_sram_live()) { int w = tg18_param_get16(g_t, off & ~1u); if (w >= 0) return (uint8_t)((off & 1) ? w >> 8 : w); }
+    return g_flash[DL_PART + DL_PARAM + off];
+}
+
+int ios_t18_dl_add(const uint8_t *rec, uint32_t len, int count) {
+    uint32_t st, l; int kind;
+    if (!g_flash || !rec || ios_t18_dl_scan(rec, len, 0, &st, &l, &kind) == 0) return IOS_T18_DL_ERR_NOT_ITEM;
+    rec += st;
+    if (!dl_has_save()) return IOS_T18_DL_ERR_NO_SAVE;
+    if (kind == IOS_T18_DL_ROOM) {
+        if (l > DL_ROOMLEN) return IOS_T18_DL_ERR_NOT_ITEM;
+        dl_put(DL_ROOM, rec, l, DL_ROOMLEN);
+        dl_param_byte(DL_ROOMSEL, 0);
+        return kind;
+    }
+    if (kind == IOS_T18_DL_TRAVEL) {
+        if (l > DL_GAMELEN) return IOS_T18_DL_ERR_NOT_ITEM;
+        int slot = -1;
+        uint16_t cat = be16v(rec + 0x5A);
+        for (int i = 0; i < 2 && slot < 0; i++) {   /* the same one again: replace it */
+            const uint8_t *o = g_flash + DL_PART + DL_GAME[i];
+            if (o[0] == 0x54 && be16v(o + 0x5A) == cat) slot = i;
+        }
+        for (int i = 0; i < 2 && slot < 0; i++) if (g_flash[DL_PART + DL_GAME[i]] == 0xFF) slot = i;
+        if (slot < 0) return IOS_T18_DL_ERR_FULL;
+        dl_put(DL_GAME[slot], rec, l, DL_GAMELEN);
+        return kind;
+    }
+    int ai = kind == IOS_T18_DL_FOOD ? 0 : kind == IOS_T18_DL_ITEM ? 1 : 2;
+    if (l > DL_AREA[ai].step) return IOS_T18_DL_ERR_NOT_ITEM;
+    if (count < 1) count = 1;
+    if (count > 3) count = 3;
+    for (int n = 0; n < DL_AREA[ai].n; n++) {
+        uint32_t o = DL_PART + DL_AREA[ai].base + n * DL_AREA[ai].step;
+        int idx = DL_AREA[ai].idx0 + n;
+        uint8_t cbyte = dl_param_get(DL_CNT + (uint32_t)(idx >> 2));
+        int c = (cbyte >> ((idx & 3) * 2)) & 3;
+        bool used = g_flash[o] == 0x54 && c > 0;
+        if (used) continue;
+        dl_put(DL_AREA[ai].base + n * DL_AREA[ai].step, rec, l, DL_AREA[ai].step);
+        int sh = (idx & 3) * 2;
+        dl_param_byte(DL_CNT + (uint32_t)(idx >> 2), (uint8_t)((cbyte & ~(3 << sh)) | (count << sh)));
+        return kind;
+    }
+    return IOS_T18_DL_ERR_FULL;
+}
+
+int ios_t18_dl_slot_count(int kind) {
+    switch (kind) {
+    case IOS_T18_DL_FOOD: return DL_AREA[0].n;
+    case IOS_T18_DL_ITEM: return DL_AREA[1].n;
+    case IOS_T18_DL_ACCESSORY: return DL_AREA[2].n;
+    case IOS_T18_DL_ROOM: return 1;
+    case IOS_T18_DL_TRAVEL: return 2;
+    }
+    return 0;
+}
+/* where slot n of a kind lives (offset in the save partition, size); false for none */
+static bool dl_slot_at(int kind, int n, uint32_t *off, uint32_t *size, int *idx) {
+    if (n < 0 || n >= ios_t18_dl_slot_count(kind)) return false;
+    *idx = -1;
+    switch (kind) {
+    case IOS_T18_DL_ROOM: *off = DL_ROOM; *size = DL_ROOMLEN; return true;
+    case IOS_T18_DL_TRAVEL: *off = DL_GAME[n]; *size = DL_GAMELEN; return true;
+    default: {
+        int ai = kind - 1;
+        *off = DL_AREA[ai].base + (uint32_t)n * DL_AREA[ai].step; *size = DL_AREA[ai].step; *idx = DL_AREA[ai].idx0 + n;
+        return true;
+    }
+    }
+}
+/* The toy's character codes: page 4 (the Japanese Meets set, the same table as
+ * the Meets English ROM tools) and page 8 (the English On set: A-Z, digits,
+ * space, star). As UTF-8. */
+static const char *const DL_JP[256] = {
+    0, /* 0 */
+    "\xe3\x81\x82", /* 1 */
+    "\xe3\x81\x84", /* 2 */
+    "\xe3\x81\x86", /* 3 */
+    "\xe3\x81\x88", /* 4 */
+    "\xe3\x81\x8a", /* 5 */
+    "\xe3\x81\x8b", /* 6 */
+    "\xe3\x81\x8d", /* 7 */
+    "\xe3\x81\x8f", /* 8 */
+    "\xe3\x81\x91", /* 9 */
+    "\xe3\x81\x93", /* 10 */
+    "\xe3\x81\x95", /* 11 */
+    "\xe3\x81\x97", /* 12 */
+    "\xe3\x81\x99", /* 13 */
+    "\xe3\x81\x9b", /* 14 */
+    "\xe3\x81\x9d", /* 15 */
+    "\xe3\x81\x9f", /* 16 */
+    "\xe3\x81\xa1", /* 17 */
+    "\xe3\x81\xa4", /* 18 */
+    "\xe3\x81\xa6", /* 19 */
+    "\xe3\x81\xa8", /* 20 */
+    "\xe3\x81\xaa", /* 21 */
+    "\xe3\x81\xab", /* 22 */
+    "\xe3\x81\xac", /* 23 */
+    "\xe3\x81\xad", /* 24 */
+    "\xe3\x81\xae", /* 25 */
+    "\xe3\x81\xaf", /* 26 */
+    "\xe3\x81\xb2", /* 27 */
+    "\xe3\x81\xb5", /* 28 */
+    "\xe3\x81\xb8", /* 29 */
+    "\xe3\x81\xbb", /* 30 */
+    "\xe3\x81\xbe", /* 31 */
+    "\xe3\x81\xbf", /* 32 */
+    "\xe3\x82\x80", /* 33 */
+    "\xe3\x82\x81", /* 34 */
+    "\xe3\x82\x82", /* 35 */
+    "\xe3\x82\x84", /* 36 */
+    "\xe3\x82\x86", /* 37 */
+    "\xe3\x82\x88", /* 38 */
+    "\xe3\x82\x89", /* 39 */
+    "\xe3\x82\x8a", /* 40 */
+    "\xe3\x82\x8b", /* 41 */
+    "\xe3\x82\x8c", /* 42 */
+    "\xe3\x82\x8d", /* 43 */
+    "\xe3\x82\x8f", /* 44 */
+    "\xe3\x82\x92", /* 45 */
+    "\xe3\x82\x93", /* 46 */
+    "\xe3\x81\x81", /* 47 */
+    "\xe3\x81\x83", /* 48 */
+    "\xe3\x81\x85", /* 49 */
+    "\xe3\x81\x87", /* 50 */
+    "\xe3\x81\x89", /* 51 */
+    "\xe3\x81\xa3", /* 52 */
+    "\xe3\x82\x83", /* 53 */
+    "\xe3\x82\x85", /* 54 */
+    "\xe3\x82\x87", /* 55 */
+    "\xe3\x81\x8c", /* 56 */
+    "\xe3\x81\x8e", /* 57 */
+    "\xe3\x81\x90", /* 58 */
+    "\xe3\x81\x92", /* 59 */
+    "\xe3\x81\x94", /* 60 */
+    "\xe3\x81\x96", /* 61 */
+    "\xe3\x81\x98", /* 62 */
+    "\xe3\x81\x9a", /* 63 */
+    "\xe3\x81\x9c", /* 64 */
+    "\xe3\x81\x9e", /* 65 */
+    "\xe3\x81\xa0", /* 66 */
+    "\xe3\x81\xa2", /* 67 */
+    "\xe3\x81\xa5", /* 68 */
+    "\xe3\x81\xa7", /* 69 */
+    "\xe3\x81\xa9", /* 70 */
+    "\xe3\x81\xb0", /* 71 */
+    "\xe3\x81\xb3", /* 72 */
+    "\xe3\x81\xb6", /* 73 */
+    "\xe3\x81\xb9", /* 74 */
+    "\xe3\x81\xbc", /* 75 */
+    "\xe3\x81\xb1", /* 76 */
+    "\xe3\x81\xb4", /* 77 */
+    "\xe3\x81\xb7", /* 78 */
+    "\xe3\x81\xba", /* 79 */
+    "\xe3\x81\xbd", /* 80 */
+    "\xe3\x83\xbc", /* 81 */
+    "\xe3\x80\x9c", /* 82 */
+    "\xe2\x80\xa6", /* 83 */
+    "\xe3\x80\x81", /* 84 */
+    "\xe3\x80\x82", /* 85 */
+    "\xef\xbc\x88", /* 86 */
+    "\xef\xbc\x89", /* 87 */
+    "\xe3\x80\x8c", /* 88 */
+    "\xe3\x80\x8d", /* 89 */
+    "\x2e", /* 90 */
+    "\xe3\x83\xbb", /* 91 */
+    "\x21", /* 92 */
+    "\x3f", /* 93 */
+    "\x26", /* 94 */
+    "\xe2\x97\x8b", /* 95 */
+    "\xe2\x9c\x95", /* 96 */
+    "\xe2\x99\xa5", /* 97 */
+    "\xe2\x98\x80", /* 98 */
+    "\xe2\x98\x85", /* 99 */
+    "\x40", /* 100 */
+    "\xe2\x99\xaa", /* 101 */
+    0, /* 102 */
+    "\xe2\xa4\xb4", /* 103 */
+    "\xe2\xa4\xb5", /* 104 */
+    "\xe2\x86\x92", /* 105 */
+    "\xe2\x86\x90", /* 106 */
+    "\x24", /* 107 */
+    "\x20", /* 108 */
+    "\x30", /* 109 */
+    "\x31", /* 110 */
+    "\x32", /* 111 */
+    "\x33", /* 112 */
+    "\x34", /* 113 */
+    "\x35", /* 114 */
+    "\x36", /* 115 */
+    "\x37", /* 116 */
+    "\x38", /* 117 */
+    "\x39", /* 118 */
+    "\xe3\x82\xa2", /* 119 */
+    "\xe3\x82\xa4", /* 120 */
+    "\xe3\x82\xa6", /* 121 */
+    "\xe3\x82\xa8", /* 122 */
+    "\xe3\x82\xaa", /* 123 */
+    "\xe3\x82\xab", /* 124 */
+    "\xe3\x82\xad", /* 125 */
+    "\xe3\x82\xaf", /* 126 */
+    "\xe3\x82\xb1", /* 127 */
+    "\xe3\x82\xb3", /* 128 */
+    "\xe3\x82\xb5", /* 129 */
+    "\xe3\x82\xb7", /* 130 */
+    "\xe3\x82\xb9", /* 131 */
+    "\xe3\x82\xbb", /* 132 */
+    "\xe3\x82\xbd", /* 133 */
+    "\xe3\x82\xbf", /* 134 */
+    "\xe3\x83\x81", /* 135 */
+    "\xe3\x83\x84", /* 136 */
+    "\xe3\x83\x86", /* 137 */
+    "\xe3\x83\x88", /* 138 */
+    "\xe3\x83\x8a", /* 139 */
+    "\xe3\x83\x8b", /* 140 */
+    "\xe3\x83\x8c", /* 141 */
+    "\xe3\x83\x8d", /* 142 */
+    "\xe3\x83\x8e", /* 143 */
+    "\xe3\x83\x8f", /* 144 */
+    "\xe3\x83\x92", /* 145 */
+    "\xe3\x83\x95", /* 146 */
+    "\xe3\x83\x98", /* 147 */
+    "\xe3\x83\x9b", /* 148 */
+    "\xe3\x83\x9e", /* 149 */
+    "\xe3\x83\x9f", /* 150 */
+    "\xe3\x83\xa0", /* 151 */
+    "\xe3\x83\xa1", /* 152 */
+    "\xe3\x83\xa2", /* 153 */
+    "\xe3\x83\xa4", /* 154 */
+    "\xe3\x83\xa6", /* 155 */
+    "\xe3\x83\xa8", /* 156 */
+    "\xe3\x83\xa9", /* 157 */
+    "\xe3\x83\xaa", /* 158 */
+    "\xe3\x83\xab", /* 159 */
+    "\xe3\x83\xac", /* 160 */
+    "\xe3\x83\xad", /* 161 */
+    "\xe3\x83\xaf", /* 162 */
+    "\xe3\x83\xb2", /* 163 */
+    "\xe3\x83\xb3", /* 164 */
+    "\xe3\x82\xa1", /* 165 */
+    "\xe3\x82\xa3", /* 166 */
+    "\xe3\x82\xa5", /* 167 */
+    "\xe3\x82\xa7", /* 168 */
+    "\xe3\x82\xa9", /* 169 */
+    "\xe3\x83\x83", /* 170 */
+    "\xe3\x83\xa3", /* 171 */
+    "\xe3\x83\xa5", /* 172 */
+    "\xe3\x83\xa7", /* 173 */
+    "\xe3\x82\xac", /* 174 */
+    "\xe3\x82\xae", /* 175 */
+    "\xe3\x82\xb0", /* 176 */
+    "\xe3\x82\xb2", /* 177 */
+    "\xe3\x82\xb4", /* 178 */
+    "\xe3\x82\xb6", /* 179 */
+    "\xe3\x82\xb8", /* 180 */
+    "\xe3\x82\xba", /* 181 */
+    "\xe3\x82\xbc", /* 182 */
+    "\xe3\x82\xbe", /* 183 */
+    "\xe3\x83\x80", /* 184 */
+    "\xe3\x83\x82", /* 185 */
+    "\xe3\x83\x85", /* 186 */
+    "\xe3\x83\x87", /* 187 */
+    "\xe3\x83\x89", /* 188 */
+    "\xe3\x83\x90", /* 189 */
+    "\xe3\x83\x93", /* 190 */
+    "\xe3\x83\x96", /* 191 */
+    "\xe3\x83\x99", /* 192 */
+    "\xe3\x83\x9c", /* 193 */
+    "\xe3\x83\x91", /* 194 */
+    "\xe3\x83\x94", /* 195 */
+    "\xe3\x83\x97", /* 196 */
+    "\xe3\x83\x9a", /* 197 */
+    "\xe3\x83\x9d", /* 198 */
+    "\xe3\x83\xb4", /* 199 */
+    0, /* 200 */
+    0, /* 201 */
+    0, /* 202 */
+    0, /* 203 */
+    0, /* 204 */
+    0, /* 205 */
+    0, /* 206 */
+    0, /* 207 */
+    0, /* 208 */
+    0, /* 209 */
+    0, /* 210 */
+    0, /* 211 */
+    0, /* 212 */
+    0, /* 213 */
+    0, /* 214 */
+    0, /* 215 */
+    0, /* 216 */
+    0, /* 217 */
+    0, /* 218 */
+    0, /* 219 */
+    0, /* 220 */
+    0, /* 221 */
+    0, /* 222 */
+    0, /* 223 */
+    "\x41", /* 224 */
+    "\x42", /* 225 */
+    "\x43", /* 226 */
+    "\x44", /* 227 */
+    "\x45", /* 228 */
+    "\x46", /* 229 */
+    "\x47", /* 230 */
+    "\x48", /* 231 */
+    "\x49", /* 232 */
+    "\x4a", /* 233 */
+    "\x4b", /* 234 */
+    "\x4c", /* 235 */
+    "\x4d", /* 236 */
+    "\x4e", /* 237 */
+    "\x4f", /* 238 */
+    "\x50", /* 239 */
+    "\x51", /* 240 */
+    "\x52", /* 241 */
+    "\x53", /* 242 */
+    "\x54", /* 243 */
+    "\x55", /* 244 */
+    "\x56", /* 245 */
+    "\x57", /* 246 */
+    "\x58", /* 247 */
+    "\x59", /* 248 */
+    "\x5a", /* 249 */
+    0, /* 250 */
+    0, /* 251 */
+    0, /* 252 */
+    0, /* 253 */
+    0, /* 254 */
+    0, /* 255 */
+};
+static void dl_name(const uint8_t *r, char *out, int max) {
+    int k = 0, unknown = 0, letters = 0;
+    for (int i = 0; i < 12; i++) {
+        uint16_t v = be16v(r + 94 + 2 * i); if (!v) break;
+        uint8_t page = (uint8_t)(v >> 8), c = (uint8_t)v;
+        const char *s = 0; char one[2] = { 0, 0 };
+        if (page == 8) {
+            if (c >= 0xE0 && c <= 0xF9) one[0] = (char)('A' + c - 0xE0);
+            else if (c >= 0xC6 && c <= 0xCF) one[0] = (char)('0' + c - 0xC6);
+            else if (c == 0x6C) one[0] = ' ';
+            else if (c == 0x63) s = "\xe2\x98\x85";
+            if (one[0]) s = one;
+        } else if (page == 4) s = DL_JP[c];
+        letters++;
+        if (!s) { unknown++; s = "?"; }
+        int n = (int)strlen(s);
+        if (k + n >= max) break;
+        memcpy(out + k, s, (size_t)n); k += n;
+    }
+    while (k > 0 && out[k - 1] == ' ') k--;
+    out[k] = 0;
+    if (!letters || unknown * 2 > letters) out[0] = 0;   /* not readable: the caller shows the file name */
+}
+int ios_t18_dl_slot(int kind, int n, char *name, int name_max, char *file, int file_max) {
+    uint32_t off, size; int idx;
+    if (name && name_max) name[0] = 0;
+    if (file && file_max) file[0] = 0;
+    if (!g_flash || !dl_slot_at(kind, n, &off, &size, &idx)) return 0;
+    const uint8_t *r = g_flash + DL_PART + off;
+    if (memcmp(r, "TAMAGO", 6) != 0) return 0;
+    if (kind == IOS_T18_DL_ROOM && dl_param_get(DL_ROOMSEL) != 0) return 0;
+    if (idx >= 0) {
+        uint8_t cb = dl_param_get(DL_CNT + (uint32_t)(idx >> 2));
+        if (((cb >> ((idx & 3) * 2)) & 3) == 0) return 0;
+    }
+    if (name && name_max > 8) dl_name(r, name, name_max);
+    if (file && file_max > 1) {
+        int k = 0;
+        for (int i = 0; i < 20 && k < file_max - 1; i++) { uint8_t c = r[52 + i]; if (!c) break; if (c >= 32 && c < 127) file[k++] = (char)c; }
+        file[k] = 0;
+    }
+    /* the start items every toy has (first food and snack, first item) */
+    uint16_t cat = be16v(r + 90);
+    bool basic = ((kind == IOS_T18_DL_FOOD && n < 2) || (kind == IOS_T18_DL_ITEM && n == 0)) && cat >= 10000 && cat <= 14999;
+    return basic ? 2 : 1;
+}
+bool ios_t18_dl_remove(int kind, int n) {
+    uint32_t off, size; int idx;
+    if (!g_flash || !dl_slot_at(kind, n, &off, &size, &idx)) return false;
+    if (ios_t18_dl_slot(kind, n, NULL, 0, NULL, 0) != 1) return false;   /* empty, or a start item */
+    uint32_t a = DL_PART + off;
+    memset(g_flash + a, 0xFF, size);
+    for (uint32_t s = a / SECTOR; s <= (a + size - 1) / SECTOR; s++) g_written[s] = 1;
+    if (kind == IOS_T18_DL_ROOM) dl_param_byte(DL_ROOMSEL, 8);
+    if (idx >= 0) {
+        uint8_t cb = dl_param_get(DL_CNT + (uint32_t)(idx >> 2));
+        dl_param_byte(DL_CNT + (uint32_t)(idx >> 2), (uint8_t)(cb & ~(3 << ((idx & 3) * 2))));
+    }
+    return true;
 }
 
 /* state: magic, core state size, core state, SRAM */

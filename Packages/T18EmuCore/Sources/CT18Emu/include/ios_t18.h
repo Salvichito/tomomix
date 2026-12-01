@@ -45,6 +45,115 @@ bool ios_t18_sound_busy(void);
  * k times quicker at their own pitch (like the color models). 1 = normal. */
 void ios_t18_sound_speed(uint32_t k);
 
+/* Infrared link to another Meets/On (Connect). enable(false) drops the
+ * light, as with no other toy in front; enabling (or a new start) empties
+ * both directions. give: bytes the other toy sent, played into this one's
+ * IrDA port at its line rate. take: what this toy sent since the last take
+ * (up to max). Stepping thread only, once a frame, like the T7/V3 ports. */
+void ios_t18_link_enable(bool on);
+void ios_t18_link_give(const uint8_t *bytes, uint32_t n);
+uint32_t ios_t18_link_take(uint8_t *out, uint32_t max);
+
+/* A phone app over the toy's Bluetooth (what MyMeets does: visits and
+ * marriages). connect: a phone is there (or gone). ready: the toy has set up
+ * its module and can be talked to. write: one GATT write from the phone
+ * (<= 60 bytes); false = not taken yet, try again after running the core.
+ * take: the next notification for the phone (0 = none). Stepping thread only. */
+void ios_t18_ble_connect(bool on);
+bool ios_t18_ble_ready(void);
+bool ios_t18_ble_write(const uint8_t *d, uint32_t n);
+uint32_t ios_t18_ble_take(uint8_t *out, uint32_t max);
+
+/* MyMeets-style marriages (ios_t18_marry.c). The player's MyMeets part files
+ * (assets/characters, copied by the app into one folder) give 4 parts per
+ * character: 'B' body, 'M' face, 'A' head, 'K' back/accessory.
+ * load: reads the folder, returns how many characters; unload frees them.
+ * usable: that part of that character can be used (MyMeets' own rule).
+ * render: the partner as MyMeets draws it, 64 x 64 RGBA (see-through
+ * outside). render_part: one part's picture centred in 64 x 64 (thumbnails).
+ * palette: 13 colour sets (0 = as drawn); swatch: a colour to show for one. */
+int ios_t18_mm_load(const char *dir);
+void ios_t18_mm_unload(void);
+int ios_t18_mm_count(void);
+int ios_t18_mm_id(int i);
+bool ios_t18_mm_usable(int id, char part);
+/* the part takes a colour (has shades MyMeets recolours) */
+bool ios_t18_mm_colorable(int id, char part);
+int ios_t18_mm_palette_count(void);
+void ios_t18_mm_palette_swatch(int i, uint8_t rgb[3]);
+bool ios_t18_mm_render(const int ids[4], const int pal[4], uint8_t *rgba64);
+bool ios_t18_mm_render_part(int id, char part, int pal, uint8_t *rgba64);
+void ios_t18_mm_seed(uint32_t s);
+
+/* The partner: character ids and palettes per part in order B, M, A, K
+ * (the face's palette is not used), the baby's sex (0/1), the partner's
+ * language (english: the body's English table), and the genes: 0 marry
+ * (like the toy's own marriages), 1 get character (the baby grows into
+ * this partner), 2 random. */
+typedef struct {
+    int ids[4];
+    int palette[4];
+    uint8_t baby_sex;
+    bool english;
+    int dna_type;
+} ios_t18_mm_spec;
+enum {
+    IOS_T18_MM_FROM_VISIT = 0,       /* the Tama is home: it visits first */
+    IOS_T18_MM_FROM_RETURN = 1,      /* the Tama is already away at the "app": marry it */
+    IOS_T18_MM_FROM_BRING_BACK = 2,  /* the Tama is away: just bring it home */
+};
+enum {
+    IOS_T18_MM_IDLE = 0,
+    IOS_T18_MM_WAIT_VISIT,      /* waiting for CONNECTION > APP > VISIT on the toy */
+    IOS_T18_MM_VISITING,
+    IOS_T18_MM_AWAY,            /* visit done, the Tama left home */
+    IOS_T18_MM_WAIT_RETURN,     /* waiting for GO BACK? YES on the toy */
+    IOS_T18_MM_MARRYING,        /* sending the marriage (progress) */
+    IOS_T18_MM_BRINGING_BACK,
+    IOS_T18_MM_DONE,
+    IOS_T18_MM_FAILED,
+};
+enum { IOS_T18_MM_ERR_NO_ANSWER = 1, IOS_T18_MM_ERR_PARTS = 2 };
+/* begin: starts the steps (catalog must be loaded); from: IOS_T18_MM_FROM_*.
+ * The steps run inside ios_t18_run_us, so the live engine just keeps
+ * stepping. state/error/progress: for the app's instructions. cancel: stops
+ * talking (a Tama already away stays away: begin again FROM_RETURN or
+ * FROM_BRING_BACK). tama_stage: the game's growth stage, 4 = adult. */
+bool ios_t18_mm_begin(const ios_t18_mm_spec *spec, int from);
+void ios_t18_mm_cancel(void);
+bool ios_t18_mm_active(void);
+void ios_t18_mm_run_ms(void);
+int ios_t18_mm_state(void);
+int ios_t18_mm_error(void);
+int ios_t18_mm_progress(void);
+int ios_t18_mm_tama_stage(void);
+
+/* Downloads (what CONNECTION > DOWNLOAD receives): MyMeets "TAMAGO"
+ * records, the .txt files fans share, written into the game's own save.
+ * scan: finds the next record in a file from offset `at` (a file may hold
+ * several); returns the offset after it, 0 when there is none; start/len/
+ * kind describe it. add: puts one record (rec/len, a whole file is fine:
+ * the first record is taken) into the first free slot of its kind with
+ * `count` pieces (1-3; food/items/accessories), makes a room the current
+ * room, or fills a TRAVEL TO OTHER TOWN slot. Returns the kind (> 0) or an
+ * error (< 0). Works on a running game (it sees the item at once) and on a
+ * stopped-but-loaded one; save flash and session afterwards as usual. */
+enum {
+    IOS_T18_DL_FOOD = 1, IOS_T18_DL_ITEM = 2, IOS_T18_DL_ACCESSORY = 3,
+    IOS_T18_DL_ROOM = 4, IOS_T18_DL_TRAVEL = 5,
+    IOS_T18_DL_ERR_NOT_ITEM = -1, IOS_T18_DL_ERR_NO_SAVE = -2, IOS_T18_DL_ERR_FULL = -3,
+};
+uint32_t ios_t18_dl_scan(const uint8_t *bytes, uint32_t n, uint32_t at, uint32_t *start, uint32_t *len, int *kind);
+int ios_t18_dl_add(const uint8_t *rec, uint32_t len, int count);
+/* Slots of one kind (food 22, items 24, accessories 16, room 1, travel 2).
+ * slot: 0 free, 1 a download (name: Latin name or "" for Japanese; file:
+ * its file name, e.g. tg18_as15003_1), 2 a start item every toy has (not
+ * removable). remove: frees a download's slot (a room goes back to the
+ * built-in one); false if there was none. */
+int ios_t18_dl_slot_count(int kind);
+int ios_t18_dl_slot(int kind, int n, char *name, int name_max, char *file, int file_max);
+bool ios_t18_dl_remove(int kind, int n);
+
 /* bit 0 = A (left), bit 1 = B (middle), bit 2 = C (right). */
 void ios_t18_set_buttons(int mask);
 

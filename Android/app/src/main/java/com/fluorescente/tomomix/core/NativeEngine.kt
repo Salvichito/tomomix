@@ -50,6 +50,12 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun takeAudio(out: ShortArray): Int = nTakeAudio(handle, out)
     /** Plugs this Tama into another phone's; [window] = frames one side may run ahead. */
     fun linkEnable(on: Boolean, window: Int = 3) = nLinkEnable(handle, on, window)
+
+    // Meets/On marriage (marry_jni.c): queued for the engine thread; status = state, progress, error, growth stage
+    fun mmBegin(ids: IntArray, pals: IntArray, sex: Int, english: Boolean, dna: Int, from: Int, seed: Int): Boolean =
+        nMmBegin(handle, ids, pals, sex, english, dna, from, seed)
+    fun mmCancel() = nMmCancel(handle)
+    fun mmStatus(): IntArray = nMmStatus(handle)
     /** Hands over a message from the other phone; returns a reply to send back, if any. */
     fun linkReceive(bytes: ByteArray): ByteArray? = nLinkReceive(handle, bytes)
     /** Messages this Tama wants sent to the other phone (called from the native thread). */
@@ -91,6 +97,9 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSetRecording(h: Long, on: Boolean)
     private external fun nTakeAudio(h: Long, out: ShortArray): Int
     private external fun nLinkEnable(h: Long, on: Boolean, window: Int)
+    private external fun nMmBegin(h: Long, ids: IntArray, pals: IntArray, sex: Int, english: Boolean, dna: Int, from: Int, seed: Int): Boolean
+    private external fun nMmCancel(h: Long)
+    private external fun nMmStatus(h: Long): IntArray
     private external fun nLinkReceive(h: Long, bytes: ByteArray): ByteArray?
 
     companion object {
@@ -102,5 +111,13 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         @JvmStatic external fun nCtamaDevices(): Array<String>
         @JvmStatic external fun nCtamaRomSize(id: String): Int
         @JvmStatic external fun nDlcSupported(id: String): Boolean
+        @JvmStatic external fun nMmLoad(dir: String): Int
+        @JvmStatic external fun nMmIds(): IntArray
+        @JvmStatic external fun nMmUsable(id: Int, part: Char): Boolean
+        @JvmStatic external fun nMmColorable(id: Int, part: Char): Boolean
+        @JvmStatic external fun nMmPaletteCount(): Int
+        @JvmStatic external fun nMmSwatch(i: Int): Int
+        @JvmStatic external fun nMmPart(id: Int, part: Char, pal: Int): IntArray?
+        @JvmStatic external fun nMmPartner(ids: IntArray, pals: IntArray): IntArray?
     }
 }

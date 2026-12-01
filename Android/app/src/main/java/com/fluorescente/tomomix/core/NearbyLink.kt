@@ -49,10 +49,18 @@ object NearbyLink {
     private val pairs = listOf(
         setOf("tamago"), setOf("connection-v3"), setOf("plus-color"), setOf("id"), setOf("idl"), setOf("ps"),
         setOf("id", "idl"), setOf("idl", "ps"), setOf("id-melody"), setOf("id-melody", "id"), setOf("id-melody", "idl"),
+        // Meets / On, any edition with any (iOS NearbyLinkSession, measured 2026-11-30)
+        setOf("meets-on"),
     )
-    private fun fam(id: String) = if (id == "plus-color-hexa") "plus-color" else id
+    private val meetsOn by lazy { Catalog.all().filter { it.family == Family.T18 }.map { it.id }.toSet() }
+    private fun fam(id: String) = when {
+        id in meetsOn -> "meets-on"
+        id == "plus-color-hexa" -> "plus-color"
+        else -> id
+    }
     fun supports(d: TamaDevice) = pairs.any { fam(d.id) in it }
     fun canLink(a: String, b: String) = pairs.any { it == setOf(fam(a), fam(b)) }
+    /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3). */
     fun window(id: String) = if (id == "connection-v3") 2 else 3
 
     fun permissions(): Array<String> = when {

@@ -7,9 +7,20 @@ import UniformTypeIdentifiers
 /// that had downloads (iD, iD L, P's, 4U) keep them in a small, fixed
 /// number of slots per kind of content, so "remove" matters as much as
 /// "add" -- a full category takes nothing new until one is cleared.
+/// A Tama whose downloads this screen can show and change.
+@MainActor
+protocol DownloadsHost: AnyObject {
+    var canChangeDownloads: Bool { get }
+    /// The footer under "Add Downloads…": which files to pick.
+    var downloadFilesHint: String { get }
+    func downloadCategories() -> [DownloadCategory]
+    func installDownloads(from urls: [URL]) -> [DownloadInstallResult]
+    @discardableResult func removeDownload(_ slot: DownloadSlot) -> Bool
+}
+
 struct DownloadsView: View {
     let device: TamaDevice
-    let viewModel: PlayViewModel
+    let viewModel: any DownloadsHost
 
     @State private var categories: [DownloadCategory] = []
     @State private var showingPicker = false
@@ -29,7 +40,7 @@ struct DownloadsView: View {
                 .disabled(!canChange)
             } footer: {
                 if canChange {
-                    Text("Choose download files (.jpg or .bin) made for the \(device.title). For a set that comes in several parts, select all the parts together. \(device.title) is backed up first.")
+                    Text(viewModel.downloadFilesHint)
                 } else {
                     Text("\(device.title) is paused. Resume it to add or remove downloads.")
                 }

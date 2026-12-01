@@ -1,4 +1,6 @@
 import AVFoundation
+import Compression
+import CT18Emu
 import CoreGraphics
 import Foundation
 import Observation
@@ -31,6 +33,15 @@ final class T18PlayViewModel: SaveBackupHost {
 
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: T18EmulatorEngine?
+    /// A MyMeets-style marriage in progress (MarriageView, banner on the page).
+    private(set) var marriage: MarriageStatus?
+    @ObservationIgnored fileprivate var lastMarriageSpec: ios_t18_mm_spec?
+    /// Who this Tama is connected to (NearbyLinkSession / Game Center),
+    /// for the badge on its page; nil when not connected.
+    private(set) var linkPeerName: String?
+    /// Kept here, not only on the engine: the engine is rebuilt every time
+    /// the page comes back, and the connection should survive that.
+    private var linkPort: LinkPort?
     /// The last video frame drawn, reused while the screen hasn't changed.
     @ObservationIgnored private var recordingFrameCache: (state: T18ScreenState, image: CGImage)?
     private var startGeneration = 0
@@ -75,6 +86,14 @@ final class T18PlayViewModel: SaveBackupHost {
 
     /// ⋯ "Set Points…". Applied between frames; while paused, kept until
     /// play resumes.
+    /// Plugs this Tama's infrared into a connection (Nearby / Game
+    /// Center), or unplugs it (nil). Same as V3PlayViewModel.setLink.
+    func setLink(port: LinkPort?, peerName: String?) {
+        linkPort = port
+        linkPeerName = port == nil ? nil : peerName
+        engine?.setLinkPort(port)
+    }
+
     func setPoints(_ value: Int) {
         if let engine {
             engine.setPoints(value)
@@ -394,6 +413,9 @@ final class T18PlayViewModel: SaveBackupHost {
                 }, onCallDetected: {
                     NotificationScheduler.fireCallingNotification(device: device)
                 })
+                newEngine.onMarriage = { [weak self] state, progress, error in
+                    self?.marriageChanged(state: state, progress: progress, error: error)
+                }
                 guard newEngine.start(
                     romData: romData, flashData: flashToLoad, stateData: stateToLoad,
                     setClockTo: syncClock ? Date() : nil
@@ -416,6 +438,7 @@ final class T18PlayViewModel: SaveBackupHost {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil
                 }
+                newEngine.setLinkPort(self.linkPort)
                 self.engine = newEngine
             }
         }
@@ -504,5 +527,277 @@ extension T18PlayViewModel: ScreenRecordable {
         let image = renderLCDSnapshot(image: screenImage, side: side)
         if let image { recordingFrameCache = (screenState, image) }
         return image
+    }
+}
+
+// MARK: - Downloads
+
+/// What the toy's CONNECTION > DOWNLOAD received from the phone app:
+/// MyMeets item files ("TAMAGO" records, usually .txt, often shared as a
+/// .zip) written into the game's own save (ios_t18_dl_*). A running Tama
+/// gets them between two frames and sees them at once; a paused one has
+/// its saved files changed.
+extension T18PlayViewModel: DownloadsHost {
+    private static let downloadKinds: [(kind: Int32, label: String)] = [
+        (Int32(IOS_T18_DL_FOOD), "Meals & Snacks"),
+        (Int32(IOS_T18_DL_ITEM), "Items"),
+        (Int32(IOS_T18_DL_ACCESSORY), "Accessories"),
+        (Int32(IOS_T18_DL_ROOM), "Room"),
+        (Int32(IOS_T18_DL_TRAVEL), "Games & Places"),
+    ]
+
+    var canChangeDownloads: Bool { !isLoading }
+
+    var downloadFilesHint: String {
+        "Choose MyMeets item files (.txt, or a .zip of them) for the Meets or On. Each goes into the first free slot of its kind. \(selectedDevice.title) is backed up first."
+    }
+
+    func downloadCategories() -> [DownloadCategory] {
+        withSaveCore(saving: false) {
+            Self.downloadKinds.map { entry in
+                let count = Int(ios_t18_dl_slot_count(entry.kind))
+                let slots = (0..<count).compactMap { n -> DownloadSlot? in
+                    var name = [CChar](repeating: 0, count: 64)
+                    var file = [CChar](repeating: 0, count: 32)
+                    let state = ios_t18_dl_slot(entry.kind, Int32(n), &name, 64, &file, 32)
+                    // The start items every toy has aren't downloads: not listed.
+                    guard state != 2 else { return nil }
+                    return DownloadSlot(
+                        kind: Int(entry.kind), index: n, isOccupied: state == 1,
+                        name: String(cString: name), englishName: nil, itemID: String(cString: file)
+                    )
+                }
+                return DownloadCategory(kind: Int(entry.kind), label: entry.label, slots: slots)
+            }
+        } ?? []
+    }
+
+    func installDownloads(from urls: [URL]) -> [DownloadInstallResult] {
+        // Every record in every file (a .zip is opened, a file may hold several).
+        var records: [(file: String, bytes: Data)] = []
+        var results: [DownloadInstallResult] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                results.append(.init(fileName: url.lastPathComponent, itemName: "", categoryLabel: nil, failure: "The file couldn't be read."))
+                continue
+            }
+            let parts = ZipReader.isZip(data) ? ZipReader.files(in: data) : [(url.lastPathComponent, data)]
+            var found = 0
+            for part in parts {
+                for record in Self.records(in: part.1) {
+                    records.append((part.0, record))
+                    found += 1
+                }
+            }
+            if found == 0 {
+                results.append(.init(fileName: url.lastPathComponent, itemName: "", categoryLabel: nil, failure: "No Meets/On item found in this file."))
+            }
+        }
+        guard !records.isEmpty else { return results }
+        backupBeforeDownloads()
+        // The body runs on the stepping thread: nothing from self inside.
+        let title = selectedDevice.title
+        let added = withSaveCore(saving: true) {
+            records.map { record -> DownloadInstallResult in
+                let kind = record.bytes.withUnsafeBytes { raw in
+                    ios_t18_dl_add(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(record.bytes.count), 1)
+                }
+                let label = Self.downloadKinds.first { $0.kind == kind }?.label
+                let failure: String? = switch kind {
+                case _ where kind > 0: nil
+                case Int32(IOS_T18_DL_ERR_FULL): "No free slot of this kind. Remove one first."
+                case Int32(IOS_T18_DL_ERR_NO_SAVE): "Set up \(title) first (name, birthday), then add items."
+                default: "This item couldn't be read."
+                }
+                return DownloadInstallResult(fileName: record.file, itemName: Self.recordName(record.bytes), categoryLabel: label, failure: failure)
+            }
+        }
+        return results + (added ?? records.map {
+            DownloadInstallResult(fileName: $0.file, itemName: "", categoryLabel: nil, failure: "\(selectedDevice.title) couldn't be opened.")
+        })
+    }
+
+    @discardableResult
+    func removeDownload(_ slot: DownloadSlot) -> Bool {
+        backupBeforeDownloads()
+        return withSaveCore(saving: true) { ios_t18_dl_remove(Int32(slot.kind), Int32(slot.index)) } ?? false
+    }
+
+    /// Each TAMAGO record in a file, as its own bytes.
+    private static func records(in data: Data) -> [Data] {
+        var out: [Data] = []
+        data.withUnsafeBytes { raw in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
+            var at: UInt32 = 0
+            var start: UInt32 = 0, length: UInt32 = 0, kind: Int32 = 0
+            while true {
+                let next = ios_t18_dl_scan(base, UInt32(data.count), at, &start, &length, &kind)
+                guard next > 0 else { break }
+                out.append(Data(bytes: base + Int(start), count: Int(length)))
+                at = next
+            }
+        }
+        return out
+    }
+
+    /// The record's own file name (e.g. tg18_as15003_1), for the results list.
+    private static func recordName(_ record: Data) -> String {
+        guard record.count > 72 else { return "" }
+        let bytes = record[record.startIndex + 52 ..< record.startIndex + 72].prefix { $0 != 0 }
+        return String(decoding: bytes.filter { $0 >= 32 && $0 < 127 }, as: UTF8.self)
+    }
+
+    /// A copy of the save as it is now, before downloads change it.
+    private func backupBeforeDownloads() {
+        let paths = SavePaths(device: selectedDevice)
+        if let engine, let save = engine.currentSave() {
+            try? paths.ensureDirectoriesExist()
+            if let flash = save.flash { try? flash.write(to: paths.t18FlashPath, options: .atomic) }
+            if let state = save.state { try? state.write(to: paths.t18StatePath, options: .atomic) }
+        }
+        paths.makeBackup(reason: .beforeDownloads)
+    }
+
+    /// Runs `body` with this Tama's save loaded in the core: the running
+    /// game (between two frames), or, while paused, a throwaway core whose
+    /// result is written back to the save files when `saving`.
+    private func withSaveCore<T>(saving: Bool, _ body: @escaping () -> T) -> T? {
+        if let engine {
+            var result: T?
+            return engine.performBetweenFrames { result = body() } ? result : nil
+        }
+        let paths = SavePaths(device: selectedDevice)
+        guard let romData = try? Data(contentsOf: paths.importedROMPath) else { return nil }
+        let gate = EngineGate.gate(for: selectedDevice)
+        guard gate.acquire(timeout: 5) else { return nil }
+        defer { gate.release() }
+        let flash = try? Data(contentsOf: paths.t18FlashPath)
+        let state = try? Data(contentsOf: paths.t18StatePath)
+        guard let edited = T18EmulatorEngine.editSavedGame(romData: romData, flashData: flash, stateData: state, body) else { return nil }
+        if saving {
+            if let flash = edited.flash { try? flash.write(to: paths.t18FlashPath, options: .atomic) }
+            if let state = edited.state { try? state.write(to: paths.t18StatePath, options: .atomic) }
+        }
+        return edited.result
+    }
+}
+
+/// Just enough of the ZIP format to take files out of the packs fans share
+/// (stored or deflated entries, read through the central directory).
+enum ZipReader {
+    static func isZip(_ data: Data) -> Bool { data.starts(with: [0x50, 0x4B, 0x03, 0x04]) }
+
+    static func files(in data: Data) -> [(String, Data)] {
+        let b = [UInt8](data)
+        func u16(_ o: Int) -> Int { o + 2 <= b.count ? Int(b[o]) | Int(b[o + 1]) << 8 : 0 }
+        func u32(_ o: Int) -> Int { o + 4 <= b.count ? u16(o) | u16(o + 2) << 16 : 0 }
+        // End of central directory: the last "PK\5\6".
+        var eocd = -1
+        var i = b.count - 22
+        while i >= max(0, b.count - 65_557) {
+            if b[i] == 0x50, b[i + 1] == 0x4B, b[i + 2] == 0x05, b[i + 3] == 0x06 { eocd = i; break }
+            i -= 1
+        }
+        guard eocd >= 0 else { return [] }
+        var p = u32(eocd + 16)
+        var out: [(String, Data)] = []
+        for _ in 0..<u16(eocd + 10) {
+            guard p + 46 <= b.count, u32(p) == 0x0201_4B50 else { break }
+            let method = u16(p + 10), packed = u32(p + 20), size = u32(p + 24)
+            let nameLen = u16(p + 28), extraLen = u16(p + 30), commentLen = u16(p + 32), local = u32(p + 42)
+            let name = String(decoding: b[min(p + 46, b.count)..<min(p + 46 + nameLen, b.count)], as: UTF8.self)
+            p += 46 + nameLen + extraLen + commentLen
+            guard !name.hasSuffix("/"), local + 30 <= b.count, u32(local) == 0x0403_4B50 else { continue }
+            let start = local + 30 + u16(local + 26) + u16(local + 28)
+            guard start + packed <= b.count, size <= 16 << 20 else { continue }
+            let chunk = Data(b[start..<start + packed])
+            let display = (name as NSString).lastPathComponent
+            if method == 0 {
+                out.append((display, chunk))
+            } else if method == 8, let inflated = inflate(chunk, size: size) {
+                out.append((display, inflated))
+            }
+        }
+        return out
+    }
+
+    private static func inflate(_ packed: Data, size: Int) -> Data? {
+        guard size > 0 else { return Data() }
+        var out = Data(count: size)
+        let written = out.withUnsafeMutableBytes { dst in
+            packed.withUnsafeBytes { src in
+                compression_decode_buffer(
+                    dst.bindMemory(to: UInt8.self).baseAddress!, size,
+                    src.bindMemory(to: UInt8.self).baseAddress!, packed.count,
+                    nil, COMPRESSION_ZLIB
+                )
+            }
+        }
+        return written == size ? out : nil
+    }
+}
+
+// MARK: - Marriage (MyMeets)
+
+/// Where a marriage stands, for the banner on the Tama's page.
+struct MarriageStatus: Equatable {
+    enum Step: Equatable { case waitVisit, visiting, away, waitReturn, marrying, bringingBack, done, failed }
+    var step: Step
+    var progress: Int = 0
+    var bringingHomeOnly = false
+}
+
+extension T18PlayViewModel {
+    /// The Tama is grown up (MyMeets only marries adults). nil while paused or loading.
+    var tamaIsAdult: Bool? {
+        guard let engine, let stage = engine.tamaStage() else { return nil }
+        return stage >= 4
+    }
+
+    var canMarry: Bool { engine != nil && !isPaused }
+
+    /// Starts a marriage (from: IOS_T18_MM_FROM_*). False if the Tama isn't running or a part is missing.
+    @discardableResult
+    func beginMarriage(_ spec: ios_t18_mm_spec, from: Int32 = Int32(IOS_T18_MM_FROM_VISIT)) -> Bool {
+        guard let engine, MyMeetsParts.shared.load() else { return false }
+        lastMarriageSpec = spec
+        guard engine.beginMarriage(spec, from: from) else { return false }
+        marriage = MarriageStatus(
+            step: from == Int32(IOS_T18_MM_FROM_VISIT) ? .waitVisit : .waitReturn,
+            bringingHomeOnly: from == Int32(IOS_T18_MM_FROM_BRING_BACK)
+        )
+        return true
+    }
+
+    /// After a failure: try the marriage again from GO BACK? YES, or just bring the Tama home.
+    func retryMarriage(bringHomeOnly: Bool) {
+        guard let spec = lastMarriageSpec else { marriage = nil; return }
+        beginMarriage(spec, from: Int32(bringHomeOnly ? IOS_T18_MM_FROM_BRING_BACK : IOS_T18_MM_FROM_RETURN))
+    }
+
+    func cancelMarriage() {
+        engine?.cancelMarriage()
+        marriage = nil
+    }
+
+    func dismissMarriage() { marriage = nil }
+
+    fileprivate func marriageChanged(state: Int32, progress: Int32, error: Int32) {
+        guard var current = marriage else { return }
+        switch Int(state) {
+        case IOS_T18_MM_WAIT_VISIT: current.step = .waitVisit
+        case IOS_T18_MM_VISITING: current.step = .visiting
+        case IOS_T18_MM_AWAY: current.step = .away
+        case IOS_T18_MM_WAIT_RETURN: current.step = .waitReturn
+        case IOS_T18_MM_MARRYING: current.step = .marrying
+        case IOS_T18_MM_BRINGING_BACK: current.step = .bringingBack
+        case IOS_T18_MM_DONE: current.step = .done
+        case IOS_T18_MM_FAILED: current.step = .failed
+        default: return
+        }
+        current.progress = Int(progress)
+        marriage = current
     }
 }
