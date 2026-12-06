@@ -1,0 +1,22 @@
+# Tomomix internet play relay. See README.md.
+name = "relay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[vars]
+# Fill these in once (see README.md). Empty = that platform's app-link
+# file is not served, and links fall back to the "Open Tomomix" page.
+APPLE_APP_ID = "8TJ5X76J45.com.fluorescente.TamaEmu"
+ANDROID_PACKAGE = "com.fluorescente.tomomix"
+# Upload key now; add the Play App Signing key (Play Console > App integrity).
+ANDROID_CERT_SHA256 = "1E:34:AA:E1:1A:B4:24:84:31:35:53:89:4C:82:08:FE:D2:33:22:5C:6D:EA:DB:D8:43:C1:DF:6E:0B:49:05:25"
+APP_STORE_URL = "https://apps.apple.com/app/id6837785217"
+PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.fluorescente.tomomix"

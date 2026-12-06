@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
         Gallery.load()
         GamepadInput.init(this)
         // Not after a rotation: the tap was already handled.
-        if (savedInstanceState == null) openTappedDevice(intent)
+        if (savedInstanceState == null) { openTappedDevice(intent); openInviteLink(intent) }
         // Only the page on screen runs, and only while the app is in front.
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -172,7 +173,28 @@ class MainActivity : ComponentActivity() {
                 GamepadInput.device(checkId)?.let { d ->
                     LayoutCheckDialog(d, firstTime = true) { GamepadInput.dismissLayoutCheck() }
                 }
-                linkFor?.let { LinkSheet(it) { linkFor = null } }
+                // A tapped invite link: open Connect on a Tama that can answer
+                // it (the one on screen if it can), which joins.
+                val invite by com.fluorescente.tomomix.core.OnlineLink.pending.collectAsState()
+                LaunchedEffect(invite) {
+                    val inv = invite ?: return@LaunchedEffect
+                    val link = com.fluorescente.tomomix.core.NearbyLink
+                    fun fits(d: com.fluorescente.tomomix.core.TamaDevice) =
+                        link.supports(d) && (inv.modelId == null || link.canLink(d.modelID, inv.modelId))
+                    val current = Gallery.current() as? com.fluorescente.tomomix.core.TamaController
+                    val other = Gallery.owned.value.firstOrNull { fits(it) }
+                    screen = "gallery"
+                    when {
+                        current != null && fits(current.device) -> linkFor = current
+                        other != null -> { Gallery.select(other.id); linkFor = Gallery.current() }
+                        else -> {
+                            com.fluorescente.tomomix.core.OnlineLink.dropPending(
+                                "You got an invite to connect, but none of your Tamas can connect with your friend's.")
+                            if (current != null && link.supports(current.device)) linkFor = current
+                        }
+                    }
+                }
+                linkFor?.let { LinkSheet(it, onPremium = { linkFor = null; openPremium() }) { linkFor = null } }
                 recordFor?.let { RecordSheet(it) { recordFor = null } }
             }
         }
@@ -194,6 +216,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openTappedDevice(intent)
+        openInviteLink(intent)
+    }
+
+    /** A friend's internet-play invite link (OnlineLink); taken once. */
+    private fun openInviteLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        intent.data = null
+        if (com.fluorescente.tomomix.core.OnlineLink.handleDevRelay(uri)) return
+        com.fluorescente.tomomix.core.OnlineLink.invite(uri)?.let { com.fluorescente.tomomix.core.OnlineLink.receivedInvite(it) }
     }
 
     /**
