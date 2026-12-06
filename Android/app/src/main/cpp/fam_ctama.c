@@ -19,7 +19,7 @@ typedef struct {
 #define CT(e) ((Ct *)(e)->priv)
 
 static bool fc_boot(Eng *e) {
-    const DeviceProfile *p = device_find(e->id);
+    const DeviceProfile *p = device_find(e->model);
     if (!p) return false;
     Ct *c = calloc(1, sizeof *c);
     c->emu = calloc(1, sizeof(Emu));
@@ -64,12 +64,17 @@ static double fc_catchup(Eng *e, double secs, double budget, bool *called) {
     Emu *m = CT(e)->emu;
     double start = m->emu_secs, target = start + secs;
     double deadline = now_secs() + budget;
+    /* Time away is aged at real time, whatever Settings -> Speed says (as on
+     * iOS, where the speed is applied only after catch-up). */
+    int mult = m->rtc_mult;
+    m->rtc_mult = 1;
     check_call(e, called);
     while (m->emu_secs < target && !m->stopped) {
         cpu_run_catchup(m, target, 4096, 4096);
         check_call(e, called);
         if (now_secs() >= deadline || e->stop) break;
     }
+    m->rtc_mult = mult;
     double advanced = m->emu_secs - start;
     if (m->stopped) { cpu_reset(m); }
     return advanced;
@@ -195,7 +200,7 @@ static const struct { const char *id; int off, bytes; } POINTS[] = {
 
 static bool fc_set_points(Eng *e, int value) {
     for (unsigned i = 0; i < sizeof POINTS / sizeof *POINTS; i++) {
-        if (strcmp(POINTS[i].id, e->id) != 0) continue;
+        if (strcmp(POINTS[i].id, e->model) != 0) continue;
         int max = POINTS[i].bytes == 4 ? 99999 : 65535;
         int v = value < 0 ? 0 : value > max ? max : value;
         uint8_t *p = (uint8_t *)CT(e)->emu + POINTS[i].off;

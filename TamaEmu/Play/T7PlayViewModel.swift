@@ -13,7 +13,7 @@ import TamaCore
 @MainActor
 @Observable
 final class T7PlayViewModel: SaveBackupHost {
-    let selectedDevice: TamaDevice
+    var selectedDevice: TamaDevice
     private(set) var screenState: T7ScreenState = .blank
     private(set) var errorMessage: String?
     /// True while a resume's catch-up pass (time spent away) is running
@@ -61,13 +61,13 @@ final class T7PlayViewModel: SaveBackupHost {
     init(device: TamaDevice) {
         selectedDevice = device
         isPaused = DevicePauseState.isPaused(device)
-        if device.id == "tamago" {
+        if device.modelID == "tamago" {
             figures = FigureLibrary.all()
             pluggedFigureID = FigureLibrary.pluggedID(for: device)
         }
     }
 
-    var supportsFigures: Bool { selectedDevice.id == "tamago" }
+    var supportsFigures: Bool { selectedDevice.modelID == "tamago" }
     var pluggedFigure: TamaFigure? { figures.first { $0.id == pluggedFigureID } }
 
     /// Plugs a figure in (nil unplugs). A running Tama sees it right away.
@@ -254,7 +254,7 @@ final class T7PlayViewModel: SaveBackupHost {
         let paths = SavePaths(device: selectedDevice)
         guard let eeprom = try? Data(contentsOf: paths.t7EepromPath) else { return nil }
         let state = try? Data(contentsOf: paths.t7StatePath)
-        let file = T7SaveFile.encode(deviceID: selectedDevice.id, eeprom: eeprom, state: state)
+        let file = T7SaveFile.encode(deviceID: selectedDevice.modelID, eeprom: eeprom, state: state)
 
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("SaveExport", isDirectory: true)
@@ -280,8 +280,8 @@ final class T7PlayViewModel: SaveBackupHost {
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         // Read and check the whole file before touching anything.
         let save = try T7SaveFile.decode(try Data(contentsOf: url))
-        guard save.deviceID == selectedDevice.id else {
-            let from = DeviceCatalog.find(name: save.deviceID)?.title ?? "another device"
+        guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
+            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
             throw T7SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
         }
         // Stopped before writing: stopping saves, and that save would
@@ -341,7 +341,7 @@ final class T7PlayViewModel: SaveBackupHost {
         DevicePauseState.setPaused(false, for: selectedDevice)
     }
 
-    var isFriends: Bool { selectedDevice.id == "tamagotchi-friends" }
+    var isFriends: Bool { selectedDevice.modelID == "tamagotchi-friends" }
 
     // MARK: - Widget
 
@@ -389,7 +389,7 @@ final class T7PlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this Tama's firmware."
+            errorMessage = "Couldn't read this device's firmware."
             return
         }
         startGeneration += 1
@@ -472,7 +472,7 @@ final class T7PlayViewModel: SaveBackupHost {
                     figure: figureData, setClockTo: syncClock ? Date() : nil
                 ) else {
                     releaseGate()
-                    self.errorMessage = "Couldn't start this Tama's emulator core."
+                    self.errorMessage = "Couldn't start this device's emulator core."
                     self.isLoading = false
                     return
                 }
@@ -678,7 +678,7 @@ enum FigureLibrary {
 
     /// The plugged-in figure's dump, or nil (none, or its file is gone).
     static func pluggedFigureData(for device: TamaDevice) -> Data? {
-        guard device.id == "tamago", let id = pluggedID(for: device) else { return nil }
+        guard device.modelID == "tamago", let id = pluggedID(for: device) else { return nil }
         return try? Data(contentsOf: directory.appendingPathComponent(id).appendingPathExtension("bin"))
     }
 }

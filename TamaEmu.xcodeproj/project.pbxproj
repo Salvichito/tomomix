@@ -12,6 +12,7 @@
 		04D4DEC462604C0A95529731 /* BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E1506F6C754F9FAE07B3BB /* BackgroundRefresh.swift */; };
 		05A30627DECD7987DCFE1431 /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBD0D1B0503923459126E75 /* PurchaseManager.swift */; };
 		069A27D56275C936E150D984 /* V3EmulatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C556A2E2ECE2535CE652EF /* V3EmulatorEngine.swift */; };
+		0757295AAED96BE234347BDD /* CaptureFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40690D9F5E94712EDEDEEB14 /* CaptureFrame.swift */; };
 		0765E45E30A02EC237F40ADC /* V1PlayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 023C1973A2D15C0221C66D74 /* V1PlayViewModel.swift */; };
 		0CCA247943E19697EC426D4F /* FrameBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F4FF748837C7960C6F8AB7 /* FrameBuffer.swift */; };
 		0CDD0E4D7369487386B4B401 /* ButtonPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2267519E09184C139C7BAC4C /* ButtonPad.swift */; };
@@ -22,6 +23,7 @@
 		219462947CE54CAE77590FBB /* LCDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE2071482F1952F86F44813F /* LCDView.swift */; };
 		2559E121C7834A669CA62761 /* TamaWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1D458AD74EED4234849FBD4C /* TamaWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeaderOnCopy, ); }; };
 		2C728D8AE876178196E74A20 /* TamaEmu-yellow.icon in Resources */ = {isa = PBXBuildFile; fileRef = C5598B7FD9C023D32CEBEABF /* TamaEmu-yellow.icon */; };
+		2CD830AFAFAA47C3A2E62FD4 /* TomomixLogoFinish.metal in Sources */ = {isa = PBXBuildFile; fileRef = 4456307801124660B04D016F /* TomomixLogoFinish.metal */; };
 		2E0563C3DFDE462BABCF712F /* TamaWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8974B5F9B6844D19EA081CD /* TamaWidgetBundle.swift */; };
 		3007F50F9BD283AE92166AEE /* TamaEmu-fuchsia.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0F024F9562457A2D0D316EF6 /* TamaEmu-fuchsia.icon */; };
 		339E401A479B70ED233351F9 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECF7CC09DBAABE2135CD15BC /* WatchLink.swift */; };
@@ -46,6 +48,7 @@
 		5E7498BC978B4320AE9A4549 /* NotificationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6071AE0290284B2485601BEE /* NotificationScheduler.swift */; };
 		5EEBBE5E2F2440F0B6445AA8 /* WidgetSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDF68407DC4F46E7A7C9C951 /* WidgetSharedState.swift */; };
 		5F1D1C76C85B42F7732D0982 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B18BC5317FCCF9E6847BDB8E /* Assets.xcassets */; };
+		6226473DBE0B4E3093F5F5A2 /* TomomixLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D04C333FBC44CEEB6460264 /* TomomixLogo.swift */; };
 		64F11463E45E8FBC33D469E5 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CC7FDF7922F47E85A83DFA2 /* DownloadsView.swift */; };
 		65C3C829A2C6F004A14D8A70 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F058EEC27A45730B3595D812 /* WelcomeView.swift */; };
 		67590192DF1C248DB5599AD2 /* TamaWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC3EFD7B65F21B22F5FA0251 /* TamaWatchApp.swift */; };
@@ -88,6 +91,8 @@
 		B8B072A35E064CDB8C48D449 /* TamaWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE81F774BA64BA899C7ADF6 /* TamaWidgetView.swift */; };
 		BA5FDB4EA0ED1C08A401C2FA /* V1EmulatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42D45A04487E1B1C19010476 /* V1EmulatorEngine.swift */; };
 		BD9C07A65DD524CC2CBD26FC /* TamaEmu.icon in Resources */ = {isa = PBXBuildFile; fileRef = A6F23E2FAB4441C29D62B880 /* TamaEmu.icon */; };
+		C0A7B11E0000000000000002 /* ControllerMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7B11E0000000000000001 /* ControllerMapping.swift */; };
+		C0A7B11E0000000000000004 /* ControllerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7B11E0000000000000003 /* ControllerSettingsView.swift */; };
 		C608F5DC627A201383AA3219 /* PlayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9228514E9DDD678D810B062 /* PlayViewModel.swift */; };
 		C67CCAE93C1A0FF7D205485C /* ScreenImagePrep.swift in Sources */ = {isa = PBXBuildFile; fileRef = B981F7475F4CBC8F947FA893 /* ScreenImagePrep.swift */; };
 		C919374E85E040D38477FC99 /* TamaWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F5737C6A2A4AF8870F54E3 /* TamaWidget.swift */; };
@@ -183,6 +188,7 @@
 		22A448D14ED86EC103F74C83 /* TomomixBrain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TomomixBrain.swift; sourceTree = "<group>"; };
 		23C556A2E2ECE2535CE652EF /* V3EmulatorEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3EmulatorEngine.swift; sourceTree = "<group>"; };
 		291654CFB51D6F793B885E33 /* GalleryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryViewModel.swift; sourceTree = "<group>"; };
+		2D04C333FBC44CEEB6460264 /* TomomixLogo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TomomixLogo.swift; sourceTree = "<group>"; };
 		2E4BFE97A8F641C6AD122775 /* TamaWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TamaWidget.entitlements; sourceTree = "<group>"; };
 		3344556677889900AABBCCEE /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		33A5894F6DD24F569DA1474D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -190,9 +196,11 @@
 		36E1506F6C754F9FAE07B3BB /* BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefresh.swift; sourceTree = "<group>"; };
 		382CE8A382C98053A51E7AB9 /* V1PageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V1PageView.swift; sourceTree = "<group>"; };
 		3B8FE7E50C065E0898DF5BA4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		40690D9F5E94712EDEDEEB14 /* CaptureFrame.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CaptureFrame.swift; sourceTree = "<group>"; };
 		40947BF2F88D49FF8BBEB7E5 /* ActiveDeviceLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveDeviceLookup.swift; sourceTree = "<group>"; };
 		42C69E5D204FC126CB4FCC3A /* SelectTamaIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectTamaIntent.swift; sourceTree = "<group>"; };
 		42D45A04487E1B1C19010476 /* V1EmulatorEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V1EmulatorEngine.swift; sourceTree = "<group>"; };
+		4456307801124660B04D016F /* TomomixLogoFinish.metal */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.metal; path = TomomixLogoFinish.metal; sourceTree = "<group>"; };
 		460F3B99588EEF9FCA8CFB31 /* AppIconPickerView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppIconPickerView.swift; sourceTree = "<group>"; };
 		48000D40ECD8B146CAD8EF8F /* TamaEmu.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TamaEmu.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4C0E0DD6673484D7CEF5EB7A /* TamaNeglectWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TamaNeglectWidget.swift; sourceTree = "<group>"; };
@@ -242,6 +250,8 @@
 		BAAD6E2F6F86D7774DB3176E /* TamaEmu-pastelpurple.icon */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.iconcomposer.icon; path = "TamaEmu-pastelpurple.icon"; sourceTree = "<group>"; };
 		BBD6C736DFDD48A490A1BAE7 /* TamaPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TamaPageView.swift; sourceTree = "<group>"; };
 		BEE0D1033C088B2FC846B324 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C0A7B11E0000000000000001 /* ControllerMapping.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ControllerMapping.swift; sourceTree = "<group>"; };
+		C0A7B11E0000000000000003 /* ControllerSettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ControllerSettingsView.swift; sourceTree = "<group>"; };
 		C217387A859B666798D1B1C2 /* TamaEmu-white.icon */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.iconcomposer.icon; path = "TamaEmu-white.icon"; sourceTree = "<group>"; };
 		C3A1F9E2B4D8467C9A1E5F3D /* ReminderNotificationScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderNotificationScheduler.swift; sourceTree = "<group>"; };
 		C5598B7FD9C023D32CEBEABF /* TamaEmu-yellow.icon */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.iconcomposer.icon; path = "TamaEmu-yellow.icon"; sourceTree = "<group>"; };
@@ -348,6 +358,7 @@
 			isa = PBXGroup;
 			children = (
 				3344556677889900AABBCCEE /* SettingsView.swift */,
+				C0A7B11E0000000000000003 /* ControllerSettingsView.swift */,
 				9CC7FDF7922F47E85A83DFA2 /* DownloadsView.swift */,
 				460F3B99588EEF9FCA8CFB31 /* AppIconPickerView.swift */,
 			);
@@ -413,6 +424,7 @@
 				23C556A2E2ECE2535CE652EF /* V3EmulatorEngine.swift */,
 				7E9CAA686105155053581D9A /* J2MEEngine.swift */,
 				543541225D56C11F42AC7C6D /* GamepadInput.swift */,
+				C0A7B11E0000000000000001 /* ControllerMapping.swift */,
 				FFC5F609D25D6404A0CD9D9E /* MyMeetsParts.swift */,
 			);
 			path = Core;
@@ -500,6 +512,8 @@
 				BBD6C736DFDD48A490A1BAE7 /* TamaPageView.swift */,
 				9D05FFCDB210ED3D163095DA /* BlurredLCDBackground.swift */,
 				04D920AB897EAF6AA846A4D4 /* ScreenGlow.swift */,
+				4456307801124660B04D016F /* TomomixLogoFinish.metal */,
+				2D04C333FBC44CEEB6460264 /* TomomixLogo.swift */,
 				D635093F6B5D1E5ABA81B801 /* ReorderTamasView.swift */,
 				0166CB9A3B0725D2C7861438 /* P1ScreenView.swift */,
 				023C1973A2D15C0221C66D74 /* V1PlayViewModel.swift */,
@@ -519,6 +533,7 @@
 				94CAFB90EB13DB0FA6BD123B /* J2MEPlayViewModel.swift */,
 				1B563EFE2C445D2BDE24CB24 /* J2MEPageView.swift */,
 				836EC4913A58D3DF3ED97D20 /* MarriageView.swift */,
+				40690D9F5E94712EDEDEEB14 /* CaptureFrame.swift */,
 			);
 			path = Play;
 			sourceTree = "<group>";
@@ -724,12 +739,15 @@
 				11FF116C1CABA951E7704A81 /* KeychainStore.swift in Sources */,
 				5566778899001122AABBCCEE /* DeviceDetector.swift in Sources */,
 				7788990011223344AABBCC11 /* SettingsView.swift in Sources */,
+				C0A7B11E0000000000000004 /* ControllerSettingsView.swift in Sources */,
 				CFCC6A6FD42DD0017938FBD0 /* DevicePauseState.swift in Sources */,
 				105C8B5E80F65564F54A08A6 /* BackgroundRefreshCursor.swift in Sources */,
 				8DCF8788183AD7BA77EAD00B /* GalleryViewModel.swift in Sources */,
 				9A728C37BBD35895FD2E3205 /* TamaPageView.swift in Sources */,
 				748528DF305E126CCD63878C /* BlurredLCDBackground.swift in Sources */,
 				F3BF9890B6B4109C098E7B84 /* ScreenGlow.swift in Sources */,
+				2CD830AFAFAA47C3A2E62FD4 /* TomomixLogoFinish.metal in Sources */,
+				6226473DBE0B4E3093F5F5A2 /* TomomixLogo.swift in Sources */,
 				4CF56E64D9B116A97407FC59 /* CGImage+GlowColor.swift in Sources */,
 				832BCB74B2DFD79FFC09EC39 /* ReorderTamasView.swift in Sources */,
 				BA5FDB4EA0ED1C08A401C2FA /* V1EmulatorEngine.swift in Sources */,
@@ -771,8 +789,10 @@
 				F9E4D133AB44E82792E90B45 /* J2MEPlayViewModel.swift in Sources */,
 				6D52B7C0DF2693FD09E963D7 /* J2MEPageView.swift in Sources */,
 				0348F9EE7A8E83F0F3E0E54F /* GamepadInput.swift in Sources */,
+				C0A7B11E0000000000000002 /* ControllerMapping.swift in Sources */,
 				8C59B6254C9CEA768906CC68 /* MyMeetsParts.swift in Sources */,
 				430BFD0B091938FEC1C28C66 /* MarriageView.swift in Sources */,
+				0757295AAED96BE234347BDD /* CaptureFrame.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1001,7 +1021,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 19;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1024,7 +1044,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 19;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;

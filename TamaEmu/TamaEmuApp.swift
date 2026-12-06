@@ -6,6 +6,7 @@ struct TamaEmuApp: App {
 
     init() {
         AppSettings.migrateAmbientToTheme()
+        AppSettings.migrateVolumeCurve()
         NotificationScheduler.configure()
         BackgroundRefresh.observeAppState()
         WatchRemote.shared.start()

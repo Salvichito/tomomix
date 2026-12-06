@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "host.h"
 #include <aaudio/AAudio.h>
+#include <math.h>
 #include <android/log.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -11,8 +12,29 @@
 #define IDLE_NS 2000000000LL
 #define REC_CAP (48000 * 4)
 
-static _Atomic float g_volume = 0.6f;
-void audio_set_volume(float v) { atomic_store(&g_volume, v < 0 ? 0 : v > 1 ? 1 : v); }
+/* The slider -> amplitude mapping: the same VolumeCurve as iOS
+ * (AudioOutput.swift, which explains the numbers); change both together.
+ * Linear in dB over 40 dB below a top of 0.045 (a full-on piezo tone at
+ * about -27 dBFS, an ordinary app level), bending into silence at 0. */
+#define VOL_REF 0.045f
+#define VOL_RANGE_DB 40.0f
+static _Atomic float g_amp = VOL_REF;
+void audio_set_volume(float v) {
+    v = v < 0 ? 0 : v > 1 ? 1 : v;
+    float top = powf(10.f, VOL_RANGE_DB / 20.f);
+    atomic_store(&g_amp, VOL_REF * (powf(10.f, VOL_RANGE_DB * v / 20.f) - 1.f) / (top - 1.f));
+}
+
+/* Per-core loudness trims (VolumeCurve.Trim on iOS), measured from each
+ * synth's own full-scale level: V3/T18 draw their square 2 dB under the
+ * plain tone, the J2ME MIDI synth 13-16 dB under. */
+static float core_trim(int family) {
+    switch (family) {
+    case FAM_V3: case FAM_T18: return 1.26f;   /* +2 dB */
+    case FAM_J2ME: return 5.0f;                /* +14 dB */
+    default: return 1.0f;
+    }
+}
 
 struct Audio {
     Eng *e;
@@ -51,8 +73,7 @@ static void rec_push(Audio *a, const float *s, int n) {
 static aaudio_data_callback_result_t on_data(AAudioStream *s, void *user, void *data, int32_t n) {
     Audio *a = user;
     float *out = data;
-    float vol = atomic_load(&g_volume);
-    float amp = 0.8f * vol * vol;
+    float amp = atomic_load(&g_amp) * core_trim(a->e->family);
     const FamOps *ops = fam_ops(a->e->family);
     if (a->e->sound_pcm && ops->pcm) {
         bool restarted = atomic_exchange(&a->restarted, false);

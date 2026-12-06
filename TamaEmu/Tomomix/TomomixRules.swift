@@ -124,6 +124,8 @@ enum TomoRules {
     static let poopEvery = 180                                 // §10
     static let maxPoop = 8                                     // §10
     static let poopSicknessSpeedup = 0.25                      // §10, per poop
+    /// Taps on it that fill one heart of happiness.
+    static let petsPerHeart = 10
     static let snackSicknessPenalty = 15.0                     // §5
     static let sicknessesBeforeCritical = 3                    // §10
     static let criticalMinutes = 10                            // §12

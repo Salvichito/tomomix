@@ -59,6 +59,23 @@ bool j2me_tm_device_showing(void) {
     return hits >= 3;
 }
 
+/* The attention icon: a little black monster face on the pink band in the
+ * LCD's bottom-right corner (checked headless on both builds: lit while
+ * the pet calls, and on at start when it was left needing care). */
+bool j2me_tm_attention(void) {
+    const Layout *l = current();
+    if (!l || !j2me_tm_device_showing()) return false;
+    int x0 = l->lx + l->lw * 70 / 100, x1 = l->lx + l->lw - 2;
+    int y0 = l->ly + l->lh * 77 / 100, y1 = l->ly + l->lh - 2;
+    int dark = 0, all = 0;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++, all++) {
+            uint32_t c = px(x, y);
+            if ((c >> 16 & 255) < 90 && (c >> 8 & 255) < 90) dark++;
+        }
+    return all > 0 && dark * 100 > all * 12;
+}
+
 /* A white soft-key label in a bottom corner (left or right). */
 static bool label(bool left) {
     int x0 = left ? 0 : vm->width - 30;

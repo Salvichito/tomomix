@@ -1,6 +1,14 @@
 package com.fluorescente.tomomix.ui
 
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -101,8 +109,23 @@ fun isAppDark(): Boolean {
 @Composable
 fun TomomixTheme(content: @Composable () -> Unit) {
     val dark = isAppDark()
+    val colors = if (dark) DarkColors else LightColors
+    // System bars follow the in-app Appearance, not the phone's: fully
+    // transparent bars (no white 3-button scrim) with light or dark icons,
+    // and a window background that matches, so nothing light shows through.
+    // Android only: iOS's home indicator adapts by itself.
+    val activity = LocalActivity.current as? ComponentActivity
+    val windowBg = colors.background.toArgb()
+    SideEffect {
+        activity ?: return@SideEffect
+        val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        activity.window.isNavigationBarContrastEnforced = false
+        activity.window.setBackgroundDrawable(ColorDrawable(windowBg))
+    }
     MaterialExpressiveTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
         typography = AppTypography,
         content = content,

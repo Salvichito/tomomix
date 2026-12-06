@@ -39,9 +39,9 @@ struct WatchScreenView: View {
     }
 
     private var message: String? {
-        if link.live { return link.loading ? "Waking your Tama…" : nil }
+        if link.live { return link.loading ? (link.name.isEmpty ? "Waking your device…" : "Waking your \(link.name)…") : nil }
         if link.unreachable { return "Can't reach your iPhone" }
-        if link.phoneHasNoTama { return "Add a Tama in Tomomix on your iPhone" }
+        if link.phoneHasNoTama { return "Add a device in Tomomix on your iPhone" }
         return "Waking your iPhone…"
     }
 

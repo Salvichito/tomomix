@@ -4,9 +4,11 @@
         <include domain="file" path="tomomix" />
         <include domain="sharedpref" path="." />
         <exclude domain="file" path="tomomix/roms" />
+        <exclude domain="sharedpref" path="secrets.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="tomomix" />
         <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="secrets.xml" />
     </device-transfer>
 </data-extraction-rules>

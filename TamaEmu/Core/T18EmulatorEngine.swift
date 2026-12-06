@@ -195,6 +195,12 @@ final class T18EmulatorEngine {
     func setPoints(_ value: Int) {
         pointsLock.lock(); pendingPoints = max(0, min(65535, value)); pointsLock.unlock()
     }
+    private var pendingClockSpeed: Int?
+    /// Settings → Speed (the game clock only, 1-600x). Same timing as
+    /// points; set again after every start, since the core doesn't keep it.
+    func setClockSpeed(_ value: Int) {
+        pointsLock.lock(); pendingClockSpeed = max(1, min(600, value)); pointsLock.unlock()
+    }
     private var pendingName: [UInt8]?
     /// Settings → Your Name (OwnerName's 18 bytes). Same timing as points.
     func setOwnerName(_ bytes: [UInt8]) {
@@ -208,6 +214,7 @@ final class T18EmulatorEngine {
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (ios_t18_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
+        loudness: VolumeCurve.Trim.v3T18,
         pcmProvider: { out, count, restarted in
             if restarted { ios_t18_sound_skip_to(T18EmulatorEngine.audioTargetSamples) }
             _ = ios_t18_sound_pull(out, UInt32(count), T18EmulatorEngine.audioTargetSamples)
@@ -406,7 +413,9 @@ final class T18EmulatorEngine {
             pointsLock.lock()
             let points = pendingPoints; pendingPoints = nil
             let name = pendingName; pendingName = nil
+            let clockSpeed = pendingClockSpeed; pendingClockSpeed = nil
             pointsLock.unlock()
+            if let clockSpeed { ios_t18_set_clock_mult(Int32(clockSpeed)) }
             if let points { _ = ios_t18_set_points(Int32(points)) }
             if let name { _ = name.withUnsafeBufferPointer { ios_t18_set_owner_name($0.baseAddress, UInt32($0.count)) } }
 

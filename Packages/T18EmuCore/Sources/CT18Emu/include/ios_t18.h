@@ -188,6 +188,12 @@ bool ios_t18_can_keep_awake(void);
  * a new start is back at 1. */
 void ios_t18_set_cpu_boost(int k);
 
+/* Settings -> Speed: the game clock runs k times real time (1-600), like the
+ * color devices' rtc_mult. Only the clocks: CPU, picture and sound keep
+ * their pace. Not saved in the state: the app sets it again after every
+ * start (catch-up runs on its own core and stays at real time). */
+void ios_t18_set_clock_mult(int k);
+
 /* Throwaway cores only (paused page, widget): runs until the game draws a
  * picture, waking it first if asleep. False if none came within 2 s. */
 bool ios_t18_draw_for_peek(void);

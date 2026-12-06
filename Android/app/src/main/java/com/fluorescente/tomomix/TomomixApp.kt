@@ -9,6 +9,7 @@ class TomomixApp : Application() {
         com.fluorescente.tomomix.ui.Notifier.createChannels(this)
         com.fluorescente.tomomix.core.SoundPolicy.install(this)
         com.fluorescente.tomomix.core.CatchUpWorker.schedule(this)
+        com.fluorescente.tomomix.core.AppIcons.repair(this)
     }
 
     companion object {

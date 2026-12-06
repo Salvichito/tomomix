@@ -19,7 +19,14 @@ object Downloads {
 
     /** The files inside a .zip (to a folder next to it), or the file itself. */
     fun unzipIfZip(file: java.io.File): List<java.io.File> {
-        val head = runCatching { file.inputStream().use { it.readNBytes(4) } }.getOrNull() ?: return listOf(file)
+        // Not readNBytes: that is Android 13+ and crashes on 10–12.
+        val head = runCatching {
+            file.inputStream().use { input ->
+                val buf = ByteArray(4); var n = 0
+                while (n < 4) { val r = input.read(buf, n, 4 - n); if (r < 0) break; n += r }
+                buf.copyOf(n)
+            }
+        }.getOrNull() ?: return listOf(file)
         if (!(head.size == 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() && head[2] == 3.toByte() && head[3] == 4.toByte())) return listOf(file)
         val dir = java.io.File(file.parentFile, file.name + ".unzipped").apply { deleteRecursively(); mkdirs() }
         val out = mutableListOf<java.io.File>()
@@ -64,15 +71,15 @@ object Downloads {
 
     /** The installer's own wording is for its developers; these are the cases people meet. */
     private fun friendly(error: String, category: String?): String = when {
-        error.startsWith("mismatch:") -> "This Tama's save looks like a ${error.removePrefix("mismatch:")}. Nothing was changed."
+        error.startsWith("mismatch:") -> "This device's save looks like a ${error.removePrefix("mismatch:")}. Nothing was changed."
         "store full" in error -> if (category != null) "No free $category slot. Remove one first, then try again."
             else "No free slot for this. Remove a download first, then try again."
         "already installed" in error -> "Already installed."
         "no TAMAGO payload" in error || "empty file" in error -> "This isn't a Tamagotchi download file."
         "MAC mismatch" in error -> "This download file is damaged."
-        "no route" in error -> "This download isn't made for this Tama."
+        "no route" in error -> "This download isn't made for this device."
         "cannot open" in error || "short read" in error -> "The file couldn't be read."
-        "set up first" in error -> "Set up this Tama first (name, birthday), then add items."
+        "set up first" in error -> "Set up this device first (name, birthday), then add items."
         "cannot read" in error -> "This item couldn't be read."
         else -> error.replaceFirstChar { it.uppercase() }
     }

@@ -77,7 +77,7 @@ struct MarriageView: View {
             Text("They're deleted from this app. You can add them again from your MyMeets folder.")
         }
         .task {
-            english = viewModel.selectedDevice.id.hasPrefix("on-")
+            english = viewModel.selectedDevice.modelID.hasPrefix("on-")
             isAdult = viewModel.tamaIsAdult
             if installed { load() }
         }
@@ -90,7 +90,7 @@ struct MarriageView: View {
             Image(systemName: "heart.circle")
                 .font(.system(size: 56))
                 .foregroundStyle(.pink)
-            Text("Marry your Tama to a partner you design")
+            Text("Marry your \(viewModel.selectedDevice.title) to a partner you design")
                 .font(.headline)
                 .multilineTextAlignment(.center)
             Text("This uses the character parts from MyMeets. Choose your MyMeets folder (or its .zip). Only the character files are copied into the app.")
@@ -164,22 +164,22 @@ struct MarriageView: View {
             }
 
             Section {
-                Button("Bring an Away Tama Home") {
+                Button("Bring It Home") {
                     if viewModel.beginMarriage(spec, from: Int32(IOS_T18_MM_FROM_BRING_BACK)) { dismiss() }
                 }
                 .disabled(!viewModel.canMarry)
                 Button("Choose Another MyMeets Folder…") { importing = true }
                 Button("Remove MyMeets Parts", role: .destructive) { confirmRemove = true }
             } footer: {
-                Text("If your Tama is still out from an earlier try, bring it home here: then choose GO BACK? → YES on it.")
+                Text("If your \(viewModel.selectedDevice.title) is still out from an earlier try, bring it home here: then choose GO BACK? → YES on it.")
             }
         }
     }
 
     private var statusNote: String {
         if !viewModel.canMarry { return "\(viewModel.selectedDevice.title) is paused. Resume it to marry." }
-        if isAdult == false { return "Your Tama needs to be grown up to marry." }
-        return "Tap Marry, then follow the steps on your Tama's page."
+        if isAdult == false { return "Your \(viewModel.selectedDevice.title) needs to be grown up to marry." }
+        return "Tap Marry, then follow the steps on your \(viewModel.selectedDevice.title)'s page."
     }
 
     private var preview: some View {
@@ -327,22 +327,22 @@ struct MarriageBanner: View {
 
     private var title: String {
         switch status.step {
-        case .waitVisit: "On your Tama: CONNECTION → APP → VISIT"
-        case .visiting: "Your Tama is visiting…"
-        case .away, .waitReturn: "Press a button on your Tama, then GO BACK? → YES"
+        case .waitVisit: "On your \(viewModel.selectedDevice.title): CONNECTION → APP → VISIT"
+        case .visiting: "Your \(viewModel.selectedDevice.title) is visiting…"
+        case .away, .waitReturn: "Press a button on your \(viewModel.selectedDevice.title), then GO BACK? → YES"
         case .marrying: "Getting married…"
         case .bringingBack: "Coming home…"
-        case .done: status.bringingHomeOnly ? "Your Tama is home" : "Married!"
+        case .done: status.bringingHomeOnly ? "Your \(viewModel.selectedDevice.title) is home" : "Married!"
         case .failed: "The connection was lost"
         }
     }
 
     private var detail: String? {
         switch status.step {
-        case .waitVisit: "Your Tama needs to be grown up. Keep this page open."
+        case .waitVisit: "Your \(viewModel.selectedDevice.title) needs to be grown up. Keep this page open."
         case .away, .waitReturn: status.bringingHomeOnly ? "It comes home as soon as it connects." : "It comes home married."
-        case .done: status.bringingHomeOnly ? nil : "Your Tama is on its way home with good news."
-        case .failed: "Your Tama may still be out. On it, choose GO BACK? → YES again, then try again."
+        case .done: status.bringingHomeOnly ? nil : "Your \(viewModel.selectedDevice.title) is on its way home with good news."
+        case .failed: "Your \(viewModel.selectedDevice.title) may still be out. On it, choose GO BACK? → YES again, then try again."
         default: nil
         }
     }

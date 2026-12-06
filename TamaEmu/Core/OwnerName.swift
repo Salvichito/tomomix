@@ -66,7 +66,7 @@ enum OwnerName {
     static func hint(for deviceID: String) -> String {
         switch format(for: deviceID) {
         case .kana5:
-            "Up to 5 letters. This Tama only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
+            "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
         case .pairs8, .t18(_, false):
             "Up to 8 letters: A–Z, numbers, hiragana or katakana."
         case .t18(_, true):
@@ -88,9 +88,9 @@ enum OwnerName {
         var message: String {
             switch self {
             case .empty: "Type a name first."
-            case .tooLong(let max): "That's too long: this Tama allows \(max) letters."
+            case .tooLong(let max): "That's too long: this device allows \(max) letters."
             case .unsupported(let chars):
-                "This Tama can't show: " + chars.map { $0 == " " ? "spaces" : String($0) }.joined(separator: " ")
+                "This device can't show: " + chars.map { $0 == " " ? "spaces" : String($0) }.joined(separator: " ")
             }
         }
     }

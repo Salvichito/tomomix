@@ -23,7 +23,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.5</string>
 	<key>CFBundleVersion</key>
-	<string>16</string>
+	<string>19</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -34,9 +34,9 @@
 		<string>_tamaemu-link._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Tomomix uses this to find another phone nearby so your Tama can connect with a friend's.</string>
+	<string>Tomomix uses this to find another phone nearby so your device can connect with a friend&apos;s.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Tomomix uses this to save screenshots of your Tama's screen to your photo library.</string>
+	<string>Tomomix uses this to save screenshots of your device&apos;s screen to your photo library.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

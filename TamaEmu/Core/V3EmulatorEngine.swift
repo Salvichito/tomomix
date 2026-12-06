@@ -159,6 +159,7 @@ final class V3EmulatorEngine {
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (ios_v3_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
+        loudness: VolumeCurve.Trim.v3T18,
         pcmProvider: { out, count, restarted in
             if restarted { ios_v3_sound_skip_to(V3EmulatorEngine.audioTargetSamples) }
             _ = ios_v3_sound_pull(out, UInt32(count), V3EmulatorEngine.audioTargetSamples)

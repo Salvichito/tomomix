@@ -244,6 +244,37 @@ final class GalleryViewModel {
         WidgetSharedState.publishOwnedDevices(ownedDevices)
     }
 
+    /// An owned Tama's firmware is about to be replaced: stop its engine
+    /// (which saves it one last time) and forget its view-model, so nothing
+    /// writes the old game back after the new files are in place.
+    func stopForReplace(_ device: TamaDevice) {
+        cachedEngine(for: device.id)?.stopEngine()
+        viewModels[device.id] = nil
+        v1ViewModels[device.id] = nil
+        t7ViewModels[device.id] = nil
+        t18ViewModels[device.id] = nil
+        v3ViewModels[device.id] = nil
+        j2meViewModels[device.id] = nil
+    }
+
+    /// The player gave this Tama a name of its own (nil or blank: back to
+    /// its model's name). Keeps its page, engine and saves; only the name
+    /// shown everywhere changes.
+    func renameDevice(_ device: TamaDevice, to name: String?) {
+        TamaNames.setName(name, for: device.id)
+        let renamed = device.withTitle(name)
+        if let index = ownedDevices.firstIndex(where: { $0.id == device.id }) {
+            ownedDevices[index] = renamed
+        }
+        viewModels[device.id]?.selectedDevice = renamed
+        v1ViewModels[device.id]?.selectedDevice = renamed
+        t7ViewModels[device.id]?.selectedDevice = renamed
+        t18ViewModels[device.id]?.selectedDevice = renamed
+        v3ViewModels[device.id]?.selectedDevice = renamed
+        j2meViewModels[device.id]?.selectedDevice = renamed
+        WidgetSharedState.publishTitle(of: renamed)
+    }
+
     /// The player dragged a Tama to a new spot in the gallery — persist the
     /// new order so it survives relaunch and reaches the widget's picker.
     func moveDevices(fromOffsets offsets: IndexSet, toOffset destination: Int) {
@@ -275,6 +306,7 @@ final class GalleryViewModel {
         v3ViewModels[device.id] = nil
         j2meViewModels[device.id] = nil
         ownedDevices.removeAll { $0.id == device.id }
+        TamaNames.setName(nil, for: device.id)
         WidgetSharedState.publishOwnedDevices(ownedDevices)
         if selectedPage == device.id {
             selectedPage = ownedDevices.first?.id

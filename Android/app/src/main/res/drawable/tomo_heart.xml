@@ -3,6 +3,6 @@
     android:width="256dp" android:height="256dp"
     android:viewportWidth="131.4" android:viewportHeight="131.4">
   <group android:translateX="27.2" android:translateY="33.2">
-    <path android:pathData="M36.9964 10.7582C25.0255 -19.829 -39.0625 20.1612 35.5891 63.6937C37.1386 64.5993 39.2012 64.5993 40.7506 63.6937C115.402 20.1612 51.3142 -19.829 39.3433 10.7582C38.9985 11.6343 37.3412 11.6343 36.9964 10.7582Z" android:fillColor="#FFFF0000"/>
+    <path android:pathData="M36.9964 10.7582C25.0255 -19.829 -39.0625 20.1612 35.5891 63.6937C37.1386 64.5993 39.2012 64.5993 40.7506 63.6937C115.402 20.1612 51.3142 -19.829 39.3433 10.7582C38.9985 11.6343 37.3412 11.6343 36.9964 10.7582Z" android:fillColor="#FFEC4646"/>
   </group>
 </vector>

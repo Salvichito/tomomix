@@ -2,7 +2,7 @@ package com.fluorescente.tomomix.tomomix
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
+
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -12,8 +12,10 @@ import android.util.LruCache
 import androidx.core.content.res.ResourcesCompat
 import com.fluorescente.tomomix.TomomixApp
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 enum class TomoPose(val slug: String) {
     idle("idle"), blink("blink"), eat("eat"), refuse("refuse"), happy("happy"), sad("sad"), sleep("sleep"),
@@ -164,20 +166,16 @@ object TomoArt {
                 rc.drawBitmap(art, ox + (cos(ang) * edge).toFloat(), oy + (sin(ang) * edge).toFloat(), white)
             }
             rc.drawBitmap(art, ox, oy, null)
-            // Shadows under the whole cut-out.
-            val alpha = rim.extractAlpha()
-            val s1 = Paint().apply {
-                color = (0x73 shl 24) or (shadowColor and 0xFFFFFF)
-                maskFilter = BlurMaskFilter(edge * 3, BlurMaskFilter.Blur.NORMAL)
-            }
-            c.drawBitmap(alpha, edge * 1.2f, edge * 2.4f, s1)
-            val s2 = Paint().apply {
-                color = 0x24000000
-                maskFilter = BlurMaskFilter((edge * 0.5f).coerceAtLeast(0.5f), BlurMaskFilter.Blur.NORMAL)
-            }
-            c.drawBitmap(alpha, 0f, edge * 0.6f, s2)
+            // Shadows under the whole cut-out: a soft plum one down and to the
+            // right, and a thin darker one right at the edge (iOS TomoPaperCut).
+            // Blurred here by hand: BlurMaskFilter on a bitmap sometimes came
+            // out unblurred (the baby's shadow was sharp while others were soft).
+            val plum = softShadow(rim, edge * 3, 0x73, shadowColor)
+            c.drawBitmap(plum, edge * 1.2f, edge * 2.4f, null)
+            val dark = softShadow(rim, (edge * 0.5f).coerceAtLeast(0.5f), 0x24, 0)
+            c.drawBitmap(dark, 0f, edge * 0.6f, null)
             c.drawBitmap(rim, 0f, 0f, null)
-            alpha.recycle(); rim.recycle()
+            plum.recycle(); dark.recycle(); rim.recycle()
         } else {
             c.drawBitmap(art, ox, oy, null)
         }
@@ -186,6 +184,59 @@ object TomoArt {
     }
 
     fun clear() = cache.evictAll()
+
+    /**
+     * The silhouette of [src] in [color] at [alpha] (0-255), blurred like a
+     * Gaussian of the same [radius] BlurMaskFilter would use (sigma =
+     * 0.57735 r + 0.5), by three box blurs each way.
+     */
+    private fun softShadow(src: Bitmap, radius: Float, alpha: Int, color: Int): Bitmap {
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val a = IntArray(w * h) { px[it] ushr 24 }
+        val sigma = 0.57735 * radius + 0.5
+        for (box in gaussBoxes(sigma)) {
+            boxBlur(a, w, h, (box - 1) / 2, horizontal = true)
+            boxBlur(a, w, h, (box - 1) / 2, horizontal = false)
+        }
+        val rgb = color and 0xFFFFFF
+        for (i in px.indices) px[i] = ((a[i] * alpha / 255) shl 24) or rgb
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /** Widths of three box blurs that together approximate a Gaussian of [sigma]. */
+    private fun gaussBoxes(sigma: Double): IntArray {
+        val n = 3
+        var wl = floor(sqrt(12 * sigma * sigma / n + 1)).toInt()
+        if (wl % 2 == 0) wl--
+        val wu = wl + 2
+        val m = ((12 * sigma * sigma - n * wl * wl - 4 * n * wl - 3 * n) / (-4 * wl - 4)).roundToInt()
+        return IntArray(n) { if (it < m) wl else wu }
+    }
+
+    /** One box blur of radius [r] along rows or columns; outside the bitmap counts as clear. */
+    private fun boxBlur(a: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
+        if (r <= 0) return
+        val len = if (horizontal) w else h
+        val lines = if (horizontal) h else w
+        val step = if (horizontal) 1 else w
+        val d = 2 * r + 1
+        val tmp = IntArray(len)
+        for (line in 0 until lines) {
+            val o = if (horizontal) line * w else line
+            var sum = 0
+            for (k in 0..minOf(r, len - 1)) sum += a[o + k * step]
+            for (k in 0 until len) {
+                tmp[k] = sum / d
+                val add = k + r + 1
+                val sub = k - r
+                if (add < len) sum += a[o + add * step]
+                if (sub >= 0) sum -= a[o + sub * step]
+            }
+            for (k in 0 until len) a[o + k * step] = tmp[k]
+        }
+    }
 }
 
 /** Draws a cached sprite centred at (cx, cy) in a box w x h, like SwiftUI `.position`. */

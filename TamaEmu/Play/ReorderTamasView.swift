@@ -29,3 +29,242 @@ struct ReorderTamasView: View {
         }
     }
 }
+
+// MARK: - Device switcher (5 or more devices)
+
+/// From this many devices, the page dots get a grid button that opens
+/// `DeviceSwitcherView`: swiping through that many pages one by one gets
+/// tedious. Android's GalleryScreen uses the same number.
+let deviceSwitcherThreshold = 5
+
+/// The gallery's page dots, drawn by hand (in place of the system's) once
+/// there are enough devices for the switcher, so the grid button can sit
+/// right after them. Same colors as the system dots (`pageDotCurrent` /
+/// `pageDotOther`).
+struct PageDotsWithSwitcher: View {
+    let devices: [TamaDevice]
+    let selectedID: TamaDevice.ID?
+    var showsSwitcher = true
+    let onOpenSwitcher: () -> Void
+
+    var body: some View {
+        // Smaller dots once there are many, so the row still fits a phone.
+        let dot: CGFloat = devices.count > 12 ? 5 : 7
+        HStack(spacing: devices.count > 12 ? 6 : 9) {
+            ForEach(devices) { device in
+                Circle()
+                    .fill(Color(uiColor: device.id == selectedID ? .pageDotCurrent : .pageDotOther))
+                    .frame(width: dot, height: dot)
+            }
+            if showsSwitcher { Button(action: onOpenSwitcher) {
+                Image(systemName: "square.grid.2x2.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(uiColor: .pageDotCurrent))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("All Devices")
+            .padding(.leading, -8)   // the 44 pt target, not a wide gap
+            }
+        }
+        .frame(height: 26)
+        // The grid's 44 pt tap target is wider than its 13 pt icon, which
+        // leaves ~15.5 pt of empty space after it, so the row looked
+        // shifted left. Nudge it by half that so the visible dots + icon
+        // are centered (the offset moves the tap areas with it).
+        .offset(x: showsSwitcher ? 7.75 : 0)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// "Devices": every owned device as a card, in gallery order, to jump
+/// straight to one. Cards show each device's last published frame (the
+/// same PNG the widget reads), loaded once when the sheet opens, so this
+/// adds no per-frame work.
+struct DeviceSwitcherView: View {
+    let devices: [TamaDevice]
+    let selectedID: TamaDevice.ID?
+    let onPick: (TamaDevice) -> Void
+    let onRearrange: () -> Void
+
+    @State private var frames: [TamaDevice.ID: UIImage] = [:]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 150), spacing: 14)], spacing: 18) {
+                    ForEach(devices) { device in
+                        Button { onPick(device) } label: { card(device) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(device.title)
+                            .accessibilityAddTraits(device.id == selectedID ? .isSelected : [])
+                    }
+                }
+                .padding(16)
+            }
+            .navigationTitle("Devices")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Rearrange", action: onRearrange)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task {
+            let list = devices
+            frames = await Task.detached(priority: .userInitiated) {
+                var out: [TamaDevice.ID: UIImage] = [:]
+                for d in list {
+                    if let url = WidgetSharedState.latestFramePath(for: d),
+                       let image = UIImage(contentsOfFile: url.path) { out[d.id] = image }
+                }
+                return out
+            }.value
+        }
+    }
+
+    private func card(_ device: TamaDevice) -> some View {
+        let current = device.id == selectedID
+        return VStack(spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemBackground))
+                if let image = frames[device.id] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(8)
+                } else {
+                    Image(systemName: device.family == .tomomix ? "sparkles" : "gamecontroller")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
+                if DevicePauseState.isPaused(device) {
+                    Image(systemName: "pause.circle.fill")
+                        .font(.body)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.55))
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .accessibilityLabel("Paused")
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(current ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: current ? 3 : 1)
+            }
+            Text(device.title)
+                .font(.system(.footnote, design: .rounded, weight: current ? .bold : .medium))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+    }
+}
+
+// MARK: - Side-by-side play pages (wider than tall)
+
+/// What a play page needs to lay itself out side by side: set on the
+/// gallery's pager from its size (TamaGalleryView.updatePlayLayout, with
+/// some slack around square), read by PlayPageStack and the logo overlay.
+/// Plain values only (Equatable, no closures), so the pages re-render
+/// when the layout actually changes, not on every gallery update.
+struct PlayLayoutInfo: Equatable {
+    var sideBySide = false
+    /// The page's usable area (inside the safe area and toolbars).
+    var area: CGSize = .zero
+    /// Set by PlayPageStack: the page lays the logo out itself, so the
+    /// floating one over the screen (shellLogo()) stays hidden.
+    var logoPlacedByPage = false
+}
+
+private struct PlayLayoutKey: EnvironmentKey {
+    static let defaultValue = PlayLayoutInfo()
+}
+
+extension EnvironmentValues {
+    var playLayout: PlayLayoutInfo {
+        get { self[PlayLayoutKey.self] }
+        set { self[PlayLayoutKey.self] = newValue }
+    }
+}
+
+/// Every play page's layout. Taller than wide: the screen above (logo
+/// floating over it), then the name and buttons, 16 pt apart, exactly as
+/// before. Wider than tall: the screen on the left; on the right, top to
+/// bottom, the logo, the name and the buttons, the whole row centered on
+/// the page. The page dots stay at the bottom either way (Android puts
+/// them in its top bar, as in its portrait layout). The
+/// screen keeps its usual size when it fits and is scaled down as a unit
+/// when the window is short (iPhone landscape), and the logo gives up its
+/// room in very short windows. One layout switching between stack
+/// directions (AnyLayout), so turning the device keeps every view's state.
+struct PlayPageStack<Screen: View, Controls: View>: View {
+    @Environment(\.playLayout) private var info
+    @ViewBuilder let screen: Screen
+    @ViewBuilder let controls: Controls
+    /// The framed screen's own size, before any scaling.
+    @State private var natural: CGSize = .zero
+
+    init(@ViewBuilder screen: () -> Screen, @ViewBuilder controls: () -> Controls) {
+        self.screen = screen()
+        self.controls = controls()
+    }
+
+    var body: some View {
+        let wide = info.sideBySide
+        let gap: CGFloat = info.area.width < 700 ? 28 : 48
+        // The right column: logo, name, three buttons (~250 pt wide).
+        let column: CGFloat = 250
+        // The column is ~240 pt tall with the logo; below this it hides.
+        let showLogo = info.area.height >= 280
+        let limit = CGSize(
+            width: max(120, info.area.width - column - gap - 32),
+            height: max(120, info.area.height - 24)
+        )
+        let k: CGFloat = (wide && natural.width > 0 && natural.height > 0)
+            ? min(1, limit.width / natural.width, limit.height / natural.height) : 1
+        // Stacked: logo, screen, name and buttons as one group, centered in
+        // the page between equal flexible spaces (the page dots sit in the
+        // band at the bottom), with the same gap between each part. The gap
+        // grows a little on taller screens: 16 pt up to about 640 pt of
+        // usable height, then +6 pt per 100 pt, at most 28 pt. The screen
+        // keeps its size; only the space around it moves.
+        let stackGap = min(28, max(16, 16 + (info.area.height - 640) * 0.06))
+        let layout = wide ? AnyLayout(HStackLayout(spacing: gap)) : AnyLayout(VStackLayout(spacing: stackGap))
+        layout {
+            if !wide {
+                Spacer(minLength: 0)
+                ShellLogo()
+            }
+            screen
+                .transformEnvironment(\.playLayout) { $0.logoPlacedByPage = true }
+                // Wide: at its designed width, so its own size can be read
+                // and scaled as one piece (gestures scale with it).
+                .frame(width: wide ? ScreenSize.side + 2 * GlassScreenFrame.bezel : nil)
+                .fixedSize(horizontal: false, vertical: wide)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { natural = $0 }
+                .scaleEffect(k)
+                .frame(width: wide && natural.width > 0 ? natural.width * k : nil,
+                       height: wide && natural.height > 0 ? natural.height * k : nil)
+            VStack(spacing: wide ? 16 : stackGap) {
+                // The page dots stay at the bottom of the pager in both
+                // modes, as iOS has them; this column is the logo, name and
+                // buttons.
+                if wide && showLogo { ShellLogo() }
+                controls
+            }
+            if !wide { Spacer(minLength: 0) }
+        }
+        // Stacked: keep the group clear of the page dots' band, so the
+        // space under the buttons matches the space over the logo.
+        .padding(.bottom, wide ? 0 : 20)
+    }
+}

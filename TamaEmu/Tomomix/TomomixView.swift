@@ -16,12 +16,13 @@ struct TomomixPageView: View {
         GeometryReader { geo in
             let side = min(ScreenSize.side, geo.size.width - 32 - 2 * GlassScreenFrame.bezel)
             let corner = side * LCDView.cornerRadiusRatio
-            VStack(spacing: 16) {
+            PlayPageStack {
                 TomoScreen(model: model)
                     .frame(width: side, height: side)
                     .glassScreenFrame(cornerRadius: corner)
                     .modifier(TomoScreenGlow(cornerRadius: corner + GlassScreenFrame.bezel))
                     .shellLogo()
+            } controls: {
                 DeviceNameLabel(title: DeviceCatalog.tomomix.title)
                 ButtonPad(
                     onPress: { model.press($0) },
@@ -104,12 +105,41 @@ private struct TomoScreen: View {
                 .onTapGesture(coordinateSpace: .local) { tap(at: $0, side: side) }
                 .environment(\.tomoPaper, paper)
                 .modifier(TomoRetroScreen(enabled: retro, side: side))
-            VStack(spacing: 0) {
-                iconRow([.food, .light, .game, .medicine, .star], top: true, side: side)
-                Spacer(minLength: 0)
-                iconRow([.clean, .status, .discipline, .album, .attention], top: false, side: side)
+            // Retro Screen: the sky's and the farewell's words stay sharp on
+            // top of the big pixels (the scene leaves them out there).
+            if retro {
+                TomoSceneWords(model: model, side: side)
+                    .allowsHitTesting(false)
+            }
+            // Twice a second, so a stuck player's needed icon can blink.
+            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                ZStack {
+                    VStack(spacing: 0) {
+                        iconRow([.food, .light, .game, .medicine, .star], top: true, side: side, now: context.date)
+                        Spacer(minLength: 0)
+                        iconRow([.clean, .status, .discipline, .album, .attention], top: false, side: side, now: context.date)
+                    }
+                    // Captions and hints: on the floor in front of the tomomix,
+                    // just above the bottom icons, so they never cover it.
+                    // Not while a panel is up: both at once can't be read.
+                    if !model.panelUp, let text = model.caption ?? model.needHint {
+                        Text(text)
+                            .font(.tomo(.footnote))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(.thinMaterial, in: Capsule())
+                            .frame(maxWidth: side * 0.9)
+                            .position(x: side / 2, y: side * 0.785)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
             .opacity(model.waitingForStar ? 0 : 1)
+            // Fade the icons out as the view tilts up to the sky, and back in.
+            .animation(.easeInOut(duration: 0.5), value: model.waitingForStar)
+            .allowsHitTesting(!model.waitingForStar)
             if case .game(let game) = model.screen {
                 TomoGameArrows(game: game, side: side, onSide: { model.tapGameSide(right: $0) })
                     .environment(\.tomoPaper, paper)
@@ -138,8 +168,18 @@ private struct TomoScreen: View {
                 .offset(y: side * (prompt == .playerName ? 0.1 : -0.14))
                 .transition(.opacity)
             }
+            if let page = model.welcomePage {
+                TomoWelcomeCard(page: page, name: model.welcomeName)
+                    .frame(width: side * 0.84, height: side * 0.56)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.nextWelcomePage() }
+                    .transition(.opacity)
+            }
         }
         .animation(.easeInOut(duration: 0.8), value: model.prompt)
+        .animation(.easeInOut(duration: 0.3), value: model.welcomePage)
         .frame(width: side, height: side)
         // Any text without its own font is Tomomix lettering too.
         .fontDesign(.rounded)
@@ -154,6 +194,10 @@ private struct TomoScreen: View {
             model.catchPassingStar()
             return
         }
+        // A poop pile first (it's drawn in front of the tomomix), then the tomomix.
+        if model.brain.phase == .alive,
+           let spot = PoopPile.pile(at: location, piles: model.brain.piles(outdoors: model.outdoors), screen: side),
+           model.tapPoop(spot) { return }
         if TomoScene.petFrame(brain: model.brain, at: t, side: side, outdoors: model.outdoors).contains(location), model.tapPet() { return }
         model.tapScreen()
     }
@@ -168,11 +212,13 @@ private struct TomoScreen: View {
             && TomoRoom.timeOfDay(model.simTime(at: Date()), lightsOn: true) == .night
     }
 
-    private func iconRow(_ icons: [TomomixViewModel.Icon], top: Bool, side: CGFloat) -> some View {
+    private func iconRow(_ icons: [TomomixViewModel.Icon], top: Bool, side: CGFloat, now: Date) -> some View {
         let onDark = iconsOnDark(top: top)
+        // Stuck on a call: the icon that fixes it blinks.
+        let blink = Int(now.timeIntervalSinceReferenceDate * 2) % 2 == 0 ? model.suggestedIcon : nil
         return HStack {
             ForEach(icons, id: \.self) { icon in
-                TomoIcon(icon: icon, lit: isLit(icon), onDark: onDark,
+                TomoIcon(icon: icon, lit: isLit(icon) || icon == blink, onDark: onDark,
                          available: icon != .star || model.canCatchNewStar)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
@@ -212,6 +258,13 @@ private struct TomoScreen: View {
             VStack(spacing: 4) {
                 Text("Catch a new star?")
                     .font(.tomo(.headline))
+                // What happens, in the panel itself rather than a caption behind it.
+                Text(model.newStarText)
+                    .font(.tomo(.caption))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 14)
                 TomoChoiceMenu(
                     options: [("checkmark", "Yes", nil), ("xmark", "No", nil)],
                     selected: choice,
@@ -219,8 +272,44 @@ private struct TomoScreen: View {
                     tints: [TomoColors.green, TomoColors.red]
                 )
             }
-            .foregroundStyle(Color(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255))
+            .foregroundStyle(TomoColors.panelInk)
         }
+    }
+}
+
+/// The welcome after naming a first tomomix: three short pages on its care.
+private struct TomoWelcomeCard: View {
+    let page: Int
+    let name: String
+    @Environment(\.colorScheme) private var scheme
+
+    private static let ink = TomoColors.panelInk
+
+    var body: some View {
+        let (icons, text): ([TomomixViewModel.Icon], String) = switch page {
+        case 0: ([.food, .game], "Feed \(name) and play together to fill the hearts.")
+        case 1: ([.clean, .medicine], "Clean up the poop, and give medicine when \(name) is sick.")
+        default: ([.light, .attention], "Turn off the light at bedtime. When this icon lights up, \(name) needs you.")
+        }
+        VStack(spacing: 12) {
+            HStack(spacing: 22) {
+                ForEach(icons, id: \.self) { TomoIcon(icon: $0, lit: true, onDark: scheme == .dark) }
+            }
+            Text(text)
+                .font(.tomo(.subheadline))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                ForEach(0..<TomomixViewModel.welcomePages, id: \.self) { i in
+                    Circle().fill(Self.ink.opacity(i == page ? 0.8 : 0.2)).frame(width: 6, height: 6)
+                }
+            }
+            Text(page + 1 < TomomixViewModel.welcomePages ? "Tap to continue" : "Tap to start")
+                .font(.tomo(.caption))
+                .opacity(0.6)
+        }
+        .padding(18)
+        .foregroundStyle(Self.ink)
     }
 }
 
@@ -281,6 +370,35 @@ private struct TomoIcon: View {
 }
 
 // MARK: - The scene (TomomixAnimation.swift draws it)
+
+/// The birth and ending scenes' words alone, for Retro Screen to draw above
+/// its big pixels. Same clock as TomoScene, so they move in step.
+private struct TomoSceneWords: View {
+    let model: TomomixViewModel
+    let side: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: model.paused || !model.isRunning)) { timeline in
+            let now = model.frozenAt ?? timeline.date
+            let brain = model.brain
+            ZStack {
+                switch brain.phase {
+                case .star:
+                    TomoBirthScene.words(now: now, waiting: model.waitingForStar,
+                                         caught: model.caughtStar, panStart: model.skyPanAt)
+                case .departed:
+                    TomoEndingScene.words(name: model.petName ?? "", ageYears: brain.ageYears, now: now,
+                                          hintUntil: model.endingHintUntil,
+                                          transition: model.activeMoment(at: now).map { $0.progress(at: now) },
+                                          size: CGSize(width: side, height: side))
+                case .alive:
+                    EmptyView()
+                }
+            }
+            .frame(width: side, height: side)
+        }
+    }
+}
 
 private struct TomoScene: View {
     let model: TomomixViewModel
@@ -380,8 +498,8 @@ private struct TomoScene: View {
         let bottom = side * floor.feet + size * (1 - TomoArtboard.baseline)
         var game: TomomixViewModel.GameState?
         if case .game(let g) = model.screen { game = g }
-        return TomoStage(brain: brain, moment: moment, now: now, caption: model.caption,
-                         outdoors: model.outdoors, game: game)
+        return TomoStage(brain: brain, moment: moment, now: now, caption: nil,   // drawn by the screen, below the tomomix
+                         outdoors: model.outdoors, flings: model.flings, game: game)
             .frame(width: side * Floor.width, height: h)
             .position(x: side * floor.center, y: bottom - h / 2)
     }
@@ -431,6 +549,12 @@ private struct TomoNamePrompt: View {
 
 /// The color code the tomomix screens share (status meters: full → empty).
 enum TomoColors {
+    /// Text and one-color art on the tomomix's panels (menus, album, welcome):
+    /// the room's dark ink on a light panel, near-white on a dark one, so they
+    /// always read against `.regularMaterial` in either appearance.
+    static let panelInk = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0xF1 / 255, green: 0xEE / 255, blue: 0xFF / 255, alpha: 1)
+        : UIColor(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255, alpha: 1) })
     static let green = Color(red: 0x7B / 255, green: 0xC1 / 255, blue: 0x88 / 255)
     static let red = Color(red: 0xEC / 255, green: 0x46 / 255, blue: 0x46 / 255)
 }
@@ -445,48 +569,46 @@ private struct TomoChoiceMenu: View {
     var tints: [Color?] = []
 
     var body: some View {
-        ZStack {
-            HStack(spacing: 18) {
-                ForEach(options.indices, id: \.self) { i in
-                    Group {
-                        if let art = options[i].art.flatMap({ TomoArt.item($0) }) {
-                            // Full-color drawings (food) as they are; one-color
-                            // ones (the light) in the ink color.
-                            Image(art).resizable().scaledToFit()
-                                .foregroundStyle(Color(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255))
-                                .frame(width: 92, height: 92)
-                                .accessibilityLabel(options[i].label)
-                        } else {
-                            VStack(spacing: 6) {
-                                if let tint = tints.indices.contains(i) ? tints[i] : nil {
-                                    // The colored symbol says it all: no word under it.
-                                    Image(systemName: options[i].symbol)
-                                        .font(.system(size: 46, weight: .black))
-                                        .foregroundStyle(tint)
-                                        .modifier(TomoPaperCut(edge: 2.5))
-                                        .accessibilityLabel(options[i].label)
-                                } else {
-                                    Image(systemName: options[i].symbol).font(.system(size: 30))
-                                    Text(options[i].label).font(.tomo(.footnote))
-                                }
-                            }
-                        }
-                    }
-                    .frame(width: 96, height: 96)
-                    .background {
+        HStack(spacing: 18) {
+            ForEach(options.indices, id: \.self) { i in
+                // Each option says its own word under it, below the
+                // selection ring so the ring never runs through the word.
+                VStack(spacing: 10) {
+                    ZStack {
                         // The chosen one sits in your scribbled circle (`tomo-selection`).
                         if i == selected {
                             if let art = TomoArt.item("tomo-selection") {
-                                Image(art).resizable().scaledToFit().frame(width: 112, height: 112)
+                                Image(art).resizable().scaledToFit().frame(width: 100, height: 100)
                             } else {
                                 RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(0.2))
                                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: 2))
                             }
                         }
+                        if let art = options[i].art.flatMap({ TomoArt.item($0) }) {
+                            // Full-color drawings (food) as they are; one-color
+                            // ones (the light) in the ink color.
+                            Image(art).resizable().scaledToFit()
+                                .foregroundStyle(TomoColors.panelInk)
+                                .frame(width: 62, height: 62)
+                        } else if let tint = tints.indices.contains(i) ? tints[i] : nil {
+                            Image(systemName: options[i].symbol)
+                                .font(.system(size: 40, weight: .black))
+                                .foregroundStyle(tint)
+                                .modifier(TomoPaperCut(edge: 2.5))
+                        } else {
+                            Image(systemName: options[i].symbol).font(.system(size: 30))
+                        }
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture { onTap(i) }
+                    .frame(width: 84, height: 84)
+                    Text(options[i].label)
+                        .font(.tomo(.footnote))
+                        .foregroundStyle(TomoColors.panelInk)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(options[i].label)
+                .frame(width: 96)
+                .contentShape(Rectangle())
+                .onTapGesture { onTap(i) }
             }
         }
     }

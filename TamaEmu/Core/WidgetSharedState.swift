@@ -16,6 +16,24 @@ enum WidgetSharedState {
     /// silently no-op reloads forever.
     static let widgetKind = "TamaLCDWidget"
 
+    /// The link a home-screen widget opens: tomomix://tama?id=<this Tama's
+    /// id>. Keyed on the per-Tama id, so a widget set to a second iD L
+    /// opens that one, not the first.
+    static func openURL(for deviceID: String) -> URL? {
+        var parts = URLComponents()
+        parts.scheme = "tomomix"
+        parts.host = "tama"
+        parts.queryItems = [URLQueryItem(name: "id", value: deviceID)]
+        return parts.url
+    }
+
+    /// The Tama id inside a widget link, or nil for any other URL.
+    static func deviceID(fromOpenURL url: URL) -> String? {
+        guard url.scheme == "tomomix", url.host == "tama",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        return parts.queryItems?.first { $0.name == "id" }?.value
+    }
+
     /// Kind string for the lock screen "left alone for" widget — a
     /// separate, non-configurable widget (no per-Tama picker), so it needs
     /// its own kind distinct from the home screen widget's.
@@ -148,6 +166,13 @@ enum WidgetSharedState {
         try? pngData.write(to: framePath, options: .atomic)
         sharedDefaults?.set(device.title, forKey: "deviceTitle.\(device.id)")
         sharedDefaults?.set(Date(), forKey: "lastUpdated.\(device.id)")
+        WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+    }
+
+    /// The player renamed this Tama: show the new name on its widget now,
+    /// not at its next frame.
+    static func publishTitle(of device: TamaDevice) {
+        sharedDefaults?.set(device.title, forKey: "deviceTitle.\(device.id)")
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
     }
 

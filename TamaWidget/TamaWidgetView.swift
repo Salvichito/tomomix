@@ -54,7 +54,7 @@ struct TamaWidgetView: View {
                             .widgetAccentedRenderingMode(.fullColor)
                             .aspectRatio(contentMode: .fit)
                             .frame(height: min(geo.size.height * 0.35, 56))
-                        Text(entry.isConfigured ? "Open Tomomix" : "Long-press to choose a pet")
+                        Text(entry.isConfigured ? "Open Tomomix" : "Long-press to choose a device")
                             .font(.caption2)
                             .multilineTextAlignment(.center)
                     }
@@ -62,7 +62,7 @@ struct TamaWidgetView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: .topTrailing) {
                 // Only once there's an actual Tama on screen to be neglected
                 // — the "long-press to choose a Tama" placeholder has
                 // nothing to count. A dark capsule behind the text keeps it
@@ -76,10 +76,13 @@ struct TamaWidgetView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(Color.black.opacity(0.55)))
-                        .padding(.bottom, 6)
+                        .padding([.top, .trailing], 6)
                 }
             }
         }
+        // Tapping opens the app on this widget's own Tama, not whichever
+        // page the app was last on. Unconfigured widgets just open the app.
+        .widgetURL(entry.deviceID.flatMap(WidgetSharedState.openURL(for:)))
         // Mandatory on iOS 17 — a plain background color/material alone
         // triggers a runtime warning and visibly broken rendering.
         .containerBackground(for: .widget) {

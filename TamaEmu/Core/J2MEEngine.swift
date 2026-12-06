@@ -58,8 +58,10 @@ struct J2MEScreen {
 
 /// Runs an old-phone Java game (the J2ME core, Packages/J2MECore) on its own
 /// 60 Hz thread. The core keeps its state in globals: one game per process
-/// (EngineGate). The game keeps its own time from the real clock, so there
-/// is no catch-up: it reads the clock when it starts, like on a phone.
+/// (EngineGate). The game keeps its own time from the clock it's handed,
+/// so there is no catch-up: it reads the clock when it starts, like on a
+/// phone. That clock is the real one, plus however far fast-forward has
+/// put it ahead (kept across runs, see start's `clockFloorMs`).
 ///
 /// Buttons: the device's A/B/C are the phone's keys 1/2/3 (the game's own
 /// Help: change selection, confirm, cancel); `.tap` and `.k10` are the
@@ -79,10 +81,20 @@ final class J2MEEngine {
     /// then its save isn't trustworthy (it would be written mid-loading),
     /// so close() leaves the one on disk alone. Read after stop().
     private(set) var reachedGame = false
+    /// Hold-to-fast-forward: the game's clock runs at 2x (sound too).
+    private var fastForward = false
+    /// How far the game's clock is ahead of real time. Engine thread only
+    /// while running.
+    private var clockAheadMs: Int64 = 0
+
+    func setFastForward(_ on: Bool) {
+        stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
 
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (j2me_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
+        loudness: VolumeCurve.Trim.j2me,
         pcmProvider: { out, count, _ in _ = j2me_sound_pull(out, UInt32(count)) }
     )
 
@@ -92,7 +104,41 @@ final class J2MEEngine {
     }
     func removeRecordingTap() { audioOutput.removeRecordingTap() }
 
-    init(onFrame: @escaping (J2MEScreen) -> Void) { self.onFrame = onFrame }
+    /// The game asked the phone to vibrate: how Tamagotchi Monster starts
+    /// a call for attention (checked headless). Engine thread.
+    private let onCall: (() -> Void)?
+
+    init(onFrame: @escaping (J2MEScreen) -> Void, onCall: (() -> Void)? = nil) {
+        self.onFrame = onFrame
+        self.onCall = onCall
+    }
+
+    /// Background check (BackgroundRefresh) for Tamagotchi Monster: boots
+    /// the save at "now", where the game works out the time away itself,
+    /// plays the intro unseen, and reads its attention icon. Nothing is
+    /// saved, so the next real start does the same catch-up. Returns
+    /// whether the pet is calling and its screen, or nil if the game
+    /// couldn't get to the pet. The caller holds the J2ME EngineGate.
+    static func checkAttention(jar: Data, save: Data, clockFloorMs: Int64?) -> (calling: Bool, image: CGImage?)? {
+        let layout = J2MELayout(jar: jar)
+        let now = nowMs()
+        let target = max(now, clockFloorMs ?? now)
+        let ok = jar.withUnsafeBytes { j in
+            save.withUnsafeBytes { s in
+                j2me_start(j.bindMemory(to: UInt8.self).baseAddress, UInt32(jar.count),
+                           Int32(layout.width), Int32(layout.height),
+                           s.bindMemory(to: UInt8.self).baseAddress, UInt32(save.count),
+                           target - introHeadStartMs)
+            }
+        }
+        defer { j2me_stop() }
+        // A save is made past the language menu, so it isn't asked again;
+        // nothing is saved here anyway.
+        guard ok, j2me_tm_skip_intro(target, layout == .big ? 0 : -1) else { return nil }
+        var px = [UInt32](repeating: 0, count: layout.width * layout.height)
+        px.withUnsafeMutableBufferPointer { _ = j2me_frame($0.baseAddress) }
+        return (j2me_tm_attention(), makeImage(px, layout: layout))
+    }
 
     static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
@@ -107,13 +153,19 @@ final class J2MEEngine {
     /// With `skipIntro` (Tamagotchi Monster), the engine's thread first
     /// plays the language menu, sound prompt, logo, title and loading
     /// screens itself and only shows frames from the pet on.
-    func start(jar: Data, save: Data?, skipIntro: Bool = false) -> String? {
+    /// `clockFloorMs`: the game's clock when it last closed (gameClockMs).
+    /// Fast-forward leaves it ahead of real time; the game's clock then
+    /// starts there instead of going back, so the time away is shortened
+    /// by it, like the other devices' catch-up.
+    func start(jar: Data, save: Data?, skipIntro: Bool = false, clockFloorMs: Int64? = nil) -> String? {
         guard thread == nil else { return nil }
         self.skipIntro = skipIntro
         layout = skipIntro ? J2MELayout(jar: jar) : .big
         let w = Int32(layout.width), h = Int32(layout.height)
         reachedGame = !skipIntro
-        let startMs = Self.nowMs() - (skipIntro ? Self.introHeadStartMs : 0)
+        let now = Self.nowMs()
+        clockAheadMs = max(0, (clockFloorMs ?? now) - now)
+        let startMs = now + clockAheadMs - (skipIntro ? Self.introHeadStartMs : 0)
         input.setTiming(minimumHoldMs: 80, minimumGapMs: 40)
         let ok = jar.withUnsafeBytes { j -> Bool in
             let jp = j.bindMemory(to: UInt8.self).baseAddress
@@ -131,7 +183,7 @@ final class J2MEEngine {
             return why.isEmpty ? "This game couldn't start." : why
         }
         j2me_sound_config(Int32(audioOutput.outputFormat.sampleRate.rounded()), 1)
-        stopLock.lock(); shouldStop = false; stopLock.unlock()
+        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
             self?.stopped.signal()
@@ -170,6 +222,10 @@ final class J2MEEngine {
         return written > 0 ? Data(buf) : nil
     }
 
+    /// The game's clock (epoch ms) as it stands. Engine stopped, before
+    /// release(); save it as the next start's `clockFloorMs`.
+    var gameClockMs: Int64 { j2me_now() }
+
     func release() {
         j2me_stop()
     }
@@ -197,19 +253,33 @@ final class J2MEEngine {
         var px = [UInt32](repeating: 0, count: layout.width * layout.height)
         if skipIntro {
             // Falls through to ordinary play (screens shown) if it can't.
-            if j2me_tm_skip_intro(Self.nowMs(), gameLanguage()) { reachedGame = true }
+            if j2me_tm_skip_intro(Self.nowMs() + clockAheadMs, gameLanguage()) { reachedGame = true }
             next = DispatchTime.now().uptimeNanoseconds + frameNanos
         }
+        let sampleRate = Int32(audioOutput.outputFormat.sampleRate.rounded())
+        var wasFast = false
+        var lastTick = DispatchTime.now().uptimeNanoseconds
         while true {
-            stopLock.lock(); let stop = shouldStop; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
             if stop { break }
+            // Fast-forward: every real millisecond held puts the game's
+            // clock one more ahead (2x). Capped so a frozen thread can't
+            // leap the game ahead.
+            let tick = DispatchTime.now().uptimeNanoseconds
+            if fast { clockAheadMs += Int64(min(tick - lastTick, 250_000_000) / 1_000_000) }
+            lastTick = tick
+            if fast != wasFast {
+                wasFast = fast
+                j2me_sound_config(sampleRate, fast ? 2 : 1)
+            }
             let mask = input.currentMask()
             let changed = mask ^ lastMask
             for b in 0..<5 where changed & (1 << b) != 0 {
                 j2me_key(Self.keyCodes[b], mask & (1 << b) != 0)
             }
             lastMask = mask
-            j2me_run(Self.nowMs())
+            j2me_run(Self.nowMs() + clockAheadMs)
+            if j2me_take_vibrate() > 0 { onCall?() }
             audioOutput.tick(buttonsDown: mask != 0)
             let seq = j2me_frame(nil)
             if seq != lastSeq {

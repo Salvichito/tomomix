@@ -42,7 +42,7 @@ struct T18PageView: View {
     }
 
     private var pageContent: some View {
-        VStack(spacing: 16) {
+        PlayPageStack {
             ZStack {
                 screen
                     .overlay(alignment: .topTrailing) {
@@ -68,8 +68,8 @@ struct T18PageView: View {
             .contentShape(Rectangle())
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { _ in beginPress() }
-                    .onEnded { _ in endPress() }
+                    .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
+                    .onEnded { endPress(tap: $0.isTapLike) }
             )
             // Live translation bubble, as on the color models (TamaPageView).
             .overlay(alignment: .top) {
@@ -87,7 +87,7 @@ struct T18PageView: View {
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.translatedText)
-
+        } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
             if let marriage = viewModel.marriage {
@@ -135,7 +135,7 @@ struct T18PageView: View {
         }
     }
 
-    private func endPress() {
+    private func endPress(tap: Bool) {
         let wasFastForwarding = viewModel.isFastForwarding
         let wasHeldForPaywall = heldForPaywall
         heldForPaywall = false
@@ -143,7 +143,7 @@ struct T18PageView: View {
         holdTask = nil
         if wasFastForwarding {
             viewModel.endFastForward()
-        } else if !wasHeldForPaywall {
+        } else if !wasHeldForPaywall && tap {
             viewModel.togglePause()
         }
     }

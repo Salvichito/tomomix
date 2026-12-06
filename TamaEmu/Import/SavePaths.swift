@@ -11,7 +11,8 @@ struct SavePaths {
         return appSupport.appendingPathComponent("TamaEmu", isDirectory: true)
     }
 
-    private var romsDir: URL { Self.rootDirectory.appendingPathComponent("roms", isDirectory: true) }
+    static var romsDirectory: URL { rootDirectory.appendingPathComponent("roms", isDirectory: true) }
+    private var romsDir: URL { Self.romsDirectory }
     private var savesDir: URL { Self.rootDirectory.appendingPathComponent("saves", isDirectory: true) }
 
     /// The pristine firmware dump as imported by the user. Never overwritten
@@ -62,6 +63,11 @@ struct SavePaths {
 
     /// A phone game's own save: its record store (`j2me_save`'s format).
     var j2meSavePath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("j2me") }
+
+    /// How far a phone game's clock had got when it was closed (epoch ms,
+    /// as text). Fast-forward puts it ahead of real time; the next start
+    /// never runs the game's clock earlier than this.
+    var j2meClockPath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("j2clock") }
 
     func ensureDirectoriesExist() throws {
         try FileManager.default.createDirectory(at: romsDir, withIntermediateDirectories: true)
@@ -142,12 +148,24 @@ struct SavePaths {
     /// wrong device was picked at import time and the data underneath it is
     /// simply wrong, not something worth keeping.
     func deleteAll() {
-        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath] {
+        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath, j2meClockPath] {
             try? FileManager.default.removeItem(at: url)
         }
         try? FileManager.default.removeItem(at: backupsDir)
         UserDefaults.standard.removeObject(forKey: lastSavedAtKey)
         UserDefaults.standard.removeObject(forKey: clockAnchorKey)
+    }
+
+    /// Drops every save file (game save and CPU snapshot, all families),
+    /// keeping the ROM and the backups -- for replacing the firmware, after
+    /// which the old save no longer belongs to it. For a color Tama the
+    /// `.sav` is the whole live flash, firmware included, so leaving it
+    /// would keep playing the old firmware too.
+    func deleteSaveFiles() {
+        for url in saveFiles + [stateLockPath] {
+            try? FileManager.default.removeItem(at: url)
+        }
+        markSyncedNow()
     }
 
     /// Drops just the CPU/RAM snapshot, keeping the ROM and flash image —

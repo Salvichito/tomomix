@@ -15,7 +15,11 @@ import TamaCore
 /// the same key strings, so the Settings UI and engine always agree.
 enum AppSettings {
     enum Keys {
-        static let volume = "settings.volume"
+        /// The slider position on VolumeCurve's dB scale. A new key: the
+        /// old "settings.volume" was on the old, much louder curve and is
+        /// converted once by migrateVolumeCurve().
+        static let volume = "settings.volume.db"
+        static let legacyVolume = "settings.volume"
         static let hapticsEnabled = "settings.hapticsEnabled"
         static let catchUpCapHours = "settings.catchUpCapHours"
         static let appearanceMode = "settings.appearanceMode"
@@ -92,9 +96,23 @@ enum AppSettings {
     static var volume: Double {
         get {
             let stored = UserDefaults.standard.object(forKey: Keys.volume) as? Double
-            return (stored ?? 0.6).clamped(to: 0...1)
+            return (stored ?? defaultVolume).clamped(to: 0...1)
         }
         set { UserDefaults.standard.set(newValue.clamped(to: 0...1), forKey: Keys.volume) }
+    }
+
+    /// 100%: VolumeCurve's top is already an ordinary app level, so the
+    /// phone's own volume is what sets loudness out of the box.
+    static let defaultVolume = 1.0
+
+    /// One-time: carries the old slider value over to the new curve at the
+    /// same loudness (VolumeCurve.migrated), before Settings reads the key.
+    static func migrateVolumeCurve() {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: Keys.volume) == nil else { return }
+        if let old = defaults.object(forKey: Keys.legacyVolume) as? Double {
+            defaults.set(VolumeCurve.migrated(fromOld: old.clamped(to: 0...1)), forKey: Keys.volume)
+        }
     }
 
     /// What the Tamas' sound actually plays at: the volume setting, or

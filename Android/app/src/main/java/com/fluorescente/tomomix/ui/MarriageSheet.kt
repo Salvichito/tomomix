@@ -91,7 +91,7 @@ fun MarriageSheet(c: TamaController, onDismiss: () -> Unit) {
     val pals = remember { mutableStateListOf(0, 0, 0, 0) }
     var genes by remember { mutableStateOf(0) }
     var babySex by remember { mutableStateOf(0) }
-    var english by remember { mutableStateOf(c.device.id.startsWith("on-")) }
+    var english by remember { mutableStateOf(c.device.modelID.startsWith("on-")) }
     var adult by remember { mutableStateOf<Boolean?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
 
@@ -120,7 +120,7 @@ fun MarriageSheet(c: TamaController, onDismiss: () -> Unit) {
             Text("Marriage", style = MaterialTheme.typography.titleLarge, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             if (!installed || !loaded) {
                 Icon(Icons.Rounded.Favorite, null, tint = Pink, modifier = Modifier.size(56.dp).padding(top = 8.dp))
-                Text("Marry your Tama to a partner you design", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                Text("Marry your ${c.device.title} to a partner you design", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 12.dp))
                 Text("This uses the character parts from MyMeets. Choose your MyMeets folder (or its .zip). Only the character files are copied into the app.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
@@ -189,8 +189,8 @@ fun MarriageSheet(c: TamaController, onDismiss: () -> Unit) {
                 }
                 val note = when {
                     !c.canMarry -> "${c.device.title} is paused. Resume it to marry."
-                    adult == false -> "Your Tama needs to be grown up to marry."
-                    else -> "Tap Marry, then follow the steps on your Tama's page."
+                    adult == false -> "Your ${c.device.title} needs to be grown up to marry."
+                    else -> "Tap Marry, then follow the steps on your ${c.device.title}'s page."
                 }
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 Button({
@@ -199,8 +199,8 @@ fun MarriageSheet(c: TamaController, onDismiss: () -> Unit) {
                     Icon(Icons.Rounded.Favorite, null); Text("  Marry")
                 }
                 FilledTonalButton({ if (c.beginMarriage(ids.toList(), pals.toList(), babySex, english, genes, from = 2)) onDismiss() },
-                    Modifier.fillMaxWidth().padding(top = 8.dp), enabled = c.canMarry) { Text("Bring an Away Tama Home") }
-                Text("If your Tama is still out from an earlier try, bring it home here: then choose GO BACK? → YES on it.",
+                    Modifier.fillMaxWidth().padding(top = 8.dp), enabled = c.canMarry) { Text("Bring It Home") }
+                Text("If your ${c.device.title} is still out from an earlier try, bring it home here: then choose GO BACK? → YES on it.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton({ folderPicker.launch(null) }) { Text("Another MyMeets Folder…") }
@@ -221,13 +221,13 @@ fun MarriageSheet(c: TamaController, onDismiss: () -> Unit) {
 @Composable
 fun MarriageBanner(c: TamaController, m: TamaController.Marriage) {
     val (title, detail) = when (m.state) {
-        1 -> "On your Tama: CONNECTION → APP → VISIT" to "Your Tama needs to be grown up. Keep this page open."
-        2 -> "Your Tama is visiting…" to null
-        3, 4 -> "Press a button on your Tama, then GO BACK? → YES" to (if (m.bringHomeOnly) "It comes home as soon as it connects." else "It comes home married.")
+        1 -> "On your ${c.device.title}: CONNECTION → APP → VISIT" to "Your ${c.device.title} needs to be grown up. Keep this page open."
+        2 -> "Your ${c.device.title} is visiting…" to null
+        3, 4 -> "Press a button on your ${c.device.title}, then GO BACK? → YES" to (if (m.bringHomeOnly) "It comes home as soon as it connects." else "It comes home married.")
         5 -> "Getting married…" to null
         6 -> "Coming home…" to null
-        7 -> (if (m.bringHomeOnly) "Your Tama is home" else "Married!") to (if (m.bringHomeOnly) null else "Your Tama is on its way home with good news.")
-        else -> "The connection was lost" to "Your Tama may still be out. On it, choose GO BACK? → YES again, then try again."
+        7 -> (if (m.bringHomeOnly) "Your ${c.device.title} is home" else "Married!") to (if (m.bringHomeOnly) null else "Your ${c.device.title} is on its way home with good news.")
+        else -> "The connection was lost" to "Your ${c.device.title} may still be out. On it, choose GO BACK? → YES again, then try again."
     }
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp, modifier = Modifier.padding(horizontal = 24.dp).width(360.dp)) {
         Column(Modifier.padding(14.dp)) {

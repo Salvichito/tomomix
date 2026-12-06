@@ -73,7 +73,7 @@ struct TomoAlbumView: View {
     static let perPage = 4
     static func pages(_ count: Int) -> Int { max(1, (count + perPage - 1) / perPage) }
 
-    private static let ink = Color(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255)
+    private static let ink = TomoColors.panelInk
 
     var body: some View {
         GeometryReader { geo in

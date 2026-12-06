@@ -33,7 +33,7 @@ object NearbyLink {
         data object Idle : Phase()
         data object Searching : Phase()
         data class Connecting(val name: String) : Phase()
-        data class Connected(val name: String) : Phase()
+        data class Connected(val name: String, val peerDeviceId: String? = null) : Phase()
         data class Failed(val message: String) : Phase()
     }
 
@@ -58,7 +58,7 @@ object NearbyLink {
         id == "plus-color-hexa" -> "plus-color"
         else -> id
     }
-    fun supports(d: TamaDevice) = pairs.any { fam(d.id) in it }
+    fun supports(d: TamaDevice) = pairs.any { fam(d.modelID) in it }
     fun canLink(a: String, b: String) = pairs.any { it == setOf(fam(a), fam(b)) }
     /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3). */
     fun window(id: String) = if (id == "connection-v3") 2 else 3
@@ -79,17 +79,21 @@ object NearbyLink {
         controller = c
         _peers.value = emptyList()
         _phase.value = Phase.Searching
-        val name = "${Build.MODEL}|${c.device.id}"
+        val name = "${Build.MODEL}|${c.device.modelID}"
         client().startAdvertising(name, SERVICE, lifecycle, AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
             .addOnFailureListener { _phase.value = Phase.Failed("Couldn't start looking for friends: ${it.localizedMessage}") }
         client().startDiscovery(SERVICE, discovery, DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
             .addOnFailureListener { _phase.value = Phase.Failed("Couldn't start looking for friends: ${it.localizedMessage}") }
     }
 
+    /** The other phone's device, for the "What to do now" steps. */
+    private var pendingPeerDevice: String? = null
+
     fun connect(p: Peer) {
         if (ctx == null) return
         _phase.value = Phase.Connecting(p.name)
-        client().requestConnection("${Build.MODEL}|${controller?.device?.id}", p.endpointId, lifecycle)
+        pendingPeerDevice = p.deviceId
+        client().requestConnection("${Build.MODEL}|${controller?.device?.modelID}", p.endpointId, lifecycle)
             .addOnFailureListener { _phase.value = Phase.Failed("Couldn't connect to ${p.name}.") }
     }
 
@@ -112,7 +116,7 @@ object NearbyLink {
     private val discovery = object : EndpointDiscoveryCallback() {
         override fun onEndpointFound(id: String, info: DiscoveredEndpointInfo) {
             val (name, dev) = info.endpointName.split('|').let { (it.getOrNull(0) ?: "Phone") to (it.getOrNull(1) ?: "") }
-            val mine = controller?.device?.id ?: return
+            val mine = controller?.device?.modelID ?: return
             _peers.value = _peers.value.filter { it.endpointId != id } + Peer(id, name, dev, canLink(mine, dev))
         }
         override fun onEndpointLost(id: String) { _peers.value = _peers.value.filter { it.endpointId != id } }
@@ -121,9 +125,10 @@ object NearbyLink {
     private val lifecycle = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(id: String, info: ConnectionInfo) {
             val dev = info.endpointName.substringAfter('|', "")
-            val mine = controller?.device?.id
+            val mine = controller?.device?.modelID
             if (mine == null || !canLink(mine, dev)) { client().rejectConnection(id); return }
             _phase.value = Phase.Connecting(info.endpointName.substringBefore('|'))
+            pendingPeerDevice = dev
             client().acceptConnection(id, payloads)
         }
         override fun onConnectionResult(id: String, result: ConnectionResolution) {
@@ -131,7 +136,7 @@ object NearbyLink {
             endpoint = id
             runCatching { client().stopAdvertising(); client().stopDiscovery() }
             val name = (_phase.value as? Phase.Connecting)?.name ?: "a friend"
-            _phase.value = Phase.Connected(name)
+            _phase.value = Phase.Connected(name, pendingPeerDevice)
             controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
         }
         override fun onDisconnected(id: String) {

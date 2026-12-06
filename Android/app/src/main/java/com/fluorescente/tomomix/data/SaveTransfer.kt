@@ -60,7 +60,7 @@ object SaveTransfer {
             Family.CTAMA -> file(d, ".sav").takeIf { it.exists() }?.readBytes()
             Family.J2ME -> file(d, ".j2me").takeIf { it.exists() }?.readBytes()
             else -> encode(d, formats.getValue(d.family))
-        } ?: error("This Tama has no save to export yet.")
+        } ?: error("There's no save to export yet.")
         ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
     }
 
@@ -69,7 +69,7 @@ object SaveTransfer {
         val out = ByteArrayOutputStream()
         out.write(f.magic.toByteArray(Charsets.US_ASCII))
         out.write(1)
-        val id = d.id.toByteArray(Charsets.UTF_8).take(255).toByteArray()
+        val id = d.modelID.toByteArray(Charsets.UTF_8).take(255).toByteArray()
         out.write(id.size); out.write(id)
         if (f.state == null) { out.write(game); return out.toByteArray() } // first-gen: the state is the save
         val state = file(d, f.state).takeIf { it.exists() }?.readBytes()
@@ -87,7 +87,7 @@ object SaveTransfer {
         val writes: Map<String, ByteArray?> = when {
             data.size > 2 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte() -> legacyZip(d, data)
             d.family == Family.CTAMA -> {
-                val size = runCatching { NativeEngine.nCtamaRomSize(d.id) }.getOrDefault(0)
+                val size = runCatching { NativeEngine.nCtamaRomSize(d.modelID) }.getOrDefault(0)
                 require(size > 0 && data.size == size) { "This isn't a save file for the ${d.title}." }
                 // The flash alone: the old CPU snapshot would not match it.
                 mapOf(".sav" to data, ".state" to null, ".lock" to null)
@@ -118,7 +118,7 @@ object SaveTransfer {
         require(take(f.magic.length).contentEquals(f.magic.toByteArray(Charsets.US_ASCII))) { notASave }
         require(take(1)[0].toInt() == 1) { "This save was made by a newer version of the app." }
         val id = String(take(take(1)[0].toInt() and 0xFF), Charsets.UTF_8)
-        require(id == d.id) { "This save is from ${Catalog.find(id)?.title ?: "another device"}, not ${d.title}." }
+        require(Catalog.parse(id).first == d.modelID) { "This save is from ${Catalog.find(id)?.modelTitle ?: "another device"}, not ${d.modelTitle}." }
         if (f.state == null) {
             require(i < b.size) { notASave }
             return mapOf(f.game to take(b.size - i))
@@ -140,9 +140,9 @@ object SaveTransfer {
             }
         }
         val id = entries["device.txt"]?.toString(Charsets.UTF_8) ?: throw IllegalArgumentException("This isn't a Tomomix save file.")
-        require(id == d.id) { "This save is from ${Catalog.find(id)?.title ?: "another device"}, not ${d.title}." }
+        require(Catalog.parse(id).first == d.modelID) { "This save is from ${Catalog.find(id)?.modelTitle ?: "another device"}, not ${d.modelTitle}." }
         val result = LinkedHashMap<String, ByteArray?>()
-        for (f in Paths.saveFiles(d.id)) result[f.name.removePrefix(d.id)] = entries[f.name]
+        for (f in Paths.saveFiles(d.id)) f.name.removePrefix(d.id).let { ext -> result[ext] = entries[id + ext] }
         return result
     }
 }

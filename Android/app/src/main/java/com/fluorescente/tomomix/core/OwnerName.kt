@@ -34,7 +34,7 @@ object OwnerName {
     fun supports(id: String) = format(id) != null
 
     fun hint(id: String): String = when (val f = format(id)) {
-        is Format.Kana5 -> "Up to 5 letters. This Tama only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
+        is Format.Kana5 -> "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
         is Format.Pairs8 -> "Up to 8 letters: A–Z, numbers, hiragana or katakana."
         is Format.T18 -> if (f.latinOnly) "Up to 8 letters: A–Z and numbers." else "Up to 8 letters: A–Z, numbers, hiragana or katakana."
         Format.TamaGo -> "Up to 8 letters: A–Z, numbers, and . ! ?"
@@ -44,7 +44,7 @@ object OwnerName {
 
     /** The bytes to write, or an error message for the player. */
     fun encode(text: String, id: String): Result<ByteArray> {
-        val f = format(id) ?: return Result.failure(IllegalArgumentException("This Tama doesn't keep a name."))
+        val f = format(id) ?: return Result.failure(IllegalArgumentException("This device doesn't keep a name."))
         val t = text.trim()
         if (t.isEmpty()) return Result.failure(IllegalArgumentException("Type a name first."))
         return when (f) {
@@ -82,8 +82,8 @@ object OwnerName {
         val missing = LinkedHashSet<Char>()
         for (ch in text) table[ch]?.let { out += it } ?: missing.add(ch)
         if (missing.isNotEmpty()) return Result.failure(IllegalArgumentException(
-            "This Tama can't show: " + missing.joinToString(" ") { if (it == ' ') "spaces" else it.toString() }))
-        if (out.size > max) return Result.failure(IllegalArgumentException("That's too long: this Tama allows $max letters."))
+            "This device can't show: " + missing.joinToString(" ") { if (it == ' ') "spaces" else it.toString() }))
+        if (out.size > max) return Result.failure(IllegalArgumentException("That's too long: this device allows $max letters."))
         return Result.success(out)
     }
 

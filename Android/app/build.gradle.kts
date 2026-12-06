@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// Release signing: read from a private file outside the repo (never committed).
+// Without it, release builds fall back to the debug key.
+val uploadSigning = Properties().apply {
+    val f = file(System.getProperty("user.home") + "/.tomomix/signing.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+val hasUploadKey = !uploadSigning.getProperty("storePassword").isNullOrBlank()
 
 android {
     namespace = "com.fluorescente.tomomix"
@@ -13,14 +23,24 @@ android {
         applicationId = "com.fluorescente.tomomix"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        // Advance the Android build code for Play uploads. Match the iOS version for shared releases.
+        versionCode = 6
+        versionName = "1.5"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=none")
                 cFlags += listOf("-O3", "-fno-strict-aliasing")
             }
+        }
+    }
+
+    signingConfigs {
+        if (hasUploadKey) create("upload") {
+            storeFile = file(uploadSigning.getProperty("storeFile"))
+            storePassword = uploadSigning.getProperty("storePassword")
+            keyAlias = uploadSigning.getProperty("keyAlias")
+            keyPassword = uploadSigning.getProperty("keyPassword")
         }
     }
 
@@ -34,7 +54,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasUploadKey) "upload" else "debug")
         }
     }
 
@@ -80,5 +100,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     implementation("com.google.android.gms:play-services-nearby:19.5.1")
+    implementation("com.android.billingclient:billing-ktx:9.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 }

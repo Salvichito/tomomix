@@ -1,4 +1,9 @@
 <resources>
     <string name="app_name">Tomomix</string>
-    <string name="widget_description">Your Tama\'s screen, at a glance.</string>
+    <string name="widget_description">See the screen of a device you choose.</string>
+    <string name="widget_choose_pet">Choose a device</string>
+    <string name="widget_no_pets">Add a device in Tomomix to show its screen here.</string>
+    <string name="widget_open_app">Open Tomomix</string>
+    <string name="widget_save">Save</string>
+    <string name="widget_save_error">Couldn’t save your choice. Try again.</string>
 </resources>

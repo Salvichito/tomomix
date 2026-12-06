@@ -21,7 +21,7 @@ enum ReminderNotificationScheduler {
     static func scheduleIfEnabled() {
         guard AppSettings.reminderNotificationsEnabled else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Check on your Tama"
+        content.title = "Check on your devices"
         content.body = "It's been a while since you last opened Tomomix."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(

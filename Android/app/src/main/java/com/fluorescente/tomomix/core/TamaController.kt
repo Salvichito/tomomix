@@ -50,7 +50,9 @@ interface PageController {
  * differences live in C). All engine calls run on [worker], one at a time.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TamaController(override val device: TamaDevice) : PageController {
+class TamaController(device: TamaDevice) : PageController {
+    /** Swapped for a renamed copy of itself when the player renames this Tama. */
+    override var device: TamaDevice = device
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val worker = Dispatchers.IO.limitedParallelism(1)
 
@@ -113,6 +115,17 @@ class TamaController(override val device: TamaDevice) : PageController {
     /** A quick press of one input (the input timing holds it long enough). */
     fun tapKey(button: Int) { engine?.let { it.button(button, true); it.button(button, false) } }
 
+    private val _sensorTaps = MutableStateFlow(0)
+    /** Counts taps on the shell's tap sensor (Angel, Morino, Umino), so the page can wobble the screen and buzz for each, like iOS's sensorTaps. */
+    val sensorTaps: kotlinx.coroutines.flow.StateFlow<Int> = _sensorTaps
+
+    /** One tap on the shell's tap sensor: from a tap around the screen, a shake of the phone or a controller. */
+    fun tapSensor() {
+        if (engine == null) return
+        tapKey(3)
+        _sensorTaps.value += 1
+    }
+
     fun beginFastForward() {
         val e = engine ?: return
         if (_state.value.paused) return
@@ -128,7 +141,10 @@ class TamaController(override val device: TamaDevice) : PageController {
     fun openMenuIcon(light: Int, count: Int) { engine?.openIcon(light, count) }
 
     /** Settings that a running core picks up at once. */
-    fun applySettings() { engine?.setOptions(Settings.speed(device), Settings.stayAwake(device)) }
+    fun applySettings() { engine?.setOptions(Settings.speed(device), stayAwake()) }
+
+    /** Speed is the color models' and Meets/On's setting, stay-awake the color models'; Meets/On always stays awake, like iOS. */
+    private fun stayAwake() = if (device.family == Family.T18) true else Settings.stayAwake(device)
 
     private fun start(discardingGap: Boolean = false, syncClock: Boolean = false, beforeBoot: (() -> Unit)? = null) {
         cancelStart = false
@@ -138,20 +154,22 @@ class TamaController(override val device: TamaDevice) : PageController {
             beforeBoot?.invoke()
             if (discardingGap) Settings.markSyncedNow(device.id)
             val e = NativeEngine(device.family, device.id, root)
-            e.setOptions(Settings.speed(device), Settings.stayAwake(device))
+            e.setOptions(Settings.speed(device), stayAwake())
             if (device.family == Family.J2ME) e.setGameLanguage(phoneGameLanguage())
             Figures.pluggedData(device)?.let { e.setFigure(it) }
             if (!e.boot()) {
                 e.destroy()
                 withContext(Dispatchers.Main) {
-                    _state.update { it.copy(loading = false, error = "Couldn't start this Tama. Its firmware may be missing or damaged.") }
+                    _state.update { it.copy(loading = false, error = "Couldn't start this device. Its firmware may be missing or damaged.") }
                 }
                 return@launch
             }
             // Catch up on the time the Tama spent with the app closed.
             val now = System.currentTimeMillis()
             var caughtUpTo = Settings.caughtUpTo(device.id) ?: now
-            val capMs = (Settings.catchUpCapHours * 3_600_000).toLong()
+            // The catch-up setting is the color models' (iOS: Settings →
+            // Gameplay); every other model always catches up in full.
+            val capMs = if (device.family == Family.CTAMA) (Settings.catchUpCapHours * 3_600_000).toLong() else Long.MAX_VALUE
             if (now - caughtUpTo > capMs) caughtUpTo = now - capMs // older than the cap: skipped
             var progressed = false
             while (!cancelStart) {
@@ -184,10 +202,12 @@ class TamaController(override val device: TamaDevice) : PageController {
             attachLink(e)
             if (!e.start()) {
                 e.releaseCore(); e.destroy()
-                withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, error = "Couldn't start this Tama's emulator.") } }
+                withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, error = "Couldn't start this device's emulator.") } }
                 return@launch
             }
             engine = e
+            // The player is looking at it now: a call still lit later is news (CatchUpWorker).
+            if (device.family == Family.J2ME) PhoneGameAlerts.set(device.id, false)
             withContext(Dispatchers.Main) { _state.update { it.copy(loading = false) } }
         }
     }
@@ -385,7 +405,7 @@ class TamaController(override val device: TamaDevice) : PageController {
     // --- Downloads (colour Tamas) ---
 
     val supportsDownloads: Boolean get() =
-        device.family == Family.T18 || (device.family == Family.CTAMA && Downloads.supported(device.id))
+        device.family == Family.T18 || (device.family == Family.CTAMA && Downloads.supported(device.modelID))
 
     /**
      * Runs [body] on this Tama's saved core, booted off-screen with the live
@@ -430,6 +450,17 @@ class TamaController(override val device: TamaDevice) : PageController {
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
+    /**
+     * Its firmware is about to be replaced: stop the engine and save it one last
+     * time, and only then return, so nothing writes the old game back over the
+     * new files afterwards.
+     */
+    suspend fun stopForReplace() {
+        wantLive = false
+        cancelStart = true
+        withContext(worker) { stopAndSave() }
+    }
+
     /** Deletes this Tama's files entirely. */
     fun removeData() {
         cancelStart = true
@@ -458,7 +489,7 @@ class TamaController(override val device: TamaDevice) : PageController {
     private fun attachLink(e: NativeEngine) {
         val send = linkSend
         e.linkSender = send
-        e.linkEnable(send != null, NearbyLink.window(device.id))
+        e.linkEnable(send != null, NearbyLink.window(device.modelID))
     }
 
     fun linkReceive(bytes: ByteArray): ByteArray? = engine?.linkReceive(bytes)

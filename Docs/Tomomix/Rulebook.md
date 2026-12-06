@@ -58,7 +58,9 @@ The buttons are the classic way to play. Tapping is a quicker, modern way to do 
 | Any of the 7 care icons, New Star or Album | Pressing A until that icon is selected, then B |
 | A food (meal or snack) in the food menu | Selecting it and pressing B |
 
-**Tap the tomomix.** When it's doing fine (awake, not sick, not calling or misbehaving, and no thought bubble), tapping it makes it hop in surprise with its happy face. Otherwise a tap does what the next paragraph says. Change
+**Tap the tomomix.** Whenever it's awake and not sick, tapping it makes it jump for joy with its happy face while hearts float up (tapping again mid-jump counts too). Every **10 taps** fill **1 heart of happiness**, like a snack but without the weight (not while it's misbehaving; at full happiness the taps just make it happy). Asleep or sick, a tap does what the next paragraph says. Change
+
+**Tap a poop.** Tapping a poop pile (small or big) flings it up and off the nearest side of the screen, so poop can be cleaned one pile at a time. Taps on poop win over taps on the tomomix (the poop is drawn in front). Clearing the last pile makes it hop for joy, as after the sweep. Change
 
 **Menus close by themselves.** Left alone for **3 seconds**, an open menu (food, light, status) closes, and a highlighted icon goes back to none. Games, animations, the new-star question and the album don't. Change
 
@@ -124,6 +126,7 @@ It's played **right where the tomomix is** (the room or outdoors), with nothing 
 |---|---|
 | Up to **5 rounds**. Round 1 is 1 direction long, round 2 is 2, and so on up to 5. | Change |
 | Each round **repeats the previous sequence and adds one new random direction** at the end (left → left, right → left, right, right …). | Change |
+| After each round copied right (except the last), it **jumps for joy** twice with the happy chime (1 s, "Well done! Now round N…" with Hints on) before the next sequence plays, so the player can tell where one round ends and the next begins. | Change |
 | The tomomix shows each direction by turning or pointing left or right. Left and right each have their own beep. | Change |
 | You repeat the sequence with **A = left, B = right**, or by tapping the left or right side of the screen. **C** quits. | Change |
 | **A wrong direction ends the game.** Your score is the number of rounds you completed. | Change |
@@ -194,15 +197,17 @@ Sometimes the tomomix calls even though it doesn't need anything, or refuses foo
 | Rule | Tag |
 |---|---|
 | First poop comes 15 minutes after birth. After that, every **25 minutes** for the Baby and every **180 minutes** for everyone else. | Classic `HL01` |
-| Up to **8** poops can pile up, shown as small and big piles (table below). After 8, no more are added. | Change `U06` |
-| Cleaning removes all poop at once. | Classic `HL02` |
+| The room and the outdoors each have **their own poop**. A new poop lands where the tomomix is; while the app is closed that's wherever it was left (it always goes inside to sleep). | Change |
+| Up to **8** poops can pile up in each place, shown as small and big piles (table below). After 8, no more are added there. | Change `U06` |
+| Cleaning removes all poop at once from the place on screen; the other place keeps its own. Tapping one pile removes just that pile (§2). | Classic `HL02` + Change |
+| While the other place has poop, its **smell lines drift in** from the left edge of the screen, rise and fade every few seconds (two streams with more than 4 poops there). With Hints on, "Smell that? There's poop outside" (or "at home") shows until the player goes there once. | Change |
 | Cleaning works even when there's no poop: the sweep still plays, just for fun. | Change |
 | Each character has a "healthy timer" that counts down while it's awake and well (§14). When it runs out, the tomomix gets sick: a **scribble ball** churns beside its head, and it **stays still in the middle** of the screen with its sick face (no walking, hopping or blinking), **shivering** now and then (a sudden burst of quick left-right jolts, about every 2 seconds), until it's cured. | Classic `HL06` + Change |
-| Each poop on screen makes the healthy timer run **25% faster**: 1 poop = ×1.25, 4 poops = ×2, 8 poops = ×3. | Choice `U06` |
+| Each poop, inside or outside, makes the healthy timer run **25% faster**: 1 poop = ×1.25, 4 poops = ×2, 8 poops = ×3, 16 poops = ×5. | Choice `U06` |
 | Medicine cures sickness. Some characters need **2 or 3 doses** (§14). | Classic `HL04` `HL05` |
 | Getting sick **3 times as the same character** means critical condition (§12). Evolving resets that count. | Classic `HL07` |
 
-**How the poop looks**
+**How the poop looks** (in each place; a new one goes to the rightmost empty spot, or else turns the rightmost small one big, so after a tap-clean the spots fill back in that order)
 
 | Poops | Shown as |
 |---|---|

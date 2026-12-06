@@ -7,14 +7,10 @@ import Foundation
 /// use it to scare off bats and predators.
 ///
 /// Battery: the motion sensor only runs while a sensor model's page is on
-/// screen and live (V1PageView starts and stops it), at 30 samples a
-/// second, and nothing else is computed.
+/// screen and live (V1PageView starts and stops it), through the app's one
+/// shared DeviceMotionHub, and nothing else is computed.
 @MainActor
 final class ShakeDetector {
-    /// One shared manager, as Apple recommends: several running at once
-    /// slow down how fast each gets its readings.
-    private static let manager = CMMotionManager()
-
     /// Acceleration on top of gravity, in g. Walking or turning the phone
     /// over stays well under 1 g; a deliberate shake or a knock on the
     /// case passes 1.3 g.
@@ -23,15 +19,13 @@ final class ShakeDetector {
     private static let cooldown: TimeInterval = 0.5
 
     private var lastJolt = Date.distantPast
-    private var running = false
+    private var token: UUID?
 
     func start(onShake: @escaping @MainActor () -> Void) {
-        let manager = Self.manager
-        guard !running, manager.isDeviceMotionAvailable else { return }
-        running = true
-        manager.deviceMotionUpdateInterval = 1.0 / 30.0
-        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
-            guard let self, let a = motion?.userAcceleration else { return }
+        guard token == nil else { return }
+        token = DeviceMotionHub.shared.add { [weak self] motion in
+            guard let self else { return }
+            let a = motion.userAcceleration
             let g = (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot()
             let now = Date()
             guard g > Self.threshold, now.timeIntervalSince(self.lastJolt) > Self.cooldown else { return }
@@ -41,8 +35,44 @@ final class ShakeDetector {
     }
 
     func stop() {
-        guard running else { return }
-        running = false
-        Self.manager.stopDeviceMotionUpdates()
+        guard let token else { return }
+        DeviceMotionHub.shared.remove(token)
+        self.token = nil
+    }
+}
+
+/// One CMMotionManager for the whole app, shared by everything that wants
+/// device motion (the shake sensor and the logo's tilt sheen), as Apple
+/// recommends: several managers running at once slow each other down.
+/// Motion runs only while at least one listener is added.
+@MainActor
+final class DeviceMotionHub {
+    static let shared = DeviceMotionHub()
+
+    private let manager = CMMotionManager()
+    private var listeners: [UUID: @MainActor (CMDeviceMotion) -> Void] = [:]
+
+    var isAvailable: Bool { manager.isDeviceMotionAvailable }
+
+    func add(_ listener: @escaping @MainActor (CMDeviceMotion) -> Void) -> UUID? {
+        guard manager.isDeviceMotionAvailable else { return nil }
+        let id = UUID()
+        listeners[id] = listener
+        if listeners.count == 1 {
+            manager.deviceMotionUpdateInterval = 1.0 / 60.0
+            manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+                guard let motion else { return }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    for listener in self.listeners.values { listener(motion) }
+                }
+            }
+        }
+        return id
+    }
+
+    func remove(_ id: UUID) {
+        guard listeners.removeValue(forKey: id) != nil, listeners.isEmpty else { return }
+        manager.stopDeviceMotionUpdates()
     }
 }

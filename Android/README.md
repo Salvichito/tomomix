@@ -97,11 +97,21 @@ colour core), so a `.sav`/`.state` pair means the same thing on both.
   sensor, 1.3 g, only while the page is live), no such Tama on the emulator.
 - The reminder notification actually arriving hours later.
 - The LCD effect and custom P1 art are on screen only, not in the widget or pictures.
+- **App Icon** (Settings → Display): 8 launcher aliases of MainActivity, one on at a time
+  (`core/AppIcons.kt`, art from `tools/make-alt-icons.py`). Switching away from the
+  icon the app was opened from waits until Home/Recents, because Android closes the
+  task otherwise. Checked on the Pixel launcher only, not Samsung One UI.
+
+## Google Play Premium
+
+Premium uses the one-time product `tomomix_premium` in Google Play Console.
+Configure an active Buy option and test with a Google Play license tester.
+Users can buy or restore Premium in Settings → Tomomix Premium. Debug builds
+also have a separate feature preview switch in Settings → Test build.
 
 ## Not ported yet
 
-- Wear OS (iOS: Apple Watch remote), internet play (Game Center), live
-  translation, Google Play purchases. Premium is a switch in Settings → Test
-  build, present only in debug builds.
-- Alternate app icons.
+- Wear OS (iOS: Apple Watch remote), internet play (Game Center).
+- Live Translation's on-device engine: Android has Gemini (the player's own
+  free key) only; iOS also offers Apple's on-device model.
 - Release signing: release builds are signed with the debug key for now.

@@ -23,7 +23,7 @@ object Figures {
     private val dir get() = File(Paths.root, "figures").apply { mkdirs() }
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("tomomix", Context.MODE_PRIVATE) }
 
-    fun supports(d: TamaDevice) = d.id == "tamago"
+    fun supports(d: TamaDevice) = d.modelID == "tamago"
 
     fun all(): List<TamaFigure> = (dir.listFiles() ?: emptyArray())
         .filter { it.extension == "bin" }

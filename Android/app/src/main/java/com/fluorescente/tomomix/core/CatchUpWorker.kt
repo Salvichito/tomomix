@@ -27,19 +27,23 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val inFront = withContext(Dispatchers.Main) {
             ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         }
-        if (inFront || Settings.catchUpCapHours == 0.0) return@withContext Result.success()
+        if (inFront) return@withContext Result.success()
         if (TomomixStore.exists() && TomomixStore.catchUp()) { /* Tomomix schedules its own calls */ }
         for (id in Settings.ownedOrder()) {
             val d = Catalog.find(id) ?: continue
             if (d.family == Family.TOMOMIX || Settings.isPaused(id) || !Paths.rom(id).exists()) continue
+            if (d.family == Family.J2ME) { checkPhoneGame(d); continue }
+            // The catch-up setting is the color models' (iOS); the others always catch up.
+            val color = d.family == Family.CTAMA
+            if (color && Settings.catchUpCapHours == 0.0) continue
             val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
             try {
-                e.setOptions(Settings.speed(d), Settings.stayAwake(d))
+                e.setOptions(Settings.speed(d), d.family == Family.T18 || Settings.stayAwake(d))
                 Figures.pluggedData(d)?.let { e.setFigure(it) }
                 if (!e.boot()) continue
                 val now = System.currentTimeMillis()
                 var caughtUpTo = Settings.caughtUpTo(id) ?: now
-                val capMs = (Settings.catchUpCapHours * 3_600_000).toLong()
+                val capMs = if (color) (Settings.catchUpCapHours * 3_600_000).toLong() else Long.MAX_VALUE
                 if (now - caughtUpTo > capMs) caughtUpTo = now - capMs
                 val owed = (now - caughtUpTo) / 1000.0
                 if (owed > 1) {
@@ -55,6 +59,33 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         Result.success()
     }
 
+    /**
+     * Tamagotchi Monster: the game works out the time away itself when it
+     * starts, so booting its save at "now" and reading its attention icon
+     * (fam_j2me.c) is the whole check. Nothing is saved. The icon stays lit
+     * until the pet is cared for, so a call is announced once
+     * ([PhoneGameAlerts]), like iOS's J2MEAlertState.
+     */
+    private fun checkPhoneGame(d: TamaDevice) {
+        if (d.modelID != "tamagotchi-monster" || !java.io.File(Paths.saves, d.id + ".j2me").exists()) return
+        val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
+        try {
+            if (!e.boot()) return
+            e.catchUp(1.0, 5.0)
+            if (e.takeCatchUpCall()) {
+                if (!PhoneGameAlerts.alerted(d.id)) {
+                    Notifier.calling(d)
+                    PhoneGameAlerts.set(d.id, true)
+                }
+            } else {
+                PhoneGameAlerts.set(d.id, false)
+            }
+            e.releaseCore()
+        } finally {
+            e.destroy()
+        }
+    }
+
     companion object {
         fun schedule(ctx: Context) {
             val req = PeriodicWorkRequestBuilder<CatchUpWorker>(4, TimeUnit.HOURS)
@@ -63,4 +94,13 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("catch-up", ExistingPeriodicWorkPolicy.KEEP, req)
         }
     }
+}
+
+/** Whether Tamagotchi Monster's current call was already announced (see CatchUpWorker.checkPhoneGame). */
+object PhoneGameAlerts {
+    private val prefs by lazy {
+        com.fluorescente.tomomix.TomomixApp.instance.getSharedPreferences("phone_game_alerts", Context.MODE_PRIVATE)
+    }
+    fun alerted(id: String) = prefs.getBoolean(id, false)
+    fun set(id: String, on: Boolean) { prefs.edit().apply { if (on) putBoolean(id, true) else remove(id) }.apply() }
 }

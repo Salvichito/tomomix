@@ -5,7 +5,24 @@ enum class Family(val code: Int, val hasColorScreen: Boolean) {
     CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), TOMOMIX(9, true)
 }
 
-data class TamaDevice(val id: String, val title: String, val romSize: Int, val family: Family)
+/**
+ * One Tama. [id] is this Tama's own name on disk (ROM, saves, backups, settings):
+ * a model's first Tama uses the model's id, a second copy of the same model is
+ * "<model>~2", and so on. [modelID] says which toy it is, the same for every copy:
+ * every per-model rule (icons, link pairs, owner name, downloads) keys on it.
+ * [title] is the player's own name for it, else the model's name (plus a number
+ * on later copies). Same as iOS TamaDevice.
+ */
+data class TamaDevice(
+    val id: String, val title: String, val romSize: Int, val family: Family,
+    val modelID: String = id, val modelTitle: String = title, val copyNumber: Int = 1,
+) {
+    /** The name shown when the player hasn't named this Tama. */
+    val defaultTitle: String get() = if (copyNumber > 1) "$modelTitle $copyNumber" else modelTitle
+
+    /** The same Tama shown under [name] (null or blank: its default name). */
+    fun withTitle(name: String?): TamaDevice = copy(title = name?.trim()?.takeIf { it.isNotEmpty() } ?: defaultTitle)
+}
 
 /** Port of the iOS DeviceCatalog + DeviceDetector. */
 object Catalog {
@@ -86,8 +103,53 @@ object Catalog {
     /** Devices a firmware can be imported for. */
     fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3 + j2me
 
-    fun find(id: String): TamaDevice? =
+    /** Between a model's id and the copy number in a later copy's id ("idl~2"). */
+    const val COPY_SEPARATOR = "~"
+
+    /** A Tama's id split into its model's id and its copy number. */
+    fun parse(id: String): Pair<String, Int> {
+        val at = id.lastIndexOf(COPY_SEPARATOR)
+        val n = if (at > 0) id.substring(at + 1).toIntOrNull() else null
+        return if (n != null && n > 1) id.substring(0, at) to n else id to 1
+    }
+
+    /** Copy [number] of a model (1 is its first Tama), under the name the player gave it, if any. */
+    fun copyOf(model: TamaDevice, number: Int): TamaDevice {
+        val n = number.coerceAtLeast(1)
+        val id = if (n > 1) model.modelID + COPY_SEPARATOR + n else model.modelID
+        val d = model.copy(id = id, copyNumber = n, modelID = model.modelID, modelTitle = model.modelTitle)
+        return d.withTitle(com.fluorescente.tomomix.data.Settings.tamaName(id))
+    }
+
+    /** The model itself, by its own id. */
+    fun findModel(id: String): TamaDevice? =
         if (id == tomomix.id) tomomix else all().firstOrNull { it.id == id }
+
+    /** The Tama with this id (a model's first Tama or a later copy), under the player's name for it. */
+    fun find(id: String): TamaDevice? {
+        val (modelID, n) = parse(id)
+        val model = findModel(modelID) ?: return null
+        if (model.family == Family.TOMOMIX) return if (n == 1) tomomix else null
+        return copyOf(model, n)
+    }
+
+    /** Every Tama of this model with a firmware on disk, in copy order. */
+    fun owned(model: TamaDevice): List<TamaDevice> {
+        val names = com.fluorescente.tomomix.data.Paths.roms.list().orEmpty()
+        return names.filter { it.endsWith(".bin") }
+            .map { parse(it.removeSuffix(".bin")) }
+            .filter { it.first == model.modelID }
+            .map { it.second }.distinct().sorted()
+            .map { copyOf(model, it) }
+    }
+
+    /** What "Add Another" creates for this model: the lowest copy number nobody uses. */
+    fun nextCopy(model: TamaDevice): TamaDevice {
+        val used = owned(model).map { it.copyNumber }.toSet()
+        var n = 1
+        while (n in used) n++
+        return copyOf(model, n)
+    }
 
     private fun fnv32(b: ByteArray): Long {
         var h = 2166136261L
@@ -125,6 +187,19 @@ object Catalog {
             return true
         }
         return false
+    }
+
+    /**
+     * A color-Tama dump a little short of the chip size, filled out with erased
+     * flash (0xFF). Some dumps stop before the end of the chip (the "IDLE" iD L
+     * EN v53 is 2 KB short of 8 MB); the missing tail is 0xFF on every full dump,
+     * and original TamaEmu loads such files as they are. Same as iOS
+     * DeviceDetector.paddedSize. Anything else comes back unchanged.
+     */
+    fun padShortDump(rom: ByteArray): ByteArray {
+        if (all().any { it.romSize == rom.size }) return rom
+        val target = ctama.map { it.romSize }.filter { it > rom.size && it - rom.size <= 0x10000 }.minOrNull() ?: return rom
+        return rom.copyOf(target).also { it.fill(0xFF.toByte(), rom.size, target) }
     }
 
     data class Detection(val candidates: List<TamaDevice>, val certain: Boolean)

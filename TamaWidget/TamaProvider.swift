@@ -27,6 +27,9 @@ struct TamaEntry: TimelineEntry {
     /// Screen Effect setting is on. Other models have no such effect, and
     /// Tomomix's own Retro Screen is already in its published picture.
     var screenEffect: Bool = false
+    /// This Tama's own id (not its model: two iD Ls are two ids), so a
+    /// tap on the widget opens the app on this Tama's page.
+    var deviceID: String? = nil
 }
 
 /// Pure viewer — runs no simulation of its own. Just reads whatever the
@@ -84,7 +87,8 @@ struct TamaProvider: AppIntentTimelineProvider {
             appClosedAt: WidgetSharedState.appClosedAt,
             isPremium: isPremium,
             tintedLook: configuration.tintedLook ?? .tinted,
-            screenEffect: WidgetSharedState.lcdEffectEnabled && [.ctama, .t18].contains(device.family)
+            screenEffect: WidgetSharedState.lcdEffectEnabled && [.ctama, .t18].contains(device.family),
+            deviceID: device.id
         )
     }
 }

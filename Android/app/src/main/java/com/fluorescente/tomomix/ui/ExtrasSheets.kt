@@ -245,10 +245,10 @@ fun ScreenStyleSheet(device: com.fluorescente.tomomix.core.TamaDevice, onDismiss
         if (uri == null) return
         scope.launch { runCatching { withContext(Dispatchers.IO) { set(uri) } }.onFailure { error = it.message ?: "That image couldn't be opened." } }
     }
-    val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { apply(it) { u -> art.setBackground(ctx, device.id, u) } }
-    val sheetPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { apply(it) { u -> art.setIconSheet(ctx, device.id, u) } }
+    val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { apply(it) { u -> art.setBackground(ctx, device.modelID, u) } }
+    val sheetPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { apply(it) { u -> art.setIconSheet(ctx, device.modelID, u) } }
     val images = androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-    val labels = IconProfiles.v1(device.id).map { it.label }
+    val labels = IconProfiles.v1(device.modelID).map { it.label }
     val per = (labels.size + 1) / 2
     val order = labels.take(per).joinToString(", ") + ", then " + labels.drop(per).joinToString(", ")
 
@@ -258,14 +258,14 @@ fun ScreenStyleSheet(device: com.fluorescente.tomomix.core.TamaDevice, onDismiss
             Text("Background", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
             ListItem(headlineContent = { Text("Choose Background") }, supportingContent = { Text("Any image. It's cropped to a square.") },
                 modifier = Modifier.clickable { bgPicker.launch(images) }, colors = clear)
-            if (art.background(device.id) != null) ListItem(headlineContent = { Text("Reset Background", color = MaterialTheme.colorScheme.error) },
-                modifier = Modifier.clickable { art.resetBackground(device.id) }, colors = clear)
+            if (art.background(device.modelID) != null) ListItem(headlineContent = { Text("Reset Background", color = MaterialTheme.colorScheme.error) },
+                modifier = Modifier.clickable { art.resetBackground(device.modelID) }, colors = clear)
             Text("Icons", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
             ListItem(headlineContent = { Text("Choose Icon Sheet") },
                 supportingContent = { Text("A single image with 8 equal slots, 4 across and 2 down, in this order: $order. A transparent PNG works best.") },
                 modifier = Modifier.clickable { sheetPicker.launch(images) }, colors = clear)
-            if (art.icons(device.id) != null) ListItem(headlineContent = { Text("Reset Icons", color = MaterialTheme.colorScheme.error) },
-                modifier = Modifier.clickable { art.resetIcons(device.id) }, colors = clear)
+            if (art.icons(device.modelID) != null) ListItem(headlineContent = { Text("Reset Icons", color = MaterialTheme.colorScheme.error) },
+                modifier = Modifier.clickable { art.resetIcons(device.modelID) }, colors = clear)
         }
     }
     error?.let { m -> AlertDialog({ error = null }, confirmButton = { TextButton({ error = null }) { Text("OK") } }, text = { Text(m) }) }

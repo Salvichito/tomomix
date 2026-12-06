@@ -15,6 +15,11 @@ object TomoCareSettings {
         get() = prefs.getBoolean("tomomix.noDeaths", false)
         set(v) { prefs.edit().putBoolean("tomomix.noDeaths", v).apply() }
 
+    /** Short words on screen: what it needs and why it says no (on by default). */
+    var hints: Boolean
+        get() = prefs.getBoolean("tomomix.hints", true)
+        set(v) { prefs.edit().putBoolean("tomomix.hints", v).apply() }
+
     var notifications: Boolean
         get() = prefs.getBoolean("tomomix.notifications", true)
         set(v) { prefs.edit().putBoolean("tomomix.notifications", v).apply() }
@@ -46,7 +51,8 @@ class TomoBrain(
         data class CallStarted(val kind: CallKind) : Event()
         data object CareMistake : Event()
         data object DisciplineMistake : Event()
-        data object Pooped : Event()
+        /** A new poop, on that floor spot (see [piles]). */
+        data class Pooped(val spot: Int) : Event()
         data object GotSick : Event()
         data object BecameOld : Event()
         data object FellAsleep : Event()
@@ -77,6 +83,18 @@ class TomoBrain(
     var disciplineDeadline: Int? = null; private set
     var poop = 0; private set
     var poopCountdown = TomoRules.firstPoop; private set
+    /**
+     * The poop on the floor's four spots, right to left (see PoopPile):
+     * 0 none, 1 small, 2 big (two poops). The room and the grass each have
+     * their own; [poop] counts both. null in older saves, where all of
+     * [poop] was in the room.
+     */
+    private var roomPiles: List<Int>? = null
+    private var grassPiles: List<Int>? = null
+    /** Out on the grass, so new poop lands there. The screen keeps it up to date; it always goes back in to sleep or when the light goes off. */
+    private var outside: Boolean? = null
+    /** Taps on it since its last heart from them ([pet]). */
+    private var pets: Int? = null
     var healthyLeft = 45.0; private set
     var sick = false; private set
     var dosesGiven = 0; private set
@@ -95,6 +113,14 @@ class TomoBrain(
     var bedtimeMistakeCounted = false; private set
 
     companion object {
+        val noPiles = listOf(0, 0, 0, 0)
+
+        /** n poops laid out the way they come: small ones right to left, then big ones replacing them in the same order (older saves). */
+        fun piles(from: Int): List<Int> {
+            val n = from.coerceIn(0, TomoRules.maxPoop)
+            return (0 until 4).map { i -> if (i < n) (if (i < n - 4) 2 else 1) else 0 }
+        }
+
         fun new(now: Long, seed: ULong = Random.nextLong().toULong()) =
             TomoBrain(TomoRandom(seed), now, now + (TomoRules.starPulseSeconds * 1000).toLong())
     }
@@ -179,6 +205,7 @@ class TomoBrain(
         asleep = true
         bedtimeMinutes = 0
         bedtimeMistakeCounted = false
+        outside = false                                    // it sleeps in the room
         ev += Event.FellAsleep
         if (lightsOn) ev += Event.CallStarted(CallKind.bedtime)
     }
@@ -249,7 +276,16 @@ class TomoBrain(
         poopCountdown -= 1
         if (poopCountdown <= 0) {
             poopCountdown = if (character == TomoCharacter.baby) TomoRules.babyPoopEvery else TomoRules.poopEvery
-            if (poop < TomoRules.maxPoop) { poop += 1; ev += Event.Pooped }
+            // In whichever room it's in: a free spot first (right to left),
+            // then a small one turns big. Up to maxPoop in each room.
+            val there = outside == true
+            val p = piles(there).toMutableList()
+            val spot = p.indexOf(0).takeIf { it >= 0 } ?: p.indexOf(1)
+            if (poop(there) < TomoRules.maxPoop && spot >= 0) {
+                p[spot] += 1
+                setPiles(p, there)
+                ev += Event.Pooped(spot)
+            }
         }
         if (hunger == 0 || happiness == 0) {
             emptyMinutes += 1
@@ -375,8 +411,30 @@ class TomoBrain(
         get() = phase == Phase.alive && (careDeadline != null || misbehaving || criticalLeft != null ||
             (asleep && lightsOn && napLeft == null) || (!asleep && (hunger == 0 || happiness == 0)))
 
+    /** The poop piles in the room, or out on the grass. */
+    fun piles(outdoors: Boolean): List<Int> =
+        if (outdoors) grassPiles ?: noPiles else roomPiles ?: piles(from = poop)
+
+    /** How many poops are in the room, or out on the grass. */
+    fun poop(outdoors: Boolean): Int = piles(outdoors).sum()
+
+    private fun setPiles(p: List<Int>, outdoors: Boolean) {
+        if (roomPiles == null) roomPiles = piles(from = poop)    // an older save: it was all inside
+        if (outdoors) grassPiles = p else roomPiles = p
+        poop = (roomPiles ?: noPiles).sum() + (grassPiles ?: noPiles).sum()
+    }
+
+    /** Where it is now, so new poop lands there (set by the screen). */
+    fun setOutdoors(on: Boolean) { outside = on }
+
     val canCare get() = phase == Phase.alive && criticalLeft == null
     val canPlay get() = canCare && !asleep && !sick && !misbehaving
+
+    /** Asleep with the light still on (the bedtime call). A nap doesn't count. */
+    val wantsLightOff get() = phase == Phase.alive && asleep && lightsOn && napLeft == null
+
+    /** Doses still to give before it's cured (0 when not sick). */
+    val dosesLeft get() = if (sick) maxOf(0, character.params.doses - dosesGiven) else 0
 
     enum class FoodResult { ate, refused }
 
@@ -396,7 +454,27 @@ class TomoBrain(
         return FoodResult.ate
     }
 
-    fun setLights(on: Boolean) { if (phase == Phase.alive) lightsOn = on }
+    fun setLights(on: Boolean) {
+        if (phase != Phase.alive) return
+        lightsOn = on
+        if (!on) outside = false                           // lights out: it goes in
+    }
+
+    /**
+     * A tap on it. Every TomoRules.petsPerHeart taps fill one heart of
+     * happiness (not while asleep, sick or misbehaving, like a snack).
+     * Returns true when this tap filled one.
+     */
+    fun pet(): Boolean {
+        if (!canCare || asleep || sick || misbehaving) return false
+        val n = (pets ?: 0) + 1
+        if (n < TomoRules.petsPerHeart) { pets = n; return false }
+        pets = 0
+        if (happiness >= TomoRules.maxLevel) return false
+        happiness += 1
+        careAnswered()
+        return true
+    }
 
     enum class MedicineResult { notSick, needsMore, cured }
 
@@ -411,10 +489,21 @@ class TomoBrain(
         return MedicineResult.cured
     }
 
-    fun clean(): Boolean {
-        if (!canCare || asleep || poop <= 0) return false
-        poop = 0
+    /** §10. Removes all poop in the room, or out on the grass. */
+    fun clean(outdoors: Boolean): Boolean {
+        if (!canCare || asleep || poop(outdoors) <= 0) return false
+        setPiles(noPiles, outdoors)
         return true
+    }
+
+    /** A tap on one pile flings it away. Returns how many poops it was (0 when there's none there or it can't be cleaned now). */
+    fun cleanPile(spot: Int, outdoors: Boolean): Int {
+        val p = piles(outdoors).toMutableList()
+        if (!canCare || asleep || spot !in p.indices || p[spot] <= 0) return 0
+        val n = p[spot]
+        p[spot] = 0
+        setPiles(p, outdoors)
+        return n
     }
 
     enum class DisciplineResult { scolded, noEffect }

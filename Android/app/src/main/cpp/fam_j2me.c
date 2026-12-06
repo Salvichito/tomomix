@@ -5,9 +5,16 @@
  * Two builds of the game: 240x320 and a Nokia one at 128x128 (the core's
  * j2me_tm_layout tells them apart). Boot plays the start-up screens unseen
  * (j2me_tm_skip_intro), and save first closes the game (destroyApp), the
- * only time it writes its pet. Same as the iOS app (J2MEEngine.swift). */
+ * only time it writes its pet. Same as the iOS app (J2MEEngine.swift).
+ *
+ * Fast-forward runs the game's clock at 2x. How far that put it ahead of
+ * real time is kept with the save (saves/<id>.j2clock: the game's clock
+ * at close, epoch ms as text); the next boot starts the clock there
+ * instead of going back, so the time away is shortened by it, like the
+ * other families' catch-up. */
 #include "host.h"
 #include "j2me.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -27,6 +34,9 @@ typedef struct {
     int w, h, lcd[4];
     bool reached;   /* got to the pet this run: only then is its save good */
     bool closed;    /* destroyApp sent */
+    int64_t ahead_ms;   /* the game's clock minus real time (fast-forward) */
+    int64_t last_tick;  /* real ms at the previous frame */
+    bool sound_fast;
     uint32_t px[JW * JH];
 } J2;
 #define JP(e) ((J2 *)(e)->priv)
@@ -34,6 +44,19 @@ typedef struct {
 static int64_t wall_ms(void) {
     struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* The game's clock at its last close, or 0. */
+static int64_t read_clock_floor(Eng *e) {
+    char p[600];
+    path_of(e, p, sizeof p, "saves", ".j2clock");
+    uint32_t n = 0;
+    uint8_t *b = read_file(p, &n);
+    if (!b) return 0;
+    char txt[32] = {0};
+    memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1);
+    free(b);
+    return strtoll(txt, NULL, 10);
 }
 
 static bool fj_boot(Eng *e) {
@@ -46,23 +69,33 @@ static bool fj_boot(Eng *e) {
     uint8_t *save = read_file(sv, &sn);
     int lay[6] = {JW, JH, 60, 91, 123, 124};
     bool monster = j2me_tm_layout(jar, n, lay);
-    int64_t start = wall_ms() - (monster ? INTRO_HEAD_START_MS : 0);
+    int64_t now = wall_ms(), floor_ms = read_clock_floor(e);
+    int64_t ahead = floor_ms > now ? floor_ms - now : 0;
+    int64_t start = now + ahead - (monster ? INTRO_HEAD_START_MS : 0);
     bool ok = j2me_start(jar, n, lay[0], lay[1], save, sn, start);
     free(jar); free(save);
     if (!ok) { j2me_stop(); return false; }
     J2 *j = calloc(1, sizeof *j);
     j->last_seq = 0xFFFFFFFF;
     j->w = lay[0]; j->h = lay[1];
+    j->ahead_ms = ahead;
     memcpy(j->lcd, lay + 2, sizeof j->lcd);
     /* The small build is English only, with no language menu. */
     int lang = lay[0] == JW ? e->game_lang : -1;
-    j->reached = monster ? j2me_tm_skip_intro(wall_ms(), lang) : true;
+    j->reached = monster ? j2me_tm_skip_intro(wall_ms() + ahead, lang) : true;
+    j->last_tick = wall_ms();
     e->priv = j;
     input_set_timing(&e->input, 80, 40);
     return true;
 }
 
-static double fj_catchup(Eng *e, double secs, double budget, bool *called) { return 0; }
+/* Nothing to play through: the game works out the time away itself when
+ * it boots (at "now"). Tamagotchi Monster's attention icon then says
+ * whether the pet is calling (CatchUpWorker); nothing is saved. */
+static double fj_catchup(Eng *e, double secs, double budget, bool *called) {
+    if (j2me_tm_attention()) *called = true;
+    return 0;
+}
 
 /* The device's three buttons are the phone's keys 1, 2 and 3 (the game's
  * own Help: change selection, confirm, cancel). Input bits 3 and 4 are the
@@ -74,7 +107,19 @@ static void fj_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     for (int b = 0; b < 5; b++)
         if (changed & (1 << b)) j2me_key(codes[b], (mask >> b) & 1);
     last_mask = mask;
-    j2me_run(wall_ms());
+    J2 *j = JP(e);
+    /* Fast-forward: each real millisecond held puts the game's clock one
+     * more ahead (2x); capped so a frozen process can't leap it ahead. */
+    int64_t now = wall_ms(), dt = now - j->last_tick;
+    j->last_tick = now;
+    if (fast && dt > 0) j->ahead_ms += dt < 250 ? dt : 250;
+    if (fast != j->sound_fast && e->sample_rate > 0) {
+        j2me_sound_config(e->sample_rate, fast ? 2 : 1);
+        j->sound_fast = fast;
+    }
+    j2me_run(now + j->ahead_ms);
+    /* Tamagotchi Monster starts a call by vibrating the phone. */
+    if (j2me_take_vibrate() > 0) *called = true;
     e->live_secs += 1.0 / 60;
 }
 
@@ -123,7 +168,13 @@ static bool fj_save(Eng *e) {
     j2me_save(b, n);
     bool ok = write_file_atomic(sv, b, n);
     free(b);
-    if (ok) j2me_save_dirty(true);
+    if (ok) {
+        j2me_save_dirty(true);
+        char cp[600], txt[32];
+        path_of(e, cp, sizeof cp, "saves", ".j2clock");
+        int tn = snprintf(txt, sizeof txt, "%lld", (long long)j2me_now());
+        write_file_atomic(cp, (const uint8_t *)txt, (uint32_t)tn);
+    }
     return ok;
 }
 

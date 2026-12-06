@@ -70,4 +70,10 @@ uint64_t j2me_instructions(void);
 bool j2me_tm_layout(const uint8_t *jar, uint32_t len, int out[6]);
 bool j2me_tm_skip_intro(int64_t limit_ms, int language);
 bool j2me_tm_device_showing(void);
+/* The pet is calling: its attention icon is lit in the LCD's bottom-right
+ * corner. The game works out time away from its own clock when it
+ * starts, so booting a save at "now" (with the intro skipped) and reading
+ * this tells whether the pet needs the player, without playing the gap.
+ * While playing, the start of a call is also a 1 s j2me_take_vibrate. */
+bool j2me_tm_attention(void);
 #endif

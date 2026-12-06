@@ -385,7 +385,7 @@ extension PlayViewModel: WatchMirrorable {
 extension V1PlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     /// 140 px: the dot matrix plus its icon rows, still legible.
-    func watchFrame() -> CGImage? { renderP1Snapshot(state: screenState, deviceID: selectedDevice.id, scale: 0.5) }
+    func watchFrame() -> CGImage? { renderP1Snapshot(state: screenState, deviceID: selectedDevice.modelID, scale: 0.5) }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }

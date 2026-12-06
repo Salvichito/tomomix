@@ -86,11 +86,11 @@ JNIEXPORT jstring JNICALL FN(nDlcList)(JNIEnv *env, jobject self, jlong h) {
     static char buf[256 * 1024];
     size_t at = 0;
     DlcSlot slots[64];
-    for (int i = 0; i < dlc_ios_kind_count(e->id); i++) {
-        const DlcKind *k = dlc_ios_kind_at(e->id, i);
+    for (int i = 0; i < dlc_ios_kind_count(e->model); i++) {
+        const DlcKind *k = dlc_ios_kind_at(e->model, i);
         if (!k) continue;
         int cap = k->nslots < 64 ? k->nslots : 64;
-        int n = dlc_ios_slots(e->id, m->rom, m->dev.rom_size, k->kind, slots, cap);
+        int n = dlc_ios_slots(e->model, m->rom, m->dev.rom_size, k->kind, slots, cap);
         for (int s = 0; s < n; s++) {
             char num[48];
             snprintf(num, sizeof num, "%d\x1f", k->kind); put(buf, sizeof buf, &at, num);
@@ -119,7 +119,7 @@ JNIEXPORT jstring JNICALL FN(nDlcInstall)(JNIEnv *env, jobject self, jlong h, js
     Emu *m = fc_emu_of(e);
     if (!m || e->running) return NULL;
     char out[1024];
-    const char *other = dlc_ios_mismatch_title(e->id, m->rom, m->dev.rom_size);
+    const char *other = dlc_ios_mismatch_title(e->model, m->rom, m->dev.rom_size);
     if (other) {
         snprintf(out, sizeof out, "0\x1f\x1f\x1f\x1f\x1fmismatch:%s", other);
         return (*env)->NewStringUTF(env, out);
@@ -127,10 +127,10 @@ JNIEXPORT jstring JNICALL FN(nDlcInstall)(JNIEnv *env, jobject self, jlong h, js
     const char *p = (*env)->GetStringUTFChars(env, path, NULL);
     DlcResult r;
     memset(&r, 0, sizeof r);
-    int rc = dlc_ios_install(e->id, m->rom, m->dev.rom_size, p, &r);
+    int rc = dlc_ios_install(e->model, m->rom, m->dev.rom_size, p, &r);
     (*env)->ReleaseStringUTFChars(env, path, p);
     if (rc == 0) m->flash_dirty = true;
-    const DlcKind *k = r.kind >= 0 ? dlc_ios_kind(e->id, r.kind) : NULL;
+    const DlcKind *k = r.kind >= 0 ? dlc_ios_kind(e->model, r.kind) : NULL;
     const char *en = r.id[0] ? dlc_4u_name_en(r.id) : NULL;
     snprintf(out, sizeof out, "%d\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s", rc == 0 ? 1 : 0, r.id, r.name,
              en ? en : "", k && k->label ? k->label : "", r.error);
@@ -142,7 +142,7 @@ JNIEXPORT jboolean JNICALL FN(nDlcFree)(JNIEnv *env, jobject self, jlong h, jint
     if (e->family == FAM_T18) return !e->running && ios_t18_dl_remove(kind, slot) ? JNI_TRUE : JNI_FALSE;
     Emu *m = fc_emu_of(e);
     if (!m || e->running) return JNI_FALSE;
-    if (dlc_ios_free(e->id, m->rom, m->dev.rom_size, kind, slot) != 0) return JNI_FALSE;
+    if (dlc_ios_free(e->model, m->rom, m->dev.rom_size, kind, slot) != 0) return JNI_FALSE;
     m->flash_dirty = true;
     return JNI_TRUE;
 }

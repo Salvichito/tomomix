@@ -131,8 +131,8 @@ fun TamaScreen(
             }
         }
         Family.V1 -> V1Screen(device, frame, side, onIcon, onButton)
-        Family.T7 -> RingScreen(frame, side, 48f / 31f, if (device.id == "tamagotchi-friends") IconProfiles.friends else IconProfiles.tamaGo,
-            T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.id == "tamago") setOf(4) else emptySet())
+        Family.T7 -> RingScreen(frame, side, 48f / 31f, if (device.modelID == "tamagotchi-friends") IconProfiles.friends else IconProfiles.tamaGo,
+            T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.modelID == "tamago") setOf(4) else emptySet())
         Family.V3 -> RingScreen(frame, side, 32f / 30f, IconProfiles.v3, T7_BG, levels = false, menuCount = 9,
             onIcon = onIcon, gridWidth = 0.78f)
         Family.J2ME -> PhoneGameScreen(frame, side, onButton)
@@ -189,12 +189,12 @@ private fun DotGrid(frame: ScreenFrame?, modifier: Modifier) {
 
 @Composable
 private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: ((Int, Int) -> Unit)?, onButton: ((Int, Boolean) -> Unit)?) {
-    val slots = IconProfiles.v1(device.id)
-    val count = IconProfiles.tappableLights(device.id)
+    val slots = IconProfiles.v1(device.modelID)
+    val count = IconProfiles.tappableLights(device.modelID)
     // The player's own art (Screen Style), if any.
     val artVersion by com.fluorescente.tomomix.core.CustomArt.version.collectAsState()
-    val bg = remember(device.id, artVersion) { com.fluorescente.tomomix.core.CustomArt.background(device.id)?.asImageBitmap() }
-    val custom = remember(device.id, artVersion) { com.fluorescente.tomomix.core.CustomArt.icons(device.id)?.map { it.asImageBitmap() } }
+    val bg = remember(device.modelID, artVersion) { com.fluorescente.tomomix.core.CustomArt.background(device.modelID)?.asImageBitmap() }
+    val custom = remember(device.modelID, artVersion) { com.fluorescente.tomomix.core.CustomArt.icons(device.modelID)?.map { it.asImageBitmap() } }
     Box(Modifier.size(side).background(Brush.verticalGradient(V1_BG))) {
         if (bg != null) Image(bg, null, Modifier.size(side), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         DotGrid(frame, Modifier.size(side, side / 2).offset(y = side / 4))
@@ -205,7 +205,7 @@ private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: 
                 LampButton(lit, slot, side, onButton, art)
             } else {
                 val lit = (frame?.icons?.getOrNull(slot.light) ?: 0) > 0
-                val tappable = onIcon != null && count != null && IconProfiles.isTappable(slot.light, device.id)
+                val tappable = onIcon != null && count != null && IconProfiles.isTappable(slot.light, device.modelID)
                 IconAt(slot.icon, slot.label, side * slot.x, side * slot.y, side * 0.12f, if (lit) 1f else 0.35f,
                     if (tappable) ({ onIcon!!(slot.light, count!!) }) else null, art)
             }
@@ -226,8 +226,10 @@ private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, 
             .pointerInput(onButton) {
                 val b = slot.button ?: return@pointerInput
                 awaitEachGesture {
-                    awaitFirstDown(); onButton?.invoke(b, true)
-                    waitForUpOrCancellation(); onButton?.invoke(b, false)
+                    // Consumed, so the shell's tap sensor (Angel, Morino,
+                    // Umino) doesn't also take the press as a tap on the shell.
+                    awaitFirstDown().consume(); onButton?.invoke(b, true)
+                    waitForUpOrCancellation()?.consume(); onButton?.invoke(b, false)
                 }
             },
     ) {

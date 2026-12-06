@@ -6,7 +6,7 @@ struct TamaEntity: AppEntity {
     let id: String
     var displayName: String
 
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Pet"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Device"
     static var defaultQuery = TamaEntityQuery()
 
     var displayRepresentation: DisplayRepresentation {
@@ -43,9 +43,9 @@ struct TamaEntityQuery: EntityQuery {
 /// Widget) to one specific owned Tama, since several can be owned at once
 /// now — one widget instance per Tama the player wants to watch.
 struct SelectTamaIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Choose Pet"
+    static var title: LocalizedStringResource = "Choose Device"
 
-    @Parameter(title: "Pet")
+    @Parameter(title: "Device")
     var tama: TamaEntity?
 
     /// Only matters with tinted or clear Home Screen icons.

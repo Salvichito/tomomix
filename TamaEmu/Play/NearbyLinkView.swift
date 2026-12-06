@@ -151,7 +151,7 @@ struct NearbyLinkView: View {
                 if session.peers.isEmpty {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text("Looking for Tamas nearby…")
+                        Text("Looking for devices nearby…")
                             .foregroundStyle(.secondary)
                     }
                 } else {
@@ -165,7 +165,7 @@ struct NearbyLinkView: View {
                                         .foregroundStyle(.primary)
                                     Text(peer.isCompatible
                                          ? peer.deviceTitle
-                                         : "\(peer.deviceTitle) · can't connect with this Tama")
+                                         : "\(peer.deviceTitle) · can't connect with this device")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -184,7 +184,7 @@ struct NearbyLinkView: View {
                 Text("Nearby")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Ask your friend to open Connect on their Tama too, then tap their name here.")
+                    Text("Ask your friend to open Connect on their device too, then tap their name here.")
                     if let notice = session.notice {
                         Text(notice).foregroundStyle(.orange)
                     }
@@ -234,11 +234,11 @@ struct NearbyLinkView: View {
                         .foregroundStyle(.green)
                 }
             } footer: {
-                Text("Your Tamas can now see each other, as if you were holding them head to head. Keep both on screen while they connect.")
+                Text("Your devices can now see each other, as if you were holding them head to head. Keep both on screen while they connect.")
             }
 
             Section("What to do now") {
-                let steps = Self.steps(for: linkedDevice.id, with: peerDeviceID)
+                let steps = Self.steps(for: linkedDevice.modelID, with: peerDeviceID)
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, text in
                     step(index + 1, text)
                 }
@@ -258,26 +258,26 @@ struct NearbyLinkView: View {
     /// ones ask who the partner is; these follow the menus as they
     /// actually appear on each firmware.
     static func steps(for deviceID: String, with peerDeviceID: String?) -> [String] {
-        let open = "Close this sheet. On both Tamas, press A until the heart icon lights up, then press B."
+        let open = "Close this sheet. On both devices, press A until the heart icon lights up, then press B."
         let start = "When both screens show two hearts, one of you presses B."
         switch deviceID {
         case "tamago":
             return [
                 "Close this sheet. On both Tama-Gos, press A until the connection icon (heart with waves) is lit, then press B.",
                 "Choose TAMA-GO with B, then GAME or VISIT (press A to move to VISIT) with B. Both of you pick the same one.",
-                "When both screens show STAND BY, one of you presses B. For a visit, that Tama is the one who goes.",
+                "When both screens show STAND BY, one of you presses B. For a visit, that device is the one who goes.",
             ]
         case "connection-v3":
             return [
-                "Close this sheet. On both Tamas, press A until the connection icon (the fifth one, top right) is lit, then press B.",
+                "Close this sheet. On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B.",
                 "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one.",
                 "When both screens show STANDBY, one of you presses B.",
             ]
         case _ where NearbyLinkSession.isMeetsOn(deviceID):
             return [
-                "Close this sheet. On both Tamas, press A until CONNECTION (the heart with waves) is lit, then press B.",
+                "Close this sheet. On both devices, press A until CONNECTION (the heart with waves) is lit, then press B.",
                 "Choose TAMAGOTCHI with B, then PLAYDATE, GIFT or MARRY (A moves down) with B. Both of you pick the same one.",
-                "When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both Tamas slow down until it's done.",
+                "When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both devices slow down until it's done.",
             ]
         case "id", "id-melody":
             return [open, "Choose たまごっちiD, the first option, with B.", start]

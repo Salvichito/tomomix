@@ -31,6 +31,13 @@ object TomoBirth {
     const val partingGone = 6.0
     val hover = 0.5 to 0.17
     val landing = 0.5 to 367.0 / 596
+    /** The tilt up to the sky (fractions of skyPanSeconds): the yard's sky has
+     *  turned to night by panFadeEnd; the view starts rising at panTiltStart,
+     *  slowly, so the two overlap without a jolt. */
+    const val panFadeEnd = 0.35
+    const val panTiltStart = 0.2
+    /** 0…1 eased in and out (smootherstep), clamped. */
+    fun smooth(x: Double): Double { val t = min(1.0, max(0.0, x)); return t * t * t * (t * (t * 6 - 15) + 10) }
 
     data class Star(val point: Pair<Double, Double>, val leftward: Boolean, val angle: Double)
 
@@ -172,6 +179,37 @@ class TomoSceneRenderer {
             val body = size * brain.character.placeholderScale + size * 0.12f
             return x in (cx - body * 0.6f)..(cx + body * 0.6f) && y in (feet - body)..(feet + size * 0.06f)
         }
+
+        /** A tapped pile: squashes, then is flicked up and off the nearer side of the screen. */
+        const val FLING_DURATION = 0.7
+
+        /**
+         * Where each poop's body sits, as fractions of the whole game screen
+         * (from the mockup, made exactly symmetric about the middle), in the
+         * order they appear, right to left (iOS PoopPile.spots).
+         */
+        val poopSpots = listOf(0.5f + 0.404f to 0.731f, 0.5f + 0.2296f to 0.806f, 0.5f - 0.2296f to 0.806f, 0.5f - 0.404f to 0.731f)
+
+        /** The middle of the poop's body on spot i, in points of the whole game screen (its side). */
+        fun bodyCenter(i: Int, big: Boolean, screen: Float): Pair<Float, Float> {
+            val s = poopSpots[i % poopSpots.size]
+            val side = screen * STAGE_H * 0.52f
+            return (s.first * screen) to (s.second * screen - side * (if (big) 0.18f else 0.23f))
+        }
+
+        /** The pile a tap at (x, y) lands on, if any: the nearest one within reach of its body (iOS PoopPile.pile). */
+        fun poopHit(piles: List<Int>, screen: Float, x: Float, y: Float): Int? {
+            val side = screen * STAGE_H * 0.52f
+            var best: Int? = null
+            var bestD = Float.MAX_VALUE
+            for ((i, n) in piles.withIndex()) {
+                if (n <= 0) continue
+                val b = bodyCenter(i, n > 1, screen)
+                val d = hypot(x - b.first, y - b.second)
+                if (d <= side * (if (n > 1) 0.34f else 0.28f) && d < bestD) { best = i; bestD = d }
+            }
+            return best
+        }
     }
 
     // ---------------------------------------------------------------- entry
@@ -192,14 +230,39 @@ class TomoSceneRenderer {
                 }
                 val wo = moment?.whiteout(now) ?: 0.0
                 if (wo > 0) { fill.color = -0x1; fill.alpha = (wo * 255).roundToInt(); c.drawRect(0f, 0f, side, side, fill) }
+                // Captions and hints: on the floor in front of the tomomix, just
+                // above the bottom icons, so they never cover it. Not while a
+                // panel is up: both at once can't be read.
+                // (With Retro Screen on, the screen draws them on top instead, sharp.)
+                if (!retro) wordsLayer(c, side, m, nowMs)
             }
         }
     }
 
+    /**
+     * The sky alone, filling [w]×[h] (iOS TomoSky): behind the whole gallery
+     * page while Tomomix is on screen, and the welcome screen's starry night
+     * when [m] is null. Night for the birth, the ending, and while a star is
+     * awaited; the light switch doesn't change the time of day outside.
+     */
+    fun backdrop(c: Canvas, w: Float, h: Float, m: TomomixController?, nowMs: Long) {
+        if (m == null) { nightSky(c, w, h, nowMs); return }
+        val now = m.frozenAt ?: nowMs
+        val lit = m.brain.phase == TomoBrain.Phase.alive && !m.waitingForStar
+        if (lit) sky(c, max(w, h), m.simTime(now), w, h) else nightSky(c, w, h, now)
+    }
+
     // ---------------------------------------------------------------- room
 
-    private fun room(c: Canvas, side: Float, simNow: Long, outdoors: Boolean, paper: Boolean) {
+    /** [nightFade]: how far the sky behind has faded to the starry night (0…1),
+     *  the dusk before the view tilts up for a new star. */
+    private fun room(c: Canvas, side: Float, simNow: Long, outdoors: Boolean, paper: Boolean, nightFade: Double = 0.0) {
         sky(c, side, simNow, side, side)
+        if (nightFade > 0) {
+            c.saveLayerAlpha(0f, 0f, side, side, (nightFade * 255).roundToInt())
+            nightSky(c, side, side, System.currentTimeMillis())
+            c.restore()
+        }
         val name = if (outdoors) "tomo-outdoors" else "tomo-room"
         c.drawBitmap(scenery(name, side.roundToInt(), paper), 0f, 0f, null)
     }
@@ -298,7 +361,7 @@ class TomoSceneRenderer {
             val k = moment.kind as TomoMoment.Kind.Eat
             foodProp(c, k.snack, k.bites, moment, now, w / 2 - size * 0.5f, h - size * 0.23f, size * 0.44f, edge)
         }
-        if (!m.outdoors && moment?.kind == TomoMoment.Kind.Poop) poopLayer(c, brain, moment, now, w, h, behindOnly = true, paper = paper)
+        if (moment?.kind is TomoMoment.Kind.Poop) poopLayer(c, m, brain, moment, now, w, h, behindOnly = true, paper = paper)
 
         val art = spriteName(look.character, look.pose, look.frame)
         val flip = look.mirrored != art.second
@@ -310,9 +373,10 @@ class TomoSceneRenderer {
 
         if (look.pose == TomoPose.sleep) blanket(c, look, size, w, h, edge)
         effects(c, brain, moment, game, now, head, size, w, h, side, paper)
-        if (!m.outdoors) poopLayer(c, brain, moment, now, w, h, behindOnly = false, paper = paper)
+        // The room and the grass each have their own poop.
+        poopLayer(c, m, brain, moment, now, w, h, behindOnly = false, paper = paper)
+        if (brain.phase == TomoBrain.Phase.alive && brain.poop(!m.outdoors) > 0) otherRoomSmell(c, brain.poop(!m.outdoors), now, w, h)
         momentOverlay(c, moment, now, w, h)
-        m.caption?.let { caption(c, it, w, h, side) }
         c.restore()
     }
 
@@ -372,6 +436,13 @@ class TomoSceneRenderer {
             l.x = 0f; l.y = 0f; l.mirrored = false; l.frame = 1
             val bounce = (now * 4).toLong() % 2 == 0L
             if (game.intro) { l.pose = TomoPose.happy; if (bounce) l.y = -size * 0.1f; return l }
+            game.cheerAt?.let { at ->
+                // A round copied right: two jumps for joy (the same steps as when it's tapped), a break before the next sequence.
+                l.pose = TomoPose.happy
+                val e = ((nowMs - at) / 1000.0) % 0.5
+                l.y = if (e < 0.1) -size * 0.08f else if (e < 0.22) -size * 0.13f else if (e < 0.34) -size * 0.06f else 0f
+                return l
+            }
             val step = game.step
             when {
                 step is TomomixController.GameState.Step.Result && step.score == TomoRules.gameRounds -> { l.pose = TomoPose.happy; if (bounce) l.y = -size * 0.1f }
@@ -386,8 +457,9 @@ class TomoSceneRenderer {
         val p = m.progress(nowMs)
         if (m.kind is TomoMoment.Kind.Clean) return l
         if (m.kind == TomoMoment.Kind.Poke) {
+            // Right where it stands, happy: a jump in steps (up, higher, half way, landed), while hearts float up.
             l.pose = TomoPose.happy; l.frame = 1
-            l.y -= if (e < 0.15) size * 0.08f else if (e < 0.3) size * 0.035f else 0f
+            l.y -= if (e < 0.1) size * 0.08f else if (e < 0.22) size * 0.13f else if (e < 0.34) size * 0.06f else 0f
             return l
         }
         l.x = 0f; l.y = 0f; l.mirrored = false; l.frame = 1
@@ -403,7 +475,7 @@ class TomoSceneRenderer {
                 else if (k.cured) { l.pose = TomoPose.happy; l.y = (-abs(sin((e - toot - 0.7) / 1.2 * PI * 2)) * size * 0.08).toFloat() }
                 else l.pose = TomoPose.sick
             }
-            TomoMoment.Kind.Poop -> l.pose = TomoPose.idle
+            is TomoMoment.Kind.Poop -> l.pose = TomoPose.idle
             TomoMoment.Kind.Scold -> when {
                 e < 0.7 -> { l.pose = TomoPose.refuse; l.x = (if ((e / 0.06).toInt() % 2 == 0) 1 else -1) * size * 0.025f }
                 e < 1.5 -> { l.pose = TomoPose.sad; l.x = (if ((e / 0.09).toInt() % 2 == 0) 1 else -1) * size * 0.012f }
@@ -501,7 +573,7 @@ class TomoSceneRenderer {
         val e = m.elapsed(nowMs)
         val p = m.progress(nowMs)
         when (val k = m.kind) {
-            TomoMoment.Kind.Happy -> hearts(c, p, head, size)
+            TomoMoment.Kind.Happy, TomoMoment.Kind.Poke -> hearts(c, p, head, size)
             is TomoMoment.Kind.Medicine -> {
                 frog(c, e, faceLeft(ch, head, size), w, size, paper)
                 val toot = TomoFrogTiming.toot
@@ -577,12 +649,34 @@ class TomoSceneRenderer {
         c.drawSprite(TomoArt.sprite(art, s.roundToInt(), s.roundToInt(), edge), cx, cy, s, s)
     }
 
-    private fun caption(c: Canvas, text: String, w: Float, h: Float, side: Float) {
+    /**
+     * The scene's words alone, at full size: captions and hints, the sky's
+     * "Catch a shooting star", the farewell's name and age. Retro Screen
+     * draws them over its big pixels so they stay readable, as iOS does.
+     */
+    fun wordsLayer(c: Canvas, side: Float, m: TomomixController, nowMs: Long) {
+        val now = m.frozenAt ?: nowMs
+        when (m.brain.phase) {
+            TomoBrain.Phase.alive ->
+                if (!m.panelUp) (m.caption ?: m.needHint)?.let { caption(c, it, side, side * 0.785f, side) }
+            TomoBrain.Phase.star -> {
+                // Same rule as birthScene: once the tilt up to the sky is done, until a star is caught.
+                val panning = m.skyPanAt?.let { (now - it) / 1000.0 / TomomixController.skyPanSeconds < 1 } ?: false
+                if (m.waitingForStar && m.caughtStar == null && !panning) catchText(c, side, m, now)
+            }
+            TomoBrain.Phase.departed -> endingWords(c, side, m, now, m.activeMoment(now)?.progress(now))
+        }
+    }
+
+    private fun caption(c: Canvas, text: String, w: Float, cyCenter: Float, side: Float) {
         textPaint.typeface = font
         textPaint.textSize = side * 0.045f
+        // Longer hints shrink to fit inside the screen rather than run off it.
+        val room = w * 0.9f - side * 0.07f
+        textPaint.measureText(text).let { if (it > room) textPaint.textSize *= room / it }
         val tw = textPaint.measureText(text)
         val ph = side * 0.035f; val pv = side * 0.014f
-        val cy = h - side * 0.027f - textPaint.textSize / 2 - pv
+        val cy = cyCenter
         fill.shader = null; fill.color = -0x1; fill.alpha = 215
         c.drawRoundRect(w / 2 - tw / 2 - ph, cy - textPaint.textSize / 2 - pv, w / 2 + tw / 2 + ph, cy + textPaint.textSize / 2 + pv,
             side, side, fill)
@@ -592,20 +686,14 @@ class TomoSceneRenderer {
 
     // ---------------------------------------------------------------- poop
 
-    private val poopSpots = listOf(0.5f + 0.404f to 0.731f, 0.5f + 0.2296f to 0.806f, 0.5f - 0.2296f to 0.806f, 0.5f - 0.404f to 0.731f)
-    private fun pieces(n: Int): List<Boolean> {
-        val big = max(0, n - 4)
-        val small = min(n, 4) - big
-        return List(big) { true } + List(max(0, small)) { false }
-    }
-
-    private fun poopLayer(c: Canvas, brain: TomoBrain, moment: TomoMoment?, nowMs: Long, w: Float, h: Float, behindOnly: Boolean, paper: Boolean) {
-        var count = brain.poop
+    private fun poopLayer(c: Canvas, m: TomomixController, brain: TomoBrain, moment: TomoMoment?, nowMs: Long, w: Float, h: Float, behindOnly: Boolean, paper: Boolean) {
+        var piles = brain.piles(m.outdoors)
         var grabX: Float? = null
         var flight: Double? = null
+        var newest = 0
         when (val k = moment?.kind) {
-            is TomoMoment.Kind.Clean -> { count = k.poop; grabX = swooshX(moment.progress(nowMs), w, h) }
-            TomoMoment.Kind.Poop -> flight = moment.elapsed(nowMs)
+            is TomoMoment.Kind.Clean -> { piles = k.piles; grabX = swooshX(moment.progress(nowMs), w, h) }
+            is TomoMoment.Kind.Poop -> { flight = moment.elapsed(nowMs); newest = k.spot }
             else -> {}
         }
         val size = h * 0.86f
@@ -613,37 +701,84 @@ class TomoSceneRenderer {
         val launch = (w / 2 + size * 0.05f) to (h - size * 0.38f)
         val screen = w / 0.8f
         fun spotCenter(i: Int, big: Boolean): Pair<Float, Float> {
-            val s = poopSpots[i % poopSpots.size]
-            return ((s.first - 0.1134f) * screen) to ((s.second - 0.1316f) * screen - side * (if (big) 0.18f else 0.23f))
+            val b = bodyCenter(i, big, screen)
+            return (b.first - 0.1134f * screen) to (b.second - 0.1316f * screen)
         }
         val dur = 1.4; val settled = 1.3; val wallHit = 0.3
         val e = flight ?: dur
-        val flying = e < dur && count > 0
+        val landed = piles.getOrElse(newest) { 0 }
+        val flying = e < dur && landed > 0
         val early = e < wallHit
-        val merging = flying && count > 4
+        // On a small one, it lands on top of it and they turn into a big one once it has settled.
+        val merging = flying && landed > 1
         val merged = merging && e >= settled
-        val shown = if (merging && !merged) count - 1 else count
-        val pcs = pieces(shown)
-        val newest = max(0, if (count > 4) count - 5 else pcs.size - 1)
-        val flyerBig = !merging && (pcs.getOrNull(newest) ?: false)
-        val landing = spotCenter(newest, flyerBig).let { if (merging) it.first to (it.second - side * 0.17f) else it }
+        // The flying one is always small; where it lands.
+        val landing = spotCenter(newest, false).let { if (merging) it.first to (it.second - side * 0.17f) else it }
         if (!behindOnly) {
-            for (i in pcs.indices) {
-                val ctr = spotCenter(i, pcs[i])
-                if (i == newest && flying && !merging) continue
-                if (i == newest && merged) {
+            for (i in piles.indices) {
+                val big = piles[i] > 1
+                val ctr = spotCenter(i, big)
+                if (piles[i] == 0 || (i == newest && flying && !merging)) continue
+                if (i == newest && merging && !merged) {
+                    val sc = spotCenter(i, false)
+                    piece(c, false, i, sc.first, sc.second, side, nowMs, paper)
+                } else if (i == newest && merged) {
                     val u = (e - settled) / (dur - settled)
-                    val sc = (1 + 0.3 * (1 - u)).toFloat()
-                    piece(c, true, i, ctr.first, ctr.second, side, nowMs, paper, sc, sc, 0.5f, 1f, 0f)
+                    val k = (1 + 0.3 * (1 - u)).toFloat()
+                    piece(c, true, i, ctr.first, ctr.second, side, nowMs, paper, k, k, 0.5f, 1f, 0f)
                 } else {
-                    piece(c, pcs[i], i, max(ctr.first, grabX ?: Float.NEGATIVE_INFINITY), ctr.second, side, nowMs, paper)
+                    piece(c, big, i, max(ctr.first, grabX ?: Float.NEGATIVE_INFINITY), ctr.second, side, nowMs, paper)
+                }
+            }
+            // Piles tapped away, still flying off the screen.
+            for (f in m.flings) {
+                if (f.outdoors != m.outdoors) continue
+                val fe = (nowMs - f.start) / 1000.0
+                if (fe < 0 || fe >= FLING_DURATION) continue
+                val ctr = spotCenter(f.spot, f.big)
+                val squash = 0.08
+                if (fe < squash) {
+                    piece(c, f.big, f.spot, ctr.first, ctr.second, side, nowMs, paper, 1.25f, 0.75f, 0.5f, 1f, 0f)
+                } else {
+                    // Flicked up and off the nearer side of the game screen, spinning.
+                    val u = (fe - squash) / (FLING_DURATION - squash)
+                    val right = ctr.first > (0.5f - 0.1134f) * screen
+                    val target = if (right) (1 - 0.1134f) * screen + screen * 0.2f else -0.1134f * screen - screen * 0.2f
+                    val x = ctr.first + (target - ctr.first) * u.toFloat()
+                    val y = ctr.second - h * 0.7f * u.toFloat() + h * 0.4f * (u * u).toFloat()
+                    piece(c, f.big, f.spot, x, y, side, nowMs, paper, spin = ((if (right) 1 else -1) * 600 * u).toFloat())
                 }
             }
         }
         if (flying && !merged && behindOnly == early) {
             val wall = (0.985f - 0.1134f) * screen - side * 0.3f
             val f = flightPose(e, launch, wall, landing, h, wallHit, settled)
-            piece(c, flyerBig, newest, f.x, f.y, side, nowMs, paper, f.sx * f.grow, f.sy * f.grow, f.ax, f.ay, f.spin)
+            piece(c, false, newest, f.x, f.y, side, nowMs, paper, f.sx * f.grow, f.sy * f.grow, f.ax, f.ay, f.spin)
+        }
+    }
+
+    /**
+     * Poop in the other room: its smell lines drift in from the left edge of
+     * the screen, rise and fade, over and over (a second stream with more
+     * than 4 poops there).
+     */
+    private fun otherRoomSmell(c: Canvas, n: Int, nowMs: Long, w: Float, h: Float) {
+        val screen = w / 0.8f
+        val side = h * 0.52f
+        val si = side.roundToInt()
+        val t = nowMs / 1000.0
+        val cycle = 3.2
+        for (s in 0 until (if (n > 4) 2 else 1)) {
+            val u = (t / cycle + s * 0.5) % 1.0
+            val fade = if (u < 0.25) u / 0.25 else max(0.0, (1 - u) / 0.75)
+            val cx = -0.1134f * screen + side * (0.1 + 0.45 * u).toFloat()
+            val cy = h * (0.5 - 0.15 * u + 0.16 * s).toFloat()
+            for (wave in 1..3) {
+                val flipped = floor(t * 1.1 + wave * 0.37 + s * 0.5).toLong() % 2 == 1L
+                TomoArt.item("tomo-poop-small-wave-$wave${if (flipped) "-flip" else ""}")?.let {
+                    c.drawSprite(TomoArt.sprite(it, si, si), cx, cy, side, side, alpha = fade.toFloat())
+                }
+            }
         }
     }
 
@@ -806,6 +941,15 @@ class TomoSceneRenderer {
             feet - size * (BASELINE - 0.5f) - size * hop, size, size, scaleX = if (art.second) -1f else 1f)
     }
 
+    /** "Catch a shooting star", low on the sky. Fades in once the view has reached the sky. */
+    private fun catchText(c: Canvas, side: Float, m: TomomixController, nowMs: Long) {
+        val k = side / 300f
+        textPaint.typeface = font; textPaint.textSize = 13 * k
+        val shown = m.skyPanAt?.let { TomoBirth.smooth(((nowMs - it) / 1000.0 - TomomixController.skyPanSeconds) / 0.6) } ?: 1.0
+        textPaint.color = -0x1; textPaint.alpha = ((0.55 + 0.2 * sin(nowMs / 1000.0 * 1.5)) * shown * 255).roundToInt()
+        c.drawText("Catch a shooting star", side / 2, side * 0.88f + textPaint.textSize * 0.35f, textPaint)
+    }
+
     private fun birthScene(c: Canvas, side: Float, m: TomomixController, nowMs: Long, intro: TomoMoment?, paper: Boolean) {
         val w = side; val h = side
         val k = side / 300f
@@ -814,9 +958,13 @@ class TomoSceneRenderer {
         val pan = m.skyPanAt?.let { min(1.0, max(0.0, (nowMs - it) / 1000.0 / TomomixController.skyPanSeconds)) }
         val caught = m.caughtStar
         if (pan != null && pan < 1 && m.waitingForStar && caught == null) {
-            val e = if (pan < 0.5) 2 * pan * pan else 1 - (-2 * pan + 2).pow(2) / 2
+            // First the sky over the yard fades to the starry night, then the
+            // view tilts smoothly up from the grass to it: the yard slides
+            // down, more night comes in from above, with no seam between them.
+            val fade = TomoBirth.smooth(pan / TomoBirth.panFadeEnd)
+            val e = TomoBirth.smooth((pan - TomoBirth.panTiltStart) / (1 - TomoBirth.panTiltStart))
             c.save(); c.translate(0f, (h * e).toFloat())
-            room(c, side, m.simTime(nowMs), true, paper)
+            room(c, side, m.simTime(nowMs), true, paper, fade)
             m.parting?.let { partingAdult(c, it, TomoPose.look, 0.5f, 0f, w, h, paper) }
             c.restore()
             c.save(); c.translate(0f, (-h * (1 - e)).toFloat()); nightSky(c, w, h, nowMs); c.restore()
@@ -832,9 +980,8 @@ class TomoSceneRenderer {
                     starTrail(c, 22 * 0.75f * k, w, h) { age -> TomoBirth.shootingStar(now - age)?.point }
                     drawStar(c, 22 * k, (s.point.first * w).toFloat(), (s.point.second * h).toFloat(), false)
                 }
-                textPaint.typeface = font; textPaint.textSize = 13 * k
-                textPaint.color = -0x1; textPaint.alpha = ((0.55 + 0.2 * sin(now * 1.5)) * 255).roundToInt()
-                c.drawText("Catch a shooting star", w / 2, h * 0.88f + textPaint.textSize * 0.35f, textPaint)
+                // (With Retro Screen on, the screen draws it on top instead, sharp.)
+                if (!retro) catchText(c, side, m, nowMs)
             }
         } else if (intro != null) {
             val e = intro.elapsed(nowMs)
@@ -942,6 +1089,17 @@ class TomoSceneRenderer {
                 val sc = 0.96f + 0.06f * glow
                 c.drawSprite(TomoArt.sprite(it, sw.roundToInt(), shh.roundToInt()), w / 2, h / 2 + bob, sw, shh, sc, sc, alpha = shown)
             }
+        }
+        // (With Retro Screen on, the screen draws the words on top instead, sharp.)
+        if (!retro) endingWords(c, side, m, nowMs, transition)
+    }
+
+    /** The ending's name, age and tap hint, alone. */
+    private fun endingWords(c: Canvas, side: Float, m: TomomixController, nowMs: Long, transition: Double?) {
+        val w = side; val h = side
+        val k = side / 300f
+        val shown = max(0.0, ((transition ?: 1.0) - 0.5) * 2).toFloat()
+        if (shown > 0) {
             textPaint.typeface = font; textPaint.color = -0x1
             val name = m.petName ?: ""
             if (name.isNotEmpty()) {

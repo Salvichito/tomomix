@@ -17,7 +17,7 @@ import TamaCore
 @MainActor
 @Observable
 final class V1PlayViewModel: SaveBackupHost {
-    let selectedDevice: TamaDevice
+    var selectedDevice: TamaDevice
     private(set) var screenState: P1ScreenState = .blank
     private(set) var errorMessage: String?
     /// True while a resume's catch-up pass (time spent away) is running
@@ -103,7 +103,7 @@ final class V1PlayViewModel: SaveBackupHost {
     /// nothing ages in between: a quick stop and restart with the clock set
     /// on the way back in. Never automatic (not on unpause). Not offered on the Digimon,
     /// whose clock the core can't set (ios_hal_set_clock).
-    var canSyncClock: Bool { !selectedDevice.id.hasPrefix("digimon") }
+    var canSyncClock: Bool { !selectedDevice.modelID.hasPrefix("digimon") }
 
     func syncClockToNow() {
         guard engine != nil, !isPaused, canSyncClock else { return }
@@ -200,7 +200,7 @@ final class V1PlayViewModel: SaveBackupHost {
         defer { if wasRunning { startEngine() } }
         let paths = SavePaths(device: selectedDevice)
         guard let state = try? Data(contentsOf: paths.v1StatePath) else { return nil }
-        let file = V1SaveFile.encode(deviceID: selectedDevice.id, state: state)
+        let file = V1SaveFile.encode(deviceID: selectedDevice.modelID, state: state)
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("SaveExport", isDirectory: true)
         try? fm.removeItem(at: folder)
@@ -223,8 +223,8 @@ final class V1PlayViewModel: SaveBackupHost {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let save = try V1SaveFile.decode(try Data(contentsOf: url))
-        guard save.deviceID == selectedDevice.id else {
-            let from = DeviceCatalog.find(name: save.deviceID)?.title ?? "another device"
+        guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
+            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
             throw V1SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
         }
         stopEngine()
@@ -297,7 +297,7 @@ final class V1PlayViewModel: SaveBackupHost {
     /// from a tap on the page around the screen, or a shake of the phone. The press is held long
     /// enough for the toy to notice (see V1EmulatorEngine's timing).
     func tapSensor() {
-        guard V1IconProfile.hasTapSensor(selectedDevice.id), let engine, isLive else { return }
+        guard V1IconProfile.hasTapSensor(selectedDevice.modelID), let engine, isLive else { return }
         engine.input.press(.tap)
         engine.input.release(.tap)
         sensorTaps += 1
@@ -305,7 +305,7 @@ final class V1PlayViewModel: SaveBackupHost {
 
     /// Tap-an-icon shortcut; see V1IconProfile.tappableMenuLights.
     func openMenuIcon(light: Int) {
-        guard let count = V1IconProfile.tappableMenuLights(for: selectedDevice.id) else { return }
+        guard let count = V1IconProfile.tappableMenuLights(for: selectedDevice.modelID) else { return }
         engine?.openMenuIcon(light: light, count: count)
     }
 
@@ -322,7 +322,7 @@ final class V1PlayViewModel: SaveBackupHost {
     }
 
     private func widgetImage() -> CGImage? {
-        renderP1Snapshot(state: screenState, deviceID: selectedDevice.id, scale: 2)
+        renderP1Snapshot(state: screenState, deviceID: selectedDevice.modelID, scale: 2)
     }
 
     private func publishWidgetFrameIfDue() {
@@ -333,7 +333,7 @@ final class V1PlayViewModel: SaveBackupHost {
 
     /// The screen as a picture, at the size it's drawn in the gallery.
     func screenshot() -> CGImage? {
-        renderP1Snapshot(state: screenState, deviceID: selectedDevice.id)
+        renderP1Snapshot(state: screenState, deviceID: selectedDevice.modelID)
     }
 
     /// Catch-up (if there's a saved state and real time has passed since
@@ -350,7 +350,7 @@ final class V1PlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this Tama's firmware."
+            errorMessage = "Couldn't read this device's firmware."
             return
         }
         startGeneration += 1
@@ -434,7 +434,7 @@ final class V1PlayViewModel: SaveBackupHost {
                 guard newEngine.start(romData: romData, savedState: stateToLoad,
                                       setClockTo: syncClock ? Date() : nil) else {
                     releaseGate()
-                    self.errorMessage = "Couldn't start this Tama's emulator core."
+                    self.errorMessage = "Couldn't start this device's emulator core."
                     self.isLoading = false
                     return
                 }
@@ -470,7 +470,7 @@ extension V1PlayViewModel: ScreenRecordable {
 
     func recordingFrame(side: CGFloat) -> CGImage? {
         if let cached = recordingFrameCache, cached.state == screenState { return cached.image }
-        guard let image = renderP1Snapshot(state: screenState, deviceID: selectedDevice.id) else { return nil }
+        guard let image = renderP1Snapshot(state: screenState, deviceID: selectedDevice.modelID) else { return nil }
         recordingFrameCache = (screenState, image)
         return image
     }
@@ -507,7 +507,7 @@ enum V1SaveFile {
 
     static func decode(_ data: Data) throws -> Contents {
         let bytes = [UInt8](data)
-        let notASave = Failure("This isn't a save file for this kind of Tama.")
+        let notASave = Failure("This isn't a save file for this kind of device.")
         guard bytes.count > magic.count + 2, Array(bytes[0..<magic.count]) == magic else { throw notASave }
         guard bytes[magic.count] == version else {
             throw Failure("This save was made by a newer version of the app.")

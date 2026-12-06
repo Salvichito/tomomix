@@ -11,6 +11,13 @@ struct ButtonPad: View {
     /// select and cancel here (its other buttons are on the screen).
     var buttons: [InputController.Button] = [.a, .b, .c]
 
+    /// One button's size, and the gap between buttons.
+    static let buttonSide: CGFloat = 56
+    static let gap: CGFloat = 28
+    /// The full three-button row, outer edge to outer edge. The logo above
+    /// the screen is exactly this wide, so the two line up (ShellLogo).
+    static let rowWidth: CGFloat = buttonSide * 3 + gap * 2
+
     var body: some View {
         // Several glass shapes side by side belong in one container: it
         // gives the three a single shared backdrop sample, so they always
@@ -25,7 +32,7 @@ struct ButtonPad: View {
     }
 
     private var row: some View {
-        HStack(spacing: 28) {
+        HStack(spacing: ButtonPad.gap) {
             ForEach(buttons, id: \.self) { button in
                 ButtonView(button: button, onPress: onPress, onRelease: onRelease)
             }
@@ -53,7 +60,7 @@ private struct ButtonView: View {
         // iOS 26 (the glass layer either didn't hit-test or swallowed the
         // touch); this way the look can never affect input on any OS.
         Color.clear
-            .frame(width: 56, height: 56)
+            .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
             .background { shape.allowsHitTesting(false) }
             .contentShape(Circle())
             .scaleEffect(isPressed ? 0.9 : 1)

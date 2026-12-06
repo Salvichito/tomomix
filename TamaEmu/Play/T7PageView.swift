@@ -23,7 +23,7 @@ struct T7PageView: View {
     }
 
     private var pageContent: some View {
-        VStack(spacing: 16) {
+        PlayPageStack {
             ZStack {
                 T7ScreenView(
                     state: viewModel.screenState,
@@ -66,12 +66,12 @@ struct T7PageView: View {
                         .position(x: geo.size.width / 2, y: geo.size.height / 2)
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 0)
-                                .onChanged { _ in beginPress() }
-                                .onEnded { _ in endPress() }
+                                .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
+                                .onEnded { endPress(tap: $0.isTapLike) }
                         )
                 }
             }
-
+        } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
             if let peerName = viewModel.linkPeerName {
@@ -117,7 +117,7 @@ struct T7PageView: View {
         }
     }
 
-    private func endPress() {
+    private func endPress(tap: Bool) {
         let wasFastForwarding = viewModel.isFastForwarding
         let wasHeldForPaywall = heldForPaywall
         heldForPaywall = false
@@ -125,7 +125,7 @@ struct T7PageView: View {
         holdTask = nil
         if wasFastForwarding {
             viewModel.endFastForward()
-        } else if !wasHeldForPaywall {
+        } else if !wasHeldForPaywall && tap {
             viewModel.togglePause()
         }
     }

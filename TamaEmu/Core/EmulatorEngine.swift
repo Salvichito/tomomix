@@ -266,7 +266,7 @@ final class EmulatorEngine {
         shouldAbort: (() -> Bool)? = nil,
         onCallDetected: (() -> Void)? = nil
     ) throws {
-        guard let profile = device_find(device.id) else {
+        guard let profile = device_find(device.modelID) else {
             throw EmulatorError.unknownDevice(device.id)
         }
         self.device = device
@@ -423,7 +423,7 @@ final class EmulatorEngine {
     /// stopped (same precondition as `save()`).
     @discardableResult
     func setPoints(_ value: Int) -> Int? {
-        guard let field = Self.pointsField[device.id] else { return nil }
+        guard let field = Self.pointsField[device.modelID] else { return nil }
         let ptr = UnsafeMutableRawPointer(emu).advanced(by: field.offset).assumingMemoryBound(to: UInt8.self)
         let clamped = max(0, min(field.bytes == 4 ? 99999 : 65535, value))
         for i in 0..<field.bytes {
@@ -438,7 +438,7 @@ final class EmulatorEngine {
     @discardableResult
     func setOwnerName(_ bytes: [UInt8]) -> Bool {
         let offset: Int
-        switch OwnerName.format(for: device.id) {
+        switch OwnerName.format(for: device.modelID) {
         case .kana5(let o), .pairs8(let o): offset = o
         default: return false
         }

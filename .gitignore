@@ -6,3 +6,5 @@ xcuserdata/
 .DS_Store
 /build/
 Tools/v1check/report.md
+Android/app/release/
+Android/usability-shots/

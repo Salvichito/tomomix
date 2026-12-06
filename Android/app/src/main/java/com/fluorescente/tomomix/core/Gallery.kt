@@ -18,6 +18,14 @@ object Gallery {
     private val _owned = MutableStateFlow<List<TamaDevice>>(emptyList())
     val owned: StateFlow<List<TamaDevice>> = _owned.asStateFlow()
 
+    /**
+     * Bumped whenever a page's controller is swapped for a new one (its firmware
+     * was replaced), so the screen lets go of the old one. Without it the page
+     * kept showing the stopped controller's last picture.
+     */
+    private val _controllersVersion = MutableStateFlow(0)
+    val controllersVersion: StateFlow<Int> = _controllersVersion.asStateFlow()
+
     private val _selected = MutableStateFlow<String?>(null)
     val selected: StateFlow<String?> = _selected.asStateFlow()
 
@@ -26,7 +34,7 @@ object Gallery {
     private var live: String? = null
 
     fun load() {
-        val imported = Catalog.all().filter { Paths.rom(it.id).exists() }
+        val imported = Catalog.all().flatMap { Catalog.owned(it) }
         val all = buildList {
             addAll(imported)
             if (TomomixStore.exists()) add(Catalog.tomomix)
@@ -59,9 +67,17 @@ object Gallery {
         syncLive()
     }
 
+    /**
+     * Counts started screens rather than keeping one flag: when a second app
+     * screen opens (after an app update, from the widget) the old one can stop
+     * after the new one started, and a flag would then leave every Tama off.
+     */
+    private var startedScreens = 0
+
     fun setForeground(on: Boolean) {
-        foreground = on
-        SoundPolicy.foreground(on)
+        startedScreens = if (on) startedScreens + 1 else maxOf(0, startedScreens - 1)
+        foreground = startedScreens > 0
+        SoundPolicy.foreground(foreground)
         syncLive()
     }
 
@@ -74,12 +90,20 @@ object Gallery {
         want?.let { id -> device(id)?.let { controller(it).appear() } }
     }
 
+    /** Before replacing an owned Tama's firmware: stop its engine for good (see TamaController.stopForReplace). */
+    suspend fun stopForReplace(device: TamaDevice) {
+        val c = controllers.remove(device.id)
+        if (live == device.id) live = null
+        (c as? TamaController)?.stopForReplace()
+    }
+
     fun deviceImported(device: TamaDevice) {
         controllers.remove(device.id)?.disappear()
         if (live == device.id) live = null
         if (_owned.value.none { it.id == device.id }) _owned.value = _owned.value + device
         persist()
         _selected.value = device.id
+        _controllersVersion.value++
         syncLive()
     }
 
@@ -91,6 +115,15 @@ object Gallery {
         persist()
         _selected.value = Catalog.tomomix.id
         syncLive()
+    }
+
+    /** The player gave this Tama its own name (null or blank: back to its model's name). */
+    fun rename(device: TamaDevice, name: String?) {
+        Settings.setTamaName(device.id, name)
+        val renamed = device.withTitle(name)
+        _owned.value = _owned.value.map { if (it.id == device.id) renamed else it }
+        (controllers[device.id] as? TamaController)?.device = renamed
+        persist()
     }
 
     fun move(from: Int, to: Int) {
@@ -109,6 +142,7 @@ object Gallery {
             is TomomixController -> c.removeData()
             else -> if (device.family != Family.TOMOMIX) TamaController(device).removeData()
         }
+        _controllersVersion.value++
         if (device.family == Family.TOMOMIX) Settings.tomomixRemovedByPlayer = true
         _owned.value = _owned.value.filter { it.id != device.id }
         persist()

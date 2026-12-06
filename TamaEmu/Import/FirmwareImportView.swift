@@ -14,6 +14,10 @@ import UniformTypeIdentifiers
 struct FirmwareImportView: View {
     let devices: [TamaDevice]
     var onImported: (TamaDevice, URL) -> Void
+    /// Called right before an owned Tama's firmware is replaced: its engine
+    /// must be stopped first, or its next save would write the old game
+    /// back over the new one.
+    var beforeReplace: (TamaDevice) -> Void = { _ in }
 
     @State private var showingPicker = false
     @State private var errorMessage: String?
@@ -31,7 +35,11 @@ struct FirmwareImportView: View {
 
     private struct PendingOverwrite {
         let url: URL
-        let device: TamaDevice
+        /// The model picked for the file.
+        let model: TamaDevice
+        /// The Tamas of that model already owned, any of which the file
+        /// could replace.
+        let owned: [TamaDevice]
     }
 
     var body: some View {
@@ -83,14 +91,21 @@ struct FirmwareImportView: View {
             }
         }
         .confirmationDialog(
-            "You already have a Tama for \(pendingOverwrite?.device.title ?? "")",
+            "You already have a \(pendingOverwrite?.model.modelTitle ?? "")",
             isPresented: Binding(get: { pendingOverwrite != nil }, set: { if !$0 { cancelOverwrite() } }),
             titleVisibility: .visible
         ) {
-            Button("Replace it", role: .destructive) { confirmOverwrite() }
+            Button("Add Another") { confirmAddAnother() }
+            if let owned = pendingOverwrite?.owned {
+                ForEach(owned) { device in
+                    Button(owned.count == 1 ? "Replace It" : "Replace \(device.title)", role: .destructive) {
+                        confirmOverwrite(device)
+                    }
+                }
+            }
             Button("Cancel", role: .cancel) { cancelOverwrite() }
         } message: {
-            Text("Importing here replaces its current save data. This can't be undone.")
+            Text("Add another one to raise side by side, or replace the one you have. Replacing erases its current save data and can't be undone.")
         }
     }
 
@@ -108,9 +123,14 @@ struct FirmwareImportView: View {
         // DeviceDetector). Only read the file when size alone isn't enough:
         // several sizes match, or none does (a phone game's .jar has no
         // fixed size and is told by its manifest).
-        let sizeMatches = DeviceDetector.candidates(forFileSize: size, in: devices)
-        let rom = sizeMatches.count != 1 ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
-        let detection = DeviceDetector.detect(size: size, rom: rom, in: devices)
+        // A dump a little short of the chip size is identified (and later
+        // stored) as if padded out to it; see DeviceDetector.paddedSize.
+        let paddedSize = DeviceDetector.paddedSize(forFileSize: size, in: devices)
+        let detectSize = paddedSize ?? size
+        let sizeMatches = DeviceDetector.candidates(forFileSize: detectSize, in: devices)
+        var rom = sizeMatches.count != 1 ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
+        if let paddedSize, let short = rom { rom = DeviceDetector.padded(short, to: paddedSize) }
+        let detection = DeviceDetector.detect(size: detectSize, rom: rom, in: devices)
         let candidates = detection.candidates
         errorMessage = nil
         switch candidates.count {
@@ -148,18 +168,28 @@ struct FirmwareImportView: View {
         // just because the ambiguous-size picker (or a re-import) landed
         // on an already-owned model. Access stays open until confirmed or
         // cancelled, same as the ambiguous-device picker above.
-        if ActiveDeviceLookup.hasImportedROM(device) {
-            pendingOverwrite = PendingOverwrite(url: url, device: device)
+        // The player then chooses: add another of the same model as a
+        // Tama of its own, or replace one they have.
+        let owned = ActiveDeviceLookup.owned(of: device)
+        if !owned.isEmpty {
+            pendingOverwrite = PendingOverwrite(url: url, model: device, owned: owned)
             errorMessage = nil
             return
         }
-        performImport(url: url, device: device)
+        performImport(url: url, device: DeviceCatalog.copy(of: device, number: 1))
     }
 
-    private func confirmOverwrite() {
+    private func confirmOverwrite(_ device: TamaDevice) {
         guard let pending = pendingOverwrite else { return }
         pendingOverwrite = nil
-        performImport(url: pending.url, device: pending.device)
+        beforeReplace(device)
+        performImport(url: pending.url, device: device, replacing: true)
+    }
+
+    private func confirmAddAnother() {
+        guard let pending = pendingOverwrite else { return }
+        pendingOverwrite = nil
+        performImport(url: pending.url, device: ActiveDeviceLookup.nextCopy(of: pending.model))
     }
 
     private func cancelOverwrite() {
@@ -167,16 +197,28 @@ struct FirmwareImportView: View {
         pendingOverwrite = nil
     }
 
-    private func performImport(url: URL, device: TamaDevice) {
+    private func performImport(url: URL, device: TamaDevice, replacing: Bool = false) {
         defer { url.stopAccessingSecurityScopedResource() }
         do {
             let paths = SavePaths(device: device)
             try paths.ensureDirectoriesExist()
+            if replacing {
+                // Nothing else (a background catch-up) may be writing this
+                // Tama's files while they're swapped.
+                let gate = EngineGate.gate(for: device)
+                let held = gate.acquire(timeout: 10)
+                defer { if held { gate.release() } }
+                // The old save stays in Backups, then goes: the new
+                // firmware starts fresh, like a new toy.
+                paths.makeBackup(reason: .beforeImport)
+                paths.deleteSaveFiles()
+            }
             let destination = paths.importedROMPath
             if FileManager.default.fileExists(atPath: destination.path) {
                 try FileManager.default.removeItem(at: destination)
             }
             try FileManager.default.copyItem(at: url, to: destination)
+            try DeviceDetector.padShortDump(at: destination, for: device)
             errorMessage = nil
             pendingImport = nil
             onImported(device, destination)

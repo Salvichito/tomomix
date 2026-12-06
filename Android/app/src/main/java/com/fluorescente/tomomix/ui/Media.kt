@@ -25,7 +25,8 @@ object Media {
 
     suspend fun savePicture(ctx: Context, device: TamaDevice, c: PageController): Boolean = withContext(Dispatchers.IO) {
         val bmp = c.currentFrameBitmap() ?: return@withContext false
-        val big = upscale(bmp)
+        // Settings → Photos & Videos: just the screen, or on the Tomomix card.
+        val big = CaptureFrame.forCurrentStyle(ctx, c, bmp)?.compose(bmp) ?: upscale(bmp)
         val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "${device.title} $stamp.png")

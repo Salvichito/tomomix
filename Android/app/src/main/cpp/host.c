@@ -219,6 +219,10 @@ JNIEXPORT jlong JNICALL FN(nCreate)(JNIEnv *env, jobject self, jint family, jstr
     e->family = family;
     const char *s = (*env)->GetStringUTFChars(env, id, NULL);
     snprintf(e->id, sizeof e->id, "%s", s);
+    /* A second copy of a model is "<model>~2" (see Catalog.kt). */
+    snprintf(e->model, sizeof e->model, "%s", s);
+    char *tilde = strrchr(e->model, '~');
+    if (tilde) *tilde = 0;
     (*env)->ReleaseStringUTFChars(env, id, s);
     s = (*env)->GetStringUTFChars(env, root, NULL);
     snprintf(e->root, sizeof e->root, "%s", s);

@@ -25,7 +25,7 @@ struct PaywallView: View {
                 }
 
                 Section {
-                    Label("More than one Tama", systemImage: "square.grid.2x2.fill")
+                    Label("More than one device", systemImage: "square.grid.2x2.fill")
                     Label("Ambient Background", systemImage: "sparkles")
                     Label("Live Translation", systemImage: "character.bubble.fill")
                     Label("Fast-Forward", systemImage: "forward.fill")

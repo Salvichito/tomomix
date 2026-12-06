@@ -76,6 +76,8 @@ object TomoRules {
     const val poopEvery = 180
     const val maxPoop = 8
     const val poopSicknessSpeedup = 0.25
+    /** Taps on it that fill one heart of happiness. */
+    const val petsPerHeart = 10
     const val snackSicknessPenalty = 15.0
     const val sicknessesBeforeCritical = 3
     const val criticalMinutes = 10

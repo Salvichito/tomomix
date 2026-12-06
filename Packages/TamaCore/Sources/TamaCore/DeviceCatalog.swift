@@ -22,8 +22,23 @@ public enum TamaDeviceFamily: Hashable, Sendable {
 }
 
 public struct TamaDevice: Identifiable, Hashable, Sendable {
+    /// This one Tama's own name on disk: its ROM, saves, backups and
+    /// settings are all filed under it. The first Tama of a model uses the
+    /// model's id; a second copy of the same model is "<model>~2", and so
+    /// on (see `DeviceCatalog.copy(of:number:)`). Never use it to ask
+    /// "which toy is this?" -- that's `modelID`.
     public let id: String
+    /// Which toy this is ("angel", "tamagotchi-friends", …): what every
+    /// per-model rule (icons, link pairs, owner name, downloads) keys on.
+    /// The same for every copy of a model.
+    public let modelID: String
+    /// The name shown for this Tama: the player's own name for it if they
+    /// gave one, else the model's name (plus a number on later copies).
     public let title: String
+    /// The toy's own name, the same for every copy.
+    public let modelTitle: String
+    /// 1 for the first Tama of a model, 2 for the second copy, and so on.
+    public let copyNumber: Int
     /// Expected size, in bytes, of this device's ROM dump — the only thing
     /// about a `.bin` file we can check before the user tells us what it is.
     /// Several devices share the same size, so it narrows candidates rather
@@ -32,17 +47,70 @@ public struct TamaDevice: Identifiable, Hashable, Sendable {
     public let family: TamaDeviceFamily
 
     fileprivate init(profile: UnsafePointer<DeviceProfile>) {
-        id = String(cString: profile.pointee.name)
-        title = String(cString: profile.pointee.title)
-        romSize = Int(profile.pointee.rom_size)
-        family = .ctama
+        self.init(id: String(cString: profile.pointee.name),
+                  title: String(cString: profile.pointee.title),
+                  romSize: Int(profile.pointee.rom_size),
+                  family: .ctama)
     }
 
     fileprivate init(id: String, title: String, romSize: Int, family: TamaDeviceFamily) {
         self.id = id
+        self.modelID = id
         self.title = title
+        self.modelTitle = title
+        self.copyNumber = 1
         self.romSize = romSize
         self.family = family
+    }
+
+    private init(model: TamaDevice, id: String, title: String, copyNumber: Int) {
+        self.id = id
+        self.modelID = model.modelID
+        self.title = title
+        self.modelTitle = model.modelTitle
+        self.copyNumber = copyNumber
+        self.romSize = model.romSize
+        self.family = model.family
+    }
+
+    /// The name shown when the player hasn't named this Tama: the model's
+    /// name, with a number from the second copy on ("Tamagotchi iD L 2").
+    public var defaultTitle: String {
+        copyNumber > 1 ? "\(modelTitle) \(copyNumber)" : modelTitle
+    }
+
+    /// This Tama as copy `number` of its model, under its default name.
+    fileprivate func asCopy(_ number: Int) -> TamaDevice {
+        let id = number > 1 ? modelID + DeviceCatalog.copySeparator + String(number) : modelID
+        let copy = TamaDevice(model: self, id: id, title: "", copyNumber: number)
+        return copy.withTitle(nil)
+    }
+
+    /// The same Tama shown under `name` (nil or blank: its default name).
+    public func withTitle(_ name: String?) -> TamaDevice {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return TamaDevice(model: self, id: id, title: trimmed.isEmpty ? defaultTitle : trimmed, copyNumber: copyNumber)
+    }
+}
+
+/// The names players give their Tamas, kept in the App Group so the widget
+/// shows them too. Keyed by `TamaDevice.id`, so each copy has its own.
+public enum TamaNames {
+    private static let defaults = UserDefaults(suiteName: "group.com.fluorescente.TamaEmu")
+
+    private static func key(_ id: String) -> String { "tamaName." + id }
+
+    public static func name(for id: String) -> String? {
+        defaults?.string(forKey: key(id))
+    }
+
+    public static func setName(_ name: String?, for id: String) {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            defaults?.removeObject(forKey: key(id))
+        } else {
+            defaults?.set(trimmed, forKey: key(id))
+        }
     }
 }
 
@@ -179,7 +247,34 @@ public enum DeviceCatalog {
         return result
     }
 
+    /// Between a model's id and the copy number in a later copy's id
+    /// ("idl~2"). No model id contains it.
+    public static let copySeparator = "~"
+
+    /// A Tama's id split into its model's id and its copy number.
+    public static func parse(_ id: String) -> (modelID: String, copyNumber: Int) {
+        guard let range = id.range(of: copySeparator, options: .backwards),
+              let number = Int(id[range.upperBound...]), number > 1 else { return (id, 1) }
+        return (String(id[..<range.lowerBound]), number)
+    }
+
+    /// Copy `number` of a model (1 is the model's own first Tama), under
+    /// the name the player gave it, if any.
+    public static func copy(of model: TamaDevice, number: Int) -> TamaDevice {
+        let device = model.asCopy(max(1, number))
+        return device.withTitle(TamaNames.name(for: device.id))
+    }
+
+    /// The Tama with this id -- a model's first Tama or a later copy --
+    /// under the name the player gave it, if any.
     public static func find(name: String) -> TamaDevice? {
+        let (modelID, number) = parse(name)
+        guard let model = findModel(modelID), model.family != .tomomix || number == 1 else { return nil }
+        return copy(of: model, number: number)
+    }
+
+    /// The model itself, by its own id.
+    public static func findModel(_ name: String) -> TamaDevice? {
         if name == tomomix.id {
             return tomomix
         }

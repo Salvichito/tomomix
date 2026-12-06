@@ -13,7 +13,7 @@ import TamaCore
 @MainActor
 @Observable
 final class PlayViewModel: SaveBackupHost, DownloadsHost {
-    let selectedDevice: TamaDevice
+    var selectedDevice: TamaDevice
     private(set) var lcdImage: CGImage?
     /// The screen's ambient glow color, recomputed only when `lcdImage`
     /// itself changes rather than on every SwiftUI re-render — this used to
@@ -355,7 +355,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
 
     /// Whether this kind of Tama has download slots at all.
     var supportsDownloads: Bool {
-        DownloadStore.isSupported(deviceID: selectedDevice.id)
+        DownloadStore.isSupported(deviceID: selectedDevice.modelID)
     }
 
     /// Downloads go straight into the running Tama's memory so it doesn't
@@ -369,7 +369,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
 
     /// Every download slot on this Tama and what's in it.
     func downloadCategories() -> [DownloadCategory] {
-        let id = selectedDevice.id
+        let id = selectedDevice.modelID
         if engine != nil {
             var result: [DownloadCategory] = []
             pauseEngine { engine in
@@ -418,7 +418,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         }
         guard !local.isEmpty else { return unreadable }
 
-        let id = selectedDevice.id
+        let id = selectedDevice.modelID
         let paths = SavePaths(device: selectedDevice)
         var results: [DownloadInstallResult] = []
         pauseEngine { engine in
@@ -434,7 +434,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     @discardableResult
     func removeDownload(_ slot: DownloadSlot) -> Bool {
         guard engine != nil else { return false }
-        let id = selectedDevice.id
+        let id = selectedDevice.modelID
         let paths = SavePaths(device: selectedDevice)
         var removed = false
         pauseEngine { engine in

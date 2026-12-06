@@ -19,7 +19,7 @@ import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.data.Settings
 
 /**
- * "Your Tama is calling". Only while the app is in the background: a Tama
+ * "Your <device> is calling". Only while the app is in the background: a Tama
  * on screen is already being looked at, so an alert there is just noise.
  */
 object Notifier {
@@ -30,11 +30,11 @@ object Notifier {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CALLS, "Calls for attention", NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = "When a Tama needs you while the app is closed." },
+                .apply { description = "When a device needs you while the app is closed." },
         )
         nm.createNotificationChannel(
             NotificationChannel(REMINDERS, "Check-in reminders", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "A gentle nudge to visit your Tamas." },
+                .apply { description = "A gentle nudge to visit your devices." },
         )
     }
 
@@ -42,20 +42,21 @@ object Notifier {
         ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     fun calling(device: TamaDevice, force: Boolean = false) {
-        if (!Settings.callNotifications) return
+        // No in-app switch, like iOS: the "Calls for attention" channel can be
+        // turned off in the system's notification settings.
         if (!force && appInForeground()) return
-        post(device.id.hashCode(), CALLS, "${device.title} is calling!", "Your Tama needs some attention.", device.id)
+        post(device.id.hashCode(), CALLS, "Your ${device.title} is calling", "It needs your attention.", device.id)
         // A real call is the better heads-up: no plain reminder on top of it.
         com.fluorescente.tomomix.core.ReminderWorker.cancel(TomomixApp.instance)
     }
 
     /** Tomomix's own scheduled calls (already timed for when the app is away). */
-    fun tomomix(title: String, text: String) {
+    fun tomomix(title: String, text: String, id: Int = 4242) {
         if (appInForeground()) return
-        post(4242, CALLS, title, text, "tomomix")
+        post(id, CALLS, title, text, "tomomix")
     }
 
-    fun reminder() = post(1, REMINDERS, "Check on your Tama", "It's been a while since you last opened Tomomix.", null)
+    fun reminder() = post(1, REMINDERS, "Check on your devices", "It's been a while since you last opened Tomomix.", null)
 
     private fun post(id: Int, channel: String, title: String, text: String, deviceId: String?) {
         val ctx = TomomixApp.instance

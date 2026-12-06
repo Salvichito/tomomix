@@ -13,6 +13,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,10 +36,20 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -42,6 +58,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,22 +75,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.LiveTranslation
 import com.fluorescente.tomomix.core.Gallery
 import com.fluorescente.tomomix.core.PageController
 import com.fluorescente.tomomix.core.TamaController
@@ -88,10 +112,19 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: () -> Unit, onLink: () -> Unit, onRecord: (PageController) -> Unit) {
+fun GalleryScreen(
+    onSettings: () -> Unit,
+    onImport: () -> Unit,
+    onAddTomomix: () -> Unit,
+    onLink: () -> Unit,
+    onRecord: (PageController) -> Unit,
+    onPremium: () -> Unit,
+) {
     val owned by Gallery.owned.collectAsState()
     val selected by Gallery.selected.collectAsState()
     @Suppress("UNUSED_VARIABLE") val tick by Settings.changes.collectAsState()
+    // A replaced firmware swaps the page's controller: read again when it does.
+    val controllersVersion by Gallery.controllersVersion.collectAsState()
     if (owned.isEmpty()) {
         WelcomeScreen(onAddTomomix = onAddTomomix, onImport = onImport)
         return
@@ -146,23 +179,60 @@ fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: ()
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Crossfade(theme to current.id, animationSpec = tween(450), label = "backdrop") { (t, _) ->
-            ThemeBackdrop(t, if (t == AppTheme.AMBIENT) ambientSource else null)
+    var switcher by remember { mutableStateOf(false) }
+    if (switcher) DeviceSwitcherSheet(owned, current.id,
+        onPick = { d -> switcher = false; Gallery.select(d.id) },
+        onRearrange = { switcher = false; reorder = true },
+        onDismiss = { switcher = false })
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Wider than tall (landscape, square-ish screens like the AYN Thor,
+        // foldables open, tablets in landscape): screen and buttons side by
+        // side, and the top bar floats over the page so the screen sits at
+        // the true vertical center. The page dots (+ All Devices) sit in the
+        // top bar between Settings and ⋯ in both layouts.
+        // Judged on the whole window (this box isn't inset), with slack so
+        // a fold or rotation passing through square can't flip it back and
+        // forth: side by side once clearly wider than tall (over 1.05:1),
+        // stacked again once clearly taller (under 0.95:1), and in between
+        // it keeps what it had. It starts from the window's own shape
+        // (square counts as wide: more room for the screen than stacking).
+        // Kept in memory only. An upright foldable inner screen (about
+        // 0.83:1) is stacked.
+        val ratio = if (maxHeight > 0.dp) maxWidth / maxHeight else 0f
+        var sideBySideState by remember { mutableStateOf<Boolean?>(null) }
+        val sideBySide = when {
+            sideBySideState == null -> ratio >= 1f
+            sideBySideState == false && ratio > 1.05f -> true
+            sideBySideState == true && ratio < 0.95f -> false
+            else -> sideBySideState!!
+        }
+        if (sideBySideState != sideBySide) SideEffect { sideBySideState = sideBySide }
+        Crossfade(theme to current.id, animationSpec = tween(450), label = "backdrop") { (t, id) ->
+            // Tomomix: its own sky, edge to edge, free (iOS TomoAmbientSky).
+            val tomomix = owned.firstOrNull { it.id == id }?.let { Gallery.controller(it) } as? TomomixController
+            if (tomomix != null) TomoSkyBackdrop(tomomix)
+            else ThemeBackdrop(t, if (t == AppTheme.AMBIENT) ambientSource else null)
         }
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snackbar) },
+            // Each page applies the safe-drawing insets itself (system bars
+            // and display cutout, either navigation mode).
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
             topBar = {
                 Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(
+                            androidx.compose.foundation.layout.WindowInsetsSides.Top + androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FilledTonalIconButton(onClick = onSettings, colors = glassIconColors()) {
                         Icon(Icons.Rounded.Settings, "Settings")
                     }
-                    PageDots(owned.size, pager.currentPage)
-                    OverflowMenu(current, controller, state.paused, onImport, onAddTomomix, onLink,
+                    PageDotsRow(owned.size, pager.currentPage) { switcher = true }
+                    OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
                         onPicture = {
                             scope.launch {
                                 val ok = Media.savePicture(ctx, current, controller)
@@ -170,13 +240,15 @@ fun GalleryScreen(onSettings: () -> Unit, onImport: () -> Unit, onAddTomomix: ()
                             }
                         },
                         onRecord = { onRecord(controller) }, onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
-                        onMarriage = { marriageFor = controller as? TamaController })
+                        onMarriage = { marriageFor = controller as? TamaController }, onPremium = onPremium)
                 }
             },
         ) { pad ->
-            HorizontalPager(pager, Modifier.fillMaxSize().padding(pad), beyondViewportPageCount = 0, key = { owned[it].id }) { i ->
+            HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding()),
+                beyondViewportPageCount = 0, key = { owned[it].id }) { i ->
                 val d = owned[i]
-                Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage)
+                key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
+                    sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size)) }
             }
         }
     }
@@ -188,23 +260,25 @@ private fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
 
-@Composable
-private fun PageDots(count: Int, current: Int) {
-    if (count < 2) { Spacer(Modifier.size(1.dp)); return }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(count) { i ->
-            Box(Modifier.size(if (i == current) 8.dp else 6.dp).background(pageDotColor(i == current), CircleShape))
-        }
-    }
-}
-
+/**
+ * ⋯, the same rule as iOS for every model: what you reach for while playing
+ * first, then moving between devices. Everything else is in Settings.
+ * Android adaptation: picture and video live here too (iOS has them in a
+ * bottom toolbar this screen doesn't have).
+ */
 @Composable
 private fun OverflowMenu(
-    device: TamaDevice, c: PageController, paused: Boolean, onImport: () -> Unit, onAddTomomix: () -> Unit,
+    device: TamaDevice, c: PageController, paused: Boolean, linkPeer: String?, onImport: () -> Unit, onAddTomomix: () -> Unit,
     onLink: () -> Unit, onPicture: () -> Unit, onRecord: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
-    onMarriage: () -> Unit,
+    onMarriage: () -> Unit, onPremium: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    var confirmClock by remember { mutableStateOf(false) }
+    var askPoints by remember { mutableStateOf(false) }
+    var confirmNewStar by remember { mutableStateOf(false) }
+    val tc = c as? TamaController
+    val tomomix = c as? TomomixController
+    val premium = Premium.isPremium
     Box {
         FilledTonalIconButton(onClick = { open = true }, colors = glassIconColors()) { Icon(Icons.Rounded.MoreHoriz, "More") }
         DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
@@ -213,59 +287,154 @@ private fun OverflowMenu(
                 leadingIcon = { Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null) },
                 onClick = { open = false; c.togglePause() },
             )
-            if (c is TamaController && !paused) DropdownMenuItem(
-                text = { Text("Sync Clock to Now") }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
-                onClick = { open = false; c.syncClockToNow() },
-            )
-            if (Premium.isPremium) {
-                DropdownMenuItem(text = { Text("Take a Picture") }, leadingIcon = { Icon(Icons.Rounded.CameraAlt, null) },
-                    onClick = { open = false; onPicture() })
-                DropdownMenuItem(text = { Text("Record a Video") }, leadingIcon = { Icon(Icons.Rounded.Videocam, null) },
-                    onClick = { open = false; onRecord() })
+            // Live Translation (Premium; iOS's own toolbar button): one tap reads
+            // what's on screen now, once. The engine and key are in Settings.
+            if (tc != null && LiveTranslation.supports(device)) {
+                val busy by LiveTranslation.busy.collectAsState()
+                DropdownMenuItem(
+                    text = { Text("Translate Screen") },
+                    leadingIcon = { Icon(Icons.Rounded.Translate, null) },
+                    trailingIcon = if (premium) null else { { Icon(Icons.Rounded.Lock, "Premium") } },
+                    enabled = busy == null,
+                    onClick = { open = false; if (Premium.isPremium) LiveTranslation.translateNow(device, tc) else onPremium() },
+                )
             }
-            if (c is TamaController && com.fluorescente.tomomix.core.Figures.supports(device)) DropdownMenuItem(
+            if (tomomix != null) DropdownMenuItem(
+                text = { Text("Send a New Shooting Star") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                onClick = {
+                    open = false
+                    // Ask first only while it's alive: after the ending a new star is the expected next step.
+                    if (tomomix.brain.phase == com.fluorescente.tomomix.tomomix.TomoBrain.Phase.departed) tomomix.newStar() else confirmNewStar = true
+                },
+            )
+            // The clock is set by restarting the running core, so it needs the
+            // Tama running: greyed out while paused (like Game Menu), not a
+            // tap that silently does nothing.
+            if (tc != null && canSyncClock(device)) DropdownMenuItem(
+                text = { Text("Sync Clock to Now") }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
+                enabled = !paused,
+                onClick = { open = false; confirmClock = true },
+            )
+            if (tc != null && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
+                text = { Text(if (linkPeer == null) "Connect…" else "Connection…") }, leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
+                onClick = { open = false; onLink() },
+            )
+            if (tc != null && com.fluorescente.tomomix.core.Figures.supports(device)) DropdownMenuItem(
                 text = { Text("Figure") }, leadingIcon = { Icon(Icons.Rounded.Extension, null) },
                 onClick = { open = false; onFigure() },
             )
-            if (c is TamaController && device.family == Family.J2ME && !paused) DropdownMenuItem(
-                text = { Text("Game Menu") }, leadingIcon = { Icon(Icons.Rounded.MoreHoriz, null) },
-                onClick = { open = false; c.tapKey(3) },
-            )
-            if (c is TamaController && device.family == Family.T18) DropdownMenuItem(
+            if (tc != null && device.family == Family.T18) DropdownMenuItem(
                 text = { Text("Marriage…") }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null) },
                 onClick = { open = false; onMarriage() },
             )
-            if (c is TamaController && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
-                text = { Text("Connect Nearby") }, leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
-                onClick = { open = false; onLink() },
+            if (tc != null && supportsPoints(device)) DropdownMenuItem(
+                text = { Text(if (premium) "Get Gotchi Points…" else "Get Gotchi Points… (Premium)") },
+                leadingIcon = { Icon(if (premium) Icons.Rounded.MonetizationOn else Icons.Rounded.Star, null) },
+                onClick = { open = false; if (Premium.isPremium) askPoints = true else onPremium() },
+            )
+            if (tc != null && device.family == Family.J2ME) DropdownMenuItem(
+                text = { Text("Game Menu") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) },
+                enabled = !paused,
+                onClick = { open = false; tc.tapKey(3) },
+            )
+            // Picture and video: Premium on every model except Tomomix.
+            val captureFree = premium || tomomix != null
+            DropdownMenuItem(
+                text = { Text("Take a Picture") },
+                leadingIcon = { Icon(Icons.Rounded.CameraAlt, null) },
+                trailingIcon = if (captureFree) null else { { Icon(Icons.Rounded.Lock, "Premium") } },
+                onClick = { open = false; if (Premium.isPremium || tomomix != null) onPicture() else onPremium() },
+            )
+            DropdownMenuItem(
+                text = { Text("Record a Video") },
+                leadingIcon = { Icon(Icons.Rounded.Videocam, null) },
+                trailingIcon = if (captureFree) null else { { Icon(Icons.Rounded.Lock, "Premium") } },
+                onClick = { open = false; if (Premium.isPremium || tomomix != null) onRecord() else onPremium() },
             )
             HorizontalDivider()
-            DropdownMenuItem(text = { Text("Add a Tama…") }, leadingIcon = { Icon(Icons.Rounded.Add, null) },
-                onClick = { open = false; onImport() })
-            if (Gallery.owned.value.size > 1) DropdownMenuItem(text = { Text("Rearrange Tamas") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
-                onClick = { open = false; onReorder() })
-            if (!Gallery.hasTomomix) DropdownMenuItem(text = { Text("Add Tomomix") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
+            DropdownMenuItem(text = { Text("Add a Device") }, leadingIcon = { Icon(Icons.Rounded.Add, null) },
+                onClick = {
+                    open = false
+                    // The built-in tomomix doesn't use up the free device.
+                    if (Gallery.emulatedCount > 0 && !Premium.isPremium) onPremium() else onImport()
+                })
+            if (!Gallery.hasTomomix) DropdownMenuItem(text = { Text("Add Tomomix") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
                 onClick = { open = false; onAddTomomix() })
+            DropdownMenuItem(text = { Text("Rearrange Devices") }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
+                onClick = { open = false; onReorder() })
         }
     }
-    @Suppress("unused") val keep = Icons.Rounded.Cast
+    if (confirmClock) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmClock = false },
+        title = { Text("Set the clock to the current time?") },
+        text = { Text("This jumps straight to the current time, unlike normal catch-up which ages through every second in between.") },
+        confirmButton = { androidx.compose.material3.TextButton({ confirmClock = false; tc?.syncClockToNow() }) { Text("Set clock", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmClock = false }) { Text("Cancel") } },
+    )
+    if (confirmNewStar) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmNewStar = false },
+        title = { Text("Send a new shooting star?") },
+        text = { Text("Your current tomomix will be gone, and a new one starts from a falling star. A grown-up is kept in your album.") },
+        confirmButton = { androidx.compose.material3.TextButton({ confirmNewStar = false; tomomix?.newStar() }) { Text("Send a New Star", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmNewStar = false }) { Text("Cancel") } },
+    )
+    if (askPoints) {
+        // The Connection V3 keeps four digits.
+        val digits = if (device.family == Family.V3) 4 else 5
+        var text by remember { mutableStateOf("") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askPoints = false },
+            title = { Text("Get Gotchi Points") },
+            text = {
+                Column {
+                    Text(if (digits == 4) "Up to 4 digits (max 9999). This replaces the current total."
+                    else "Up to 5 digits (max 99999). This replaces the current total.")
+                    androidx.compose.material3.OutlinedTextField(
+                        text, { v -> text = v.filter(Char::isDigit).take(digits) }, singleLine = true,
+                        placeholder = { Text("e.g. 5000") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton({ text.toIntOrNull()?.let { tc?.setPoints(it) }; askPoints = false }, enabled = text.isNotEmpty()) { Text("Set") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ askPoints = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Every model whose clock can be set (iOS: not the phone games, not the Digimon). */
+private fun canSyncClock(d: TamaDevice) = when (d.family) {
+    Family.CTAMA, Family.T7, Family.T18, Family.V3 -> true
+    Family.V1 -> !d.modelID.startsWith("digimon")
+    else -> false
 }
 
 /** One Tama's page: logo, screen in its rim, name, buttons. Side by side in landscape. */
 @Composable
-private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
+private fun Page(
+    device: TamaDevice, c: PageController, isCurrent: Boolean, onPremium: () -> Unit,
+    sideBySide: Boolean = false, dotsWidth: Dp = 0.dp,
+) {
     val state by c.state.collectAsState()
     // Angel, Morino, Umino: tapping around the screen, or shaking the
     // phone, taps the shell's sensor. The sensor runs only while live.
-    val sensor = c is TamaController && com.fluorescente.tomomix.core.ShakeDetector.hasTapSensor(device.id)
+    val sensor = c is TamaController && com.fluorescente.tomomix.core.ShakeDetector.hasTapSensor(device.modelID)
     val live = sensor && isCurrent && !state.paused && !state.loading
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val tapShell = {
-        if (live) {
-            (c as TamaController).tapKey(3)
+    val tapShell = { if (live) (c as TamaController).tapSensor() }
+    // Each sensor tap (page tap, phone shake or controller) wobbles the
+    // screen and buzzes, like iOS's ShellWobble: 6, -5, 3, -2, 0 pt, 50 ms each.
+    val wobble = remember { androidx.compose.animation.core.Animatable(0f) }
+    if (sensor) LaunchedEffect(c) {
+        (c as TamaController).sensorTaps.drop(1).collect {
             if (Settings.haptics) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+            for (x in listOf(6f, -5f, 3f, -2f, 0f)) wobble.animateTo(x, androidx.compose.animation.core.tween(50, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
     }
+    val shakeMod = if (sensor) Modifier.graphicsLayer { translationX = wobble.value * density } else Modifier
     if (live) {
         val ctx = LocalContext.current
         val shake = remember(c) { com.fluorescente.tomomix.core.ShakeDetector(ctx) { tapShell() } }
@@ -281,25 +450,87 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
     if (sensor) Box(Modifier.fillMaxSize().pointerInput(live) {
         detectTapGestures { tapShell() }
     })
-    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-        val landscape = maxWidth > maxHeight
+    // Safe drawing = status and navigation bars (gesture or 3-button, on
+    // whichever side they are) plus the display cutout. Side by side, the
+    // top bar floats over the page, so the page takes the top inset too.
+    // Side by side the insets are applied evenly (the larger of top/bottom,
+    // and of left/right, on both sides), so the screen sits at the true
+    // center of the window even with the 3-button bar on one side.
+    val safeInsets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val safeMod = if (sideBySide) {
+        val v = with(density) { maxOf(safeInsets.getTop(density), safeInsets.getBottom(density)).toDp() }
+        Modifier.windowInsetsPadding(safeInsets.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)).padding(vertical = v)
+    } else {
+        Modifier.windowInsetsPadding(safeInsets.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom))
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().then(safeMod), contentAlignment = Alignment.Center) {
+        val landscape = sideBySide
         val rim = ScreenSize.bezel * 2
-        val side = if (landscape) min(ScreenSize.side, maxHeight - rim - 24.dp)
-        else min(min(ScreenSize.side, maxWidth - 32.dp - rim), maxHeight - rim - 230.dp).coerceAtLeast(160.dp)
+        val margin = 16.dp
+        // The floating Settings / ⋯ buttons' band, side by side.
+        val topBarBand = 60.dp
+        // The screen takes the largest size that leaves room for everything
+        // else, from the space actually available (any ratio or window size):
+        //  - portrait: logo, screen, name and buttons stacked (256 dp of non-screen parts; the logo is as wide as the buttons);
+        //  - side by side: screen | logo, name, buttons. If the row
+        //    reaches the corners, the screen also stays clear of the floating
+        //    top-bar buttons, and if it reaches under the page dots centered
+        //    in the top bar, it either stops short of them sideways or stays
+        //    clear of them vertically, whichever leaves it bigger.
+        //    Near-square screens (AYN Thor) switch to the
+        //    smaller gap and buttons when that gives the screen more room.
+        fun fit(small: Boolean, mini: Boolean = false): Dp {
+            val b = if (mini) ButtonPadSize.mini else if (small) ButtonPadSize.compact else ButtonPadSize.regular
+            return if (landscape) {
+                val gap = if (small) 20.dp else 40.dp
+                var s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim - gap - b.width(), maxHeight - rim - margin * 2))
+                if ((maxWidth - (s + rim + gap + b.width())) / 2 < topBarBand) s = min(s, maxHeight - rim - topBarBand * 2)
+                if (dotsWidth > 0.dp) {
+                    // The screen's right edge is (maxWidth + s + rim - gap - b) / 2.
+                    val beside = gap + b.width() - rim - dotsWidth - 16.dp
+                    val below = maxHeight - rim - topBarBand * 2
+                    if ((maxWidth + s + rim - gap - b.width()) / 2 > (maxWidth - dotsWidth) / 2 - 8.dp) s = min(s, max(beside, below))
+                }
+                s
+            } else {
+                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - rim - 256.dp + (if (small) 10.dp else 0.dp)))
+            }
+        }
+        val regularSide = fit(false)
+        val compact = regularSide < 220.dp && fit(true) >= regularSide
+        // Very small windows (split screen): smaller buttons still.
+        val mini = landscape && compact && fit(true) < 150.dp && fit(true, mini = true) >= fit(true)
+        val gap = if (compact) 20.dp else 40.dp
+        val buttonSize = if (mini) ButtonPadSize.mini else if (compact) ButtonPadSize.compact else ButtonPadSize.regular
+        // Below this the page scrolls rather than squeezing the screen further.
+        val side = (if (mini) fit(true, mini = true) else if (compact) fit(true) else regularSide).coerceAtLeast(120.dp)
+        // Side by side in a short window the logo gives its room to the
+        // name and buttons (and stays clear of the floating top bar).
+        val showLogo = !landscape || maxHeight >= 308.dp
+        // Stacked: one gap between logo, screen, name and buttons, growing a
+        // little on taller screens (16 dp up to ~640 dp, +6 per 100, at most
+        // 28), with the group centered in the page (iOS PlayPageStack).
+        val stackGap = (16.dp + (maxHeight - 640.dp) * 0.06f).coerceIn(16.dp, 28.dp)
         val screen: @Composable () -> Unit = {
             when (c) {
-                is TomomixController -> GlassRim(side, glow = { Color.White.copy(alpha = 0.75f) }) { TomomixScreen(c, side) }
-                is TamaController -> EmulatedScreen(device, c, state, side)
+                is TomomixController -> GlassRim(side, glow = { Color.White.copy(alpha = 0.75f) }) { TomomixScreen(c, side, isCurrent) }
+                is TamaController -> Box(shakeMod) {
+                    EmulatedScreen(device, c, state, side, onPremium)
+                    if (LiveTranslation.supports(device)) TranslationBubble(device, Modifier.align(Alignment.TopCenter))
+                }
             }
         }
         val controls: @Composable () -> Unit = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = if (compact) Modifier.widthIn(max = buttonSize.width()) else Modifier) {
                 DeviceName(device.title)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (!landscape) stackGap else if (compact) 10.dp else 16.dp))
                 when (c) {
-                    is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) })
+                    is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) }, size = buttonSize)
                     is TamaController -> ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
-                        buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.id) else listOf(0, 1, 2))
+                        buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2), size = buttonSize)
                 }
                 if (c is TamaController) {
                     val marriage by c.marriage.collectAsState()
@@ -317,19 +548,32 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
                 }
             }
         }
-        if (landscape) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-                screen()
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ShellLogo(Modifier.padding(bottom = 24.dp))
-                    controls()
+        // Centered in the safe area; if a very short window (split screen,
+        // huge font size) still can't fit it all, the page scrolls instead
+        // of clipping the buttons.
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight)
+                // The scroll container covers the page, so the shell's tap
+                // sensor listens here (taps on the screen and buttons are
+                // theirs and never reach it).
+                .then(if (sensor) Modifier.pointerInput(live) { detectTapGestures { tapShell() } } else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            if (landscape) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    screen()
+                    // Right column, top to bottom: logo, device name,
+                    // buttons, centered on the screen (the dots are in the
+                    // top bar).
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (showLogo) ShellLogo(buttonSize.width(), Modifier.padding(bottom = if (compact) 8.dp else 16.dp).then(shakeMod))
+                        controls()
+                    }
                 }
-            }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                ShellLogo(Modifier.padding(bottom = 18.dp))
+            } else {
+                ShellLogo(buttonSize.width(), Modifier.padding(bottom = stackGap).then(shakeMod))
                 screen()
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(stackGap))
                 controls()
             }
         }
@@ -338,7 +582,14 @@ private fun Page(device: TamaDevice, c: PageController, isCurrent: Boolean) {
 }
 
 @Composable
-private fun EmulatedScreen(device: TamaDevice, c: TamaController, state: com.fluorescente.tomomix.core.PageState, side: androidx.compose.ui.unit.Dp) {
+private fun EmulatedScreen(
+    device: TamaDevice,
+    c: TamaController,
+    state: com.fluorescente.tomomix.core.PageState,
+    side: androidx.compose.ui.unit.Dp,
+    onPremium: () -> Unit,
+) {
+    val openPremium by rememberUpdatedState(onPremium)
     val theme = Settings.theme(device).effective(Premium.isPremium, device)
     // Read in the draw phase only: a new frame never recomposes the page.
     val glow: (() -> Color?)? = if (theme == AppTheme.AMBIENT) ({ c.frame.value?.glow?.let { Color(it) } }) else null
@@ -346,15 +597,47 @@ private fun EmulatedScreen(device: TamaDevice, c: TamaController, state: com.flu
         Box(
             Modifier.size(side).pointerInput(c) {
                 // Tap: pause/resume. Hold: fast-forward while held (Premium).
+                // A swipe that starts on the screen is neither: once the
+                // finger moves past the touch slop it's left to the pager,
+                // so it turns the page instead of pausing.
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
-                        .let { if (it.isConsumed) return@awaitEachGesture }
-                    val held = withTimeoutOrNullCompat(180) { waitForUpOrCancellation() }
-                    if (held != null) { c.togglePause(); return@awaitEachGesture }
-                    if (!Premium.isPremium || c.state.value.paused) { waitForUpOrCancellation(); return@awaitEachGesture }
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                    if (down.isConsumed) return@awaitEachGesture
+
+                    val slop = viewConfiguration.touchSlop
+                    // true = a tap (lifted in place), false = a swipe or a
+                    // cancelled touch, null = still held in place.
+                    val released: Boolean? = withTimeoutOrNull(180L) {
+                        var result: Boolean? = null
+                        while (result == null) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            result = when {
+                                change == null -> false
+                                (change.position - down.position).getDistance() > slop -> false
+                                // A tap on the screen pauses; consumed so the
+                                // shell's tap sensor around it doesn't fire too.
+                                !change.pressed -> (!change.isConsumed).also { if (it) change.consume() }
+                                else -> null
+                            }
+                        }
+                        result
+                    }
+                    if (released == true) c.togglePause()
+                    if (released != null) return@awaitEachGesture
+
+                    val current = c.state.value
+                    if (current.paused || current.loading || current.error != null) return@awaitEachGesture
+                    if (!Premium.isPremium) {
+                        openPremium()
+                        waitForUpOrCancellation()?.consume()
+                        return@awaitEachGesture
+                    }
                     c.beginFastForward()
-                    waitForUpOrCancellation()
-                    c.endFastForward()
+                    try {
+                        waitForUpOrCancellation()?.consume()
+                    } finally {
+                        c.endFastForward()
+                    }
                 }
             },
         ) {
@@ -375,38 +658,50 @@ private fun LiveScreen(device: TamaDevice, c: TamaController, side: androidx.com
         onButton = { b, down -> if (down) c.press(b) else c.release(b) })
 }
 
-private suspend fun <T> androidx.compose.ui.input.pointer.AwaitPointerEventScope.withTimeoutOrNullCompat(ms: Long, block: suspend androidx.compose.ui.input.pointer.AwaitPointerEventScope.() -> T): T? =
-    withTimeoutOrNull(ms) { block() }
-
+/**
+ * The first screen when there are no pets at all (iOS WelcomeView): start
+ * the built-in Tomomix, or bring a toy's own ROM. A starry night, matching
+ * the night Tomomix itself starts in, always dark.
+ */
 @Composable
 fun WelcomeScreen(onAddTomomix: () -> Unit, onImport: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        ThemeBackdrop(AppTheme.TOMOMIX, null)
+        TomoSkyBackdrop(null, tint = false)
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(28.dp),
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            ShellLogo()
-            Spacer(Modifier.height(12.dp))
-            Text("New friends. Classic memories.", style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
-            Spacer(Modifier.height(40.dp))
-            androidx.compose.material3.Button(onClick = onAddTomomix, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text("Meet Tomomix", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.FilledTonalButton(onClick = onImport, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text("Import a Tama's firmware", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(16.dp))
-            Text("Tomomix is free and built in. To play a classic Tama, import a firmware file you dumped from a toy you own.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+            Text("Tomomix", style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            Text("Make a choice", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f))
+            Spacer(Modifier.height(36.dp))
+            WelcomeChoice("Adopt a Tomomix", "An original little pet inspired by the classics.", Color(0xFFFFC740), Icons.Rounded.Star, onAddTomomix)
+            Spacer(Modifier.height(18.dp))
+            WelcomeChoice("Import a ROM", "Play a toy you own, from its own ROM file.", Color(0xFF8CBFFF), Icons.Rounded.Memory, onImport)
+            Spacer(Modifier.height(18.dp))
+            Text("Choose one to get started. You can add more virtual pets and switch between them later.",
+                style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
 
-/** Free: one emulated Tama, no extras. Test builds: a switch in Settings. */
-object Premium {
-    val isPremium: Boolean get() = com.fluorescente.tomomix.BuildConfig.DEBUG && Settings.premiumOverride
+@Composable
+private fun WelcomeChoice(title: String, detail: String, tint: Color, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    Row(
+        Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(shape).background(tint.copy(alpha = 0.2f))
+            .clickable(onClick = onClick).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(tint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(34.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = Color.White)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = tint)
+    }
 }

@@ -82,10 +82,10 @@ enum BackgroundRefresh {
             switch self {
             case .firstGen(let d, let state):
                 device = d
-                image = renderP1Snapshot(state: state, deviceID: d.id, scale: 2)
+                image = renderP1Snapshot(state: state, deviceID: d.modelID, scale: 2)
             case .t7(let d, let state):
                 device = d
-                image = renderT7Snapshot(state: state, isFriends: d.id == "tamagotchi-friends", scale: 2)
+                image = renderT7Snapshot(state: state, isFriends: d.modelID == "tamagotchi-friends", scale: 2)
             case .v3(let d, let state):
                 device = d
                 image = renderV3Snapshot(state: state, scale: 2)
@@ -297,8 +297,27 @@ enum BackgroundRefresh {
                 .map { .v3(device, $0) }
 
         case .j2me:
-            // A phone game reads the real clock when it starts: nothing to
-            // catch up in the background.
+            // A phone game works out the time away itself when it starts,
+            // so there's nothing to catch up: Tamagotchi Monster is booted
+            // at "now" just to read its attention icon, and not saved.
+            // One alert per call: J2MEAlertState remembers the call was
+            // already announced until the icon goes out or the game is
+            // opened.
+            guard device.modelID == "tamagotchi-monster",
+                  let jar = try? Data(contentsOf: paths.importedROMPath),
+                  let save = try? Data(contentsOf: paths.j2meSavePath),
+                  let result = J2MEEngine.checkAttention(jar: jar, save: save,
+                                                         clockFloorMs: J2MEPlayViewModel.readClockFloor(paths))
+            else { return nil }
+            if let image = result.image { WidgetSharedState.publish(image: image, device: device) }
+            if result.calling {
+                if !J2MEAlertState.alerted(device) {
+                    notifyCall()
+                    if alreadyNotified { J2MEAlertState.setAlerted(true, device) }
+                }
+            } else {
+                J2MEAlertState.setAlerted(false, device)
+            }
             return nil
 
         case .tomomix:
@@ -376,5 +395,18 @@ final class EngineGate: @unchecked Sendable {
 
     func release() {
         semaphore.signal()
+    }
+}
+
+/// Tamagotchi Monster's background alert: its attention icon stays lit
+/// until the pet is cared for, so each check would find the same call
+/// again. Remembers that this call was already announced; cleared when
+/// a check finds the icon out or the game is opened.
+enum J2MEAlertState {
+    private static func key(_ device: TamaDevice) -> String { "j2meAlerted." + device.id }
+    static func alerted(_ device: TamaDevice) -> Bool { UserDefaults.standard.bool(forKey: key(device)) }
+    static func setAlerted(_ on: Bool, _ device: TamaDevice) {
+        if on { UserDefaults.standard.set(true, forKey: key(device)) }
+        else { UserDefaults.standard.removeObject(forKey: key(device)) }
     }
 }

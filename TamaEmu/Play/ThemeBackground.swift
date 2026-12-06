@@ -248,7 +248,7 @@ struct ThemePickerView: View {
     private var footer: String {
         var text = AppTheme.supportsAmbient(device)
             ? "Ambient glows with \(device.title)'s own screen colors."
-            : "Ambient glows with a Tama's own screen colors, so it only works on color Tamas."
+            : "Ambient glows with a device's own screen colors, so it only works on color devices."
         if !purchases.isPremium {
             text += " Tomomix Purple is always free. Ambient and the other colors come with Premium."
         }
@@ -281,7 +281,7 @@ struct ThemePickerView: View {
                     }
                     .overlay {
                         if unavailable {
-                            Text("Color Tamas only")
+                            Text("Color devices only")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -311,7 +311,7 @@ struct ThemePickerView: View {
         .buttonStyle(.plain)
         .disabled(unavailable)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityHint(unavailable ? "Color Tamas only" : locked ? "Premium" : "")
+        .accessibilityHint(unavailable ? "Color devices only" : locked ? "Premium" : "")
     }
 }
 

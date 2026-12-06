@@ -29,7 +29,7 @@ object Paths {
     /** Every save file a device of any family may have. */
     fun saveFiles(id: String): List<File> = listOf(
         ".sav", ".state", ".lock", ".v1state", ".t7state", ".t7eeprom", ".t18state", ".t18flash",
-        ".v3state", ".v3eeprom", ".j2me",
+        ".v3state", ".v3eeprom", ".j2me", ".j2clock",
     ).map { File(saves, id + it) }
 }
 
@@ -55,9 +55,24 @@ object Settings {
     private fun bump() { _changes.value++; version.intValue++ }
     private fun <T> tracked(read: () -> T): T { version.intValue; return read() }
 
+    /**
+     * The slider position on the dB volume curve (audio.c; iOS VolumeCurve).
+     * Stored under a new key: the old "volume" was on the old, much louder
+     * curve, so until the slider is moved it's read back at the same
+     * loudness it played at before. Default 100%, an ordinary app level.
+     */
     var volume: Float
-        get() = tracked { prefs.getFloat("volume", 0.6f).coerceIn(0f, 1f) }
-        set(v) { prefs.edit { putFloat("volume", v.coerceIn(0f, 1f)) }; bump() }
+        get() = tracked {
+            if (prefs.contains("volumeDb")) prefs.getFloat("volumeDb", 1f).coerceIn(0f, 1f)
+            else migratedVolume(prefs.getFloat("volume", 0.6f).coerceIn(0f, 1f))
+        }
+        set(v) { prefs.edit { putFloat("volumeDb", v.coerceIn(0f, 1f)) }; bump() }
+
+    /** iOS VolumeCurve.migrated: old 0.8·v² amplitude -> new slider position. */
+    private fun migratedVolume(old: Float): Float {
+        val level = (0.8 * old * old / 0.045).coerceAtMost(1.0)
+        return (kotlin.math.log10(1 + 99 * level) / 2).toFloat().coerceIn(0f, 1f)
+    }
 
     var haptics: Boolean
         get() = tracked { prefs.getBoolean("haptics", true) }
@@ -150,12 +165,24 @@ object Settings {
 
     fun clearDevice(id: String) = prefs.edit {
         remove("paused.$id"); remove("caughtUpTo.$id"); remove("speed.$id"); remove("stayAwake.$id")
-        remove("theme.$id")
+        remove("theme.$id"); remove("tamaName.$id")
+    }
+
+    /** The name the player gave this Tama (keyed by its own id, so each copy has its own), or null. */
+    fun tamaName(id: String): String? = prefs.getString("tamaName.$id", null)?.takeIf { it.isNotBlank() }
+    fun setTamaName(id: String, name: String?) = prefs.edit {
+        val n = name?.trim().orEmpty()
+        if (n.isEmpty()) remove("tamaName.$id") else putString("tamaName.$id", n)
     }
 
     var tomomixRemovedByPlayer: Boolean
         get() = prefs.getBoolean("tomomixRemoved", false)
         set(v) { prefs.edit { putBoolean("tomomixRemoved", v) } }
+
+    /** When the app last left the screen (the widget's neglect timer, iOS WidgetSharedState.appClosedAt). */
+    var appClosedAt: Long?
+        get() = prefs.getLong("appClosedAt", -1).takeIf { it > 0 }
+        set(v) { prefs.edit { if (v == null) remove("appClosedAt") else putLong("appClosedAt", v) } }
 
     var welcomed: Boolean
         get() = prefs.getBoolean("welcomed", false)

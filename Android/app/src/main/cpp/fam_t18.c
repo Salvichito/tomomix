@@ -74,7 +74,10 @@ static double f18_catchup(Eng *e, double secs, double budget, bool *called) {
 
 static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set) {
     T18 *t = T18P(e);
-    if (t->frames == 0) ios_t18_set_keep_awake(e->stay_awake);
+    /* Live play starts: keep-awake, and Settings -> Speed (the game clock
+     * only). Never during catch-up, which runs before the first frame on a
+     * fresh core and so stays at real time, like iOS. */
+    if (t->frames == 0) { ios_t18_set_keep_awake(e->stay_awake); ios_t18_set_clock_mult(e->rtc_mult > 0 ? e->rtc_mult : 1); }
     uint64_t f = t->frames;
     /* The game switches itself off; one short C press wakes it (like the
      * iOS engine), at most once a minute. */
@@ -202,7 +205,9 @@ static bool f18_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
     return true;
 }
 static int f18_get_points(Eng *e) { return ios_t18_get_points(); }
-static void f18_apply(Eng *e) { if (T18P(e) && T18P(e)->frames) ios_t18_set_keep_awake(e->stay_awake); }
+static void f18_apply(Eng *e) {
+    if (T18P(e) && T18P(e)->frames) { ios_t18_set_keep_awake(e->stay_awake); ios_t18_set_clock_mult(e->rtc_mult > 0 ? e->rtc_mult : 1); }
+}
 
 const FamOps fam_t18_ops = {
     .boot = f18_boot, .catchup = f18_catchup, .frame = f18_frame, .render = f18_render,

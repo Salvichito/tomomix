@@ -36,6 +36,10 @@ import java.util.Locale
  */
 class VideoRecorder(private val c: PageController, private val title: String) {
     private val side = 720
+    /** The Tomomix card around the screen (Settings → Photos & Videos), or null. */
+    private var frame: CaptureFrame? = null
+    private var width = side
+    private var height = side
     private val fps = 30
     private val sampleRate = if (c is TamaController) c.audioSampleRate() else 44100
     private val tmp = File.createTempFile("tama", ".mp4")
@@ -59,11 +63,14 @@ class VideoRecorder(private val c: PageController, private val title: String) {
 
     @Volatile var seconds = 0; private set
 
-    fun start(scope: CoroutineScope) {
+    fun start(scope: CoroutineScope, ctx: Context) {
+        frame = CaptureFrame.forCurrentStyle(ctx, c, c.currentFrameBitmap())
+        width = frame?.width ?: side
+        height = frame?.height ?: side
         video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        video.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, side, side).apply {
+        video.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, if (frame != null) 6_000_000 else 4_000_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -107,8 +114,12 @@ class VideoRecorder(private val c: PageController, private val title: String) {
         val bmp: Bitmap = c.currentFrameBitmap() ?: return
         val canvas = surface.lockHardwareCanvas()
         try {
-            canvas.drawColor(android.graphics.Color.BLACK)
-            canvas.drawBitmap(bmp, null, Rect(0, 0, side, side), paint)
+            val f = frame
+            if (f != null) f.draw(canvas, bmp)
+            else {
+                canvas.drawColor(android.graphics.Color.BLACK)
+                canvas.drawBitmap(bmp, null, Rect(0, 0, side, side), paint)
+            }
         } finally {
             surface.unlockCanvasAndPost(canvas)
         }

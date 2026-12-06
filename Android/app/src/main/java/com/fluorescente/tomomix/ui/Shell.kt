@@ -92,6 +92,30 @@ fun ThemeBackdrop(theme: AppTheme, ambient: Bitmap?, modifier: Modifier = Modifi
 }
 
 /**
+ * Tomomix's own sky, edge to edge, behind its page (iOS TomoAmbientSky):
+ * toned down for dark mode and lifted for light mode. With no [model], the
+ * plain starry night of the welcome screen.
+ */
+@Composable
+fun TomoSkyBackdrop(model: com.fluorescente.tomomix.tomomix.TomomixController?, tint: Boolean = true, modifier: Modifier = Modifier) {
+    val renderer = remember { com.fluorescente.tomomix.tomomix.TomoSceneRenderer() }
+    val dark = isAppDark()
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis(), model) {
+        while (true) {
+            if (model?.paused != true) value = System.currentTimeMillis()
+            kotlinx.coroutines.delay(66)
+        }
+    }
+    Canvas(modifier.fillMaxSize()) {
+        drawIntoCanvas { renderer.backdrop(it.nativeCanvas, size.width, size.height, model, now) }
+        if (tint) {
+            if (dark) drawRect(Color.Black.copy(alpha = 0.45f))
+            else drawRect(Color.White.copy(alpha = 0.5f), blendMode = androidx.compose.ui.graphics.BlendMode.Screen)
+        }
+    }
+}
+
+/**
  * The screen itself, hugely blurred, filling the background. Blurring by
  * shrinking to a handful of pixels and stretching back with filtering looks
  * the same as a real blur, costs nothing, and works on every Android version.
@@ -165,30 +189,6 @@ fun GlassRim(side: Dp, glow: (() -> Color?)? = null, content: @Composable () -> 
     }
 }
 
-/** "TOMOMIX" moulded into the shell above every screen (iOS ShellLogo). */
-@Composable
-fun ShellLogo(modifier: Modifier = Modifier) {
-    val dark = isAppDark()
-    Box(modifier.semantics { contentDescription = "" }) {
-        Text(
-            "TOMOMIX",
-            style = tomoStyle(34f).copy(fontWeight = FontWeight.Black, letterSpacing = 0.5.sp),
-            color = Color.Black.copy(alpha = if (dark) 0.35f else 0.22f),
-            modifier = Modifier.graphicsLayer { translationY = 2.dp.toPx() },
-        )
-        Text(
-            "TOMOMIX",
-            style = tomoStyle(34f).copy(
-                fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
-                brush = Brush.verticalGradient(
-                    if (dark) listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.22f))
-                    else listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.55f)),
-                ),
-            ),
-        )
-    }
-}
-
 /**
  * The page dots' colors: the theme's own text color, faded, so they are dark
  * in light mode and light in dark mode by themselves (iOS pageDotCurrent /
@@ -217,21 +217,35 @@ fun ButtonPad(
     onRelease: (Int) -> Unit,
     buttons: List<Int> = listOf(0, 1, 2),
     labels: List<String> = listOf("A", "B", "C"),
+    size: ButtonPadSize = ButtonPadSize.regular,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-        buttons.forEachIndexed { i, b -> RoundButton(enabled, labels.getOrElse(i) { "" }, { onPress(b) }, { onRelease(b) }) }
+    Row(horizontalArrangement = Arrangement.spacedBy(size.spacing), verticalAlignment = Alignment.CenterVertically) {
+        buttons.forEachIndexed { i, b -> RoundButton(enabled, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }) }
+    }
+}
+
+/** ButtonPad's button size and gap: regular everywhere, compact on near-square screens. */
+data class ButtonPadSize(val button: Dp, val spacing: Dp) {
+    /** Width of three buttons in a row. */
+    fun width(): Dp = button * 3 + spacing * 2
+    companion object {
+        val regular = ButtonPadSize(64.dp, 28.dp)
+        val compact = ButtonPadSize(54.dp, 16.dp)
+        /** Small split-screen windows. Still above the 44 dp minimum touch size. */
+        val mini = ButtonPadSize(46.dp, 12.dp)
+        fun width(): Dp = regular.width()
     }
 }
 
 @Composable
-private fun RoundButton(enabled: Boolean, label: String, onPress: () -> Unit, onRelease: () -> Unit) {
+private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
     val dark = isAppDark()
     Box(
         Modifier
-            .size(64.dp)
+            .size(diameter)
             .scale(scale)
             .drawBehind {
                 // Soft contact shadow under the disc.
@@ -254,11 +268,13 @@ private fun RoundButton(enabled: Boolean, label: String, onPress: () -> Unit, on
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    // Consumed, so a press never also counts as a tap on the
+                    // shell's sensor around it (Angel, Morino, Umino), as on iOS.
+                    awaitFirstDown(requireUnconsumed = false).consume()
                     pressed = true
                     if (Settings.haptics) haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                     onPress()
-                    waitForUpOrCancellation()
+                    waitForUpOrCancellation()?.consume()
                     pressed = false
                     onRelease()
                 }

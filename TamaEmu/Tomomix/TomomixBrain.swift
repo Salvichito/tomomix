@@ -63,7 +63,8 @@ struct TomoBrain: Codable, Sendable {
         case callStarted(CallKind)
         case careMistake
         case disciplineMistake
-        case pooped
+        /// A new poop, on that floor spot (see `piles(outdoors:)`).
+        case pooped(spot: Int)
         case gotSick
         case becameOld
         case fellAsleep
@@ -111,6 +112,17 @@ struct TomoBrain: Codable, Sendable {
 
     private(set) var poop = 0
     private(set) var poopCountdown = TomoRules.firstPoop
+    /// The poop on the floor's four spots, right to left (see `PoopPile`):
+    /// 0 none, 1 small, 2 big (two poops). The room and the grass each have
+    /// their own; `poop` counts both. nil in older saves, where all of
+    /// `poop` was in the room.
+    private var roomPiles: [Int]?
+    private var grassPiles: [Int]?
+    /// Out on the grass, so new poop lands there. The screen keeps it up to
+    /// date; it always goes back in to sleep or when the light goes off.
+    private var outside: Bool?
+    /// Taps on it since its last heart from them (`pet()`).
+    private var pets: Int?
     private(set) var healthyLeft: Double = 45
     private(set) var sick = false
     private(set) var dosesGiven = 0
@@ -245,6 +257,7 @@ struct TomoBrain: Codable, Sendable {
         asleep = true
         bedtimeMinutes = 0
         bedtimeMistakeCounted = false
+        outside = false                                    // it sleeps in the room
         events.append(.fellAsleep)
         if lightsOn { events.append(.callStarted(.bedtime)) }
     }
@@ -331,9 +344,14 @@ struct TomoBrain: Codable, Sendable {
         poopCountdown -= 1
         if poopCountdown <= 0 {
             poopCountdown = character == .baby ? TomoRules.babyPoopEvery : TomoRules.poopEvery
-            if poop < TomoRules.maxPoop {
-                poop += 1
-                events.append(.pooped)
+            // In whichever room it's in: a free spot first (right to left),
+            // then a small one turns big. Up to `maxPoop` in each room.
+            let there = outside == true
+            var p = piles(outdoors: there)
+            if poop(outdoors: there) < TomoRules.maxPoop, let spot = p.firstIndex(of: 0) ?? p.firstIndex(of: 1) {
+                p[spot] += 1
+                setPiles(p, outdoors: there)
+                events.append(.pooped(spot: spot))
             }
         }
 
@@ -506,6 +524,35 @@ struct TomoBrain: Codable, Sendable {
             || (!asleep && (hunger == 0 || happiness == 0))
     }
 
+    /// The poop piles in the room, or out on the grass.
+    func piles(outdoors: Bool) -> [Int] {
+        if outdoors { return grassPiles ?? Self.noPiles }
+        return roomPiles ?? Self.piles(from: poop)
+    }
+
+    /// How many poops are in the room, or out on the grass.
+    func poop(outdoors: Bool) -> Int { piles(outdoors: outdoors).reduce(0, +) }
+
+    static let noPiles = [0, 0, 0, 0]
+
+    /// `n` poops laid out the way they come: small ones right to left,
+    /// then big ones replacing them in the same order (older saves).
+    static func piles(from n: Int) -> [Int] {
+        let n = min(max(n, 0), TomoRules.maxPoop)
+        return (0..<4).map { i in i < n ? (i < n - 4 ? 2 : 1) : 0 }
+    }
+
+    private mutating func setPiles(_ p: [Int], outdoors: Bool) {
+        if roomPiles == nil { roomPiles = Self.piles(from: poop) }    // an older save: it was all inside
+        if outdoors { grassPiles = p } else { roomPiles = p }
+        poop = (roomPiles ?? Self.noPiles).reduce(0, +) + (grassPiles ?? Self.noPiles).reduce(0, +)
+    }
+
+    /// Where it is now, so new poop lands there (set by the screen).
+    mutating func setOutdoors(_ on: Bool) {
+        outside = on
+    }
+
     /// Care actions are possible: alive, not in critical condition.
     var canCare: Bool { phase == .alive && criticalLeft == nil }
 
@@ -547,6 +594,21 @@ struct TomoBrain: Codable, Sendable {
     mutating func setLights(on: Bool) {
         guard phase == .alive else { return }
         lightsOn = on
+        if !on { outside = false }                         // lights out: it goes in
+    }
+
+    /// A tap on it. Every `TomoRules.petsPerHeart` taps fill one heart of
+    /// happiness (not while asleep, sick or misbehaving, like a snack).
+    /// Returns true when this tap filled one.
+    mutating func pet() -> Bool {
+        guard canCare, !asleep, !sick, !misbehaving else { return false }
+        let n = (pets ?? 0) + 1
+        guard n >= TomoRules.petsPerHeart else { pets = n; return false }
+        pets = 0
+        guard happiness < TomoRules.maxLevel else { return false }
+        happiness += 1
+        careAnswered()
+        return true
     }
 
     enum MedicineResult: Equatable, Sendable { case notSick, needsMore, cured }
@@ -564,11 +626,22 @@ struct TomoBrain: Codable, Sendable {
         return .cured
     }
 
-    /// §10. Removes all poop.
-    mutating func clean() -> Bool {
-        guard canCare, !asleep, poop > 0 else { return false }
-        poop = 0
+    /// §10. Removes all poop in the room, or out on the grass.
+    mutating func clean(outdoors: Bool) -> Bool {
+        guard canCare, !asleep, poop(outdoors: outdoors) > 0 else { return false }
+        setPiles(Self.noPiles, outdoors: outdoors)
         return true
+    }
+
+    /// A tap on one pile flings it away. Returns how many poops it was
+    /// (0 when there's none there or it can't be cleaned now).
+    mutating func cleanPile(_ spot: Int, outdoors: Bool) -> Int {
+        var p = piles(outdoors: outdoors)
+        guard canCare, !asleep, p.indices.contains(spot), p[spot] > 0 else { return 0 }
+        let n = p[spot]
+        p[spot] = 0
+        setPiles(p, outdoors: outdoors)
+        return n
     }
 
     enum DisciplineResult: Equatable, Sendable { case scolded, noEffect }

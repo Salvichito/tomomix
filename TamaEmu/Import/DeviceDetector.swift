@@ -33,6 +33,44 @@ enum DeviceDetector {
         devices.filter { $0.romSize == size }
     }
 
+    // MARK: - Short dumps
+
+    /// How far short of the chip size a color-Tama dump may be. Some dumps
+    /// in circulation stop a little before the end of the flash chip (the
+    /// "IDLE" iD L EN v53 is 2 KB short of 8 MB). The missing tail is erased
+    /// flash (0xFF) on every full dump, and original TamaEmu just loads what
+    /// the file has, so such a file is the same ROM once padded.
+    static let shortDumpSlack = 0x10000
+
+    /// The chip size a slightly short color-Tama dump belongs to, or nil
+    /// when the file already matches a size exactly (or is too far off).
+    static func paddedSize(forFileSize size: Int, in devices: [TamaDevice]) -> Int? {
+        guard candidates(forFileSize: size, in: devices).isEmpty else { return nil }
+        return devices
+            .filter { $0.family == .ctama && $0.romSize > size && $0.romSize - size <= shortDumpSlack }
+            .map(\.romSize).min()
+    }
+
+    /// `rom` filled out to `size` with erased flash (0xFF).
+    static func padded(_ rom: Data, to size: Int) -> Data {
+        guard rom.count < size else { return rom }
+        var full = rom
+        full.append(Data(repeating: 0xFF, count: size - rom.count))
+        return full
+    }
+
+    /// Pads an imported short dump in place, so everything that later
+    /// reads the stored ROM sees the full chip size.
+    static func padShortDump(at url: URL, for device: TamaDevice) throws {
+        guard device.family == .ctama,
+              let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size < device.romSize, device.romSize - size <= shortDumpSlack else { return }
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(repeating: 0xFF, count: device.romSize - size))
+    }
+
     static func detect(size: Int, rom: Data?, in devices: [TamaDevice]) -> Result {
         // A phone game (.jar): named by its manifest, never by size.
         if let rom, rom.prefix(2) == Data("PK".utf8), let name = J2MEEngine.midletName(rom) {

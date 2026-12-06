@@ -26,7 +26,7 @@ struct V1PageView: View {
             // their own touches.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                if V1IconProfile.hasTapSensor(viewModel.selectedDevice.id) {
+                if V1IconProfile.hasTapSensor(viewModel.selectedDevice.modelID) {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture { viewModel.tapSensor() }
@@ -52,11 +52,11 @@ struct V1PageView: View {
     }
 
     private var pageContent: some View {
-        VStack(spacing: 16) {
+        PlayPageStack {
             ZStack {
                 P1ScreenView(
                     state: viewModel.screenState,
-                    deviceID: viewModel.selectedDevice.id,
+                    deviceID: viewModel.selectedDevice.modelID,
                     onButton: buttonsDisabled ? nil : { button, down in
                         if down { viewModel.pressButton(button) } else { viewModel.releaseButton(button) }
                     },
@@ -99,18 +99,18 @@ struct V1PageView: View {
                         .position(x: geo.size.width / 2, y: geo.size.height / 2)
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 0)
-                                .onChanged { _ in beginPress() }
-                                .onEnded { _ in endPress() }
+                                .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
+                                .onEnded { endPress(tap: $0.isTapLike) }
                         )
                 }
             }
-
+        } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
             ButtonPad(
                 onPress: { viewModel.pressButton($0) },
                 onRelease: { viewModel.releaseButton($0) },
-                buttons: V1IconProfile.padButtons(for: viewModel.selectedDevice.id)
+                buttons: V1IconProfile.padButtons(for: viewModel.selectedDevice.modelID)
             )
             .disabled(buttonsDisabled)
 
@@ -128,13 +128,13 @@ struct V1PageView: View {
     private var buttonsDisabled: Bool { viewModel.isLoading || viewModel.isPaused }
 
     private var listensForShake: Bool {
-        V1IconProfile.hasTapSensor(viewModel.selectedDevice.id) && viewModel.isLive && scenePhase == .active
+        V1IconProfile.hasTapSensor(viewModel.selectedDevice.modelID) && viewModel.isLive && scenePhase == .active
     }
 
     /// Icons that take touches (Yasashii's care buttons, or tappable
     /// menu icons): pause/fast-forward then only listens to the middle band.
     private var hasScreenButtons: Bool {
-        let id = viewModel.selectedDevice.id
+        let id = viewModel.selectedDevice.modelID
         return V1IconProfile.forDevice(id).hasButtons || V1IconProfile.tappableMenuLights(for: id) != nil
     }
 
@@ -152,7 +152,7 @@ struct V1PageView: View {
         }
     }
 
-    private func endPress() {
+    private func endPress(tap: Bool) {
         let wasFastForwarding = viewModel.isFastForwarding
         let wasHeldForPaywall = heldForPaywall
         heldForPaywall = false
@@ -160,7 +160,7 @@ struct V1PageView: View {
         holdTask = nil
         if wasFastForwarding {
             viewModel.endFastForward()
-        } else if !wasHeldForPaywall {
+        } else if !wasHeldForPaywall && tap {
             viewModel.togglePause()
         }
     }

@@ -12,7 +12,7 @@ import TamaCore
 @MainActor
 @Observable
 final class V3PlayViewModel: SaveBackupHost {
-    let selectedDevice: TamaDevice
+    var selectedDevice: TamaDevice
     private(set) var screenState: V3ScreenState = .blank
     private(set) var errorMessage: String?
     /// True while a resume's catch-up pass (time spent away) is running.
@@ -190,7 +190,7 @@ final class V3PlayViewModel: SaveBackupHost {
         let paths = SavePaths(device: selectedDevice)
         guard let eeprom = try? Data(contentsOf: paths.v3EepromPath) else { return nil }
         let state = try? Data(contentsOf: paths.v3StatePath)
-        let file = V3SaveFile.encode(deviceID: selectedDevice.id, eeprom: eeprom, state: state)
+        let file = V3SaveFile.encode(deviceID: selectedDevice.modelID, eeprom: eeprom, state: state)
 
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("SaveExport", isDirectory: true)
@@ -213,8 +213,8 @@ final class V3PlayViewModel: SaveBackupHost {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let save = try V3SaveFile.decode(try Data(contentsOf: url))
-        guard save.deviceID == selectedDevice.id else {
-            let from = DeviceCatalog.find(name: save.deviceID)?.title ?? "another device"
+        guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
+            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
             throw V3SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
         }
         stopEngine()
@@ -307,7 +307,7 @@ final class V3PlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this Tama's firmware."
+            errorMessage = "Couldn't read this device's firmware."
             return
         }
         startGeneration += 1
@@ -387,7 +387,7 @@ final class V3PlayViewModel: SaveBackupHost {
                     setClockTo: syncClock ? Date() : nil, setClockWhenItStarts: true
                 ) else {
                     releaseGate()
-                    self.errorMessage = "Couldn't start this Tama's emulator core."
+                    self.errorMessage = "Couldn't start this device's emulator core."
                     self.isLoading = false
                     return
                 }

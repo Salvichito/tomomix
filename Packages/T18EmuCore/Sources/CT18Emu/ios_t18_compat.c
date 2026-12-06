@@ -311,6 +311,11 @@ bool ios_t18_power(void) { return g_t && tg18_power(g_t); }
 void ios_t18_set_keep_awake(bool on) { if (g_t) tg18_set_keep_awake(g_t, on); }
 bool ios_t18_can_keep_awake(void) { return g_t && tg18_idle_addr(g_t) != 0; }
 
+void ios_t18_set_clock_mult(int k) {
+    if (!g_t) return;
+    tg18_set_clock_mult(g_t, k);   /* clamps to 1-600; no-op if unchanged */
+}
+
 void ios_t18_set_cpu_boost(int k) {
     if (!g_t) return;
     if (k < 1) k = 1;

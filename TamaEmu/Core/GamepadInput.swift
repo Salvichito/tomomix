@@ -2,30 +2,24 @@ import Foundation
 import GameController
 
 /// Game controllers (Xbox, PlayStation, Switch, MFi, 8BitDo…) play the Tama
-/// on screen. Nothing to set up: a controller that connects just works.
+/// on screen. A controller that connects just works; Settings → Controller
+/// remaps it (ControllerMapping holds the profiles and defaults).
 ///
-/// Buttons go by position, not by the letter printed on them, so one
-/// mapping fits every brand (iOS reports face buttons by position):
+/// Default buttons go by position, not by the letter printed on them, so
+/// one mapping fits every brand (iOS reports face buttons by position):
+/// left / bottom / right face button = A / B / C, top = tap or left soft
+/// key, D-pad = the same, L / R = previous / next device, right trigger
+/// held = fast-forward (Premium), Menu = right soft key.
 ///
-///   left face button   (Square / X / Y)  → A
-///   bottom face button (Cross  / A / B)  → B
-///   right face button  (Circle / B / A)  → C
-///   top face button    (Triangle / Y / X) → extra: tap the shell on Tamas
-///                                          with a tap sensor; left soft
-///                                          key on Tamagotchi Monster
-///   D-pad left / down / right / up       → same as the face buttons
-///   shoulder buttons L / R               → previous / next Tama
-///   right trigger (R2 / RT / ZR), held   → fast-forward (Premium), like
-///                                          holding the screen
-///   Menu (Start / Options / +)           → right soft key (Monster)
+/// Every controller is read the same way: one change handler on its
+/// physical input profile, then a diff of which buttons are down. That
+/// covers any button a controller has (D-pads, sticks, extra buttons), so
+/// anything can be remapped.
 ///
-/// People who want something else can remap per app in iOS Settings →
-/// General → Game Controller.
-///
-/// Battery: GameController calls back only when a button changes; nothing
+/// Battery: GameController calls back only when a value changes; nothing
 /// polls. iOS stops delivering input while the app is in the background.
 @MainActor
-final class GamepadInput {
+final class GamepadInput: ObservableObject {
     static let shared = GamepadInput()
 
     /// The gallery, for switching Tamas with the shoulder buttons.
@@ -33,13 +27,30 @@ final class GamepadInput {
     /// For the Premium check on fast-forward (set by TamaEmuApp).
     weak var purchases: PurchaseManager?
     private weak var current: WatchMirrorable?
-    /// Sources (face button or D-pad direction) currently held, per button,
-    /// so A held on both the face button and the D-pad releases only when
-    /// both let go, and a page change can release whatever was held.
+    /// Sources (controller + button) currently held, per Tama button, so A
+    /// held on both the face button and the D-pad releases only when both
+    /// let go, and a page change can release whatever was held.
     private var holders: [InputController.Button: Set<String>] = [:]
+    private var ffHolders: Set<String> = []
     private var started = false
     /// True while the trigger is holding fast-forward on `current`.
     private var fastForwarding = false
+
+    /// Buttons down now, per controller.
+    private var down: [ObjectIdentifier: Set<String>] = [:]
+    /// Buttons whose press went to `capture`: their release is ignored too.
+    private var captured: Set<String> = []
+
+    /// Buttons held now (on `lastController`), for the Controller screen's live test.
+    @Published private(set) var held: Set<String> = []
+    /// The controller that last sent anything.
+    @Published private(set) var lastController: GCController?
+
+    /// While set, the next button pressed on any controller goes here
+    /// instead of the game (remapping in Settings → Controller).
+    var capture: ((GCController, String) -> Void)? {
+        didSet { if capture != nil { releaseAll() } }
+    }
 
     func start() {
         guard !started else { return }
@@ -47,12 +58,20 @@ final class GamepadInput {
         let nc = NotificationCenter.default
         nc.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { note in
             guard let c = note.object as? GCController else { return }
-            MainActor.assumeIsolated { GamepadInput.shared.attach(c) }
+            MainActor.assumeIsolated {
+                GamepadInput.shared.attach(c)
+                ControllerMapping.shared.refreshControllers()
+            }
         }
-        nc.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { GamepadInput.shared.releaseAll() }
+        nc.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { note in
+            MainActor.assumeIsolated {
+                if let c = note.object as? GCController { GamepadInput.shared.down[ObjectIdentifier(c)] = nil }
+                GamepadInput.shared.releaseAll()
+                ControllerMapping.shared.refreshControllers()
+            }
         }
         GCController.controllers().forEach(attach)
+        ControllerMapping.shared.refreshControllers()
     }
 
     /// A page came on screen (GalleryViewModel.pageDidAppear).
@@ -71,56 +90,54 @@ final class GamepadInput {
     // MARK: - Wiring
 
     private func attach(_ controller: GCController) {
-        guard let pad = controller.extendedGamepad else {
-            // Older, simpler controllers (e.g. a single Joy-Con held sideways
-            // on some iOS versions) still have the basic micro profile.
-            if let micro = controller.microGamepad { attachMicro(micro) }
+        guard controller.extendedGamepad != nil || controller.microGamepad != nil else { return }
+        controller.microGamepad?.reportsAbsoluteDpadValues = true
+        controller.microGamepad?.allowsRotation = true
+        let inputs = ControllerMapping.inputs(of: controller)
+        controller.physicalInputProfile.valueDidChangeHandler = { [weak controller] _, _ in
+            MainActor.assumeIsolated {
+                guard let controller else { return }
+                GamepadInput.shared.changed(controller, inputs: inputs)
+            }
+        }
+    }
+
+    /// Something moved on `c`: work out which buttons went down or up.
+    private func changed(_ c: GCController, inputs: [(id: String, button: GCControllerButtonInput)]) {
+        let key = ObjectIdentifier(c)
+        let now = Set(inputs.filter { $0.button.isPressed }.map(\.id))
+        let before = down[key] ?? []
+        guard now != before else { return }
+        down[key] = now
+        lastController = c
+        held = now
+        for id in before.subtracting(now) { input(c, id, down: false) }
+        for id in now.subtracting(before) { input(c, id, down: true) }
+    }
+
+    private func input(_ c: GCController, _ id: String, down isDown: Bool) {
+        let source = "\(ObjectIdentifier(c).hashValue):\(id)"
+        if let capture {
+            if isDown { captured.insert(source); capture(c, id) }
             return
         }
-        bind(pad.buttonX, "west", to: .a)
-        bind(pad.buttonA, "south", to: .b)
-        bind(pad.buttonB, "east", to: .c)
-        bind(pad.dpad.left, "left", to: .a)
-        bind(pad.dpad.down, "down", to: .b)
-        bind(pad.dpad.right, "right", to: .c)
-        onPress(pad.buttonY) { $0.gamepadExtra(.top) }
-        onPress(pad.dpad.up) { $0.gamepadExtra(.top) }
-        onPress(pad.buttonMenu) { $0.gamepadExtra(.menu) }
-        pad.rightTrigger.pressedChangedHandler = { _, _, pressed in
-            MainActor.assumeIsolated { GamepadInput.shared.setFastForward(pressed) }
+        if captured.contains(source) {
+            if !isDown { captured.remove(source) }
+            return
         }
-        pad.leftShoulder.pressedChangedHandler = { _, _, pressed in
-            if pressed { MainActor.assumeIsolated { GamepadInput.shared.switchPage(by: -1) } }
-        }
-        pad.rightShoulder.pressedChangedHandler = { _, _, pressed in
-            if pressed { MainActor.assumeIsolated { GamepadInput.shared.switchPage(by: 1) } }
-        }
-    }
-
-    /// Micro profile: buttonX is the right/second button, buttonA the
-    /// bottom/first one; the D-pad gives the third.
-    private func attachMicro(_ pad: GCMicroGamepad) {
-        pad.reportsAbsoluteDpadValues = true
-        pad.allowsRotation = true
-        bind(pad.dpad.left, "left", to: .a)
-        bind(pad.buttonA, "south", to: .b)
-        bind(pad.dpad.down, "down", to: .b)
-        bind(pad.buttonX, "east", to: .c)
-        bind(pad.dpad.right, "right", to: .c)
-        onPress(pad.buttonMenu) { $0.gamepadExtra(.menu) }
-    }
-
-    private func bind(_ input: GCControllerButtonInput, _ source: String, to button: InputController.Button) {
-        input.pressedChangedHandler = { _, _, pressed in
-            MainActor.assumeIsolated { GamepadInput.shared.set(button, source: source, down: pressed) }
-        }
-    }
-
-    private func onPress(_ input: GCControllerButtonInput?, _ action: @escaping @MainActor (WatchMirrorable) -> Void) {
-        input?.pressedChangedHandler = { _, _, pressed in
-            guard pressed else { return }
-            MainActor.assumeIsolated {
-                if let page = GamepadInput.shared.current { action(page) }
+        guard let page = current else { return }
+        for action in ControllerMapping.shared.actions(for: id, on: c) {
+            switch action {
+            case .a: set(.a, source: source, down: isDown)
+            case .b: set(.b, source: source, down: isDown)
+            case .c: set(.c, source: source, down: isDown)
+            case .special: if isDown { page.gamepadExtra(.top) }
+            case .menu: if isDown { page.gamepadExtra(.menu) }
+            case .previous: if isDown { switchPage(by: -1) }
+            case .next: if isDown { switchPage(by: 1) }
+            case .fastForward:
+                if isDown { ffHolders.insert(source) } else { ffHolders.remove(source) }
+                setFastForward(!ffHolders.isEmpty)
             }
         }
     }
@@ -143,6 +160,7 @@ final class GamepadInput {
             if fastForwarding { page.gamepadFastForward(false) }
         }
         holders.removeAll()
+        ffHolders.removeAll()
         fastForwarding = false
     }
 
@@ -169,8 +187,8 @@ final class GamepadInput {
 enum GamepadExtra { case top, menu }
 
 extension WatchMirrorable {
-    /// Same as holding the Tama's screen. Tomomix and Tamagotchi Monster
-    /// have no fast-forward, so the trigger does nothing there.
+    /// Same as holding the Tama's screen. Tomomix has no fast-forward, so
+    /// the trigger does nothing there.
     func gamepadFastForward(_ on: Bool) {
         switch self {
         case let m as PlayViewModel: on ? m.beginFastForward() : m.endFastForward()
@@ -178,6 +196,7 @@ extension WatchMirrorable {
         case let m as T7PlayViewModel: on ? m.beginFastForward() : m.endFastForward()
         case let m as T18PlayViewModel: on ? m.beginFastForward() : m.endFastForward()
         case let m as V3PlayViewModel: on ? m.beginFastForward() : m.endFastForward()
+        case let m as J2MEPlayViewModel: on ? m.beginFastForward() : m.endFastForward()
         default: break
         }
     }

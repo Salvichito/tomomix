@@ -77,8 +77,12 @@ final class ScreenRecorder: @unchecked Sendable {
         case cannotStart
     }
 
-    private let side: CGFloat = 512
+    private var width: CGFloat = 512
+    private var height: CGFloat = 512
     private let frameRate: Int32 = 30
+    /// The Tomomix frame around the screen, or nil for the plain screen
+    /// (Settings → Photos & Videos).
+    private var frame: CaptureFrame?
 
     private var writer: AVAssetWriter?
     private var videoInput: AVAssetWriterInput?
@@ -92,7 +96,10 @@ final class ScreenRecorder: @unchecked Sendable {
 
     @discardableResult
     @MainActor
-    func start(viewModel: any ScreenRecordable) throws -> URL {
+    func start(viewModel: any ScreenRecordable, frame: CaptureFrame? = nil) throws -> URL {
+        self.frame = frame
+        width = frame?.pixelSize.width ?? 512
+        height = frame?.pixelSize.height ?? 512
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("mp4")
@@ -100,16 +107,16 @@ final class ScreenRecorder: @unchecked Sendable {
 
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: Int(side),
-            AVVideoHeightKey: Int(side),
+            AVVideoWidthKey: Int(width),
+            AVVideoHeightKey: Int(height),
         ])
         videoInput.expectsMediaDataInRealTime = true
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: videoInput,
             sourcePixelBufferAttributes: [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: Int(side),
-                kCVPixelBufferHeightKey as String: Int(side),
+                kCVPixelBufferWidthKey as String: Int(width),
+                kCVPixelBufferHeightKey as String: Int(height),
             ]
         )
 
@@ -155,7 +162,7 @@ final class ScreenRecorder: @unchecked Sendable {
     private func captureFrame() {
         guard let videoInput, videoInput.isReadyForMoreMediaData,
               let pool = pixelBufferAdaptor?.pixelBufferPool,
-              let image = viewModel?.recordingFrame(side: side)
+              let image = viewModel?.recordingFrame(side: frame?.screenSidePoints ?? width)
         else { return }
 
         var pixelBufferOut: CVPixelBuffer?
@@ -172,7 +179,11 @@ final class ScreenRecorder: @unchecked Sendable {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) {
-            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            if let frame {
+                frame.draw(image, in: context)
+            } else {
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
         }
         CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
 

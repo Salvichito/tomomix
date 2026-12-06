@@ -1,0 +1,202 @@
+package com.fluorescente.tomomix.core
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Base64
+import com.fluorescente.tomomix.TomomixApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+
+/**
+ * Live Translation (Premium): one tap reads the Japanese on a color Tama's
+ * screen (or a Meets/On's) and shows it in English in a bubble above the
+ * screen. Same engine, prompt and wording as iOS CloudTranslator: Google
+ * Gemini, with a free API key the player pastes in Settings. The key only
+ * ever goes to Google's own API, straight from this device.
+ *
+ * Android adaptation: iOS also has an on-device choice (Apple's own model).
+ * Android has no on-device model that reads pictures on most phones, and a
+ * plain text reader (OCR) can't read the toys' tiny pixel font (tried on iOS
+ * and dropped), so Gemini is the only engine here.
+ */
+object LiveTranslation {
+    /** What the bubble shows. [id] is new for every result, so the 5 s timer restarts. */
+    data class Bubble(val deviceId: String, val text: String, val isError: Boolean, val id: Long)
+
+    private val _bubble = MutableStateFlow<Bubble?>(null)
+    val bubble: StateFlow<Bubble?> = _bubble.asStateFlow()
+    private val _busy = MutableStateFlow<String?>(null)
+    /** The Tama being translated right now, if any. */
+    val busy: StateFlow<String?> = _busy.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    fun supports(d: TamaDevice) = d.family == Family.CTAMA || d.family == Family.T18
+
+    // MARK: Key
+
+    /**
+     * Its own preferences file, left out of backups and device transfer
+     * (backup_rules, data_extraction_rules): a key typed on this phone is the
+     * player's to enter again on a new one (iOS keeps it out of iCloud too).
+     */
+    private val prefs by lazy { TomomixApp.instance.getSharedPreferences("secrets", Context.MODE_PRIVATE) }
+    private val _hasKey by lazy { MutableStateFlow(!apiKey.isNullOrBlank()) }
+    val hasKey: StateFlow<Boolean> get() = _hasKey
+    private val apiKey: String? get() = prefs.getString("geminiApiKey", null)
+
+    /** No format check on purpose (iOS): Google's key format has changed before. Gemini says if a key is bad. */
+    fun setKey(key: String?) {
+        val k = key?.trim().orEmpty()
+        prefs.edit().apply { if (k.isEmpty()) remove("geminiApiKey") else putString("geminiApiKey", k) }.apply()
+        _hasKey.value = k.isNotEmpty()
+    }
+
+    // MARK: Translate
+
+    /** One shot: what's on screen now, once. A tap while one is running does nothing. */
+    fun translateNow(device: TamaDevice, c: TamaController) {
+        if (_busy.value != null) return
+        // A copy: the decoder keeps writing into its two bitmaps.
+        val frame = c.frame.value?.bitmap?.let { Bitmap.createBitmap(it) } ?: return
+        val key = apiKey
+        _busy.value = device.id
+        scope.launch {
+            val result = if (key.isNullOrBlank()) Result.failure(Failure(NO_KEY))
+            else withContext(Dispatchers.IO) { translate(frame, key, wholeScreen = device.family == Family.T18) }
+            _busy.value = null
+            _bubble.value = Bubble(device.id, result.getOrElse { (it as? Failure)?.message ?: UNEXPECTED },
+                result.isFailure, System.nanoTime())
+        }
+    }
+
+    fun dismiss(id: Long? = null) {
+        if (id == null || _bubble.value?.id == id) _bubble.value = null
+    }
+
+    private class Failure(message: String) : Exception(message)
+
+    private const val NAME = "Gemini"
+    private const val NO_KEY = "Add a free $NAME API key in Settings → Live Translation to translate the screen."
+    private const val UNEXPECTED = "Couldn't get a translation from $NAME. Try again."
+    private const val TIMED_OUT = "$NAME took too long. Try again."
+    private const val OFFLINE = "No internet connection."
+    private const val RATE_LIMITED = "Too many requests to $NAME. Wait a moment and try again."
+    private const val BUSY = "$NAME is busy right now. Try again."
+    private const val BAD_KEY = "$NAME didn't accept your API key. Check it in Settings."
+    private const val NOTHING = "No text found on screen."
+
+    private const val PROMPT = "This is a cropped close-up of the text display area, in the middle of " +
+        "a Tamagotchi virtual pet toy's tiny LCD screen — the decorative " +
+        "stat-icon strips above and below it have already been cropped out. It " +
+        "shows short Japanese UI text — a stat readout, a menu, a room name, a " +
+        "dialog prompt, or similar. Reply with ONLY the English translation of " +
+        "exactly what's visible, as a single line — no transcription, no " +
+        "labels, no explanation, and no extra items that aren't actually shown. " +
+        "If several separate pieces of text are shown (a label and a value, " +
+        "several menu items), join them with \", \". A character or pet name " +
+        "should be transliterated to its standard spelling, not translated " +
+        "word-for-word. If nothing is legible, reply with an empty string."
+
+    /** Meets/On: the same instructions for an uncropped color screen. */
+    private val WHOLE_SCREEN_PROMPT = PROMPT.replace(
+        "This is a cropped close-up of the text display area, in the middle of a Tamagotchi virtual pet toy's tiny LCD screen — the decorative stat-icon strips above and below it have already been cropped out.",
+        "This is the whole color screen of a Tamagotchi Meets/On virtual pet toy, enlarged. Ignore the pictures and icons.",
+    )
+
+    /** One attempt's hard limit (iOS attemptTimeout): the picture is tens of KB. */
+    private const val TIMEOUT_MS = 15_000
+
+    private suspend fun translate(frame: Bitmap, key: String, wholeScreen: Boolean): Result<String> {
+        val png = ByteArrayOutputStream().also { textAreaUpscaled(frame, wholeScreen).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val body = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+                .put(JSONObject().put("text", if (wholeScreen) WHOLE_SCREEN_PROMPT else PROMPT))
+                .put(JSONObject().put("inlineData", JSONObject()
+                    .put("mimeType", "image/png")
+                    .put("data", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)))))))
+            // Temperature 0: reading the screen has one right answer. The cap
+            // only stops a runaway reply; a real answer is a few words.
+            .put("generationConfig", JSONObject().put("temperature", 0).put("maxOutputTokens", 512))
+            .toString()
+
+        // One retry, only for "busy" / "rate-limited": those come back fast
+        // and often clear within a second. A timeout isn't retried.
+        var result = attempt(body, key)
+        val msg = result.exceptionOrNull()?.message
+        if (msg == BUSY || msg == RATE_LIMITED) { delay(1500); result = attempt(body, key) }
+        return result.mapCatching { json ->
+            val parts = json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                ?: throw Failure(UNEXPECTED)
+            // Skip any thought-summary parts; the answer is the plain text part.
+            val text = (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+                .filter { !it.optBoolean("thought", false) && it.has("text") }
+                .joinToString("") { it.optString("text") }
+                .trim().trim('"').trim()
+            if (text.isEmpty()) throw Failure(NOTHING) else text
+        }
+    }
+
+    private fun attempt(body: String, key: String): Result<JSONObject> {
+        val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
+            .openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = TIMEOUT_MS
+            conn.readTimeout = TIMEOUT_MS
+            conn.useCaches = false
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("x-goog-api-key", key)
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val status = conn.responseCode
+            val reply = (if (status in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            when (status) {
+                in 200..299 -> runCatching { JSONObject(reply) }.recoverCatching { throw Failure(UNEXPECTED) }
+                401, 403 -> Result.failure(Failure(BAD_KEY))
+                // Gemini reports a bad key as a 400, not a 401.
+                400 -> Result.failure(Failure(if ("API_KEY_INVALID" in reply || "API key not valid" in reply) BAD_KEY else UNEXPECTED))
+                429 -> Result.failure(Failure(RATE_LIMITED))
+                in 500..599 -> Result.failure(Failure(BUSY))
+                else -> Result.failure(Failure(UNEXPECTED))
+            }
+        } catch (e: SocketTimeoutException) {
+            Result.failure(Failure(TIMED_OUT))
+        } catch (e: UnknownHostException) {
+            Result.failure(Failure(OFFLINE))
+        } catch (e: java.net.ConnectException) {
+            Result.failure(Failure(OFFLINE))
+        } catch (e: IOException) {
+            Result.failure(Failure(UNEXPECTED))
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * iOS ScreenImagePrep: the color models' text sits between strips of
+     * stat icons along the top and bottom (15% each), which only cost the
+     * model attention, so they're cut off; Meets/On is sent whole. Then 4×
+     * nearest-neighbor, so the pixel font stays sharp.
+     */
+    private fun textAreaUpscaled(src: Bitmap, wholeScreen: Boolean, scale: Int = 4): Bitmap {
+        val margin = if (wholeScreen) 0 else Math.round(src.height * 0.15f)
+        val cropped = Bitmap.createBitmap(src, 0, margin, src.width, src.height - margin * 2)
+        return Bitmap.createScaledBitmap(cropped, cropped.width * scale, cropped.height * scale, false)
+    }
+}

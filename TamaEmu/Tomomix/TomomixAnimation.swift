@@ -150,8 +150,10 @@ struct TomoMoment {
         case happy
         case sad
         case medicine(cured: Bool)
-        case clean(poop: Int)
-        case poop
+        /// The sweep, carrying off these piles (see `TomoBrain.piles`).
+        case clean(piles: [Int])
+        /// A new poop shooting out and landing on this spot.
+        case poop(spot: Int)
         case scold
         case evolve(from: TomoCharacter, to: TomoCharacter)
         case birthIntro
@@ -180,7 +182,7 @@ struct TomoMoment {
         case .confused: return 2.0
         case .medicine: return TomoFrog.duration
         case .poop: return PoopPile.flightDuration
-        case .poke: return 0.6
+        case .poke: return 0.9
         case .evolve, .depart: return 3
         case .birthIntro: return TomoRules.birthIntroSeconds
         }
@@ -398,8 +400,10 @@ struct TomoStage: View {
     let moment: TomoMoment?
     let now: Date
     let caption: String?
-    /// Out on the grass: the poop stays behind in the room.
+    /// Out on the grass, with the grass's own poop.
     var outdoors = false
+    /// Poop piles flung off by a tap, still flying.
+    var flings: [TomomixViewModel.PoopFling] = []
     /// Playing Follow Me: it stands in the middle and shows the directions.
     var game: TomomixViewModel.GameState? = nil
 
@@ -424,7 +428,7 @@ struct TomoStage: View {
 
                 // A new poop shoots out from behind it (drawn under it
                 // until it's clear, then with the rest of the pile).
-                if !outdoors, let m = moment, case .poop = m.kind {
+                if let m = moment, case .poop = m.kind {
                     poopLayer(width: w, height: h, behindOnly: true)
                 }
 
@@ -444,9 +448,10 @@ struct TomoStage: View {
                 effects(head: head, size: size, width: w, height: h)
 
                 // In front of everything (they're nearer the player), under
-                // the swoosh. Poop stays in the room when it goes outside.
-                if !outdoors {
-                    poopLayer(width: w, height: h)
+                // the swoosh. The room and the grass each have their own.
+                poopLayer(width: w, height: h)
+                if brain.phase == .alive, brain.poop(outdoors: !outdoors) > 0 {
+                    otherRoomSmell(width: w, height: h)
                 }
 
                 momentOverlay(width: w, height: h)
@@ -456,6 +461,9 @@ struct TomoStage: View {
                         Spacer()
                         Text(caption)
                             .font(.tomo(.footnote))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(.thinMaterial, in: Capsule())
                             .padding(.bottom, 8)
@@ -537,6 +545,14 @@ struct TomoStage: View {
                 if Int(now.timeIntervalSinceReferenceDate * 4) % 2 == 0 { l.y = -size * 0.1 }
                 return l
             }
+            if let at = game.cheerAt {
+                // A round copied right: two jumps for joy (the same steps as
+                // when it's tapped), a break before the next sequence.
+                l.pose = .happy
+                let e = now.timeIntervalSince(at).truncatingRemainder(dividingBy: 0.5)
+                l.y = e < 0.1 ? -size * 0.08 : e < 0.22 ? -size * 0.13 : e < 0.34 ? -size * 0.06 : 0
+                return l
+            }
             switch game.step {
             case .result(let score, _) where score == TomoRules.gameRounds:
                 // A perfect game: happy hops to celebrate.
@@ -558,10 +574,11 @@ struct TomoStage: View {
             return l
         }
         if case .poke = m.kind {
-            // Right where it stands: up, half way, landed, in steps.
+            // Right where it stands, happy: a jump in steps (up, higher,
+            // half way, landed), while hearts float up.
             l.pose = .happy
             l.frame = 1
-            l.y -= e < 0.15 ? size * 0.08 : e < 0.3 ? size * 0.035 : 0
+            l.y -= e < 0.1 ? size * 0.08 : e < 0.22 ? size * 0.13 : e < 0.34 ? size * 0.06 : 0
             return l
         }
         // Moments happen center stage, facing the player.
@@ -688,24 +705,53 @@ struct TomoStage: View {
     // MARK: Props and effects
 
     private func poopLayer(width w: CGFloat, height h: CGFloat, behindOnly: Bool = false) -> some View {
-        var count = brain.poop
+        var piles = brain.piles(outdoors: outdoors)
         var grabX: CGFloat?
         var flight: Double?
+        var newest = 0
         if let m = moment {
             switch m.kind {
-            case .clean(let n):
-                count = n
+            case .clean(let p):
+                piles = p
                 grabX = Self.swooshX(progress: m.progress(at: now), width: w, height: h)
-            case .poop: flight = m.elapsed(at: now)
+            case .poop(let spot):
+                flight = m.elapsed(at: now)
+                newest = spot
             default: break
             }
         }
+        let flying = flings.filter { $0.outdoors == outdoors }.map {
+            PoopPile.Fling(spot: $0.spot, big: $0.big, elapsed: now.timeIntervalSince($0.start))
+        }
         // Its bottom, where the tomomix stands center stage (size = h * 0.86).
         let size = h * 0.86
-        return PoopPile(count: count, flight: flight,
+        return PoopPile(piles: piles, newest: newest, flight: flight,
                         launch: CGPoint(x: w / 2 + size * 0.05, y: h - size * 0.38),
                         behindOnly: behindOnly, now: now, side: h * 0.52,
-                        width: w, height: h, grabX: grabX)
+                        width: w, height: h, grabX: grabX, flings: flying)
+    }
+
+    /// Poop in the other room: its smell lines drift in from the left edge
+    /// of the screen, rise and fade, over and over (a second stream with
+    /// more than 4 poops there).
+    private func otherRoomSmell(width w: CGFloat, height h: CGFloat) -> some View {
+        let n = brain.poop(outdoors: !outdoors)
+        let screen = w / 0.8
+        let side = h * 0.52
+        let t = now.timeIntervalSinceReferenceDate
+        let cycle = 3.2
+        return ZStack {
+            ForEach(0..<(n > 4 ? 2 : 1), id: \.self) { s in
+                let u = (t / cycle + Double(s) * 0.5).truncatingRemainder(dividingBy: 1)
+                let fade = u < 0.25 ? u / 0.25 : max(0, (1 - u) / 0.75)
+                PoopPile.smell(big: false, index: s, at: t)
+                    .frame(width: side, height: side)
+                    .opacity(fade)
+                    .position(x: -0.1134 * screen + side * CGFloat(0.1 + 0.45 * u),
+                              y: h * CGFloat(0.5 - 0.15 * u + 0.16 * Double(s)))
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     /// The cleaning swoosh's center across the stage at `progress` (0-1):
@@ -929,7 +975,7 @@ struct TomoStage: View {
         let e = m.elapsed(at: now)
         let p = m.progress(at: now)
         switch m.kind {
-        case .happy:
+        case .happy, .poke:
             hearts(progress: p, head: head, size: size)
         case .medicine(let cured):
             TomoFrog(elapsed: e, face: faceLeft(head, size: size), stageWidth: w, petSize: size, outdoors: outdoors)
@@ -1148,6 +1194,9 @@ struct TomoRoom: View {
     /// Out on the grass (`tomo-outdoors`) instead of in the room. Same
     /// sky behind it, just much more of it.
     var outdoors = false
+    /// How far the sky behind has faded to the starry night (0…1): the
+    /// dusk before the view tilts up for a new star.
+    var nightFade: Double = 0
     @Environment(\.tomoPaper) private var paper
 
     enum TimeOfDay: String { case morning, day, evening, night }
@@ -1167,6 +1216,9 @@ struct TomoRoom: View {
             // The window shows the real time of day even with the light off
             // (the room itself is dimmed instead).
             TomoSky(simNow: simNow, lightsOn: true)
+            if nightFade > 0 {
+                NightSky(now: simNow).opacity(nightFade)
+            }
             let name = outdoors ? "tomo-outdoors" : "tomo-room"
             if paper, TomoPaperScenery.has(name) {
                 // Paper Cut: its layers (no white veil), each with its own shadow.
@@ -1239,7 +1291,10 @@ struct TomoSky: View {
 /// left-right about once a second, each on its own beat. While the swoosh
 /// passes (`grabX`), each poop sticks to it and rides it off the screen.
 struct PoopPile: View {
-    let count: Int
+    /// What's on each spot, right to left: 0 none, 1 small, 2 big.
+    let piles: [Int]
+    /// The spot the newest one lands on, while `flight` runs.
+    var newest = 0
     /// Seconds into the newest one's launch (nil when it's just sitting there).
     var flight: Double? = nil
     /// Where it shoots out from: behind the tomomix, in this view's points.
@@ -1257,6 +1312,14 @@ struct PoopPile: View {
     var width: CGFloat = 0
     var height: CGFloat = 0
     var grabX: CGFloat? = nil
+    /// Piles tapped away, still flying off the screen.
+    var flings: [Fling] = []
+
+    struct Fling {
+        let spot: Int
+        let big: Bool
+        let elapsed: TimeInterval
+    }
 
     /// Where each poop's body sits, as fractions of the whole game screen
     /// (from the mockup, made exactly symmetric about the middle), in the
@@ -1268,12 +1331,27 @@ struct PoopPile: View {
         CGPoint(x: 0.5 - 0.404, y: 0.731),
     ]
 
-    /// Big or small for each spot, right to left, with `n` poops.
-    /// Big ones replace small ones in the same order they came: right first.
-    static func pieces(_ n: Int) -> [Bool] {
-        let big = max(0, n - 4)
-        let small = min(n, 4) - big
-        return (0..<big).map { _ in true } + (0..<max(0, small)).map { _ in false }
+    /// The middle of the poop's body on spot `i`, in points of the whole
+    /// game screen (`screen` is its side). The stage is 64% of it high and
+    /// one drawing's square is 52% of that.
+    static func bodyCenter(_ i: Int, big: Bool, screen: CGFloat) -> CGPoint {
+        let spot = spots[i % spots.count]
+        let side = screen * 0.64 * 0.52
+        // The body's middle is lower than the drawing's middle.
+        return CGPoint(x: spot.x * screen, y: spot.y * screen - side * (big ? 0.18 : 0.23))
+    }
+
+    /// The pile a tap at `point` (game screen points) lands on, if any:
+    /// the nearest one within reach of its body.
+    static func pile(at point: CGPoint, piles: [Int], screen: CGFloat) -> Int? {
+        let side = screen * 0.64 * 0.52
+        var best: (spot: Int, distance: CGFloat)?
+        for (i, n) in piles.enumerated() where n > 0 {
+            let c = bodyCenter(i, big: n > 1, screen: screen)
+            let d = hypot(point.x - c.x, point.y - c.y)
+            if d <= side * (n > 1 ? 0.34 : 0.28), d < (best?.distance ?? .infinity) { best = (i, d) }
+        }
+        return best?.spot
     }
 
     var body: some View {
@@ -1281,44 +1359,51 @@ struct PoopPile: View {
         // 80% of its width, starting 11.3% in; 64% of its height, 13.2% down.
         let screen = width / 0.8
         func spotCenter(_ i: Int, big: Bool) -> CGPoint {
-            let spot = Self.spots[i % Self.spots.count]
-            // The body's middle is lower than the drawing's middle.
-            let bodyDrop = side * (big ? 0.18 : 0.23)
-            return CGPoint(x: (spot.x - 0.1134) * screen, y: (spot.y - 0.1316) * screen - bodyDrop)
+            let c = Self.bodyCenter(i, big: big, screen: screen)
+            return CGPoint(x: c.x - 0.1134 * screen, y: c.y - 0.1316 * screen)
         }
         let e = flight ?? Self.flightDuration
-        // Nothing to launch with no poops (e.g. right after switching Tamas).
-        let flying = e < Self.flightDuration && count > 0
+        let landed = piles.indices.contains(newest) ? piles[newest] : 0
+        let flying = e < Self.flightDuration && landed > 0
         let early = e < Self.wallHit
-        // From the 5th on, a small one lands on top of a small one and
-        // they turn into a big one once it has settled.
-        let merging = flying && count > 4
+        // On a small one, it lands on top of it and they turn into a big
+        // one once it has settled.
+        let merging = flying && landed > 1
         let merged = merging && e >= Self.settled
-        let shown = merging && !merged ? count - 1 : count
-        let pieces = Self.pieces(shown)
-        // Never below 0: with no poops there's no newest one.
-        let newestIndex = max(0, count > 4 ? count - 5 : pieces.count - 1)
-        // What the flying one is, and where it lands.
-        let flyerBig = !merging && (pieces.indices.contains(newestIndex) ? pieces[newestIndex] : false)
+        // The flying one is always small; where it lands.
         let landing: CGPoint = {
-            let c = spotCenter(newestIndex, big: flyerBig)
+            let c = spotCenter(newest, big: false)
             return merging ? CGPoint(x: c.x, y: c.y - side * 0.17) : c
         }()
         return ZStack {
             if !behindOnly {
-                ForEach(pieces.indices, id: \.self) { i in
-                    let c = spotCenter(i, big: pieces[i])
-                    if i == newestIndex, flying, !merging {
-                        EmptyView()                    // it's the one flying in
-                    } else if i == newestIndex, merged {
+                ForEach(piles.indices, id: \.self) { i in
+                    let big = piles[i] > 1
+                    let c = spotCenter(i, big: big)
+                    if piles[i] == 0 || (i == newest && flying && !merging) {
+                        EmptyView()                    // nothing there, or it's the one flying in
+                    } else if i == newest, merging, !merged {
+                        piece(big: false, index: i).position(spotCenter(i, big: false))
+                    } else if i == newest, merged {
                         // Boing: the two become one big one.
                         let u = (e - Self.settled) / (Self.flightDuration - Self.settled)
                         piece(big: true, index: i)
                             .scaleEffect(1 + 0.3 * CGFloat(1 - u), anchor: .bottom)
                             .position(c)
                     } else {
-                        piece(big: pieces[i], index: i)
+                        piece(big: big, index: i)
                             .position(x: max(c.x, grabX ?? -.infinity), y: c.y)
+                    }
+                }
+                ForEach(flings.indices, id: \.self) { k in
+                    let f = flings[k]
+                    if f.elapsed < Self.flingDuration {
+                        let pose = Self.flingPose(at: f.elapsed, from: spotCenter(f.spot, big: f.big),
+                                                  screen: screen, height: height)
+                        piece(big: f.big, index: f.spot)
+                            .scaleEffect(x: pose.sx, y: pose.sy, anchor: .bottom)
+                            .rotationEffect(.degrees(pose.spin))
+                            .position(pose.at)
                     }
                 }
             }
@@ -1326,7 +1411,7 @@ struct PoopPile: View {
                 // The right edge of the game screen, less half a body.
                 let wall = (0.985 - 0.1134) * screen - side * 0.3
                 let f = Self.flightPose(at: e, from: launch, wall: wall, to: landing, height: height)
-                piece(big: flyerBig, index: newestIndex)
+                piece(big: false, index: newest)
                     .scaleEffect(x: f.sx, y: f.sy, anchor: f.anchor)
                     .rotationEffect(.degrees(f.spin))
                     .scaleEffect(f.grow)
@@ -1334,6 +1419,24 @@ struct PoopPile: View {
             }
         }
         .frame(width: width, height: height)
+    }
+
+    /// A tapped pile: squashes, then is flicked up and off the nearer side
+    /// of the screen, spinning.
+    static let flingDuration: TimeInterval = 0.7
+
+    /// The flung pile at `e` seconds, from `c` (stage points).
+    static func flingPose(at e: Double, from c: CGPoint, screen: CGFloat, height h: CGFloat)
+        -> (at: CGPoint, sx: CGFloat, sy: CGFloat, spin: Double) {
+        let squash = 0.08
+        if e < squash { return (c, 1.25, 0.75, 0) }
+        let u = (e - squash) / (flingDuration - squash)
+        // Off the nearer edge of the game screen (stage points), plus a body.
+        let right = c.x > (0.5 - 0.1134) * screen
+        let target = right ? (1 - 0.1134) * screen + screen * 0.2 : -0.1134 * screen - screen * 0.2
+        let x = c.x + (target - c.x) * CGFloat(u)
+        let y = c.y - h * 0.7 * CGFloat(u) + h * 0.4 * CGFloat(u * u)
+        return (CGPoint(x: x, y: y), 1, 1, (right ? 1 : -1) * 600 * u)
     }
 
     /// When the flying one has stopped bouncing.
@@ -1384,23 +1487,30 @@ struct PoopPile: View {
     private func piece(big: Bool, index: Int) -> some View {
         let name = big ? "tomo-poop-big" : "tomo-poop-small"
         if let art = TomoArt.item(name) {
-            let t = now.timeIntervalSinceReferenceDate
             ZStack {
                 // Paper Cut on the poop only: the smell lines stay plain ink.
                 Image(art).resizable().scaledToFit()
                     .modifier(TomoPaperCut(edge: side * 0.02))
-                ForEach(1...3, id: \.self) { wave in
-                    // About once a second, out of step with its neighbours.
-                    let flipped = Int(floor(t * 1.1 + Double(wave) * 0.37 + Double(index) * 0.5)) % 2 == 1
-                    if let w = TomoArt.item("\(name)-wave-\(wave)\(flipped ? "-flip" : "")") {
-                        Image(w).resizable().scaledToFit()
-                    }
-                }
+                Self.smell(big: big, index: index, at: now.timeIntervalSinceReferenceDate)
             }
             .frame(width: side, height: side)
         } else {
             let d: CGFloat = big ? 20 : 12
             Circle().fill(.brown).frame(width: d, height: d)
+        }
+    }
+
+    /// A poop's smell lines, on the same square as its drawing. Each flips
+    /// left-right about once a second, out of step with its neighbours.
+    static func smell(big: Bool, index: Int, at t: TimeInterval) -> some View {
+        let name = big ? "tomo-poop-big" : "tomo-poop-small"
+        return ZStack {
+            ForEach(1...3, id: \.self) { wave in
+                let flipped = Int(floor(t * 1.1 + Double(wave) * 0.37 + Double(index) * 0.5)) % 2 == 1
+                if let w = TomoArt.item("\(name)-wave-\(wave)\(flipped ? "-flip" : "")") {
+                    Image(w).resizable().scaledToFit()
+                }
+            }
         }
     }
 }
@@ -1561,6 +1671,44 @@ struct TomoBirthScene: View {
     static let partingJoy: ClosedRange<TimeInterval> = 1.2...3.6
     static let partingGone: TimeInterval = 6.0
 
+    /// The tilt up to the sky (fractions of `skyPanSeconds`): the yard's
+    /// sky has turned to night by `panFadeEnd`; the view starts rising at
+    /// `panTiltStart`, slowly, so the two overlap without a jolt.
+    static let panFadeEnd = 0.35
+    static let panTiltStart = 0.2
+
+    /// 0…1 eased in and out (smootherstep), clamped.
+    static func smooth(_ x: Double) -> Double {
+        let t = min(1, max(0, x))
+        return t * t * t * (t * (t * 6 - 15) + 10)
+    }
+
+    @Environment(\.tomoRetro) private var retro
+
+    /// "Catch a shooting star", low on the sky. Fades in once the view
+    /// has reached the sky.
+    static func catchText(now: Date, panStart: Date?, width w: CGFloat, height h: CGFloat) -> some View {
+        let shown = panStart.map {
+            smooth((now.timeIntervalSince($0) - TomomixViewModel.skyPanSeconds) / 0.6)
+        } ?? 1
+        return Text("Catch a shooting star")
+            .font(.tomo(.footnote))
+            .foregroundStyle(.white.opacity((0.55 + 0.2 * sin(now.timeIntervalSinceReferenceDate * 1.5)) * shown))
+            .position(x: w / 2, y: h * 0.88)
+    }
+
+    /// The scene's words alone, for Retro Screen to draw sharp above its
+    /// big pixels: shown exactly when the scene itself would show them.
+    @ViewBuilder
+    static func words(now: Date, waiting: Bool, caught: CGPoint?, panStart: Date?) -> some View {
+        let panning = panStart.map { now.timeIntervalSince($0) / TomomixViewModel.skyPanSeconds < 1 } ?? false
+        if waiting, caught == nil, !panning {
+            GeometryReader { geo in
+                catchText(now: now, panStart: panStart, width: geo.size.width, height: geo.size.height)
+            }
+        }
+    }
+
     /// A caught star glides up here and waits, above the name card.
     static let hover = CGPoint(x: 0.5, y: 0.17)
 
@@ -1588,11 +1736,14 @@ struct TomoBirthScene: View {
             ZStack {
                 NightSky(now: now)
                 if let pan, pan < 1, waiting, caught == nil {
-                    // The view tilts up from the grass to the night sky:
-                    // the yard slides down, the sky comes in from above.
-                    let e = pan < 0.5 ? 2 * pan * pan : 1 - pow(-2 * pan + 2, 2) / 2
+                    // First the sky over the yard fades to the starry night,
+                    // then the view tilts smoothly up from the grass to it:
+                    // the yard slides down, more night comes in from above,
+                    // with no seam between the two skies.
+                    let fade = Self.smooth(pan / Self.panFadeEnd)
+                    let e = Self.smooth((pan - Self.panTiltStart) / (1 - Self.panTiltStart))
                     ZStack {
-                        TomoRoom(simNow: simNow, lightsOn: true, asleep: false, outdoors: true)
+                        TomoRoom(simNow: simNow, lightsOn: true, asleep: false, outdoors: true, nightFade: fade)
                         if let parting {
                             partingAdult(parting, pose: .look, x: 0.5, hop: 0, width: w, height: h)
                         }
@@ -1618,10 +1769,8 @@ struct TomoBirthScene: View {
                             star(trail: false, size: 22)
                                 .position(x: s.point.x * w, y: s.point.y * h)
                         }
-                        Text("Catch a shooting star")
-                            .font(.tomo(.footnote))
-                            .foregroundStyle(.white.opacity(0.55 + 0.2 * sin(now.timeIntervalSinceReferenceDate * 1.5)))
-                            .position(x: w / 2, y: h * 0.88)
+                        // Retro Screen draws it on top instead, sharp (words(…)).
+                        if !retro { Self.catchText(now: now, panStart: panStart, width: w, height: h) }
                     }
                 } else if let m = intro {
                     let e = m.elapsed(at: now)
@@ -1843,6 +1992,44 @@ struct TomoEndingScene: View {
     /// 0-1 while the transition plays; nil once it has settled.
     let transition: Double?
 
+    @Environment(\.tomoRetro) private var retro
+
+    /// Its name, its age and the tap hint, alone: drawn by the scene, or
+    /// by Retro Screen on top of its big pixels so they stay sharp.
+    @ViewBuilder
+    static func words(name: String, ageYears: Int, now: Date, hintUntil: Date?, transition: Double?, size: CGSize) -> some View {
+        let h = size.height
+        let shown = max(0, ((transition ?? 1) - 0.5) * 2)
+        ZStack {
+            // The name just below the top row of icons, the age just above
+            // the bottom row (each row is the top/bottom 16% of the screen).
+            if !name.isEmpty {
+                Text(name)
+                    .font(.tomo(.largeTitle))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, 16)
+                    .position(x: size.width / 2, y: h * 0.23)
+                    .opacity(shown)
+            }
+            Text(ageYears == 1 ? "1 year old" : "\(ageYears) years old")
+                .font(.tomo(.headline))
+                .foregroundStyle(.white.opacity(0.75))
+                .position(x: size.width / 2, y: h * 0.79)
+                .opacity(shown)
+            // Above the age, after a first tap; fades out at the end of its 2 s.
+            if let until = hintUntil, now < until {
+                Text("tap again to shoot a new star")
+                    .font(.tomo(.footnote))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .position(x: size.width / 2, y: h * 0.72)
+                    .opacity(min(1, until.timeIntervalSince(now) / 0.5))
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
@@ -1886,30 +2073,10 @@ struct TomoEndingScene: View {
                 .offset(y: bob)
                 .position(x: geo.size.width / 2, y: h / 2)
                 .opacity(shown)
-                // The name just below the top row of icons, the age just above
-                // the bottom row (each row is the top/bottom 16% of the screen).
-                if !name.isEmpty {
-                    Text(name)
-                        .font(.tomo(.largeTitle))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .padding(.horizontal, 16)
-                        .position(x: geo.size.width / 2, y: h * 0.23)
-                        .opacity(shown)
-                }
-                Text(ageYears == 1 ? "1 year old" : "\(ageYears) years old")
-                    .font(.tomo(.headline))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .position(x: geo.size.width / 2, y: h * 0.79)
-                    .opacity(shown)
-                // Above the age, after a first tap; fades out at the end of its 2 s.
-                if let until = hintUntil, now < until {
-                    Text("tap again to shoot a new star")
-                        .font(.tomo(.footnote))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .position(x: geo.size.width / 2, y: h * 0.72)
-                        .opacity(min(1, until.timeIntervalSince(now) / 0.5))
+                // Retro Screen draws them on top instead, sharp (words(…)).
+                if !retro {
+                    Self.words(name: name, ageYears: ageYears, now: now, hintUntil: hintUntil,
+                               transition: transition, size: geo.size)
                 }
             }
         }

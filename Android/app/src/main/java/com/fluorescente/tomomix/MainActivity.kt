@@ -37,38 +37,66 @@ import com.fluorescente.tomomix.ui.ImportStep
 import com.fluorescente.tomomix.ui.Importer
 import com.fluorescente.tomomix.ui.GalleryScreen
 import com.fluorescente.tomomix.ui.LinkSheet
+import com.fluorescente.tomomix.ui.Premium
+import com.fluorescente.tomomix.ui.PremiumDialog
 import com.fluorescente.tomomix.ui.RecordSheet
 import com.fluorescente.tomomix.ui.SettingsScreen
+import com.fluorescente.tomomix.ui.ControllerScreen
+import com.fluorescente.tomomix.ui.LayoutCheckDialog
+import androidx.compose.runtime.collectAsState
 import com.fluorescente.tomomix.ui.TomomixTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    companion object { const val EXTRA_DEVICE = "device" }
+    companion object {
+        const val EXTRA_DEVICE = "device"
+        private const val STATE_SHOW_PREMIUM = "showPremium"
+    }
+
+    private var showPremium by mutableStateOf(false)
+
+    private fun openPremium() {
+        showPremium = true
+    }
 
     // Game controllers play the Tama on screen (see GamepadInput). Taken
     // here, before Compose, so the D-pad doesn't move focus around instead.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        GamepadInput.onKey(event) || super.dispatchKeyEvent(event)
+        GamepadInput.onKey(event, ::openPremium) || super.dispatchKeyEvent(event)
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        GamepadInput.onMotion(event) || super.dispatchGenericMotionEvent(event)
+        GamepadInput.onMotion(event, ::openPremium) || super.dispatchGenericMotionEvent(event)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        showPremium = savedInstanceState?.getBoolean(STATE_SHOW_PREMIUM) == true
         Gallery.load()
-        intent?.getStringExtra(EXTRA_DEVICE)?.let { Gallery.select(it) }
+        GamepadInput.init(this)
+        // Not after a rotation: the tap was already handled.
+        if (savedInstanceState == null) openTappedDevice(intent)
         // Only the page on screen runs, and only while the app is in front.
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                leftByUser = false
                 Gallery.setForeground(true)
                 com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
+                com.fluorescente.tomomix.widget.WidgetTicker.stop(this@MainActivity)
             }
+            override fun onResume(owner: LifecycleOwner) { Premium.refreshOwnership() }
+
             override fun onStop(owner: LifecycleOwner) {
                 GamepadInput.releaseAll()
                 Gallery.setForeground(false)
                 com.fluorescente.tomomix.core.ReminderWorker.scheduleIfEnabled(this@MainActivity)
+                // The widget's neglect timer starts now (iOS recordAppClosed).
+                com.fluorescente.tomomix.data.Settings.appClosedAt = System.currentTimeMillis()
+                com.fluorescente.tomomix.widget.TamaWidget.refresh()
+                com.fluorescente.tomomix.widget.WidgetTicker.schedule(this@MainActivity)
+                // A new app icon waits for this: switching the icon the app was
+                // opened from closes the app, so only once they've gone Home.
+                if (leftByUser && !isChangingConfigurations) com.fluorescente.tomomix.core.AppIcons.applyPending(this@MainActivity)
             }
         })
 
@@ -91,43 +119,91 @@ class MainActivity : ComponentActivity() {
                 }
                 val openPicker = { picker.launch(arrayOf("*/*")) }
 
-                BackHandler(screen != "gallery") { screen = "gallery" }
+                // Controllers play only on the gallery; elsewhere they move around the app.
+                GamepadInput.playing = screen == "gallery" && importStep == null && linkFor == null && recordFor == null && !showPremium
+                BackHandler(screen == "controller") { screen = "settings" }
+                BackHandler(screen == "settings") { screen = "gallery" }
                 AnimatedContent(
                     screen,
                     transitionSpec = {
-                        if (targetState == "settings") (slideInHorizontally(tween(320)) { it } + fadeIn()) togetherWith fadeOut(tween(200))
+                        if (targetState == "settings" && initialState == "gallery" || targetState == "controller") (slideInHorizontally(tween(320)) { it } + fadeIn()) togetherWith fadeOut(tween(200))
                         else fadeIn(tween(200)) togetherWith (slideOutHorizontally(tween(320)) { it } + fadeOut())
                     },
                     label = "nav",
                 ) { s ->
                     when (s) {
-                        "settings" -> SettingsScreen(onBack = { screen = "gallery" }, onImport = openPicker)
+                        "settings" -> SettingsScreen(
+                            onBack = { screen = "gallery" },
+                            onPremium = ::openPremium,
+                            onController = { screen = "controller" },
+                        )
+                        "controller" -> ControllerScreen(onBack = { screen = "settings" })
                         else -> GalleryScreen(
                             onSettings = { screen = "settings" },
                             onImport = openPicker,
                             onAddTomomix = { Gallery.addTomomix(); askNotifications() },
                             onLink = { linkFor = Gallery.current() },
                             onRecord = { recordFor = it },
+                            onPremium = ::openPremium,
                         )
                     }
                 }
-                ImportDialogs(
-                    importStep,
-                    onPick = { d, rom -> importStep = Importer.confirmOrBlock(rom, d) },
-                    onInstall = { d, rom ->
-                        importStep = null
-                        scope.launch { Importer.install(rom, d); Gallery.deviceImported(d); askNotifications() }
-                    },
-                    onDismiss = { importStep = null },
-                )
+                val blockedImport = importStep as? ImportStep.Blocked
+                val importNeedsPremium = blockedImport != null && !Premium.isPremium
+                if (showPremium || importNeedsPremium) {
+                    PremiumDialog(this@MainActivity) {
+                        showPremium = false
+                        if (importNeedsPremium) importStep = null
+                    }
+                } else {
+                    ImportDialogs(
+                        importStep,
+                        onPick = { d, rom -> importStep = Importer.confirmOrBlock(rom, d) },
+                        onAddAnother = { d, rom -> importStep = Importer.addAnother(rom, d) },
+                        onInstall = { d, rom ->
+                            importStep = null
+                            scope.launch { Gallery.stopForReplace(d); Importer.install(rom, d); Gallery.deviceImported(d); askNotifications() }
+                        },
+                        onDismiss = { importStep = null },
+                    )
+                }
+                // First press on built-in handheld controls: one-press face layout check.
+                val checkId by GamepadInput.layoutCheck.collectAsState()
+                GamepadInput.device(checkId)?.let { d ->
+                    LayoutCheckDialog(d, firstTime = true) { GamepadInput.dismissLayoutCheck() }
+                }
                 linkFor?.let { LinkSheet(it) { linkFor = null } }
                 recordFor?.let { RecordSheet(it) { recordFor = null } }
             }
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SHOW_PREMIUM, showPremium)
+    }
+
+    /** Home or Recents, not a picker or the paywall this app opened itself. */
+    private var leftByUser = false
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        leftByUser = true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_DEVICE)?.let { Gallery.select(it) }
+        setIntent(intent)
+        openTappedDevice(intent)
+    }
+
+    /**
+     * A tapped widget or notification names one Tama (by its own id, not
+     * its model): show that page. Taken once, so turning the phone or the
+     * app coming back later doesn't jump back to it.
+     */
+    private fun openTappedDevice(intent: Intent?) {
+        val id = intent?.getStringExtra(EXTRA_DEVICE) ?: return
+        intent.removeExtra(EXTRA_DEVICE)
+        if (Gallery.owned.value.any { it.id == id }) Gallery.select(id)
     }
 }

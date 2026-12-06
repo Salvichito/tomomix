@@ -64,7 +64,7 @@ struct TamaPageView: View {
     }
 
     private var pageContent: some View {
-        VStack(spacing: 16) {
+        PlayPageStack {
             ZStack {
                 screen
                     .overlay(alignment: .topTrailing) {
@@ -94,8 +94,8 @@ struct TamaPageView: View {
             .contentShape(Rectangle())
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { _ in beginPress() }
-                    .onEnded { _ in endPress() }
+                    .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
+                    .onEnded { endPress(tap: $0.isTapLike) }
             )
             // Floats above the LCD's own frame (overlay, not layout) so it
             // never shifts the title/ButtonPad position while visible.
@@ -114,7 +114,7 @@ struct TamaPageView: View {
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.translatedText)
-
+        } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
             if let peerName = viewModel.linkPeerName {
@@ -168,7 +168,7 @@ struct TamaPageView: View {
     /// surfaced the paywall instead (free tier) isn't a tap either, so it
     /// skips the pause toggle too. Otherwise it was a plain tap — toggle
     /// pause, same as before this gesture existed.
-    private func endPress() {
+    private func endPress(tap: Bool) {
         let wasFastForwarding = viewModel.isFastForwarding
         let wasHeldForPaywall = heldForPaywall
         heldForPaywall = false
@@ -176,7 +176,7 @@ struct TamaPageView: View {
         holdTask = nil
         if wasFastForwarding {
             viewModel.endFastForward()
-        } else if !wasHeldForPaywall {
+        } else if !wasHeldForPaywall && tap {
             viewModel.togglePause()
         }
     }
@@ -206,6 +206,16 @@ private struct LiveLCD: View {
         } else {
             framed
         }
+    }
+}
+
+extension DragGesture.Value {
+    /// True while the finger has stayed put (under 10 pt from where it
+    /// went down). Every page's screen uses it so a swipe that starts on
+    /// the screen pages to the next Tama instead of pausing, and only a
+    /// real tap pauses.
+    var isTapLike: Bool {
+        hypot(translation.width, translation.height) <= 10
     }
 }
 

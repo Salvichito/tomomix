@@ -16,6 +16,22 @@ final class TomomixViewModel {
     /// grown-up only) and the album. `selectable` is A's order.
     enum Icon: Int, CaseIterable {
         case food, light, game, medicine, clean, status, discipline, attention, star, album
+
+        /// What a hint calls it.
+        var hintName: String {
+            switch self {
+            case .food: "Food"
+            case .light: "Light"
+            case .game: "Play"
+            case .medicine: "Medicine"
+            case .clean: "Clean up"
+            case .status: "How it's doing"
+            case .discipline: "Scold"
+            case .attention: "Needs you"
+            case .star: "New star"
+            case .album: "Album"
+            }
+        }
         static let selectable: [Icon] = [.food, .light, .game, .medicine, .star, .clean, .status, .discipline, .album]
     }
 
@@ -45,7 +61,13 @@ final class TomomixViewModel {
         var lit: Bool?
         /// The opening: a little tune while it hops for joy, before round 1.
         var intro = false
+        /// A round copied right: it jumps for joy from then, a clear break
+        /// before the next, longer sequence starts.
+        var cheerAt: Date?
     }
+
+    /// How long the jump for joy between rounds lasts.
+    static let cheerSeconds: TimeInterval = 1.0
 
     private(set) var brain: TomoBrain
     private(set) var screen: Screen = .main
@@ -62,7 +84,18 @@ final class TomomixViewModel {
     private(set) var waitingForStar: Bool
     /// Outside on the grass instead of in the room. B (with no icon
     /// highlighted) goes in and out; it always sleeps inside.
-    private(set) var outdoors: Bool
+    /// Its poop lands where it is, so the brain is told whenever this changes.
+    private(set) var outdoors: Bool {
+        didSet { brain.setOutdoors(outdoors) }
+    }
+    /// Poop piles flung off by a tap, still flying (the scene draws them).
+    private(set) var flings: [PoopFling] = []
+    struct PoopFling {
+        let spot: Int
+        let big: Bool
+        let start: Date
+        let outdoors: Bool
+    }
     /// Where the caught star hangs (fractions of the screen) while the
     /// player types their name; it falls from there.
     private(set) var caughtStar: CGPoint?
@@ -77,7 +110,7 @@ final class TomomixViewModel {
     private(set) var parting: TomoCharacter?
     /// When the view tilted up from the grass to the sky for a new star.
     private(set) var skyPanAt: Date?
-    static let skyPanSeconds: TimeInterval = 1.4
+    static let skyPanSeconds: TimeInterval = 2.8
     /// The album's tomomixis, read when it opens.
     private(set) var albumEntries: [TomomixAlbum.Entry] = []
     /// The last growing-up (its `brain.evolvedAt`) already shown or let
@@ -197,11 +230,8 @@ final class TomomixViewModel {
         caughtStar = point
         caughtAt = Date()
         beep(.fanfare)
-        if Self.playerName == nil {
-            prompt = .playerName      // the star waits while they type
-        } else {
-            launchStar()
-        }
+        // Tomomix never asks the player's own name: the star flies straight down.
+        launchStar()
     }
 
     func answerPlayerName(_ name: String?) {
@@ -215,6 +245,8 @@ final class TomomixViewModel {
         guard prompt == .petName else { return }
         petName = Self.clean(name)
         prompt = nil
+        // A first tomomix, with Hints on: a short welcome on how to care for it.
+        if hints, !UserDefaults.standard.bool(forKey: Self.welcomeTipKey) { welcomePage = 0 }
         save()
     }
 
@@ -257,14 +289,71 @@ final class TomomixViewModel {
         save()
     }
 
-    /// A tap on the tomomix itself: a little surprised hop, only when it's
-    /// fine (not asleep, sick, calling, misbehaving or about to need
-    /// something). Returns false when the tap should do the usual thing.
+    /// A panel covers the middle of the screen (a menu, status, the album,
+    /// a question or the welcome): captions and hints wait until it closes,
+    /// since both at once can't be read.
+    var panelUp: Bool {
+        if prompt != nil || welcomePage != nil { return true }
+        switch screen {
+        case .main, .game: return false
+        default: return true
+        }
+    }
+
+    /// Under "Catch a new star?": what saying yes does.
+    var newStarText: String { "\(who) will go off happily, and a new baby arrives" }
+
+    /// A tap on the tomomix itself: a happy hop with hearts, whenever it's
+    /// awake and not sick. Every `TomoRules.petsPerHeart` taps fill a heart
+    /// of happiness. Tapping again while it's still hopping counts too.
+    /// Returns false when the tap should do the usual thing.
     func tapPet() -> Bool {
-        guard !paused, brain.phase == .alive, prompt == nil, screen == .main,
-              activeMoment(at: Date()) == nil, caption == nil, isContent else { return false }
+        guard !paused, brain.phase == .alive, brain.canCare, prompt == nil, screen == .main,
+              !brain.asleep, !brain.sick else { return false }
+        if let m = activeMoment(at: Date()) {
+            guard case .poke = m.kind else { return false }
+        }
+        lastInput = Date()
+        let heart = brain.pet()
         play(.poke)
+        if heart {
+            beep(.happy)
+            let level = brain.happiness
+            hint("\(who) is happy  " + String(repeating: "♥", count: level)
+                 + String(repeating: "♡", count: TomoRules.maxLevel - level), seconds: 3)
+            save()
+        } else {
+            beep(.click)
+        }
+        return true
+    }
+
+    /// A tap on a poop pile (`spot`, see `PoopPile.spots`) in the room on
+    /// screen: it flies off, one pile at a time. Returns false when the
+    /// tap should do the usual thing (asleep, or nothing there).
+    func tapPoop(_ spot: Int) -> Bool {
+        guard !paused, brain.phase == .alive, prompt == nil, screen == .main else { return false }
+        if let m = activeMoment(at: Date()) {
+            switch m.kind {
+            case .clean, .poop: return false              // the sweep or a new one landing
+            default: break
+            }
+        }
+        let n = brain.cleanPile(spot, outdoors: outdoors)
+        guard n > 0 else { return false }
+        let now = Date()
+        lastInput = now
+        flings.removeAll { now.timeIntervalSince($0.start) > PoopPile.flingDuration }
+        flings.append(PoopFling(spot: spot, big: n > 1, start: now, outdoors: outdoors))
         beep(.click)
+        if hints { UserDefaults.standard.set(true, forKey: Self.poopTipKey) }
+        // The last one: it hops for joy, as after the sweep.
+        if brain.poop(outdoors: outdoors) == 0, activeMoment(at: now) == nil, !brain.asleep {
+            play(.happy)
+            beep(.happy)
+            hint("All clean!")
+        }
+        save()
         return true
     }
 
@@ -400,16 +489,19 @@ final class TomomixViewModel {
                     play(.evolve(from: from, to: to))
                     beep(.fanfare)
                     evolutionShown = brain.evolvedAt
+                    hint(grewUpText(to), seconds: 5)
                 }
-            case .pooped:
-                if live, moment == nil { play(.poop) }
+            case .pooped(let spot):
+                if live, moment == nil { play(.poop(spot: spot)) }
             case .callStarted:
                 // Just born: let the birth tune play out before the first call.
                 guard live else { break }
                 let justBorn = events.contains { if case .born = $0 { true } else { false } }
                 if justBorn { beep(.call, after: 1.6) } else { beep(.call) }
             case .becameOld:
-                say("Getting old")
+                say(hints ? "\(who) is getting old… a new star ★ lets \(whom) leave happy" : "Getting old", seconds: hints ? 5 : 2)
+            case .careMistake:
+                if live { hint("\(who) waited too long… answer calls sooner", seconds: 4) }
             case .departed:
                 archive(farewell: .ending)
                 foodChoiceAfterMoment = nil
@@ -429,6 +521,11 @@ final class TomomixViewModel {
     func press(_ button: InputController.Button) {
         held.insert(button)
         lastInput = Date()
+        if welcomePage != nil {
+            beep(.click)
+            if button == .c { closeWelcome() } else { nextWelcomePage() }
+            return
+        }
         // Waiting for a star: any button catches the one flying by.
         if waitingForStar {
             catchPassingStar()
@@ -478,6 +575,7 @@ final class TomomixViewModel {
             } else {
                 cursor = list[0]
             }
+            if let cursor { hint(cursor.hintName, seconds: 1.5) }
         case .food(let c): screen = .food(choice: 1 - c)
         case .lights(let c): screen = .lights(choice: 1 - c)
         case .status: screen = .main
@@ -492,7 +590,7 @@ final class TomomixViewModel {
         case .main:
             if let cursor { open(cursor) } else { toggleOutdoors() }
         case .food(let c): giveFood(snack: c == 1)
-        case .lights(let c): brain.setLights(on: c == 0); screen = .main; save()
+        case .lights(let c): brain.setLights(on: c == 0); lightsHint(); screen = .main; save()
         case .status: screen = .main
         case .game: gameInput(right: true)
         case .newStar(let c): answerNewStar(yes: c == 0)
@@ -514,7 +612,7 @@ final class TomomixViewModel {
     /// open closes it again; tapping a different one jumps straight there.
     func tapIcon(_ icon: Icon) {
         lastInput = Date()
-        guard !paused, prompt == nil, icon != .attention, brain.canCare else { return }
+        guard !paused, prompt == nil, welcomePage == nil, icon != .attention, brain.canCare else { return }
         foodChoiceAfterMoment = nil
         if let open = openIcon {
             beep(.click)
@@ -528,6 +626,11 @@ final class TomomixViewModel {
             beep(.click)
         }
         cursor = icon
+        let learned = Set(UserDefaults.standard.stringArray(forKey: Self.iconTipKey) ?? [])
+        if hints, !learned.contains(icon.hintName) {
+            UserDefaults.standard.set(Array(learned) + [icon.hintName], forKey: Self.iconTipKey)
+            say(icon.hintName, seconds: 1.5)
+        }
         open(icon)
     }
 
@@ -557,6 +660,7 @@ final class TomomixViewModel {
         guard !paused, case .lights = screen else { return }
         beep(.click)
         brain.setLights(on: on)
+        lightsHint()
         screen = .main
         save()
     }
@@ -574,6 +678,7 @@ final class TomomixViewModel {
     /// the game's sequence.
     func tapScreen() {
         lastInput = Date()
+        if welcomePage != nil { nextWelcomePage(); return }
         if paused {
             togglePause()          // tap to resume, like the other Tamas
             return
@@ -617,11 +722,15 @@ final class TomomixViewModel {
 
     private func open(_ icon: Icon) {
         guard brain.canCare else { return }
-        if brain.asleep, icon != .light, icon != .status, icon != .album { say("Shh… sleeping"); return }   // §2
+        if hints { UserDefaults.standard.set(true, forKey: Self.controlsTipKey) }
+        if brain.asleep, icon != .light, icon != .status, icon != .album { say(sleepingText); return }   // §2
         switch icon {
         case .star:
             guard canCatchNewStar else {
-                say(brain.character.stage == .adult ? "Not right now" : "When it's grown up")
+                if brain.character.stage != .adult { say("When it's grown up") }
+                else if let why = hints ? whyNot : nil { say(why) }
+                else if hints, !brain.lightsOn { say("Turn the light on first") }
+                else { say("Not right now") }
                 return
             }
             // Out to the grass, under the sky, to ask.
@@ -636,14 +745,17 @@ final class TomomixViewModel {
         case .light: screen = .lights(choice: 0)      // always starts on "On", like food
         case .status: screen = .status
         case .game:
-            if brain.canPlay { startGame() } else { play(.refuse) }
+            if brain.canPlay { startGame() } else { play(.refuse); hint(whyNot) }
         case .medicine:
             switch brain.giveMedicine() {
-            case .notSick: play(.refuse)          // "no", like refusing food
+            case .notSick: play(.refuse); hint("\(who) isn't sick")   // "no", like refusing food
             case .needsMore:
                 play(.medicine(cured: false))
+                let left = brain.dosesLeft
+                hint(left == 1 ? "One more dose…" : "\(left) more doses…", seconds: 4)
                 beep(.toot, after: TomoFrog.toot)
             case .cured:
+                hint("\(who) is all better!", seconds: 4)
                 play(.medicine(cured: true))
                 beep(.toot, after: TomoFrog.toot)          // the frog's toot…
                 beep(.magic, after: TomoFrog.toot + 0.5)   // …the cure works…
@@ -652,14 +764,23 @@ final class TomomixViewModel {
         case .clean:
             // The sweep plays even with nothing to clean: it's fun to
             // watch (§10).
-            let poop = brain.poop
-            _ = brain.clean()
-            play(.clean(poop: poop))
+            // Only the room on screen (or the grass): the other one keeps its poop.
+            let piles = brain.piles(outdoors: outdoors)
+            let poop = piles.reduce(0, +)
+            _ = brain.clean(outdoors: outdoors)
+            if poop > 0, hints { UserDefaults.standard.set(true, forKey: Self.poopTipKey) }
+            play(.clean(piles: piles))
             // Cleaned up: once the swoosh has gone, it hops for joy.
-            if poop > 0 { happyAfterMoment = true }
+            if poop > 0 { happyAfterMoment = true; hint("All clean!") }
+            else if brain.poop(outdoors: !outdoors) > 0 { hint(otherPoopText) }
         case .discipline:
-            // Scolded for nothing: sad and confused, no words.
-            if brain.scold() == .scolded { play(.scold); beep(.scary) } else { play(.confused) }
+            // Scolded for nothing: sad and confused (words only with Hints on).
+            if brain.scold() == .scolded {
+                play(.scold); beep(.scary)
+                let first = !UserDefaults.standard.bool(forKey: Self.scoldTipKey)
+                if hints { UserDefaults.standard.set(true, forKey: Self.scoldTipKey) }
+                hint(first ? "Good lesson! Scolding fills the discipline meter" : "\(who) learned a lesson!", seconds: 4)
+            } else { play(.confused); hint("\(who) didn't do anything wrong") }
         case .attention:
             break
         }
@@ -667,11 +788,31 @@ final class TomomixViewModel {
     }
 
     private func giveFood(snack: Bool) {
+        let tooManySnacks = snack && brain.happiness >= TomoRules.maxLevel
         let result = snack ? brain.feedSnack() : brain.feedMeal()
         if result == .ate {
             play(.eat(snack: snack, bites: brain.character.params.bites))
+            if hints {
+                // What it did, in hearts: so a player sees there's more to fill.
+                let level = snack ? brain.happiness : brain.hunger
+                let hearts = String(repeating: "♥", count: level)
+                    + String(repeating: "♡", count: TomoRules.maxLevel - level)
+                let key = snack ? Self.snackTipKey : Self.mealTipKey
+                let first = !UserDefaults.standard.bool(forKey: key)
+                UserDefaults.standard.set(true, forKey: key)
+                if tooManySnacks {
+                    say("Too many snacks can make \(whom) sick!", seconds: 4)
+                } else if first {
+                    say(snack ? "Snacks make \(whom) happy  \(hearts)" : "Meals fill \(whose) tummy  \(hearts)", seconds: 4)
+                } else if !snack, level < TomoRules.maxLevel {
+                    say("\(who) is still hungry  \(hearts)", seconds: 4)
+                } else {
+                    say(snack ? "\(who) is happy  \(hearts)" : "\(who) is full!  \(hearts)", seconds: 4)
+                }
+            }
         } else {
             play(.refuse)
+            hint(!snack && !brain.sick && !brain.misbehaving ? "\(who) is full!" : whyNot)
         }
         // The scene shows the eating; the menu comes back afterwards,
         // right when the animation ends (not at the next clock tick).
@@ -691,9 +832,13 @@ final class TomomixViewModel {
     /// B with no icon highlighted: out to the grass, or back inside.
     private func toggleOutdoors() {
         guard brain.phase == .alive, moment == nil || activeMoment(at: Date()) == nil else { return }
-        if brain.asleep { say("Shh… sleeping"); return }
+        if brain.asleep { say(sleepingText); return }
         if !brain.lightsOn { say("Lights are off"); return }
+        let smelled = brain.poop(outdoors: !outdoors) > 0
         outdoors.toggle()
+        if hints { UserDefaults.standard.set(true, forKey: Self.outdoorsTipKey) }
+        // Went to find the poop it smelled: that tip has done its job.
+        if smelled, hints { UserDefaults.standard.set(true, forKey: Self.otherPoopTipKey) }
         save()
     }
 
@@ -824,6 +969,25 @@ final class TomomixViewModel {
         }
     }
 
+    /// Between rounds: the last press stays lit a moment, then it jumps for
+    /// joy with the happy chime, then the next sequence plays.
+    private func cheerThenShow() {
+        gameTask?.cancel()
+        gameTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let self, case .game(var g) = self.screen else { return }
+            g.lit = nil
+            g.cheerAt = Date()
+            self.screen = .game(g)
+            self.beep(.happy)
+            try? await Task.sleep(for: .seconds(Self.cheerSeconds))
+            guard !Task.isCancelled, case .game(var g2) = self.screen else { return }
+            g2.cheerAt = nil
+            self.screen = .game(g2)
+            self.runShowing()
+        }
+    }
+
     /// §6: no press for 5 seconds counts as a wrong direction.
     private func armIdleTimeout() {
         gameTask?.cancel()
@@ -853,12 +1017,14 @@ final class TomomixViewModel {
                 screen = .game(g)
                 finishGame(score: TomoRules.gameRounds)
             } else {
-                // Round complete: add one direction and show it again.
+                // Round complete: add one direction, jump for joy (a clear
+                // break, so the next sequence doesn't run into the last
+                // press), then show it again.
                 g.round += 1
                 g.sequence.append(Bool.random())
                 g.step = .showing(index: 0)
                 screen = .game(g)
-                runShowing()
+                cheerThenShow()
             }
         case .result:
             screen = .main
@@ -876,7 +1042,9 @@ final class TomomixViewModel {
     private func finishGame(score: Int) {
         gameTask?.cancel()
         guard case .game(var g) = screen else { return }
+        let weightBefore = brain.weight
         let reward = brain.finishGame(score: score)
+        lastGameWeightLoss = weightBefore - brain.weight
         g.step = .result(score: score, reward: reward)
         g.lit = nil
         screen = .game(g)
@@ -941,9 +1109,163 @@ final class TomomixViewModel {
 
     // MARK: - Feedback
 
-    private func say(_ text: String) {
+    private func say(_ text: String, seconds: Double = 2) {
         caption = text
-        captionUntil = Date().addingTimeInterval(2)
+        captionUntil = Date().addingTimeInterval(seconds)
+    }
+
+    // MARK: - Hints (Tomomix Settings → Care → Hints)
+
+    private static let poopTipKey = "tomomix.tip.poop"
+    private static let mealTipKey = "tomomix.tip.meal"
+    private static let snackTipKey = "tomomix.tip.snack"
+    private static let controlsTipKey = "tomomix.tip.controls"
+    private static let outdoorsTipKey = "tomomix.tip.outdoors"
+    private static let otherPoopTipKey = "tomomix.tip.otherPoop"
+
+    /// Poop in the room it isn't in.
+    private var otherPoopText: String {
+        outdoors ? "Smell that? There's poop at home" : "Smell that? There's poop outside"
+    }
+    private static let iconTipKey = "tomomix.tip.icons"
+    private static let scoldTipKey = "tomomix.tip.scold"
+    private static let welcomeTipKey = "tomomix.tip.welcome"
+
+    /// The welcome after naming a first tomomix (3 pages); nil when not shown.
+    private(set) var welcomePage: Int?
+    static let welcomePages = 3
+
+    func nextWelcomePage() {
+        lastInput = Date()
+        guard let page = welcomePage else { return }
+        if page + 1 < Self.welcomePages { welcomePage = page + 1 } else { closeWelcome() }
+    }
+
+    private func closeWelcome() {
+        welcomePage = nil
+        UserDefaults.standard.set(true, forKey: Self.welcomeTipKey)
+    }
+
+    /// The name the welcome uses.
+    var welcomeName: String { named ?? "your tomomix" }
+
+    /// Stuck on a call (no input for a while, Hints on): the icon that
+    /// fixes it, so the screen can point at it.
+    var suggestedIcon: Icon? {
+        guard hints, brain.phase == .alive, brain.canCare, !paused, prompt == nil, welcomePage == nil,
+              screen == .main, Date().timeIntervalSince(lastInput) >= Self.stuckAfter,
+              activeMoment(at: Date()) == nil else { return nil }
+        if brain.wantsLightOff { return .light }
+        if brain.asleep { return nil }
+        if brain.sick { return .medicine }
+        if brain.misbehaving { return .discipline }
+        if brain.hunger == 0 { return .food }
+        if brain.happiness == 0 { return .game }
+        return nil
+    }
+
+    /// Seconds without input before the needed icon starts blinking.
+    static let stuckAfter: TimeInterval = 20
+
+    /// A growing-up moment, in words.
+    private func grewUpText(_ to: TomoCharacter) -> String {
+        switch to.stage {
+        case .baby: return "\(who) is born!"
+        case .child: return "\(who) grew into a child!"
+        case .teen: return "\(who) grew into a teen!"
+        case .adult: return "\(who) is all grown up!"
+        }
+    }
+
+    /// The light just changed: a goodnight when it's asleep in the dark.
+    private func lightsHint() {
+        if brain.asleep, !brain.lightsOn { hint("Good night, \(named ?? "little one")") }
+    }
+
+    private var hints: Bool { TomoCareSettings.hints }
+
+    /// Its name in a hint, or "It" / "it" / "its" when it has none.
+    private var named: String? { petName.flatMap { $0.isEmpty ? nil : $0 } }
+    private var who: String { named ?? "It" }
+    private var whom: String { named ?? "it" }
+    private var whose: String { named.map { $0 + "'s" } ?? "its" }
+
+    /// A caption only when Hints are on.
+    private func hint(_ text: String?, seconds: Double = 3) {
+        guard hints, let text else { return }
+        say(text, seconds: seconds)
+    }
+
+    /// Why it says no to food, games or a new star, when that's the reason.
+    private var whyNot: String? {
+        if brain.sick { return "\(who) is sick… give medicine first" }
+        if brain.misbehaving { return "\(who) is being naughty… scold first" }
+        return nil
+    }
+
+    /// What it needs right now, in words, while it waits on the main
+    /// screen (Hints on). Shown under the tomomix when no caption is up.
+    var needHint: String? {
+        guard hints, brain.phase == .alive, brain.canCare, !paused, prompt == nil else { return nil }
+        if case .game(let g) = screen { return gameHint(g) }
+        guard screen == .main, activeMoment(at: Date()) == nil else { return nil }
+        if brain.wantsLightOff { return "\(who) is sleepy… turn off the light" }
+        if brain.asleep { return nil }
+        if brain.sick {
+            return brain.dosesLeft < brain.character.params.doses
+                ? (brain.dosesLeft == 1 ? "One more dose…" : "\(brain.dosesLeft) more doses…")
+                : "\(who) is sick! Give medicine"
+        }
+        if brain.misbehaving { return "\(who) is being naughty! Scold \(whom)" }
+        if brain.hunger == 0 && brain.happiness == 0 { return "\(who) is hungry and bored!" }
+        if brain.hunger == 0 { return "\(who) is hungry! Give a meal" }
+        if brain.happiness == 0 { return "\(who) is bored! Play or give a snack" }
+        if brain.poop(outdoors: outdoors) > 0, !UserDefaults.standard.bool(forKey: Self.poopTipKey) {
+            return "Poop can make \(whom) sick. Clean it up!"
+        }
+        // Poop in the other room: its smell lines drift in (TomoStage).
+        if brain.poop(outdoors: !outdoors) > 0, !UserDefaults.standard.bool(forKey: Self.otherPoopTipKey) {
+            return otherPoopText
+        }
+        // How to play, until the player has done it once.
+        let tips = UserDefaults.standard
+        if !tips.bool(forKey: Self.controlsTipKey) { return "Tap an icon, or A to pick and B to choose" }
+        if !tips.bool(forKey: Self.outdoorsTipKey) {
+            return outdoors ? "Tap the grass to go back inside" : "Tap the room to go outside"
+        }
+        return nil
+    }
+
+    /// Weight the last Follow Me game took off (shown with its result).
+    private var lastGameWeightLoss = 0
+
+    /// Tapping while it sleeps: when it'll be up again.
+    private var sleepingText: String {
+        guard hints else { return "Shh… sleeping" }
+        if brain.napLeft != nil { return "\(who) is napping… back soon" }
+        guard let wake = brain.character.params.wake,
+              let date = Calendar.current.date(bySettingHour: wake, minute: 0, second: 0, of: Date()) else {
+            return "\(who) is sleeping"
+        }
+        return "\(who) is sleeping until \(date.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// Follow Me, in words: watch, copy, and what the result was worth.
+    private func gameHint(_ g: GameState) -> String {
+        if g.intro { return "Follow Me! Copy the arrows" }
+        if g.cheerAt != nil { return "Well done! Now round \(g.round)…" }
+        switch g.step {
+        case .showing: return "Watch… round \(g.round) of \(TomoRules.gameRounds)"
+        case .input: return "Your turn! Tap left or right (A / B)"
+        case .result(let score, let reward):
+            let lighter = lastGameWeightLoss > 0
+                ? " · \(Measurement(value: Double(lastGameWeightLoss), unit: UnitMass.kilograms).formatted(.measurement(width: .abbreviated, usage: .personWeight, numberFormatStyle: .number.precision(.fractionLength(0))))) lighter"
+                : ""
+            let of = "\(score) of \(TomoRules.gameRounds)"
+            if score == TomoRules.gameRounds { return "Perfect! \(of)  +\(String(repeating: "♥", count: reward))\(lighter)" }
+            if reward > 0 { return "\(of)  +\(String(repeating: "♥", count: reward))\(lighter)" }
+            return "\(of)… no hearts this time"
+        }
     }
 
     private func beep(_ sound: TomoBeeper.Sound) {
@@ -1191,7 +1513,7 @@ enum TomomixNotifications {
         cancelNow()
         guard TomoCareSettings.notifications, file.pausedAt == nil, file.waitingForStar != true else { return }
         let pet = file.petName.flatMap { $0.isEmpty ? nil : $0 }
-        let player = TomomixViewModel.playerName.flatMap { $0.isEmpty ? nil : $0 }
+        let player: String? = nil   // the player's own name is no longer asked for or used
         var brain = file.brain
         let simNow = now.addingTimeInterval(file.timeOffset)
         brain.advance(to: simNow)
@@ -1262,7 +1584,7 @@ enum TomomixNotifications {
             if brain.misbehaving { _ = brain.scold() }
             while brain.hunger < TomoRules.maxLevel, brain.feedMeal() == .ate {}
             while brain.happiness < TomoRules.maxLevel, brain.feedSnack() == .ate {}
-            if brain.poop > 0 { _ = brain.clean() }
+            if brain.poop > 0 { _ = brain.clean(outdoors: false); _ = brain.clean(outdoors: true) }
             if brain.sick { _ = brain.giveMedicine() }
             if brain.asleep && brain.lightsOn { brain.setLights(on: false) }
         }

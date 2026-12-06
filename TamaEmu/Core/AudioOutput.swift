@@ -44,30 +44,17 @@ final class AudioOutput {
     /// at about as much CPU as the emulator itself.
     private static let idleNanos: UInt64 = 2_000_000_000
 
-    /// The loudest the square wave ever gets — the slider at 100%. Just
-    /// under full digital scale, leaving a little headroom so the hard
-    /// edges of a square wave can't overshoot into clipping if the system
-    /// resamples it. The device's own volume buttons scale this like any
-    /// other app's sound; nothing here tries to cancel that out (an
-    /// earlier version did, by boosting inversely to the system volume —
-    /// it ran out of headroom at low device volume and never matched the
-    /// system's real volume curve, so loudness ended up unpredictable).
-    private static let maxAmplitude: Float = 0.8
+    /// Per-core trim on top of `VolumeCurve`, so every device sounds about
+    /// equally loud at the same slider position (see VolumeCurve.Trim).
+    private let loudness: Float
 
-    /// `volume` (from volumeProvider) scales down from `maxAmplitude` — at
-    /// 0 it's silent. Read once per render callback, not per sample.
-    ///
-    /// `volume` is squared rather than applied linearly: loudness
-    /// perception is roughly logarithmic, so a linear 0...1 scale packs
-    /// nearly all the audible change into the slider's last 20% and makes
-    /// the rest of its range feel like it's doing nothing. Squaring keeps
-    /// the two endpoints the same while spreading the perceptible change
-    /// more evenly across the slider.
     init(
         toneProvider: @escaping () -> (on: Bool, freq: Float),
         volumeProvider: @escaping () -> Float,
+        loudness: Float = VolumeCurve.Trim.squareTone,
         pcmProvider: PCMProvider? = nil
     ) {
+        self.loudness = loudness
         self.toneProvider = toneProvider
         self.volumeProvider = volumeProvider
         self.pcmProvider = pcmProvider
@@ -80,8 +67,7 @@ final class AudioOutput {
 
         let sourceNode = AVAudioSourceNode(format: format) { [weak self] _, _, frameCount, audioBufferList in
             guard let self else { return noErr }
-            let volume = self.volumeProvider()
-            let amplitude = Self.maxAmplitude * volume * volume
+            let amplitude = VolumeCurve.amplitude(slider: self.volumeProvider()) * self.loudness
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
             if let pcm = self.pcmProvider {
                 let restarted = self.pcmRestarted
@@ -302,5 +288,59 @@ final class AudioOutput {
         if installed { engineWanted = true }
         stateLock.unlock()
         Self.sessionQueue.async { [weak self] in self?.syncEngine() }
+    }
+}
+
+/// How the volume slider becomes a sample amplitude. Mirrored exactly in
+/// Android's audio.c (and TomoBeeper.kt); change both together.
+///
+/// Two problems with the old `0.8 * slider²` mapping:
+///  * Too loud. 100% was a near-full-scale square wave (about -2 dBFS), far
+///    above any other sound on the phone, so at full device volume the
+///    usable range was a sliver around 20%.
+///  * Too steep where it was usable. Squaring still crams most of the
+///    audible change into a small part of the slider.
+///
+/// Now the slider is linear in decibels: each step of the slider changes
+/// the loudness by the same amount, which is how ears judge it. The top is
+/// `referenceAmplitude` (a full-on piezo tone at about -27 dBFS, a touch
+/// above where people with the phone at full volume had been setting the
+/// old slider, ~18–22%, i.e. -31 to -28 dBFS) and the slider spans
+/// `rangeDb` below that, curving smoothly into true silence at 0:
+///   100% = -27 dBFS, 75% ≈ -37, 50% ≈ -48, 25% ≈ -60, 0% = silent.
+/// Above this the phone's own volume buttons take over, like any app.
+enum VolumeCurve {
+    static let referenceAmplitude: Float = 0.045
+    static let rangeDb: Float = 40
+
+    /// 0...1 gain for a slider position, 0 → silent, 1 → 1, linear in dB
+    /// in between (the "- 1" only bends the bottom few percent to zero).
+    static func gain(slider: Float) -> Float {
+        let s = min(max(slider, 0), 1)
+        let top = powf(10, rangeDb / 20)
+        return (powf(10, rangeDb * s / 20) - 1) / (top - 1)
+    }
+
+    static func amplitude(slider: Float) -> Float { referenceAmplitude * gain(slider: slider) }
+
+    /// Loudness trims per core, measured from each core's own synth at full
+    /// output (RMS, also A-weighted to account for pitch): the plain square
+    /// tone (V1/TamaLib, Tomomix) and T7's envelope at its peak both sit at
+    /// about -2 dBFS; V3 and T18 draw their square at 26000/32768, 2 dB
+    /// lower; the J2ME MIDI synth gives each voice 0.16 of full scale, so a
+    /// tune is 13–16 dB lower (one voice -18 dBFS, two -15).
+    enum Trim {
+        static let squareTone: Float = 1
+        static let v3T18: Float = 1.26   // +2 dB
+        static let j2me: Float = 5       // +14 dB
+    }
+
+    /// The slider position that plays as loud as `old` did under the old
+    /// `0.8 * old²` mapping (capped at 100%), so updating doesn't change
+    /// anyone's level. Mirrored in Android's Settings.volume.
+    static func migrated(fromOld old: Double) -> Double {
+        let level = 0.8 * old * old / Double(referenceAmplitude)
+        let top = pow(10, Double(rangeDb) / 20)
+        return min(max(log10(1 + (top - 1) * min(level, 1)) / (Double(rangeDb) / 20), 0), 1)
     }
 }

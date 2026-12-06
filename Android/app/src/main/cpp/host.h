@@ -33,7 +33,8 @@ typedef struct Eng Eng;
 
 struct Eng {
     int family;
-    char id[64];
+    char id[64];        /* this Tama's own name: its files are under it */
+    char model[64];     /* which toy it is: id without a copy's "~N" */
     char root[512];      /* files dir: <root>/roms/<id>.bin, <root>/saves/... */
 
     /* Family-private state. */

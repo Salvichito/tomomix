@@ -1,0 +1,202 @@
+package com.fluorescente.tomomix.ui
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.VideogameAsset
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.ScreenFrame
+import com.fluorescente.tomomix.core.TamaDevice
+import com.fluorescente.tomomix.data.Paths
+import com.fluorescente.tomomix.data.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** From this many devices the page dots get the "All Devices" grid button (same number as iOS). */
+const val DEVICE_SWITCHER_THRESHOLD = 5
+
+/** About how wide PageDotsRow is, so a side-by-side page can keep its screen clear of it. */
+fun pageDotsWidth(count: Int): Dp = when {
+    count < 2 -> 0.dp
+    else -> (if (count > 12) 8.dp else 12.dp) * count + (if (count >= DEVICE_SWITCHER_THRESHOLD) 48.dp else 0.dp)
+}
+
+/**
+ * The page dots, plus (from 5 devices) a grid button right after them that
+ * opens [DeviceSwitcherSheet]. Same colors as the dots; 48 dp touch target.
+ */
+@Composable
+fun PageDotsRow(count: Int, current: Int, onOpenSwitcher: () -> Unit) {
+    if (count < 2) { Box(Modifier.size(1.dp)); return }
+    val many = count > 12
+    val switcher = count >= DEVICE_SWITCHER_THRESHOLD
+    // The grid's 48 dp tap target is wider than its 18 dp icon, leaving
+    // 15 dp of empty space after it, so the row looked shifted left. Nudge
+    // it by half that so the visible dots + icon are centered (iOS does the same).
+    Row(Modifier.offset(x = if (switcher) 7.5.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(if (many) 4.dp else 6.dp)) {
+            repeat(count) { i ->
+                val dot = if (many) (if (i == current) 6.dp else 4.dp) else (if (i == current) 8.dp else 6.dp)
+                Box(Modifier.align(Alignment.CenterVertically).size(dot).background(pageDotColor(i == current), CircleShape))
+            }
+        }
+        if (switcher) {
+            IconButton(onOpenSwitcher, Modifier.size(48.dp).padding(start = 0.dp)) {
+                Icon(Icons.Rounded.GridView, "All Devices", Modifier.size(18.dp), tint = pageDotColor(true))
+            }
+        }
+    }
+}
+
+/**
+ * "Devices": every owned device as a card in gallery order; a tap jumps
+ * straight to it. Cards show each device's last saved frame (the same PNG
+ * the widget uses), read once when the sheet opens, so nothing is drawn
+ * per frame. iOS: DeviceSwitcherView.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DeviceSwitcherSheet(
+    devices: List<TamaDevice>,
+    selectedId: String?,
+    onPick: (TamaDevice) -> Unit,
+    onRearrange: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var frames by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
+    LaunchedEffect(devices) {
+        frames = withContext(Dispatchers.IO) {
+            devices.mapNotNull { d ->
+                val f = Paths.frame(d.id)
+                if (!f.exists()) null else BitmapFactory.decodeFile(f.path)?.let { d.id to it.asImageBitmap() }
+            }.toMap()
+        }
+    }
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Devices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onRearrange) { Text("Rearrange") }
+            }
+            LazyVerticalGrid(
+                GridCells.Adaptive(104.dp),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                items(devices, key = { it.id }) { d ->
+                    SwitcherCard(d, frames[d.id], d.id == selectedId) { onPick(d) }
+                }
+            }
+        }
+    }
+}
+
+/** Families whose saved frame is only the dot matrix, with no background. */
+private val DOT_FAMILIES = setOf(Family.V1, Family.T7, Family.V3)
+
+@Composable
+private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = device.title; selected = current },
+    ) {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = if (current) BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
+            else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (frame != null && device.family in DOT_FAMILIES) {
+                    // Dot screens save just the dots (transparent around
+                    // them), so draw them on their own LCD, as on the play
+                    // screen: readable in dark mode too. iOS saves the whole
+                    // screen picture already.
+                    val screen = remember(frame) { ScreenFrame(frame.asAndroidBitmap(), IntArray(0), 0, true, 0, 0) }
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(8.dp)).clearAndSetSemantics {}) {
+                        TamaScreen(device, screen, minOf(maxWidth, maxHeight), sharp = true)
+                    }
+                } else if (frame != null) {
+                    Image(frame, null, Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(8.dp)),
+                        filterQuality = FilterQuality.None)
+                } else {
+                    Icon(if (device.family == Family.TOMOMIX) Icons.Rounded.AutoAwesome else Icons.Rounded.VideogameAsset, null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (Settings.isPaused(device.id)) {
+                    Icon(Icons.Rounded.Pause, "Paused", tint = Color.White,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(3.dp))
+                }
+            }
+        }
+        Text(
+            device.title, style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (current) FontWeight.ExtraBold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+        )
+    }
+}

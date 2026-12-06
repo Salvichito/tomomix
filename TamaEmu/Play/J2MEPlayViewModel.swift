@@ -10,12 +10,13 @@ import TamaCore
 @MainActor
 @Observable
 final class J2MEPlayViewModel: SaveBackupHost {
-    let selectedDevice: TamaDevice
+    var selectedDevice: TamaDevice
     private(set) var screen: J2MEScreen?
     private(set) var errorMessage: String?
     private(set) var isLoading = false
     private(set) var isPaused: Bool
-    let isFastForwarding = false
+    /// Holding the screen (Premium): the game's clock runs at 2x.
+    private(set) var isFastForwarding = false
     let linkPeerName: String? = nil
 
     private var engine: J2MEEngine?
@@ -37,6 +38,26 @@ final class J2MEPlayViewModel: SaveBackupHost {
         guard engine == nil, !isLoading else { return }
         guard !isPaused else { showSavedScreen(); return }
         startEngine()
+    }
+
+    /// Holding the screen down. A no-op without a running engine.
+    func beginFastForward() {
+        guard !isPaused, !isFastForwarding, let engine else { return }
+        isFastForwarding = true
+        engine.setFastForward(true)
+    }
+
+    func endFastForward() {
+        guard isFastForwarding else { return }
+        isFastForwarding = false
+        engine?.setFastForward(false)
+    }
+
+    /// The game's clock when it last closed, if fast-forward left it ahead.
+    nonisolated static func readClockFloor(_ paths: SavePaths) -> Int64? {
+        guard let data = try? Data(contentsOf: paths.j2meClockPath),
+              let text = String(data: data, encoding: .utf8) else { return nil }
+        return Int64(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     func togglePause() {
@@ -89,15 +110,16 @@ final class J2MEPlayViewModel: SaveBackupHost {
         Task.detached(priority: .userInitiated) { [weak self] in
             let held = gate.acquire(timeout: 15)
             let save = try? Data(contentsOf: paths.j2meSavePath)
+            let clockFloor = Self.readClockFloor(paths)
             guard let self else { if held { gate.release() }; return }
-            await self.finishStart(device: device, jar: jar, save: save,
+            await self.finishStart(device: device, jar: jar, save: save, clockFloor: clockFloor,
                                    generation: generation, gate: gate, held: held)
         }
     }
 
     /// Second half of `startEngine`, back on the main actor once the gate
     /// and save file have been read off the main thread.
-    private func finishStart(device: TamaDevice, jar: Data, save: Data?,
+    private func finishStart(device: TamaDevice, jar: Data, save: Data?, clockFloor: Int64?,
                              generation: Int, gate: EngineGate, held: Bool) {
         guard startGeneration == generation else { if held { gate.release() }; return }
         // The spinner stays up until the first picture: with the
@@ -107,9 +129,12 @@ final class J2MEPlayViewModel: SaveBackupHost {
             self.screen = screen
             self.isLoading = false
             self.publishWidgetFrameIfDue()
+        }, onCall: {
+            // Only alerts once the app is in the background, like every Tama.
+            NotificationScheduler.fireCallingNotification(device: device)
         })
-        let skipIntro = device.id == "tamagotchi-monster"
-        if let why = newEngine.start(jar: jar, save: save, skipIntro: skipIntro) {
+        let skipIntro = device.modelID == "tamagotchi-monster"
+        if let why = newEngine.start(jar: jar, save: save, skipIntro: skipIntro, clockFloorMs: clockFloor) {
             if held { gate.release() }
             errorMessage = why
             isLoading = false
@@ -118,17 +143,24 @@ final class J2MEPlayViewModel: SaveBackupHost {
         holdsGate = held
         engine = newEngine
         errorMessage = nil
+        // The player is looking at it now: a call still lit later is news.
+        J2MEAlertState.setAlerted(false, device)
     }
 
     func stopEngine() {
         startGeneration += 1
         isLoading = false
+        isFastForwarding = false
         guard let engine else { return }
         engine.stop()
         publishWidgetFrame()
         let paths = SavePaths(device: selectedDevice)
         try? paths.ensureDirectoriesExist()
-        if let data = engine.close() { try? data.write(to: paths.j2meSavePath, options: .atomic) }
+        if let data = engine.close(), (try? data.write(to: paths.j2meSavePath, options: .atomic)) != nil {
+            // Where the game's clock got to: ahead of real time by any
+            // fast-forward, which the next start keeps (see J2MEEngine.start).
+            try? Data(String(engine.gameClockMs).utf8).write(to: paths.j2meClockPath, options: .atomic)
+        }
         engine.release()
         paths.makeBackup(reason: .automatic)
         self.engine = nil

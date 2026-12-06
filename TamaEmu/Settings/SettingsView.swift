@@ -1,5 +1,7 @@
+import CoreHaptics
 import SwiftUI
 import TamaCore
+import UserNotifications
 
 /// Which kind of Tama the Settings screen is for. Every model gets the
 /// same screen; each part shows only when that model supports it.
@@ -26,6 +28,9 @@ enum SettingsTarget {
 
     var isColor: Bool { if case .color = self { true } else { false } }
     var isTomomix: Bool { if case .tomomix = self { true } else { false } }
+    /// Screens drawn by LCDView (the color devices and Meets/On): Sharp
+    /// pixels and LCD Screen Effect apply to them.
+    var usesLCDView: Bool { if case .t18 = self { true } else { isColor } }
 
     /// Export/Import Save. Every model has it.
     var supportsSaveTransfer: Bool { true }
@@ -96,10 +101,12 @@ struct SettingsView: View {
     let device: TamaDevice
     let target: SettingsTarget
     var onDelete: () -> Void
+    /// The player changed this Tama's own name (nil: back to its default).
+    var onRename: (String?) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @Environment(PurchaseManager.self) private var purchases
 
-    @AppStorage(AppSettings.Keys.volume) private var volume = 0.6
+    @AppStorage(AppSettings.Keys.volume) private var volume = AppSettings.defaultVolume
     @AppStorage(AppSettings.Keys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettings.Keys.ignoreSilentSwitch) private var ignoreSilentSwitch = false
     @AppStorage(AppSettings.Keys.pauseOtherAudio) private var pauseOtherAudio = false
@@ -107,6 +114,7 @@ struct SettingsView: View {
     @AppStorage private var stayAwake: Bool
     @AppStorage(AppSettings.Keys.catchUpCapHours) private var catchUpCapHours = 24.0
     @AppStorage(AppSettings.Keys.appearanceMode) private var appearanceModeRaw = AppSettings.AppearanceMode.system.rawValue
+    @AppStorage(CaptureStyle.key) private var captureStyleRaw = CaptureStyle.default.rawValue
     @AppStorage(AppSettings.Keys.sharpPixels) private var sharpPixels = true
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
@@ -118,9 +126,17 @@ struct SettingsView: View {
     @AppStorage(TomoPaperCut.settingKey) private var tomoPaper = true
     @AppStorage(TomoCareSettings.notificationsKey) private var tomoNotifications = true
     @AppStorage(TomoCareSettings.noDeathsKey) private var tomoNoDeaths = false
+    @AppStorage(TomoCareSettings.hintsKey) private var tomoHints = true
     @AppStorage(TomoCareSettings.difficultyKey) private var tomoDifficulty = TomoCareSettings.Difficulty.classic.rawValue
     @State private var petName = ""
-    @State private var playerName = ""
+    /// iOS is blocking this app's notifications (checked on open and each
+    /// time the app comes back): Reminders/Notifications then say so.
+    @State private var notificationsDenied = false
+    @Environment(\.scenePhase) private var scenePhase
+    /// iPads (and some iPods) have no vibration motor.
+    private let canVibrate = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+    /// This Tama's own name, as typed; blank means its model's name.
+    @State private var tamaName = ""
 
     @State private var showingSaveImporter = false
     @State private var showingSaveExporter = false
@@ -142,11 +158,13 @@ struct SettingsView: View {
     init(
         device: TamaDevice,
         target: SettingsTarget,
-        onDelete: @escaping () -> Void
+        onDelete: @escaping () -> Void,
+        onRename: @escaping (String?) -> Void = { _ in }
     ) {
         self.device = device
         self.target = target
         self.onDelete = onDelete
+        self.onRename = onRename
         // Speed and stay-awake are per-device — the key itself depends on
         // `device`, so the usual static-key @AppStorage shorthand can't
         // express it; this underscore-prefixed form is the standard way to
@@ -166,6 +184,8 @@ struct SettingsView: View {
     /// "your tomomix" reads better than the device title in sentences.
     private var deviceName: String { target.isTomomix ? DeviceCatalog.tomomix.title : device.title }
 
+    @ObservedObject private var controllerMapping = ControllerMapping.shared
+
     var body: some View {
         NavigationStack {
             Form {
@@ -174,16 +194,22 @@ struct SettingsView: View {
                 deviceSection
                 if let tomomix { tomomixCareSection(tomomix) }
                 if let colorViewModel { gameplaySection(colorViewModel) }
+                if case .t18 = target { t18GameplaySection }
                 saveSection
                 // Every Tama
                 soundSection
                 displaySection
+                if !controllerMapping.controllers.isEmpty { controllerSection }
                 remindersSection
                 if #available(iOS 27.0, *), target.isColor {
                     liveTranslationSection
                 }
             }
             .navigationTitle("Settings")
+            .task { await refreshNotificationStatus() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await refreshNotificationStatus() } }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -249,7 +275,7 @@ struct SettingsView: View {
                 Button("Set") { setOwnerName() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(OwnerName.hint(for: device.id))
+                Text(OwnerName.hint(for: device.modelID))
             }
             .alert("Pet's Name", isPresented: $showingPetNamePrompt) {
                 TextField("Name", text: $petNameDraft)
@@ -267,7 +293,7 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showingScreenStyle) {
                 // Has its own navigation bar and Done button.
-                P1ScreenStyleView(deviceID: device.id)
+                P1ScreenStyleView(deviceID: device.modelID)
             }
             .alert("Gemini API Key", isPresented: $showingAPIKeyPrompt) {
                 TextField("Paste your Gemini API key", text: $apiKeyDraft)
@@ -281,13 +307,16 @@ struct SettingsView: View {
             .onAppear {
                 if let tomomix {
                     petName = tomomix.petName ?? ""
-                    playerName = TomomixViewModel.playerName ?? ""
+                } else {
+                    tamaName = TamaNames.name(for: device.id) ?? ""
                 }
             }
             .onDisappear {
                 if let tomomix {
                     if tomomix.brain.phase == .alive, petName != (tomomix.petName ?? "") { tomomix.rename(pet: petName) }
-                    tomomix.rename(player: playerName)
+                } else {
+                    let trimmed = tamaName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed != (TamaNames.name(for: device.id) ?? "") { onRename(trimmed.isEmpty ? nil : trimmed) }
                 }
             }
         }
@@ -303,11 +332,24 @@ struct SettingsView: View {
                 if tomomix.brain.phase == .alive {
                     nameField("Your tomomix", text: $petName)
                 }
-                nameField("You", text: $playerName)
                 Toggle("Sound", isOn: Binding(get: { !tomomix.muted }, set: { tomomix.setMuted(!$0) }))
                 Toggle("Retro Screen", isOn: $tomoRetro)
                 Toggle("Paper Cut", isOn: $tomoPaper)
+                Link("How to Play", destination: URL(string: "https://salvichito.github.io/tomomix/how-to-play/")!)
             } else {
+                // Its own name, so two of the same model are easy to tell
+                // apart. Blank goes back to the model's name.
+                LabeledContent("Name") {
+                    TextField(device.defaultTitle, text: $tamaName)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .onChange(of: tamaName) { _, new in
+                            if new.count > Self.maxTamaNameLength {
+                                tamaName = String(new.prefix(Self.maxTamaNameLength))
+                            }
+                        }
+                }
                 NavigationLink("Theme") {
                     ThemePickerView(device: device)
                 }
@@ -350,7 +392,7 @@ struct SettingsView: View {
             if target.isTomomix {
                 Text("Tomomix's sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen. Paper Cut makes the characters look cut out of paper, with soft shadows.")
             } else {
-                Text("Theme is the backdrop behind \(device.title). Each Tama keeps its own.")
+                Text("Theme is the backdrop behind \(device.title). Each device keeps its own.")
             }
         }
     }
@@ -359,13 +401,13 @@ struct SettingsView: View {
     /// setup (see OwnerName for which models and how).
     private var supportsOwnerName: Bool {
         switch target {
-        case .color, .t7, .t18, .v3: OwnerName.supports(device.id)
+        case .color, .t7, .t18, .v3: OwnerName.supports(device.modelID)
         case .firstGen, .tomomix, .j2me: false
         }
     }
 
     private func setOwnerName() {
-        switch OwnerName.encode(ownerNameDraft, deviceID: device.id) {
+        switch OwnerName.encode(ownerNameDraft, deviceID: device.modelID) {
         case .failure(let error):
             showToastAfterPrompt(error.message)
         case .success(let bytes):
@@ -406,18 +448,27 @@ struct SettingsView: View {
                 get: { tomoNotifications },
                 set: { tomoNotifications = $0; model.refreshNotifications() }
             ))
+            // On, but blocked by iOS: nothing would ever arrive.
+            if tomoNotifications && notificationsDenied {
+                allowNotificationsButton("Notifications are off for Tomomix in iOS Settings, so your tomomix can't call you.")
+            }
             Picker("Difficulty", selection: $tomoDifficulty) {
                 ForEach(TomoCareSettings.Difficulty.allCases) { d in
                     Text(d.label).tag(d.rawValue)
                 }
             }
             Toggle("No Deaths", isOn: $tomoNoDeaths)
+            Toggle("Hints", isOn: $tomoHints)
         } header: {
             Text("Care")
         } footer: {
-            Text("Notifications let your tomomix call you when it needs something. Easy makes it get hungry, unhappy and sick about 1.5 times slower, with more time to answer a call; Hard about 1.3 times faster. With No Deaths, its life never ends: an old tomomix stays old, and leaving it hungry or unhappy too long makes it sick instead.")
+            Text("Hints show short words on screen: what your tomomix needs, and why it says no. Turn them off for the classic, wordless care. Notifications let your tomomix call you when it needs something. Easy makes it get hungry, unhappy and sick about 1.5 times slower, with more time to answer a call; Hard about 1.3 times faster. With No Deaths, its life never ends: an old tomomix stays old, and leaving it hungry or unhappy too long makes it sick instead.")
         }
     }
+
+    /// Long enough for "Tamagotchi Meets (Magical v61) 2", short enough
+    /// for a page-dot label.
+    static let maxTamaNameLength = 32
 
     private func nameField(_ label: String, text: Binding<String>) -> some View {
         LabeledContent(label) {
@@ -485,7 +536,7 @@ struct SettingsView: View {
             }
         } footer: {
             if !purchases.isPremium {
-                Text("Unlocks more than one Tama, Ambient Background, extra app icons, Live Translation, Fast-Forward, photo/video capture, and the points hacks. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
+                Text("Unlocks more than one device, Ambient Background, extra app icons, Live Translation, Fast-Forward, photo/video capture, and the points hacks. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
             }
         }
     }
@@ -499,7 +550,12 @@ struct SettingsView: View {
                 Slider(value: $volume, in: 0...1)
                 Image(systemName: "speaker.wave.3.fill")
             }
-            Toggle("Haptics", isOn: $hapticsEnabled)
+            // No vibration motor: say so rather than offer a switch that does nothing.
+            Toggle(isOn: Binding(get: { hapticsEnabled && canVibrate }, set: { hapticsEnabled = $0 })) {
+                Text("Haptics")
+                if !canVibrate { Text("This device can't vibrate.") }
+            }
+            .disabled(!canVibrate)
             Toggle("Respect Silent Mode", isOn: Binding(
                 get: { !ignoreSilentSwitch },
                 set: { ignoreSilentSwitch = !$0; AudioOutput.applySessionCategory() }
@@ -514,7 +570,7 @@ struct SettingsView: View {
         } header: {
             Text("Sound & Haptics")
         } footer: {
-            Text("The slider sets the Tamas' volume, from silent up to as loud as your device's volume allows. Respect Silent Mode mutes them when your device is silenced. Other Audio chooses whether music and podcasts keep playing alongside or pause while the app is open. These apply to every Tama.")
+            Text("The slider sets the emulated devices' volume, from silent up to about the level of your device's other sounds; your device's volume buttons go from there. Respect Silent Mode mutes them when your device is silenced. Other Audio chooses whether music and podcasts keep playing alongside or pause while the app is open. These apply to every device.")
         }
     }
 
@@ -543,16 +599,56 @@ struct SettingsView: View {
         } header: {
             Text("Gameplay")
         } footer: {
-            Text("Speed and stay-awake apply to this Tama only. Catch-up controls how much time it ages through the next time it's opened or refreshed in the background.")
+            Text("Speed and stay-awake apply to \(deviceName) only. Catch-up controls how much time it ages through the next time it's opened or refreshed in the background.")
+        }
+    }
+
+    /// Meets/On: the same Speed as the color devices (the game clock
+    /// only). They always stay awake and have no catch-up cap, so it's
+    /// the only Gameplay setting here.
+    private var t18GameplaySection: some View {
+        Section {
+            Stepper(
+                "Speed: \(speedMultiplier)×",
+                onIncrement: { setSpeed(AppSettings.speedLadder.first(where: { $0 > speedMultiplier }) ?? speedMultiplier) },
+                onDecrement: { setSpeed(AppSettings.speedLadder.last(where: { $0 < speedMultiplier }) ?? speedMultiplier) }
+            )
+            if speedMultiplier != 1 {
+                Button("Reset speed to 1×") { setSpeed(1) }
+            }
+        } header: {
+            Text("Gameplay")
+        } footer: {
+            Text("Speed applies to \(deviceName) only.")
         }
     }
 
     private func setSpeed(_ value: Int) {
         speedMultiplier = value
         colorViewModel?.refreshSettings()
+        if case .t18(let vm) = target { vm.applySpeed() }
     }
 
     // MARK: - Reminders
+
+    /// Opens this app's page in iOS Settings → Notifications.
+    private func allowNotificationsButton(_ reason: String) -> some View {
+        Button {
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Allow Notifications…")
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func refreshNotificationStatus() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        notificationsDenied = settings.authorizationStatus == .denied
+    }
 
     private var remindersSection: some View {
         Section {
@@ -567,6 +663,9 @@ struct SettingsView: View {
                     }
                 }
             ))
+            if reminderNotificationsEnabled && notificationsDenied {
+                allowNotificationsButton("Notifications are off for Tomomix in iOS Settings, so reminders can't reach you.")
+            }
             if reminderNotificationsEnabled {
                 Picker("Remind me after", selection: $reminderIntervalHours) {
                     Text("4 hours").tag(4.0)
@@ -578,11 +677,33 @@ struct SettingsView: View {
         } header: {
             Text("Reminders")
         } footer: {
-            Text("A plain nudge to open the app if you haven't in a while — it has no idea whether your Tama actually needs anything, just that time has passed. Applies app-wide, not just to this Tama.")
+            Text("A plain nudge to open the app if you haven't in a while — it has no idea whether your devices actually need anything, just that time has passed. Applies app-wide, not just to \(deviceName).")
         }
     }
 
     // MARK: - Display
+
+    /// Only while a controller is connected (Android shows it the same way).
+    private var controllerSection: some View {
+        Section {
+            NavigationLink {
+                ControllerSettingsView()
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(controllerMapping.controllers.count > 1
+                             ? "\(controllerMapping.controllers.count) controllers"
+                             : controllerMapping.name(controllerMapping.controllers[0]))
+                        Text("Buttons and remapping").font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "gamecontroller.fill")
+                }
+            }
+        } header: {
+            Text("Controller")
+        }
+    }
 
     private var displaySection: some View {
         Section {
@@ -591,9 +712,14 @@ struct SettingsView: View {
                     Text(mode.label).tag(mode.rawValue)
                 }
             }
+            Picker("Photos & Videos", selection: $captureStyleRaw) {
+                ForEach(CaptureStyle.allCases) { style in
+                    Text(style.label).tag(style.rawValue)
+                }
+            }
             // Only the color screens (LCDView) read these two; the B&W
             // screens and Tomomix draw their own look and ignore them.
-            if target.isColor {
+            if target.usesLCDView {
                 Toggle("Sharp pixels", isOn: $sharpPixels)
                 Toggle("LCD Screen Effect", isOn: Binding(
                     get: { lcdEffectEnabled },
@@ -608,8 +734,9 @@ struct SettingsView: View {
         } header: {
             Text("Display")
         } footer: {
-            if target.isColor {
-                Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color Tama.")
+            Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
+            if target.usesLCDView {
+                Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
             }
         }
     }

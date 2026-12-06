@@ -29,6 +29,16 @@ struct TamaGalleryView: View {
     @State private var showingNearbyLink = false
     @State private var showingMarriage = false
     @State private var showingNewStarConfirm = false
+    /// The "Devices" grid (5+ devices), and whether closing it should
+    /// open Rearrange next (one sheet at a time).
+    @State private var showingSwitcher = false
+    @State private var rearrangeAfterSwitcher = false
+    /// The pager's usable size, for the side-by-side layout (PlayPageStack).
+    @State private var pageArea: CGSize = .zero
+    /// Side by side or stacked. Kept here (never saved) so it can switch
+    /// with some slack: on only when the pager is clearly wider than tall,
+    /// off only when it is clearly taller (see updatePlayLayout).
+    @State private var sideBySide = false
 
     /// First Tama is always free; anything past that needs Premium.
     /// Pulled out of the `.alert` call itself — inlined there, this
@@ -142,6 +152,14 @@ struct TamaGalleryView: View {
                 showingNearbyLink = true
             }
         }
+        // Tapping a home-screen widget opens the app on that widget's Tama.
+        // Same route as a tapped notification, so cold launch, coming
+        // forward and already-open all behave the same way.
+        .onOpenURL { url in
+            guard let id = WidgetSharedState.deviceID(fromOpenURL: url) else { return }
+            NotificationRouter.shared.pendingDeviceID = id
+            if scenePhase == .active { showNotifiedDevice() }
+        }
         .onChange(of: NotificationRouter.shared.pendingDeviceID) { _, _ in
             if scenePhase == .active { showNotifiedDevice() }
         }
@@ -231,8 +249,8 @@ struct TamaGalleryView: View {
         saveScreenshot(renderLCDSnapshot(image: viewModel.lcdImage, side: 512))
     }
 
-    private func saveScreenshot(_ cgImage: CGImage?) {
-        guard let cgImage else {
+    private func saveScreenshot(_ captured: CGImage?) {
+        guard let captured, let cgImage = framedIfChosen(captured) else {
             toast = "Couldn't capture the screen."
             return
         }
@@ -252,6 +270,19 @@ struct TamaGalleryView: View {
         }
     }
 
+    /// The Tomomix frame for the page on screen, when Settings → Photos &
+    /// Videos asks for one (nil means the plain screen). See CaptureFrame.
+    private func captureFrame(sample: CGImage?) -> CaptureFrame? {
+        guard CaptureStyle.current == .framed, let device = selectedDevice else { return nil }
+        let tomomix = device.family == .tomomix ? gallery.tomomixViewModel() : nil
+        return CaptureFrame(device: device, sample: sample, isPremium: purchases.isPremium, tomomix: tomomix)
+    }
+
+    private func framedIfChosen(_ screen: CGImage) -> CGImage? {
+        guard let frame = captureFrame(sample: screen) else { return screen }
+        return frame.compose(screen)
+    }
+
     /// The video button is a toggle, not a hold: tap once to start, tap
     /// again to stop — matched to it being its own dedicated button now,
     /// rather than sharing the camera button via tap-vs-hold.
@@ -267,7 +298,7 @@ struct TamaGalleryView: View {
         guard !isRecording else { return }
         let recorder = ScreenRecorder()
         do {
-            try recorder.start(viewModel: viewModel)
+            try recorder.start(viewModel: viewModel, frame: captureFrame(sample: viewModel.recordingFrame(side: ScreenSize.side)))
             activeRecorder = recorder
             isRecording = true
             recordingStartDate = Date()
@@ -405,19 +436,22 @@ struct TamaGalleryView: View {
     private func v1ToolbarContent(viewModel: V1PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            if viewModel.canSyncClock { syncClockButton }
+            if viewModel.canSyncClock { syncClockButton(isPaused: viewModel.isPaused) }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
 
     /// Same item on every model whose clock can be set; the confirmation
-    /// dialog decides which page it applies to.
-    private var syncClockButton: some View {
+    /// dialog decides which page it applies to. The clock is set by
+    /// restarting the running engine, so it's greyed out while paused
+    /// (like Game Menu) rather than a tap that silently does nothing.
+    private func syncClockButton(isPaused: Bool) -> some View {
         Button {
             showingSetClockConfirm = true
         } label: {
             Label("Sync Clock to Now", systemImage: "clock.arrow.2.circlepath")
         }
+        .disabled(isPaused)
     }
 
     /// Connect Nearby, for the models that have been seen to link.
@@ -439,7 +473,7 @@ struct TamaGalleryView: View {
     private func t7ToolbarContent(viewModel: T7PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton
+            syncClockButton(isPaused: viewModel.isPaused)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             if viewModel.supportsFigures {
                 figureMenu(viewModel: viewModel)
@@ -453,7 +487,7 @@ struct TamaGalleryView: View {
     private func t18ToolbarContent(viewModel: T18PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton
+            syncClockButton(isPaused: viewModel.isPaused)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             Button {
                 showingMarriage = true
@@ -487,7 +521,7 @@ struct TamaGalleryView: View {
     private func v3ToolbarContent(viewModel: V3PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton
+            syncClockButton(isPaused: viewModel.isPaused)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             setPointsButton
         }
@@ -576,9 +610,9 @@ struct TamaGalleryView: View {
     private func topToolbarContent(viewModel: PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton
+            syncClockButton(isPaused: viewModel.isPaused)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
-            if EmulatorEngine.supportsPoints(viewModel.selectedDevice.id) {
+            if EmulatorEngine.supportsPoints(viewModel.selectedDevice.modelID) {
                 setPointsButton
             }
         }
@@ -595,8 +629,8 @@ struct TamaGalleryView: View {
             }
         } label: {
             Label(
-                purchases.isPremium ? "Set Points…" : "Set Points… (Premium)",
-                systemImage: purchases.isPremium ? "number.circle" : "star.fill"
+                purchases.isPremium ? "Get Gotchi Points…" : "Get Gotchi Points… (Premium)",
+                systemImage: purchases.isPremium ? "dollarsign.circle" : "star.fill"
             )
         }
     }
@@ -681,7 +715,8 @@ struct TamaGalleryView: View {
                         SettingsView(
                             device: device,
                             target: settingsTarget(for: device),
-                            onDelete: { gallery.removeDevice(device) }
+                            onDelete: { gallery.removeDevice(device) },
+                            onRename: { gallery.renameDevice(device, to: $0) }
                         )
                     }
                 }
@@ -707,7 +742,7 @@ struct TamaGalleryView: View {
                 } message: {
                     Text("This jumps straight to the current time, unlike normal catch-up which ages through every second in between.")
                 }
-                .alert("Set Points", isPresented: $showingSetPointsPrompt) {
+                .alert("Get Gotchi Points", isPresented: $showingSetPointsPrompt) {
                     TextField("e.g. 5000", text: $pointsInputText)
                         .keyboardType(.numberPad)
                         .onChange(of: pointsInputText) { _, newValue in
@@ -770,6 +805,25 @@ struct TamaGalleryView: View {
                 .sheet(isPresented: $gallery.showingReorder) {
                     ReorderTamasView(gallery: gallery)
                 }
+                .sheet(isPresented: $showingSwitcher, onDismiss: {
+                    if rearrangeAfterSwitcher {
+                        rearrangeAfterSwitcher = false
+                        gallery.showingReorder = true
+                    }
+                }) {
+                    DeviceSwitcherView(
+                        devices: gallery.ownedDevices,
+                        selectedID: gallery.selectedPage,
+                        onPick: { device in
+                            showingSwitcher = false
+                            withAnimation { gallery.selectedPage = device.id }
+                        },
+                        onRearrange: {
+                            rearrangeAfterSwitcher = true
+                            showingSwitcher = false
+                        }
+                    )
+                }
                 .confirmationDialog(
                     "Send a new shooting star?",
                     isPresented: $showingNewStarConfirm,
@@ -790,10 +844,10 @@ struct TamaGalleryView: View {
                 }
                 .sheet(isPresented: $gallery.showingImport) {
                     NavigationStack {
-                        FirmwareImportView(devices: DeviceCatalog.all()) { device, _ in
+                        FirmwareImportView(devices: DeviceCatalog.all(), onImported: { device, _ in
                             gallery.deviceImported(device)
                             gallery.showingImport = false
-                        }
+                        }, beforeReplace: { gallery.stopForReplace($0) })
                         .navigationTitle("Add a Device")
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -803,6 +857,21 @@ struct TamaGalleryView: View {
                     }
                 }
         }
+    }
+
+    /// Side by side once the pager is clearly wider than tall (over 1.05:1),
+    /// stacked again once clearly taller (under 0.95:1); in between it
+    /// keeps what it had, so a fold or rotation passing through square
+    /// can't flip it back and forth. Judged on the pager's whole frame, not
+    /// the area between the bars: a foldable's inner screen held upright is
+    /// a little taller than wide, but its bars make that area almost
+    /// square, which wrongly turned it side by side.
+    private func updatePlayLayout(_ g: PagerGeometry) {
+        pageArea = g.area
+        guard g.size.width > 0, g.size.height > 0 else { return }
+        let ratio = g.size.width / g.size.height
+        if !sideBySide, ratio > 1.05 { sideBySide = true }
+        else if sideBySide, ratio < 0.95 { sideBySide = false }
     }
 
     private func showNotifiedDevice() {
@@ -830,7 +899,23 @@ struct TamaGalleryView: View {
                         .tag(device.id)
                 }
             }
-            .tabViewStyle(.page)
+            // Wider than tall, each page goes side by side (PlayPageStack);
+            // the dots stay at the bottom either way.
+            .environment(\.playLayout, PlayLayoutInfo(sideBySide: sideBySide, area: pageArea))
+            // The pager's own frame, which nothing the layout mode changes
+            // can move (the dots stay at the bottom in both modes and the
+            // tab style never depends on the mode), so measuring it can't
+            // feed back into the choice.
+            .onGeometryChange(for: PagerGeometry.self) { proxy in
+                PagerGeometry(
+                    size: proxy.size,
+                    area: CGSize(width: proxy.size.width - proxy.safeAreaInsets.leading - proxy.safeAreaInsets.trailing,
+                                 height: proxy.size.height - proxy.safeAreaInsets.top - proxy.safeAreaInsets.bottom)
+                )
+            } action: { updatePlayLayout($0) }
+            // From 5 devices the dots are drawn by hand (below), with the
+            // "All Devices" grid button after them; the system's are hidden.
+            .tabViewStyle(.page(indexDisplayMode: gallery.ownedDevices.count >= deviceSwitcherThreshold ? .never : .automatic))
             .indexViewStyle(.page(backgroundDisplayMode: .never))
             .scrollContentBackground(.hidden)
             .background {
@@ -856,6 +941,16 @@ struct TamaGalleryView: View {
             // Shows while recording regardless of which page is visible —
             // the LCD it's floating over is whichever one is currently on
             // screen, which is always the one being recorded.
+            .overlay(alignment: .bottom) {
+                if gallery.ownedDevices.count >= deviceSwitcherThreshold {
+                    PageDotsWithSwitcher(
+                        devices: gallery.ownedDevices,
+                        selectedID: gallery.selectedPage ?? gallery.ownedDevices.first?.id,
+                        onOpenSwitcher: { showingSwitcher = true }
+                    )
+                    .padding(.bottom, 2)
+                }
+            }
             .overlay(alignment: .top) {
                 if let recordingStartDate {
                     RecordingBadge(startDate: recordingStartDate)
@@ -974,4 +1069,10 @@ private struct RecordingBadge: View {
 #Preview {
     TamaGalleryView()
         .environment(PurchaseManager())
+}
+
+/// The pager's frame and the usable area inside its bars (updatePlayLayout).
+private struct PagerGeometry: Equatable {
+    var size: CGSize
+    var area: CGSize
 }

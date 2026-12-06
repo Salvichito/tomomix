@@ -61,7 +61,7 @@ final class NearbyLinkSession: NSObject {
     /// Models that have been shown to connect. Everything else keeps the
     /// feature hidden rather than offering something untested.
     static func supports(_ device: TamaDevice) -> Bool {
-        linkablePairs.contains { $0.contains(family(of: device.id)) }
+        linkablePairs.contains { $0.contains(family(of: device.modelID)) }
     }
 
     /// Whether these two models can talk to each other.
@@ -158,7 +158,7 @@ final class NearbyLinkSession: NSObject {
 
         let advertiser = MCNearbyServiceAdvertiser(
             peer: myPeerID,
-            discoveryInfo: ["dev": device.id, "title": device.title],
+            discoveryInfo: ["dev": device.modelID, "title": device.title],
             serviceType: Self.serviceType
         )
         advertiser.delegate = self
@@ -235,7 +235,7 @@ final class NearbyLinkSession: NSObject {
         pendingInvitation = nil
         incomingInviteName = nil
 
-        let port = LinkPort(window: LinkPort.window(for: device?.id ?? ""))
+        let port = LinkPort(window: LinkPort.window(for: device?.modelID ?? ""))
         let tag = Self.infraredMessage
         port.setSendHandler { [session] data in
             var message = Data([tag])
@@ -267,12 +267,12 @@ final class NearbyLinkSession: NSObject {
     private func didFind(_ peerID: MCPeerID, info: [String: String]?) {
         guard let device, peerID != myPeerID else { return }
         let theirDevice = info?["dev"] ?? ""
-        let compatible = Self.canLink(device.id, theirDevice)
+        let compatible = Self.canLink(device.modelID, theirDevice)
         knownPeerDevices[peerID] = theirDevice
         let peer = Peer(
             id: peerID,
             name: peerID.displayName,
-            deviceTitle: info?["title"] ?? "Unknown Tama",
+            deviceTitle: info?["title"] ?? "Unknown device",
             isCompatible: compatible
         )
         peers.removeAll { $0.id == peerID }

@@ -186,7 +186,7 @@ final class OnlineLinkSession: NSObject {
     private func sendHelloIfReady() {
         guard let match, !sentHello, match.expectedPlayerCount == 0, let device else { return }
         sentHello = true
-        let hello = ["dev": device.id, "title": device.title]
+        let hello = ["dev": device.modelID, "title": device.title]
         guard let body = try? JSONSerialization.data(withJSONObject: hello) else { return }
         var message = Data([Self.helloMessage])
         message.append(body)
@@ -198,8 +198,8 @@ final class OnlineLinkSession: NSObject {
         let info = (try? JSONSerialization.jsonObject(with: body)) as? [String: String] ?? [:]
         let theirDevice = info["dev"] ?? ""
         let name = player.displayName
-        guard NearbyLinkSession.canLink(device.id, theirDevice) else {
-            let title = info["title"] ?? "a different Tama"
+        guard NearbyLinkSession.canLink(device.modelID, theirDevice) else {
+            let title = info["title"] ?? "a different device"
             teardown()
             notice = "\(name) is on \(title), which can't connect with your \(device.title)."
             return
@@ -207,7 +207,7 @@ final class OnlineLinkSession: NSObject {
         peerDeviceID = theirDevice
         peerName = name
 
-        let port = LinkPort(window: LinkPort.window(for: device.id))
+        let port = LinkPort(window: LinkPort.window(for: device.modelID))
         let tag = Self.infraredMessage
         port.setSendHandler { [match] data in
             var message = Data([tag])
