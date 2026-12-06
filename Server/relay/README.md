@@ -5,9 +5,9 @@ their Tamas over the internet. The inviter gets a 6-letter code and a link;
 the friend taps the link or types the code. The relay only hands each
 phone's messages to the other and keeps nothing. See `src/index.js`.
 
-The apps expect it at `https://relay.tomomix.workers.dev` (worker `relay`
-on the Cloudflare account subdomain `tomomix`). If the account ends up
-with another subdomain, change that address in:
+It runs at `https://relay.tomomix-relay.workers.dev` (worker `relay` on
+the Cloudflare account's `tomomix-relay` subdomain, deployed 2026-12-06).
+If that address ever changes, change it in:
 
 - `TamaEmu/Core/OnlineLinkSession.swift` (`defaultRelay`)
 - `TamaEmu/TamaEmu.entitlements` (`applinks:` entry)

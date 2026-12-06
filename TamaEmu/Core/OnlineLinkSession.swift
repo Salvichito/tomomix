@@ -75,7 +75,7 @@ final class OnlineLinkSession: NSObject {
     // MARK: - Where the relay is
 
     /// The relay's address (Server/relay, deployed with `npm run deploy`).
-    static let defaultRelay = URL(string: "https://relay.tomomix.workers.dev")!
+    static let defaultRelay = URL(string: "https://relay.tomomix-relay.workers.dev")!
 
     /// Debug builds can be pointed at a relay running on the Mac with
     /// tomomix://devrelay?url=http://127.0.0.1:8787 (`npm run dev`).

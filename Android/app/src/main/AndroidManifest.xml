@@ -37,14 +37,14 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Tomomix.Starting">
             <!-- A friend's internet-play invite (OnlineLink). The https link
-                 opens here directly once relay.tomomix.workers.dev serves
+                 opens here directly once relay.tomomix-relay.workers.dev serves
                  assetlinks.json; otherwise its web page's button uses the
                  tomomix:// one. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="relay.tomomix.workers.dev" android:pathPrefix="/j/" />
+                <data android:scheme="https" android:host="relay.tomomix-relay.workers.dev" android:pathPrefix="/j/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -56,7 +56,7 @@ object OnlineLink {
     private const val HELLO: Byte = 2
 
     /** The relay's address (Server/relay, `npm run deploy`). */
-    private const val DEFAULT_RELAY = "https://relay.tomomix.workers.dev"
+    private const val DEFAULT_RELAY = "https://relay.tomomix-relay.workers.dev"
     private const val DEV_KEY = "online.devRelay"
     private var prefs: android.content.SharedPreferences? = null
 
