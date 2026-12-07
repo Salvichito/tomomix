@@ -1026,7 +1026,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;
@@ -1049,7 +1049,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;
