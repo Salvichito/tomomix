@@ -404,12 +404,21 @@ final class EmulatorEngine {
         "4u-plain": (5220, 2),     // confirmed 260→280 after earning 20
         "id-melody": (45920, 2),   // same spot as the iD
         "idl": (46012, 4),
+        // English iD L ("IDLE"): found 2026-12-06 by logging which memory
+        // the status page reads; 1234G and 99999G showed, still there a
+        // minute later.
+        RomLayout.idlEnglish: (46048, 4),
         "ps": (5224, 2),
         "4u": (4956, 4),           // 4U+
         // Found by logging which memory the money page reads: a search
         // that only watched part of the screen had missed it.
         "plus-color-hexa": (45796, 4),
     ]
+
+    /// Which firmware build this Tama runs, for the points and name spots
+    /// (see RomLayout). The first 8 MB of a color ROM is never rewritten
+    /// by saves at the jump address, so reading it once is enough.
+    private lazy var layoutID: String = readFlash { RomLayout.layoutID(modelID: device.modelID, rom: $0) }
 
     /// Whether Set Points works on this model yet.
     static func supportsPoints(_ deviceID: String) -> Bool {
@@ -423,7 +432,7 @@ final class EmulatorEngine {
     /// stopped (same precondition as `save()`).
     @discardableResult
     func setPoints(_ value: Int) -> Int? {
-        guard let field = Self.pointsField[device.modelID] else { return nil }
+        guard let field = Self.pointsField[layoutID] else { return nil }
         let ptr = UnsafeMutableRawPointer(emu).advanced(by: field.offset).assumingMemoryBound(to: UInt8.self)
         let clamped = max(0, min(field.bytes == 4 ? 99999 : 65535, value))
         for i in 0..<field.bytes {
@@ -438,8 +447,8 @@ final class EmulatorEngine {
     @discardableResult
     func setOwnerName(_ bytes: [UInt8]) -> Bool {
         let offset: Int
-        switch OwnerName.format(for: device.modelID) {
-        case .kana5(let o), .pairs8(let o): offset = o
+        switch OwnerName.format(for: layoutID) {
+        case .kana5(let o), .latin5(let o), .pairs8(let o): offset = o
         default: return false
         }
         let ptr = UnsafeMutableRawPointer(emu).advanced(by: offset).assumingMemoryBound(to: UInt8.self)

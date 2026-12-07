@@ -193,6 +193,7 @@ enum DeviceDetector {
         0x024F_DFE6: "ps",               // P's v56
         0x024B_D18A: "idl",              // iD L 15th Anniversary v54
         0x024C_14F6: "idl",              // iD L Princess Spacey
+        0x024C_AA72: "idl",              // iD L English v53 ("IDLE")
         0x00C9_07FA: "id",               // iD v43
         0x00C9_39EA: "id-melody",        // iD Lovely Melody v48
         0x00C2_F0EC: "plus-color",       // Plus Color v040 (and English patches)

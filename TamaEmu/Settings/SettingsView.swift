@@ -27,6 +27,14 @@ enum SettingsTarget {
     }
 
     var isColor: Bool { if case .color = self { true } else { false } }
+    /// First-gen (and Digimon), Tama-Go/Friends, V3 and Monster: Speed
+    /// runs the whole device faster, up to 60× (AppSettings.wholeDeviceSpeedLadder).
+    var hasWholeDeviceSpeed: Bool {
+        switch self {
+        case .firstGen, .t7, .v3, .j2me: true
+        default: false
+        }
+    }
     var isTomomix: Bool { if case .tomomix = self { true } else { false } }
     /// Screens drawn by LCDView (the color devices and Meets/On): Sharp
     /// pixels and LCD Screen Effect apply to them.
@@ -195,6 +203,7 @@ struct SettingsView: View {
                 if let tomomix { tomomixCareSection(tomomix) }
                 if let colorViewModel { gameplaySection(colorViewModel) }
                 if case .t18 = target { t18GameplaySection }
+                if target.hasWholeDeviceSpeed { wholeDeviceSpeedSection }
                 saveSection
                 // Every Tama
                 soundSection
@@ -204,6 +213,7 @@ struct SettingsView: View {
                 if #available(iOS 27.0, *), target.isColor {
                     liveTranslationSection
                 }
+                aboutSection
             }
             .navigationTitle("Settings")
             .task { await refreshNotificationStatus() }
@@ -275,7 +285,7 @@ struct SettingsView: View {
                 Button("Set") { setOwnerName() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(OwnerName.hint(for: device.modelID))
+                Text(OwnerName.hint(for: RomLayout.layoutID(for: device)))
             }
             .alert("Pet's Name", isPresented: $showingPetNamePrompt) {
                 TextField("Name", text: $petNameDraft)
@@ -401,13 +411,13 @@ struct SettingsView: View {
     /// setup (see OwnerName for which models and how).
     private var supportsOwnerName: Bool {
         switch target {
-        case .color, .t7, .t18, .v3: OwnerName.supports(device.modelID)
+        case .color, .t7, .t18, .v3: OwnerName.supports(RomLayout.layoutID(for: device))
         case .firstGen, .tomomix, .j2me: false
         }
     }
 
     private func setOwnerName() {
-        switch OwnerName.encode(ownerNameDraft, deviceID: device.modelID) {
+        switch OwnerName.encode(ownerNameDraft, deviceID: RomLayout.layoutID(for: device)) {
         case .failure(let error):
             showToastAfterPrompt(error.message)
         case .success(let bytes):
@@ -623,10 +633,39 @@ struct SettingsView: View {
         }
     }
 
+    /// The devices without a separate clock chip: Speed makes the whole
+    /// toy run faster (animations and buttons too), so it's an option for
+    /// getting through a phase quickly, then back to 1× to play.
+    private var wholeDeviceSpeedSection: some View {
+        let ladder = AppSettings.wholeDeviceSpeedLadder
+        let current = ladder.contains(speedMultiplier) ? speedMultiplier : 1
+        return Section {
+            Stepper(
+                "Speed: \(current)×",
+                onIncrement: { setSpeed(ladder.first(where: { $0 > current }) ?? current) },
+                onDecrement: { setSpeed(ladder.last(where: { $0 < current }) ?? current) }
+            )
+            if current != 1 {
+                Button("Reset speed to 1×") { setSpeed(1) }
+            }
+        } header: {
+            Text("Gameplay")
+        } footer: {
+            Text("For getting through a phase quickly, like the baby stage. On \(deviceName) the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to \(deviceName) only.")
+        }
+    }
+
     private func setSpeed(_ value: Int) {
         speedMultiplier = value
         colorViewModel?.refreshSettings()
-        if case .t18(let vm) = target { vm.applySpeed() }
+        switch target {
+        case .t18(let vm): vm.applySpeed()
+        case .firstGen(let vm): vm.applySpeed()
+        case .t7(let vm): vm.applySpeed()
+        case .v3(let vm): vm.applySpeed()
+        case .j2me(let vm): vm.applySpeed()
+        default: break
+        }
     }
 
     // MARK: - Reminders
@@ -648,6 +687,17 @@ struct SettingsView: View {
     private func refreshNotificationStatus() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         notificationsDenied = settings.authorizationStatus == .denied
+    }
+
+    /// Settings → About: the version as App Store Connect shows it,
+    /// e.g. "1.5 (19)". Android shows the same line in its own About.
+    private var aboutSection: some View {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return Section("About") {
+            LabeledContent("Version", value: "\(version) (\(build))")
+        }
     }
 
     private var remindersSection: some View {

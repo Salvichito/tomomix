@@ -215,7 +215,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         row { Row2("Name", device.title) { dialog = "tamaName" } }
                         row { ThemePicker(device, onPremium) }
                     }
-                    if (tc != null && com.fluorescente.tomomix.core.OwnerName.supports(device.modelID)) row {
+                    if (tc != null && com.fluorescente.tomomix.core.OwnerName.supports(com.fluorescente.tomomix.core.RomLayout.layoutID(device))) row {
                         Row2("Your Name…", null) { dialog = "ownerName" }
                     }
                     if (device.family == Family.V3) row { Row2("Pet's Name…", null) { dialog = "v3PetName" } }
@@ -280,6 +280,29 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                                 Settings.catchUpCapHours = Settings.catchUpCapOptions[it]
                             }
                         }
+                    }
+                }
+
+                // Gameplay for the devices without a separate clock chip: Speed runs the
+                // whole toy faster, an option for getting through a phase quickly (iOS same).
+                if (tc != null && device.family.hasWholeDeviceSpeed) {
+                    group("Gameplay", "For getting through a phase quickly, like the baby stage. On ${device.title} the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to ${device.title} only.") {
+                        row {
+                            val speed = Settings.wholeDeviceSpeed(device)
+                            val ladder = Settings.wholeDeviceSpeedLadder
+                            Plain(
+                                headline = "Speed: ${speed}×",
+                                trailing = {
+                                    Row {
+                                        IconButton({ ladder.lastOrNull { it < speed }?.let { Settings.setSpeed(device, it); tc.applySettings() } },
+                                            enabled = speed > ladder.first()) { Icon(Icons.Rounded.Remove, "Slower") }
+                                        IconButton({ ladder.firstOrNull { it > speed }?.let { Settings.setSpeed(device, it); tc.applySettings() } },
+                                            enabled = speed < ladder.last()) { Icon(Icons.Rounded.Add, "Faster") }
+                                    }
+                                },
+                            )
+                        }
+                        if (Settings.wholeDeviceSpeed(device) != 1) row { Row2("Reset speed to 1×", null) { Settings.setSpeed(device, 1); tc.applySettings() } }
                     }
                 }
 
@@ -411,7 +434,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                             android.net.Uri.parse("https://salvichito.github.io/tomomix/privacy/")))
                     }
                 }
-                row { Row2("Tomomix ${BuildConfig.VERSION_NAME}", icon = Icons.Rounded.Info, onClick = null, subtitle = "Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu and V3Emu by their authors; Nunito font under the SIL Open Font License.") }
+                row { Row2("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", icon = Icons.Rounded.Info, onClick = null, subtitle = "Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu and V3Emu by their authors; Nunito font under the SIL Open Font License.") }
             }
             item { Spacer(Modifier.navigationBarsPadding()) }
         }
@@ -900,7 +923,7 @@ private fun OwnerNamePrompt(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton({
-                com.fluorescente.tomomix.core.OwnerName.encode(v, device.modelID)
+                com.fluorescente.tomomix.core.OwnerName.encode(v, com.fluorescente.tomomix.core.RomLayout.layoutID(device))
                     .onSuccess { if (ownerName) Settings.ownerName = v.trim(); onDone(it) }
                     .onFailure { error = it.message }
             }) { Text("Set") }
@@ -909,7 +932,7 @@ private fun OwnerNamePrompt(
         title = { Text(title) },
         text = {
             Column {
-                Text(com.fluorescente.tomomix.core.OwnerName.hint(device.modelID), style = MaterialTheme.typography.bodySmall)
+                Text(com.fluorescente.tomomix.core.OwnerName.hint(com.fluorescente.tomomix.core.RomLayout.layoutID(device)), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(v, { v = it; error = null }, singleLine = true, isError = error != null,
                     supportingText = error?.let { { Text(it) } })

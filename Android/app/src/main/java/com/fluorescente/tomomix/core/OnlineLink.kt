@@ -1,0 +1,244 @@
+package com.fluorescente.tomomix.core
+
+import android.content.Context
+import android.net.Uri
+import com.fluorescente.tomomix.BuildConfig
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Connect far away: a friend anywhere, on Android or iPhone, through
+ * Tomomix's own small relay (Server/relay). The inviter gets a 6-letter
+ * code and a link to share; the friend taps the link (or types the code)
+ * and the relay puts both phones in one room. No accounts, nothing stored.
+ *
+ * The same as the iOS OnlineLinkSession, message for message, so the two
+ * can play together: binary [0x01 + link-port bytes] or [0x02 + hello
+ * JSON {dev, title}]; text from the relay {"t":"room","code"} / {"t":"peer"};
+ * the relay closes with 4000 left, 4404 no such code, 4408 expired,
+ * 4409 already joined.
+ */
+object OnlineLink {
+    sealed class Phase {
+        data object Idle : Phase()
+        data object Opening : Phase()
+        data class WaitingForFriend(val code: String) : Phase()
+        data class Joining(val code: String) : Phase()
+        data object Connecting : Phase()
+        data class Connected(val name: String, val peerDeviceId: String) : Phase()
+    }
+
+    data class Invite(val code: String, val modelId: String?)
+
+    private val _phase = MutableStateFlow<Phase>(Phase.Idle)
+    val phase: StateFlow<Phase> = _phase.asStateFlow()
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+    /** A tapped invite link, waiting for a Tama to answer it (MainActivity). */
+    private val _pending = MutableStateFlow<Invite?>(null)
+    val pending: StateFlow<Invite?> = _pending.asStateFlow()
+
+    /** The Tama this connection is for. */
+    var controller: TamaController? = null
+        private set
+
+    private const val IR: Byte = 1
+    private const val HELLO: Byte = 2
+
+    /** The relay's address (Server/relay, `npm run deploy`). */
+    private const val DEFAULT_RELAY = "https://relay.tomomix-relay.workers.dev"
+    private const val DEV_KEY = "online.devRelay"
+    private var prefs: android.content.SharedPreferences? = null
+
+    fun init(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences("online", Context.MODE_PRIVATE)
+    }
+
+    /** Debug builds can use a relay on the Mac: tomomix://devrelay?url=http://10.0.2.2:8787 */
+    val relay: String
+        get() = (if (BuildConfig.DEBUG) prefs?.getString(DEV_KEY, null) else null) ?: DEFAULT_RELAY
+
+    fun inviteUrl(code: String, modelId: String?): String =
+        "$relay/j/$code" + (modelId?.let { "?m=" + Uri.encode(it) } ?: "")
+
+    fun normalizedCode(text: String): String? {
+        val code = text.uppercase().filter { !it.isWhitespace() && it != '-' }
+        return code.takeIf { it.length == 6 && it.all { c -> c in 'A'..'Z' } }
+    }
+
+    /** An invite inside a link: https://<relay>/j/CODE?m=model or tomomix://join?code=CODE&m=model. */
+    fun invite(from: Uri?): Invite? {
+        from ?: return null
+        val model = from.getQueryParameter("m")
+        val code = when {
+            from.scheme == "tomomix" && from.host == "join" -> from.getQueryParameter("code")
+            from.scheme == "https" || from.scheme == "http" ->
+                from.pathSegments.takeIf { it.size == 2 && it[0] == "j" }?.get(1)
+            else -> null
+        }
+        return normalizedCode(code ?: return null)?.let { Invite(it, model) }
+    }
+
+    /** Debug: tomomix://devrelay?url=... (no url = back to the real relay). */
+    fun handleDevRelay(uri: Uri?): Boolean {
+        if (!BuildConfig.DEBUG || uri?.scheme != "tomomix" || uri.host != "devrelay") return false
+        val url = uri.getQueryParameter("url")
+        prefs?.edit()?.apply { if (url.isNullOrEmpty()) remove(DEV_KEY) else putString(DEV_KEY, url) }?.apply()
+        return true
+    }
+
+    fun receivedInvite(invite: Invite) {
+        // Busy with another friend: don't drop them for a second link.
+        val p = _phase.value
+        if (p != Phase.Idle && p !is Phase.WaitingForFriend) { _notice.value = "Disconnect first to answer a new invite."; return }
+        _pending.value = invite
+    }
+
+    fun dropPending(reason: String) { _pending.value = null; _notice.value = reason }
+
+    /** Answer the pending invite with this Tama. */
+    fun acceptPending(c: TamaController) {
+        val invite = _pending.value ?: return
+        _pending.value = null
+        if (invite.modelId != null && !NearbyLink.canLink(c.device.modelID, invite.modelId)) {
+            stop()
+            _notice.value = "That invite is for a Tama that can't connect with your ${c.device.title}."
+            return
+        }
+        join(invite.code, c)
+    }
+
+    private val client by lazy {
+        // Mobile networks drop quiet connections; the relay answers pings for free.
+        OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+    }
+    private var socket: WebSocket? = null
+    private var sentHello = false
+
+    fun inviteFriend(c: TamaController) {
+        if (_phase.value is Phase.Connected) return
+        stop()
+        controller = c
+        _notice.value = null
+        _phase.value = Phase.Opening
+        open("ws/new")
+    }
+
+    fun join(text: String, c: TamaController) {
+        val code = normalizedCode(text) ?: return
+        if (_phase.value is Phase.Connected) return
+        stop()
+        controller = c
+        _notice.value = null
+        _phase.value = Phase.Joining(code)
+        open("ws/join/$code")
+    }
+
+    /** The sheet closed: drop a half-made connection, keep a shared code. */
+    fun sheetClosed() {
+        when (_phase.value) {
+            Phase.Opening, Phase.Connecting, is Phase.Joining -> stop()
+            else -> {}
+        }
+    }
+
+    fun stop() {
+        val ws = socket
+        socket = null
+        ws?.close(1000, null)
+        val wasConnected = _phase.value is Phase.Connected
+        if (wasConnected) controller?.setLink(null, null)
+        controller = null
+        sentHello = false
+        _phase.value = Phase.Idle
+    }
+
+    private fun open(path: String) {
+        val url = relay.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/" + path
+        val ws = client.newWebSocket(Request.Builder().url(url).build(), Listener())
+        socket = ws
+    }
+
+    private fun sendHello(ws: WebSocket) {
+        val c = controller ?: return
+        if (sentHello) return
+        sentHello = true
+        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.title).toString().toByteArray()
+        ws.send((byteArrayOf(HELLO) + body).toByteString())
+    }
+
+    private class Listener : WebSocketListener() {
+        private fun mine(ws: WebSocket) = ws === socket
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            if (!mine(webSocket)) return
+            val m = runCatching { JSONObject(text) }.getOrNull() ?: return
+            when (m.optString("t")) {
+                "room" -> if (_phase.value == Phase.Opening) _phase.value = Phase.WaitingForFriend(m.optString("code"))
+                "peer" -> { _phase.value = Phase.Connecting; sendHello(webSocket) }
+            }
+        }
+
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            if (!mine(webSocket) || bytes.size == 0) return
+            val data = bytes.toByteArray()
+            when (data[0]) {
+                IR -> controller?.linkReceive(data.copyOfRange(1, data.size))?.let { reply ->
+                    webSocket.send((byteArrayOf(IR) + reply).toByteString())
+                }
+                HELLO -> hello(webSocket, data.copyOfRange(1, data.size))
+            }
+        }
+
+        private fun hello(ws: WebSocket, body: ByteArray) {
+            val c = controller ?: return
+            if (_phase.value != Phase.Connecting) return
+            sendHello(ws)
+            val info = runCatching { JSONObject(String(body)) }.getOrNull()
+            val theirs = info?.optString("dev").orEmpty()
+            val title = info?.optString("title")?.takeIf { it.isNotEmpty() } ?: "a different device"
+            if (!NearbyLink.canLink(c.device.modelID, theirs)) {
+                stop()
+                _notice.value = "Your friend is on $title, which can't connect with your ${c.device.title}."
+                return
+            }
+            val name = "your friend's $title"
+            _phase.value = Phase.Connected(name, theirs)
+            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name)
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+            closed(webSocket, code)
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            android.util.Log.w("OnlineLink", "connection failed", t)
+            closed(webSocket, -1)
+        }
+
+        private fun closed(ws: WebSocket, code: Int) {
+            if (!mine(ws)) return
+            val was = _phase.value
+            stop()
+            _notice.value = when (code) {
+                4404 -> "That code didn't work. It may be mistyped, used already, or the invite was cancelled."
+                4408 -> "Your invite expired. Send a new one."
+                4409 -> "Someone already joined with that code."
+                4000 -> if (was is Phase.Connected || was == Phase.Connecting) "The connection to your friend ended." else "Your friend left."
+                else -> if (was is Phase.Connected) "The connection to your friend ended."
+                    else "Couldn't reach the Tomomix server. Check your internet connection and try again."
+            }
+        }
+    }
+}

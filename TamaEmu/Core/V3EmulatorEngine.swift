@@ -55,7 +55,10 @@ final class V3EmulatorEngine {
     /// Emulated 1/60 s frames the live loop stepped since start(). Written
     /// only by the stepping thread; read only after stop().
     private var liveFramesStepped: UInt64 = 0
-    var liveSecondsAdvanced: TimeInterval { Double(liveFramesStepped) / 60 }
+    /// Not counting the frames Settings → Speed added: that lead is kept
+    /// for good (like Speed on the color devices), so the time away still
+    /// counts in full.
+    var liveSecondsAdvanced: TimeInterval { Double(liveFramesStepped - speedExtraFrames) / 60 }
 
     private var fastForward = false
     private var fastForwardExtraFrames: UInt64 = 0
@@ -63,6 +66,17 @@ final class V3EmulatorEngine {
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
+
+    /// Settings → Speed (1-60×): that many emulated frames per real
+    /// 1/60 s tick, as far as the phone keeps up (see runLoop).
+    private var speed = 1
+    /// Frames Speed stepped beyond real time. Stepping thread only; read
+    /// after stop().
+    private var speedExtraFrames: UInt64 = 0
+
+    func setSpeed(_ multiplier: Int) {
+        stopLock.lock(); speed = max(1, min(60, multiplier)); stopLock.unlock()
     }
 
     private let pointsLock = NSLock()
@@ -231,7 +245,9 @@ final class V3EmulatorEngine {
         fastForwardExtraFrames = 0
         nav = icon_nav_t()
         navLock.lock(); pendingNav = nil; navLock.unlock()
-        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        speedExtraFrames = 0
+        audioOutput.isMuted = false
+        stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
             self?.stoppedSemaphore.signal()
@@ -342,7 +358,8 @@ final class V3EmulatorEngine {
         var lastClockSecond: Int?
 
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
+            let tickStart = DispatchTime.now().uptimeNanoseconds
             if stop { break }
 
             var mask = input.currentMask()
@@ -374,7 +391,17 @@ final class V3EmulatorEngine {
             ios_v3_run_us(16_667)
             liveFramesStepped += 1
             collectLinkOutput()
-            if fast {
+            if speed > 1 {
+                // Settings → Speed: the extra frames, stopping early once
+                // ~10 ms of this 16.7 ms tick is used, so a slower phone
+                // simply runs it a bit slower instead of falling behind.
+                for _ in 1..<speed {
+                    if DispatchTime.now().uptimeNanoseconds - tickStart > 10_000_000 { break }
+                    ios_v3_run_us(16_667)
+                    liveFramesStepped += 1
+                    speedExtraFrames += 1
+                }
+            } else if fast {
                 ios_v3_run_us(16_667)
                 liveFramesStepped += 1
                 fastForwardExtraFrames += 1
@@ -382,10 +409,13 @@ final class V3EmulatorEngine {
             audioOutput.tick(buttonsDown: mask != 0)
             // Fast-forward keeps its sound: two frames of game per frame
             // of real time, so notes play twice as quick at their pitch.
-            if fast != soundFast {
-                ios_v3_sound_speed(fast ? 2 : 1)
-                soundFast = fast
+            // Speed above 2x would only chirp: silent (AudioOutput.isMuted).
+            let soundSpeed = speed > 1 ? speed : (fast ? 2 : 1)
+            if (soundSpeed > 1) != soundFast {
+                ios_v3_sound_speed(soundSpeed > 1 ? 2 : 1)
+                soundFast = soundSpeed > 1
             }
+            if audioOutput.isMuted != (soundSpeed > 2) { audioOutput.isMuted = soundSpeed > 2 }
             let wantAudio = audioOutput.isEngineWanted
             if wantAudio != audioCapturing {
                 ios_v3_sound_capture(wantAudio)

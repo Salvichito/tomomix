@@ -113,13 +113,26 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
             pthread_mutex_unlock(&e->link_lock);
         }
     }
-    if (fast) {
+    int speed = whole_device_speed(e);
+    if (speed > 1) {
+        /* Settings → Speed: the extra frames, stopping once ~10 ms of this
+         * 16.7 ms frame is used, so a slower phone runs it a bit slower
+         * instead of falling behind. Not counted in live_secs: the lead is
+         * kept for good, like Speed on the color devices. */
+        int64_t t0 = host_mono_ns();
+        for (int i = 1; i < speed && host_mono_ns() - t0 < 10000000; i++) {
+        ios_v3_run_us(16667);
+        v->frames++;
+        }
+    } else if (fast) {
         ios_v3_run_us(16667);
         v->frames++;
         e->live_secs += 1.0 / 60;
         e->ff_extra_secs += 1.0 / 60;
     }
-    if (v->sound_fast != fast) { ios_v3_sound_speed(fast ? 2 : 1); v->sound_fast = fast; }
+    int k = speed > 1 ? speed : fast ? 2 : 1;
+    if (v->sound_fast != (k > 1)) { ios_v3_sound_speed(k > 1 ? 2 : 1); v->sound_fast = k > 1; }
+    e->muted = k > 2;
     bool want = audio_wanted(e->audio);
     if (want != v->capturing) { ios_v3_sound_capture(want); v->capturing = want; }
 

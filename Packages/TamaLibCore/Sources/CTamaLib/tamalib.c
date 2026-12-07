@@ -49,6 +49,10 @@ bool_t tamalib_init(const u12_t *program, breakpoint_t *breakpoints, u32_t freq)
 	return res;
 }
 
+/* iOS port: for hal_ios.c's quick-response look-ahead. */
+timestamp_t tamalib_get_screen_ts(void) { return screen_ts; }
+void tamalib_set_screen_ts(timestamp_t ts) { screen_ts = ts; }
+
 void tamalib_release(void)
 {
 	hw_release();

@@ -20,9 +20,19 @@ typedef struct {
     icon_nav_t nav;
     uint8_t last[32 * 16 + 8 + 1];
     int speed_fast;
+    double qr_lead;   /* quick-response lead already in ff_extra_secs */
 } V1;
 
 #define V1P(e) ((V1 *)(e)->priv)
+
+/* Leaves batched play. A quick-response lead (hal_ios.c) not given back
+ * yet is kept for good from here on, so it stays in ff_extra_secs. */
+static void unbatch(Eng *e, V1 *v) {
+    ios_hal_set_batched(false);
+    v->batched = false;
+    e->ff_extra_secs += ios_hal_quick_response_lead_us() / 1e6 - v->qr_lead;
+    v->qr_lead = 0;
+}
 
 static uint32_t fnv1a32(const uint8_t *b, uint32_t n) {
     uint32_t h = 2166136261u;
@@ -101,7 +111,7 @@ static void check_attention(V1 *v, bool *called) {
 
 static double f1_catchup(Eng *e, double secs, double budget, bool *called) {
     V1 *v = V1P(e);
-    if (v->batched) { ios_hal_set_batched(false); v->batched = false; }
+    if (v->batched) unbatch(e, v);
     double deadline = now_secs() + budget;
     uint64_t advanced_us = 0;
     bool out = false;
@@ -159,7 +169,13 @@ static uint8_t forward_input(Eng *e, V1 *v, uint8_t mask) {
 static void f1_frame(Eng *e, uint8_t mask_in, bool fast, bool *called, bool *clock_set) {
     V1 *v = V1P(e);
     if (!v->batched) { ios_hal_set_batched(true); v->batched = true; }
-    if (v->speed_fast != fast) { ios_hal_set_speed(fast ? 2 : 1); v->speed_fast = fast; }
+    /* Settings → Speed, or 2x while fast-forward is held. Only the
+     * fast-forward-only stretch is owed back (ff_extra_secs); Speed's lead
+     * is kept for good, like Speed on the color devices. */
+    int speed = whole_device_speed(e);
+    int k = speed > 1 ? speed : fast ? 2 : 1;
+    if (v->speed_fast != k) { ios_hal_set_speed((uint8_t)k); v->speed_fast = k; }
+    e->muted = k > 2;
     uint32_t t0 = ios_hal_elapsed_us();
     uint8_t mask = forward_input(e, v, mask_in);
     int edges = 0;
@@ -174,8 +190,17 @@ static void f1_frame(Eng *e, uint8_t mask_in, bool fast, bool *called, bool *clo
     if (tone && !v->last_tone) input_acknowledge(&e->input);
     v->last_tone = tone;
     double adv = (uint32_t)(ios_hal_elapsed_us() - t0) / 1e6;
-    e->live_secs += adv;
-    if (fast) e->ff_extra_secs += adv / 2;
+    if (speed > 1) e->live_secs += adv / speed;
+    else {
+        e->live_secs += adv;
+        if (fast) e->ff_extra_secs += adv / 2;
+    }
+    /* Quick response (hal_ios.c) runs the core ahead to the moment the
+     * toy answers a press and gives the time back over the next second;
+     * while it is ahead, it counts like fast-forward's lead. */
+    double lead = ios_hal_quick_response_lead_us() / 1e6;
+    e->ff_extra_secs += lead - v->qr_lead;
+    v->qr_lead = lead;
     check_attention(v, called);
 }
 
@@ -193,7 +218,7 @@ static int f1_render(Eng *e, uint8_t *out, bool *changed) {
 
 static bool f1_save(Eng *e) {
     V1 *v = V1P(e);
-    if (v->batched) { ios_hal_set_batched(false); v->batched = false; }
+    if (v->batched) unbatch(e, v);
     uint32_t size = ios_hal_state_size();
     uint8_t *buf = malloc(size);
     uint32_t w = ios_hal_save_state(buf, size);
@@ -221,7 +246,7 @@ static void f1_tone(Eng *e, bool *on, float *hz) {
 
 static bool f1_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
     V1 *v = V1P(e);
-    if (v->batched) { ios_hal_set_batched(false); v->batched = false; }
+    if (v->batched) unbatch(e, v);
     return ios_hal_set_clock(h, mi, s);
 }
 

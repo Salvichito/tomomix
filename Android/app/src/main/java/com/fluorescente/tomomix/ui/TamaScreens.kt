@@ -69,7 +69,7 @@ object IconProfiles {
         "slots" to R.drawable.p1_icon_game, "rehearsal" to R.drawable.p1_icon_rehearsal, "toilet" to R.drawable.p1_icon_bathroom,
         "medicine" to R.drawable.p1_icon_medicine, "lights" to R.drawable.p1_icon_light, "discipline" to R.drawable.p1_icon_training))
     private val digimon = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
-        "training" to R.drawable.p1_icon_training, "battle" to R.drawable.p1_icon_battle, "toilet" to R.drawable.p1_icon_bathroom,
+        "training" to R.drawable.p1_icon_workout, "battle" to R.drawable.p1_icon_battle, "toilet" to R.drawable.p1_icon_bathroom,
         "lights" to R.drawable.p1_icon_light, "treatment" to R.drawable.p1_icon_medicine, "call" to R.drawable.p1_icon_attention))
     private val genjintch = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
         "game" to R.drawable.p1_icon_game, "toilet" to R.drawable.p1_icon_bathroom, "praise" to R.drawable.p1_icon_praise,

@@ -47,6 +47,8 @@ typedef enum {
 
 
 void tamalib_release(void);
+timestamp_t tamalib_get_screen_ts(void); /* iOS port */
+void tamalib_set_screen_ts(timestamp_t ts);
 bool_t tamalib_init(const u12_t *program, breakpoint_t *breakpoints, u32_t freq);
 
 void tamalib_set_framerate(u8_t framerate);

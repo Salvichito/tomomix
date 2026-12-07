@@ -89,6 +89,18 @@ void ios_hal_set_speed(uint8_t multiplier);
  * physical left-to-right A/B/C layout. BTN_TAP (3) is the touch sensor on
  * later E0C6S48 devices, unused on a plain P1. */
 void ios_hal_set_button(int btn, bool pressed);
+/* Quick response (hal_ios.c, s_qr_flush): in batched live play, a new A/B/C/tap
+ * press runs the core ahead to the moment the toy answers it, then gives
+ * the time back. On by default for every model but the Yasashii; off
+ * with fast-forward or Speed above 1x. The counters are for tests. */
+void ios_hal_set_quick_response(bool enabled);
+/* How far the Tama's clock is ahead of real time because of quick
+ * response: live while batched, else what was left when batched play
+ * ended. Whoever stamps a save's "caught up to" time adds it, like hold
+ * fast-forward's lead. At most ~1.6 s. */
+uint32_t ios_hal_quick_response_lead_us(void);
+uint64_t ios_hal_quick_response_count(void);
+uint64_t ios_hal_quick_response_us(void);
 /* 4-7 are the K10-K13 pins, the Yasashii's toilet, affection, happiness
  * and meal buttons (ignored on every other model). On the Yasashii, 0 is
  * its status button, 1 select, 2 cancel and 3 lights. */

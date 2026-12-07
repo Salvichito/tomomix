@@ -52,7 +52,10 @@ final class T7EmulatorEngine {
     private var liveFramesStepped: UInt64 = 0
     /// Emulated seconds advanced by live play so far. Only meaningful
     /// after stop().
-    var liveSecondsAdvanced: TimeInterval { Double(liveFramesStepped) / 60 }
+    /// Not counting the frames Settings → Speed added: that lead is kept
+    /// for good (like Speed on the color devices), so the time away still
+    /// counts in full.
+    var liveSecondsAdvanced: TimeInterval { Double(liveFramesStepped - speedExtraFrames) / 60 }
 
     /// Hold-to-fast-forward: two emulated frames per real 1/60 s tick.
     /// Read by the stepping thread under stopLock.
@@ -65,6 +68,17 @@ final class T7EmulatorEngine {
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
+
+    /// Settings → Speed (1-60×): that many emulated frames per real
+    /// 1/60 s tick, as far as the phone keeps up (see runLoop).
+    private var speed = 1
+    /// Frames Speed stepped beyond real time. Stepping thread only; read
+    /// after stop().
+    private var speedExtraFrames: UInt64 = 0
+
+    func setSpeed(_ multiplier: Int) {
+        stopLock.lock(); speed = max(1, min(60, multiplier)); stopLock.unlock()
     }
 
     /// Plays the core's own sound stream (t7_sound.c's timer + DAC
@@ -281,7 +295,9 @@ final class T7EmulatorEngine {
         nav = icon_nav_t()
         navLock.lock(); pendingNav = nil; navLock.unlock()
         fastForwardExtraFrames = 0
-        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        speedExtraFrames = 0
+        audioOutput.isMuted = false
+        stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
             self?.stoppedSemaphore.signal()
@@ -383,7 +399,8 @@ final class T7EmulatorEngine {
         var soundFast = false
 
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
+            let tickStart = DispatchTime.now().uptimeNanoseconds
             if stop { break }
 
             var mask = input.currentMask()
@@ -434,7 +451,17 @@ final class T7EmulatorEngine {
             _ = ios_t7_step_frame()
             liveFramesStepped += 1
             collectLinkOutput()
-            if fast {
+            if speed > 1 {
+                // Settings → Speed: the extra frames, stopping early once
+                // ~10 ms of this 16.7 ms tick is used, so a slower phone
+                // simply runs it a bit slower instead of falling behind.
+                for _ in 1..<speed {
+                    if DispatchTime.now().uptimeNanoseconds - tickStart > 10_000_000 { break }
+                    _ = ios_t7_step_frame()
+                    liveFramesStepped += 1
+                    speedExtraFrames += 1
+                }
+            } else if fast {
                 _ = ios_t7_step_frame()
                 liveFramesStepped += 1
                 fastForwardExtraFrames += 1
@@ -444,10 +471,13 @@ final class T7EmulatorEngine {
             // of real time, so notes play twice as quick at their pitch
             // (ios_t7_sound_speed). No samples while the audio engine
             // sleeps: they would pile up and play late when it wakes.
-            if fast != soundFast {
-                ios_t7_sound_speed(fast ? 2 : 1)
-                soundFast = fast
+            // Speed above 2x would only chirp: silent (AudioOutput.isMuted).
+            let soundSpeed = speed > 1 ? speed : (fast ? 2 : 1)
+            if (soundSpeed > 1) != soundFast {
+                ios_t7_sound_speed(soundSpeed > 1 ? 2 : 1)
+                soundFast = soundSpeed > 1
             }
+            if audioOutput.isMuted != (soundSpeed > 2) { audioOutput.isMuted = soundSpeed > 2 }
             let wantAudio = audioOutput.isEngineWanted
             if wantAudio != audioCapturing {
                 ios_t7_sound_capture(wantAudio)

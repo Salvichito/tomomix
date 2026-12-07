@@ -17,6 +17,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include <string.h>
 #include "cpu.h"
 #include "hw.h"
 #include "hal.h"
@@ -238,6 +239,9 @@ int cpu_kmask_fix = 0;
 int cpu_prog_timer_sel_fix = 0; /* see prog_timer_period */
 static u32_t bz_shot_end = 0;
 static u8_t bz_shot = 0;
+/* Cycles of the last op, waited for before the next one (was a static
+ * local of cpu_step; file scope so cpu_snapshot_* can copy it). */
+static u8_t previous_cycles = 0;
 
 
 static state_t cpu_state = {
@@ -360,6 +364,45 @@ void cpu_set_input_pin(pin_t pin, pin_state_t state)
 
 	/* Set the I/O */
 	inputs[(pin & 0x4) >> 2].states = (inputs[(pin & 0x4) >> 2].states & ~(0x1 << (pin & 0x3))) | (state << (pin & 0x3));
+}
+
+/* iOS port: exact copy of every piece of CPU state that changes while
+ * stepping, for hal_ios.c's quick-response look-ahead (it runs the core
+ * ahead twice from the same point, with and without a new press, and
+ * keeps one). Unlike ios_hal_save_state this is in-memory only, never
+ * written to disk, so it can carry fields saves don't (ref_ts,
+ * previous_cycles, input pins, ...). */
+#define SNAP_FIELDS(X) \
+	X(pc) X(next_pc) X(x) X(y) X(a) X(b) X(np) X(sp) X(flags) X(memory) \
+	X(inputs) X(out_ports) X(interrupts) X(call_depth) \
+	X(clk_timer_2hz_timestamp) X(clk_timer_4hz_timestamp) X(clk_timer_8hz_timestamp) \
+	X(clk_timer_16hz_timestamp) X(clk_timer_32hz_timestamp) X(clk_timer_64hz_timestamp) \
+	X(clk_timer_128hz_timestamp) X(clk_timer_256hz_timestamp) X(prog_timer_timestamp) \
+	X(prog_timer_enabled) X(prog_timer_data) X(prog_timer_rld) X(tick_counter) X(ref_ts) \
+	X(cpu_halted) X(cpu_frequency) X(scaled_cycle_accumulator) X(ts_remainder) \
+	X(bz_shot_end) X(bz_shot) X(previous_cycles)
+
+u32_t cpu_snapshot_size(void)
+{
+	u32_t n = 0;
+#define SNAP_SIZE(f) n += (u32_t)sizeof(f);
+	SNAP_FIELDS(SNAP_SIZE)
+#undef SNAP_SIZE
+	return n;
+}
+
+void cpu_snapshot_save(u8_t *buf)
+{
+#define SNAP_SAVE(f) memcpy(buf, &(f), sizeof(f)); buf += sizeof(f);
+	SNAP_FIELDS(SNAP_SAVE)
+#undef SNAP_SAVE
+}
+
+void cpu_snapshot_load(const u8_t *buf)
+{
+#define SNAP_LOAD(f) memcpy(&(f), buf, sizeof(f)); buf += sizeof(f);
+	SNAP_FIELDS(SNAP_LOAD)
+#undef SNAP_LOAD
 }
 
 void cpu_sync_ref_timestamp(void)
@@ -2125,7 +2168,6 @@ int cpu_step(void)
 	 * never woke. 0xFF is no real op index. See CREDITS.md. */
 	u8_t i = 0xFF;
 	breakpoint_t *bp = g_breakpoints;
-	static u8_t previous_cycles = 0;
 
 	if (!cpu_halted) {
 		op = g_program[pc];

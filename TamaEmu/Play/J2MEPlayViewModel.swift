@@ -47,17 +47,28 @@ final class J2MEPlayViewModel: SaveBackupHost {
         engine.setFastForward(true)
     }
 
+    /// Settings → Speed changed: on the running game at once (each start
+    /// also sets it).
+    func applySpeed() {
+        engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
+    }
+
     func endFastForward() {
         guard isFastForwarding else { return }
         isFastForwarding = false
         engine?.setFastForward(false)
     }
 
-    /// The game's clock when it last closed, if fast-forward left it ahead.
-    nonisolated static func readClockFloor(_ paths: SavePaths) -> Int64? {
+    /// The game's clock when it last closed (`floor`, if fast-forward
+    /// left it ahead), and its lasting lead from Settings → Speed
+    /// (`offset`). The file holds "<floor>" or "<floor> <offset>".
+    nonisolated static func readClock(_ paths: SavePaths) -> (floor: Int64?, offset: Int64) {
         guard let data = try? Data(contentsOf: paths.j2meClockPath),
-              let text = String(data: data, encoding: .utf8) else { return nil }
-        return Int64(text.trimmingCharacters(in: .whitespacesAndNewlines))
+              let text = String(data: data, encoding: .utf8) else { return (nil, 0) }
+        let parts = text.split(whereSeparator: { $0 == " " || $0.isNewline })
+        let floor = parts.first.flatMap { Int64($0) }
+        let offset = parts.count > 1 ? Int64(parts[1]) ?? 0 : 0
+        return (floor, max(0, offset))
     }
 
     func togglePause() {
@@ -110,16 +121,16 @@ final class J2MEPlayViewModel: SaveBackupHost {
         Task.detached(priority: .userInitiated) { [weak self] in
             let held = gate.acquire(timeout: 15)
             let save = try? Data(contentsOf: paths.j2meSavePath)
-            let clockFloor = Self.readClockFloor(paths)
+            let clock = Self.readClock(paths)
             guard let self else { if held { gate.release() }; return }
-            await self.finishStart(device: device, jar: jar, save: save, clockFloor: clockFloor,
+            await self.finishStart(device: device, jar: jar, save: save, clock: clock,
                                    generation: generation, gate: gate, held: held)
         }
     }
 
     /// Second half of `startEngine`, back on the main actor once the gate
     /// and save file have been read off the main thread.
-    private func finishStart(device: TamaDevice, jar: Data, save: Data?, clockFloor: Int64?,
+    private func finishStart(device: TamaDevice, jar: Data, save: Data?, clock: (floor: Int64?, offset: Int64),
                              generation: Int, gate: EngineGate, held: Bool) {
         guard startGeneration == generation else { if held { gate.release() }; return }
         // The spinner stays up until the first picture: with the
@@ -134,7 +145,8 @@ final class J2MEPlayViewModel: SaveBackupHost {
             NotificationScheduler.fireCallingNotification(device: device)
         })
         let skipIntro = device.modelID == "tamagotchi-monster"
-        if let why = newEngine.start(jar: jar, save: save, skipIntro: skipIntro, clockFloorMs: clockFloor) {
+        if let why = newEngine.start(jar: jar, save: save, skipIntro: skipIntro,
+                                     clockFloorMs: clock.floor, clockOffsetMs: clock.offset) {
             if held { gate.release() }
             errorMessage = why
             isLoading = false
@@ -142,6 +154,7 @@ final class J2MEPlayViewModel: SaveBackupHost {
         }
         holdsGate = held
         engine = newEngine
+        newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: device))
         errorMessage = nil
         // The player is looking at it now: a call still lit later is news.
         J2MEAlertState.setAlerted(false, device)
@@ -159,7 +172,7 @@ final class J2MEPlayViewModel: SaveBackupHost {
         if let data = engine.close(), (try? data.write(to: paths.j2meSavePath, options: .atomic)) != nil {
             // Where the game's clock got to: ahead of real time by any
             // fast-forward, which the next start keeps (see J2MEEngine.start).
-            try? Data(String(engine.gameClockMs).utf8).write(to: paths.j2meClockPath, options: .atomic)
+            try? Data("\(engine.gameClockMs) \(engine.speedOffsetMs)".utf8).write(to: paths.j2meClockPath, options: .atomic)
         }
         engine.release()
         paths.makeBackup(reason: .automatic)

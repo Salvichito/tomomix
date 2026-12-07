@@ -274,33 +274,43 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         engine != nil || liveSaveURL != nil
     }
 
-    /// A *copy* of the save file, for the system's "save to Files" sheet.
+    /// A *copy* of the save, for the system's "save to Files" sheet, as
+    /// one `.colorsave` file (see ColorSaveFile): the parts of the flash
+    /// the game has written, plus the CPU/RAM snapshot.
+    ///
+    /// The snapshot matters: the flash only holds what the firmware last
+    /// wrote to it, which can be days old. Everything since (age, hunger,
+    /// the clock) lives in the snapshot; an export without it came back as
+    /// the Tama from that last in-game write.
+    ///
+    /// Only the written parts of the flash, never the firmware: a save
+    /// imported onto another build of the firmware (an English patch, a
+    /// newer dump) must not bring the old game code and text back with it.
     ///
     /// Never hand that sheet the live file itself: it moves whatever it's
-    /// given out of the app. That is what this used to do, and it left the
-    /// Tama without its save file on disk -- so the next time it was
-    /// loaded (swiping away and back, reopening the app) it fell back to
-    /// the untouched firmware and started over. Only "sometimes", because
-    /// the file reappeared on its own whenever the firmware happened to
-    /// write a new in-game save before then.
+    /// given out of the app, which once left the Tama without its save.
     ///
     /// Briefly stops and restarts the engine around `save()` so the export
-    /// reflects state current to the moment of export, not just the last
-    /// backgrounding -- `save()` itself isn't safe to call while the
-    /// emulator thread might still be stepping (see `EmulatorEngine.save`).
+    /// is current to the moment of export -- `save()` itself isn't safe to
+    /// call while the emulator thread might still be stepping.
     func prepareExportURL() -> URL? {
         if engine != nil { pauseEngine() }
-        guard let live = liveSaveURL else { return nil }
+        let paths = SavePaths(device: selectedDevice)
+        guard let live = liveSaveURL, let flash = try? Data(contentsOf: live),
+              let firmware = try? Data(contentsOf: paths.importedROMPath) else { return nil }
+        let state = try? Data(contentsOf: paths.stateFilePath)
+        let file = ColorSaveFile.encode(deviceID: selectedDevice.modelID, flash: flash,
+                                        firmware: firmware, state: state)
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("SaveExport", isDirectory: true)
         try? fm.removeItem(at: folder)
         let stamp = Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
         let name = "\(selectedDevice.title) \(stamp)".replacingOccurrences(of: "/", with: "-")
-        let copy = folder.appendingPathComponent(name).appendingPathExtension("sav")
+        let url = folder.appendingPathComponent(name).appendingPathExtension(ColorSaveFile.fileExtension)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-            try fm.copyItem(at: live, to: copy)
-            return copy
+            try file.write(to: url, options: .atomic)
+            return url
         } catch {
             return nil
         }
@@ -320,10 +330,9 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         beginDisplayTimer()
     }
 
-    /// Overwrites this device's live flash image with an imported `.sav`
-    /// file and discards its CPU/RAM snapshot, so the next load boots
-    /// fresh from that flash content — mirrors the Android port's own
-    /// save-import (replace flash, drop state, reload).
+    /// Replaces this Tama's save with an exported `.colorsave` (or an old
+    /// bare `.sav`), keeping the firmware it has now -- mirrors the
+    /// Android port's SaveTransfer.
     func importSave(from url: URL) throws {
         guard url.startAccessingSecurityScopedResource() else {
             throw CocoaError(.fileReadNoPermission)
@@ -332,6 +341,37 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         // Read the whole file before touching anything, so a file that
         // can't be read leaves the current Tama exactly as it was.
         let imported = try Data(contentsOf: url)
+        // The new flash is this Tama's own firmware with the save's
+        // written parts laid over it, so the firmware it has now stays.
+        let size = selectedDevice.romSize
+        let firmware = DeviceDetector.padded(
+            try Data(contentsOf: SavePaths(device: selectedDevice).importedROMPath), to: size)
+        guard firmware.count == size else {
+            throw ColorSaveFile.Failure("This Tama's firmware is missing or damaged.")
+        }
+        let flash: Data
+        let state: Data?
+        if ColorSaveFile.isColorSave(imported) {
+            let save = try ColorSaveFile.decode(imported)
+            guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
+                let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
+                throw ColorSaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+            }
+            guard save.romSize == size else {
+                throw ColorSaveFile.Failure("This isn't a save file for the \(selectedDevice.title).")
+            }
+            flash = save.applied(to: firmware)
+            state = save.state
+        } else {
+            // A bare flash image from earlier versions (the whole chip,
+            // firmware included). Boots fresh from the game's own save.
+            guard !imported.isEmpty, imported.count <= size else {
+                throw ColorSaveFile.Failure("This isn't a save file for the \(selectedDevice.title).")
+            }
+            flash = ColorSaveFile.legacyFlash(DeviceDetector.padded(imported, to: size),
+                                              firmware: firmware, modelID: selectedDevice.modelID)
+            state = nil
+        }
         // The engine has to be fully stopped *before* the file is
         // replaced: stopping saves, and a save made afterwards could write
         // the old Tama's data straight back over the imported file.
@@ -339,8 +379,11 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         let paths = SavePaths(device: selectedDevice)
         try paths.ensureDirectoriesExist()
         paths.makeBackup(reason: .beforeImport)
-        try imported.write(to: paths.liveFlashPath, options: .atomic)
+        try flash.write(to: paths.liveFlashPath, options: .atomic)
         paths.deleteStateOnly()
+        // The snapshot checks itself against the flash on load; one that
+        // doesn't fit is refused and the Tama boots from its flash.
+        if let state { try? state.write(to: paths.stateFilePath, options: .atomic) }
         // Replacing the save implies resuming play with it, regardless of
         // whatever pause state this Tama was in before.
         if isPaused {
@@ -669,5 +712,127 @@ extension PlayViewModel: ScreenRecordable {
     func recordingFrame(side: CGFloat) -> CGImage? {
         guard let lcdImage else { return nil }
         return renderLCDSnapshot(image: lcdImage, side: side)
+    }
+}
+
+/// The one-file export format for a color Tama: the parts of the flash
+/// the game has written, plus, optionally, the CPU/RAM snapshot
+/// (`state_save`'s `.state` file). Layout (little-endian):
+///   "TAMACTSV", version (1 byte), device id length (1 byte) + UTF-8 id,
+///   flash size (4 bytes), block count (4 bytes), then per block its
+///   offset (4 bytes) + 8 KiB of flash, then state length (4 bytes,
+///   0 = none) + bytes.
+/// A block is written when it differs from the exporting Tama's own
+/// firmware file: that file is what its flash started as, so those are
+/// exactly the parts the game (or Downloads) changed. The firmware itself
+/// never travels, so an import keeps whichever firmware the receiving
+/// Tama has. When both have the same firmware the result is the exact
+/// flash the snapshot was made on, and it loads; on a different build
+/// the snapshot's flash check refuses it and the Tama boots from its
+/// game save instead.
+enum ColorSaveFile {
+    static let fileExtension = "colorsave"
+    static let blockSize = 0x2000
+    private static let magic = Array("TAMACTSV".utf8)
+    private static let version: UInt8 = 1
+
+    struct Contents {
+        var deviceID: String
+        var romSize: Int
+        var blocks: [(offset: Int, bytes: Data)]
+        var state: Data?
+
+        func applied(to firmware: Data) -> Data {
+            var flash = firmware
+            for block in blocks {
+                flash.replaceSubrange(block.offset..<(block.offset + block.bytes.count), with: block.bytes)
+            }
+            return flash
+        }
+    }
+
+    struct Failure: LocalizedError {
+        let message: String
+        init(_ message: String) { self.message = message }
+        var errorDescription: String? { message }
+    }
+
+    static func isColorSave(_ data: Data) -> Bool {
+        data.count >= magic.count && Array(data.prefix(magic.count)) == magic
+    }
+
+    /// An old whole-chip `.sav`: on the Plus Color the game's save is the
+    /// top 64 KiB (its parameter sectors), so only that is taken and the
+    /// rest stays this Tama's firmware. Other models keep the whole image
+    /// as before: their saves are spread over the chip (Downloads, album,
+    /// parameter sectors) and no list of those areas has been checked.
+    static func legacyFlash(_ image: Data, firmware: Data, modelID: String) -> Data {
+        guard modelID.hasPrefix("plus-color"), image.count == firmware.count, image.count > 0x10000 else { return image }
+        var flash = firmware
+        let top = image.count - 0x10000
+        flash.replaceSubrange(top..<image.count, with: image[top...])
+        return flash
+    }
+
+    static func encode(deviceID: String, flash: Data, firmware: Data, state: Data?) -> Data {
+        var out = Data(magic)
+        out.append(version)
+        let id = Data(deviceID.utf8.prefix(255))
+        out.append(UInt8(id.count))
+        out.append(id)
+        func appendU32(_ n: Int) {
+            var v = UInt32(n).littleEndian
+            out.append(Data(bytes: &v, count: 4))
+        }
+        let base = DeviceDetector.padded(firmware, to: flash.count)
+        var changed: [Int] = []
+        var offset = 0
+        while offset < flash.count {
+            let end = min(offset + blockSize, flash.count)
+            if base.count < end || flash[offset..<end] != base[offset..<end] { changed.append(offset) }
+            offset += blockSize
+        }
+        appendU32(flash.count)
+        appendU32(changed.count)
+        for offset in changed {
+            appendU32(offset)
+            out.append(flash[offset..<min(offset + blockSize, flash.count)])
+        }
+        appendU32(state?.count ?? 0)
+        if let state { out.append(state) }
+        return out
+    }
+
+    static func decode(_ data: Data) throws -> Contents {
+        let bytes = [UInt8](data)
+        let notASave = Failure("This isn't a Tamagotchi save file.")
+        var i = 0
+        func take(_ n: Int) throws -> ArraySlice<UInt8> {
+            guard n >= 0, i + n <= bytes.count else { throw notASave }
+            defer { i += n }
+            return bytes[i..<(i + n)]
+        }
+        func u32() throws -> Int {
+            let b = try take(4)
+            return b.reversed().reduce(0) { $0 << 8 | Int($1) }
+        }
+        guard Array(try take(magic.count)) == magic else { throw notASave }
+        guard try take(1).first == version else {
+            throw Failure("This save was made by a newer version of the app.")
+        }
+        let idLength = Int(try take(1).first!)
+        guard let deviceID = String(bytes: try take(idLength), encoding: .utf8) else { throw notASave }
+        let romSize = try u32()
+        let count = try u32()
+        guard romSize > 0, romSize % blockSize == 0, count <= romSize / blockSize else { throw notASave }
+        var blocks: [(offset: Int, bytes: Data)] = []
+        for _ in 0..<count {
+            let offset = try u32()
+            guard offset % blockSize == 0, offset + blockSize <= romSize else { throw notASave }
+            blocks.append((offset, Data(try take(blockSize))))
+        }
+        let stateLength = try u32()
+        let state = stateLength > 0 ? Data(try take(stateLength)) : nil
+        return Contents(deviceID: deviceID, romSize: romSize, blocks: blocks, state: state)
     }
 }

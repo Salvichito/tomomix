@@ -182,8 +182,16 @@ static timestamp_t s_real_elapsed_locked(void)
 	return (timestamp_t)(us < 0 ? 0 : us);
 }
 
+static uint8_t s_qr_pending;
+static uint32_t s_qr_left_lead;
+static void s_qr_apply_pending(void);
+
 void ios_hal_set_batched(bool enabled)
 {
+	/* Quick response: presses still waiting go in as they are. */
+	if (!enabled && s_qr_pending) {
+		s_qr_apply_pending();
+	}
 	os_unfair_lock_lock(&s_clock_lock);
 	if (enabled == s_batched) {
 		os_unfair_lock_unlock(&s_clock_lock);
@@ -191,7 +199,12 @@ void ios_hal_set_batched(bool enabled)
 	}
 	if (enabled) {
 		s_batch_now = s_real_elapsed_locked();
+		s_qr_left_lead = 0;
 	} else {
+		/* Quick response time not yet given back becomes a lead for good
+		 * (ios_hal_quick_response_lead_us), like hold fast-forward's. */
+		int32_t l = (int32_t)(s_batch_now - s_real_elapsed_locked());
+		s_qr_left_lead = l > 0 ? (uint32_t)l : 0;
 		/* Same rebasing as leaving fast-forward: the real clock continues
 		 * from where the batched run got to. */
 		struct timespec now;
@@ -210,10 +223,347 @@ void ios_hal_set_batched(bool enabled)
 	os_unfair_lock_unlock(&s_clock_lock);
 }
 
-bool ios_hal_run_to_now(uint32_t max_steps)
+/* iOS port: quick response (2026-12-07). The P1, P2, Angel, Morino and
+ * Tamaotch firmware reads the buttons ~30 times a second but only acts on
+ * a press at its next screen beat, about twice a second: measured
+ * headless, the screen answers 0.3-0.7 s after the press (Mothra,
+ * Genjintch, Umino: ~30 ms), and a second tap inside the same beat is
+ * sometimes lost, sometimes counted. That is the real toys' firmware, but
+ * on glass it reads as "my tap didn't take", the player taps again and
+ * lands on the wrong option.
+ *
+ * So in live (batched) play a new press is not handed straight to the
+ * core. Instead the core is run ahead from the same point twice: once
+ * without the press, once with it. The first moment the screen (or
+ * buzzer) differs is when the toy answered; the core is kept there, so
+ * the answer shows at once. The press stays down in Tama time until then,
+ * which is also "hold the pin until the firmware has taken it". The
+ * time run ahead (the lead, at most QR_MAX_LEAD_US) is given back by not
+ * stepping until real time catches up -- but never while a tone sounds,
+ * so beeps keep their length. Over any stretch longer than a second the
+ * Tama's clock is exactly where it was before.
+ *
+ * Not used: on the Yasashii (its own beep-acknowledged hold in
+ * InputController/input.c), with fast-forward or Speed above 1x, outside
+ * batched play (catch-up, headless tools), or when the press changes
+ * nothing within the look-ahead (it is then applied normally). */
+#define QR_CHECK_US      4000u
+#define QR_MAX_BOOST_US  800000u
+#define QR_MAX_LEAD_US   1600000
+#define QR_MIN_BOOST_US  40000u
+#define QR_MAX_CHECKS    (QR_MAX_BOOST_US / QR_CHECK_US + 2)
+
+static bool s_qr_enabled;
+static uint8_t s_speed = 1;
+/* s_qr_pending (declared above ios_hal_set_batched): presses waiting for the look-ahead */
+static uint8_t s_qr_release_after;  /* ...that were already let go */
+static uint8_t s_btn_down;          /* K00-K03 as the core sees them */
+static timestamp_t s_btn_up_at[4];
+static uint32_t s_qr_gap_us = 60000;
+static bool s_keep_valid;
+static bool s_qr_continue_valid;   /* see the end of s_qr_flush */
+static timestamp_t s_qr_continue_to;
+static int32_t s_keep_lead;
+static uint8_t *s_cpu_snap;
+static uint32_t s_cpu_snap_size;
+static uint32_t s_qr_sig[QR_MAX_CHECKS];
+static uint64_t s_qr_boosts, s_qr_boost_us;
+
+typedef struct {
+	bool lcd[IOS_HAL_LCD_HEIGHT][IOS_HAL_LCD_WIDTH];
+	bool icons[IOS_HAL_ICON_COUNT];
+	bool tone_on;
+	uint32_t tone_freq_dhz;
+	timestamp_t batch_now;
+	uint64_t steps, screens, errors;
+	timestamp_t screen_ts;
+	u8_t hw[2];
+} qr_hal_snap_t;
+static qr_hal_snap_t s_hal_snap;
+
+static timestamp_t s_batch_get(void)
 {
 	os_unfair_lock_lock(&s_clock_lock);
-	timestamp_t target = s_real_elapsed_locked();
+	timestamp_t v = s_batch_now;
+	os_unfair_lock_unlock(&s_clock_lock);
+	return v;
+}
+
+static void s_qr_snap_save(void)
+{
+	if (!s_cpu_snap) {
+		s_cpu_snap_size = cpu_snapshot_size();
+		s_cpu_snap = malloc(s_cpu_snap_size);
+	}
+	cpu_snapshot_save(s_cpu_snap);
+	memcpy(s_hal_snap.lcd, s_lcd, sizeof(s_lcd));
+	memcpy(s_hal_snap.icons, s_icons, sizeof(s_icons));
+	s_hal_snap.tone_on = s_tone_on;
+	s_hal_snap.tone_freq_dhz = s_tone_freq_dhz;
+	s_hal_snap.batch_now = s_batch_get();
+	s_hal_snap.steps = s_step_count;
+	s_hal_snap.screens = s_screen_update_count;
+	s_hal_snap.errors = s_error_count;
+	s_hal_snap.screen_ts = tamalib_get_screen_ts();
+	hw_snapshot_get(s_hal_snap.hw);
+}
+
+static void s_qr_snap_load(void)
+{
+	cpu_snapshot_load(s_cpu_snap);
+	memcpy(s_lcd, s_hal_snap.lcd, sizeof(s_lcd));
+	memcpy(s_icons, s_hal_snap.icons, sizeof(s_icons));
+	s_tone_on = s_hal_snap.tone_on;
+	s_tone_freq_dhz = s_hal_snap.tone_freq_dhz;
+	os_unfair_lock_lock(&s_clock_lock);
+	s_batch_now = s_hal_snap.batch_now;
+	os_unfair_lock_unlock(&s_clock_lock);
+	s_step_count = s_hal_snap.steps;
+	s_screen_update_count = s_hal_snap.screens;
+	s_error_count = s_hal_snap.errors;
+	tamalib_set_screen_ts(s_hal_snap.screen_ts);
+	hw_snapshot_set(s_hal_snap.hw);
+}
+
+/* What the player sees and hears, in one number. */
+static uint32_t s_qr_signature(void)
+{
+	uint32_t h = 2166136261u;
+	const bool *p = &s_lcd[0][0];
+	for (uint32_t i = 0; i < sizeof(s_lcd); i++) h = (h ^ p[i]) * 16777619u;
+	for (int i = 0; i < IOS_HAL_ICON_COUNT; i++) h = (h ^ s_icons[i]) * 16777619u;
+	return (h ^ s_tone_on) * 16777619u;
+}
+
+static void s_qr_set_pin(int btn, bool pressed)
+{
+	tamalib_set_button((button_t)btn, pressed ? BTN_STATE_PRESSED : BTN_STATE_RELEASED);
+	if (btn < 4) {
+		if (pressed) {
+			s_btn_down |= (uint8_t)(1 << btn);
+		} else {
+			if (s_btn_down & (1 << btn)) s_btn_up_at[btn] = s_batch_get();
+			s_btn_down &= (uint8_t)~(1 << btn);
+		}
+	}
+}
+
+static void s_qr_step(void)
+{
+	tamalib_step();
+	s_step_count++;
+}
+
+static void s_qr_apply_pending(void)
+{
+	for (int b = 0; b < 4; b++) {
+		if (!(s_qr_pending & (1 << b))) continue;
+		s_qr_set_pin(b, true);
+		if (s_qr_release_after & (1 << b)) s_qr_set_pin(b, false);
+	}
+	s_qr_pending = 0;
+	s_qr_release_after = 0;
+}
+
+static bool s_qr_active(void)
+{
+	os_unfair_lock_lock(&s_clock_lock);
+	bool ok = s_batched && !s_fast_forward;
+	os_unfair_lock_unlock(&s_clock_lock);
+	return ok && s_qr_enabled && s_speed == 1;
+}
+
+/* Runs at the top of ios_hal_run_to_now when presses are waiting. */
+static void s_qr_flush(void)
+{
+	s_qr_continue_valid = false;
+	if (!s_qr_active()) {
+		s_qr_apply_pending();
+		return;
+	}
+	/* The firmware must see the button up for a moment between two taps
+	 * (it scans ~every 27 ms): step on with it up if it only just let go. */
+	for (int b = 0; b < 4; b++) {
+		if (!(s_qr_pending & (1 << b))) continue;
+		timestamp_t since = s_btn_up_at[b];
+		for (uint32_t i = 0; i < 200000 && (int32_t)(s_batch_get() - since) < (int32_t)s_qr_gap_us; i++) {
+			s_qr_step();
+		}
+	}
+
+	os_unfair_lock_lock(&s_clock_lock);
+	int32_t lead = (int32_t)(s_batch_now - s_real_elapsed_locked());
+	os_unfair_lock_unlock(&s_clock_lock);
+	if (lead < 0) lead = 0;
+	int32_t room = QR_MAX_LEAD_US - lead;
+	uint32_t limit = room < (int32_t)QR_MAX_BOOST_US ? (uint32_t)(room < 0 ? 0 : room) : QR_MAX_BOOST_US;
+	if (limit < QR_MIN_BOOST_US) {
+		s_qr_apply_pending();
+		return;
+	}
+
+	s_qr_snap_save();
+	timestamp_t t0 = s_hal_snap.batch_now;
+
+	/* 1. Without the press: what the screen would show at each check,
+	 * and where the first tone edge is (the look-ahead stops before it,
+	 * so no beep that was coming anyway is skipped). */
+	uint32_t checks = limit / QR_CHECK_US;
+	uint32_t k = 0;
+	bool tone = s_tone_on;
+	while (k < checks) {
+		s_qr_step();
+		if (s_tone_on != tone) break;
+		uint32_t el = (uint32_t)(s_batch_get() - t0);
+		while (k < checks && el >= (k + 1) * QR_CHECK_US) {
+			s_qr_sig[k++] = s_qr_signature();
+		}
+	}
+	checks = k;
+
+	/* 2. With the press, from the same point, through the whole window:
+	 * where the menu icons first differ, where anything first differs,
+	 * and where the press's own beep starts. On the main screen a press
+	 * often nudges the pet's animation a beat before it moves the icon
+	 * cursor, so the icon change wins when there is one. */
+	s_qr_snap_load();
+	for (int b = 0; b < 4; b++) {
+		if (s_qr_pending & (1 << b)) s_qr_set_pin(b, true);
+	}
+	uint32_t icon_sig0 = 0;
+	for (int i = 0; i < IOS_HAL_ICON_COUNT; i++) icon_sig0 = icon_sig0 * 2 + s_icons[i];
+	int32_t first_any = -1, first_icon = -1, tone_at = -1;
+	k = 0;
+	tone = s_tone_on;
+	while (k < checks) {
+		s_qr_step();
+		if (s_tone_on != tone) {   /* a beep that only the press made */
+			tone_at = (int32_t)(s_batch_get() - t0);
+			break;
+		}
+		uint32_t el = (uint32_t)(s_batch_get() - t0);
+		while (k < checks && el >= (k + 1) * QR_CHECK_US) {
+			if (first_any < 0 && s_qr_signature() != s_qr_sig[k]) first_any = (int32_t)((k + 1) * QR_CHECK_US);
+			if (first_icon < 0) {
+				uint32_t is = 0;
+				for (int i = 0; i < IOS_HAL_ICON_COUNT; i++) is = is * 2 + s_icons[i];
+				if (is != icon_sig0 && s_qr_signature() != s_qr_sig[k]) first_icon = (int32_t)((k + 1) * QR_CHECK_US);
+			}
+			k++;
+		}
+		if (first_icon >= 0) break;
+	}
+	/* After its beep the two runs can't be compared any more (the run
+	 * without the press stopped before any tone edge), so look on for the
+	 * icon change alone, to the end of the window. */
+	int32_t icon_after_tone = -1;
+	if (tone_at >= 0 && first_icon < 0) {
+		while ((uint32_t)(s_batch_get() - t0) < checks * QR_CHECK_US) {
+			s_qr_step();
+			uint32_t is = 0;
+			for (int i = 0; i < IOS_HAL_ICON_COUNT; i++) is = is * 2 + s_icons[i];
+			if (is != icon_sig0) { icon_after_tone = (int32_t)(s_batch_get() - t0); break; }
+		}
+	}
+#ifdef QR_DEBUG
+	fprintf(stderr, "qr: limit %u checks %u any %d icon %d tone %d icon-after-tone %d\n", limit, checks, first_any, first_icon, tone_at, icon_after_tone);
+#endif
+	/* Stop at the icon change; else at the press's beep (heard at once,
+	 * at its own length), jumping on to the icon change once the beep
+	 * has ended (s_qr_continue_to); else at the first change of any kind.
+	 * (first_icon is only ever found before the beep: that loop stops
+	 * at the first tone edge.) */
+	int32_t stop_at = first_icon >= 0 ? first_icon : tone_at >= 0 ? tone_at : first_any;
+	s_qr_continue_valid = false;
+	if (tone_at >= 0 && stop_at == tone_at && icon_after_tone > tone_at) {
+		s_qr_continue_to = t0 + (timestamp_t)icon_after_tone;
+		s_qr_continue_valid = true;
+	}
+	bool answered = stop_at >= 0;
+	if (answered && (int32_t)(s_batch_get() - t0) > stop_at) {
+		/* Ran past it: same run again from the start, up to there. */
+		s_qr_snap_load();
+		for (int b = 0; b < 4; b++) {
+			if (s_qr_pending & (1 << b)) s_qr_set_pin(b, true);
+		}
+		while ((int32_t)(s_batch_get() - t0) < stop_at) s_qr_step();
+	}
+
+	if (answered) {
+		s_qr_boosts++;
+		s_qr_boost_us += (uint32_t)(s_batch_get() - t0);
+		for (int b = 0; b < 4; b++) {
+			if (s_qr_release_after & (1 << b)) s_qr_set_pin(b, false);
+		}
+		s_qr_pending = 0;
+		s_qr_release_after = 0;
+	} else {
+		/* Nothing to see in time: as if the look-ahead never ran. */
+		s_qr_snap_load();   /* pin states are part of the snapshot */
+		s_btn_down &= (uint8_t)~s_qr_pending;
+		s_qr_apply_pending();
+	}
+}
+
+void ios_hal_set_quick_response(bool enabled)
+{
+	s_qr_enabled = enabled;
+}
+
+uint32_t ios_hal_quick_response_lead_us(void)
+{
+	os_unfair_lock_lock(&s_clock_lock);
+	uint32_t v = s_qr_left_lead;
+	if (s_batched) {
+		int32_t l = (int32_t)(s_batch_now - s_real_elapsed_locked());
+		v = l > 0 ? (uint32_t)l : 0;
+	}
+	os_unfair_lock_unlock(&s_clock_lock);
+	return v;
+}
+
+uint64_t ios_hal_quick_response_count(void)
+{
+	return s_qr_boosts;
+}
+
+uint64_t ios_hal_quick_response_us(void)
+{
+	return s_qr_boost_us;
+}
+
+bool ios_hal_run_to_now(uint32_t max_steps)
+{
+	if (s_qr_pending) {
+		s_qr_flush();
+	}
+	/* The press's beep has ended: on to where the look-ahead saw the
+	 * menu icon move (stopping at any new tone edge). */
+	if (s_qr_continue_valid && !s_tone_on) {
+		s_qr_continue_valid = false;
+		for (uint32_t i = 0; i < 400000 && (int32_t)(s_batch_get() - s_qr_continue_to) < 0; i++) {
+			s_qr_step();
+			if (s_tone_on) {
+				return true;
+			}
+		}
+	}
+	os_unfair_lock_lock(&s_clock_lock);
+	timestamp_t real = s_real_elapsed_locked();
+	/* Quick response's lead is given back by not stepping until real time
+	 * catches up -- except while a tone sounds, which keeps whatever lead
+	 * there was when it started, so a beep is never stretched. */
+	timestamp_t target = real;
+	if (s_tone_on) {
+		if (!s_keep_valid) {
+			int32_t l = (int32_t)(s_batch_now - real);
+			s_keep_lead = l > 0 ? l : 0;
+			s_keep_valid = true;
+		}
+		target = real + (timestamp_t)s_keep_lead;
+	} else {
+		s_keep_valid = false;
+	}
 	os_unfair_lock_unlock(&s_clock_lock);
 	bool tone = s_tone_on;
 	for (uint32_t i = 0; i < max_steps; i++) {
@@ -365,6 +715,20 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model)
 	s_batched = false;
 	s_batch_now = 0;
 	clock_gettime(CLOCK_MONOTONIC, &s_start_ts);
+	s_speed = 1;
+	s_qr_pending = 0;
+	s_qr_release_after = 0;
+	s_btn_down = 0;
+	memset(s_btn_up_at, 0, sizeof(s_btn_up_at));
+	s_keep_valid = false;
+	s_keep_lead = 0;
+	s_qr_continue_valid = false;
+	s_qr_left_lead = 0;
+	s_qr_boosts = 0;
+	s_qr_boost_us = 0;
+	s_qr_enabled = (model != IOS_HAL_MODEL_YASASHII);
+	/* Tamaotch: needs ~0.3 s between taps (InputController). */
+	s_qr_gap_us = (model == IOS_HAL_MODEL_TAMAOTCH) ? 300000u : 60000u;
 	/* Never 0: TamaLib reads 0 as "don't pace at all". */
 	tamalib_set_speed(1);
 
@@ -416,6 +780,7 @@ void ios_hal_set_speed(uint8_t multiplier)
 	 * speed_ratio), so no lock: it just starts dividing each step's wait
 	 * by the new value from the next step on. */
 	tamalib_set_speed(multiplier < 1 ? 1 : multiplier);
+	s_speed = multiplier < 1 ? 1 : multiplier;
 }
 
 bool ios_hal_get_pixel(uint8_t x, uint8_t y)
@@ -464,7 +829,25 @@ void ios_hal_set_button(int btn, bool pressed)
 	if (btn > 3 && s_model != IOS_HAL_MODEL_YASASHII) {
 		return;
 	}
-	tamalib_set_button((button_t)btn, pressed ? BTN_STATE_PRESSED : BTN_STATE_RELEASED);
+	/* Quick response (see s_qr_flush): a new press waits for the next
+	 * ios_hal_run_to_now, which runs the look-ahead. Same thread. */
+	if (btn < 4 && s_qr_active()) {
+		uint8_t bit = (uint8_t)(1 << btn);
+		if (pressed) {
+			if (!(s_btn_down & bit)) {
+				s_qr_pending |= bit;
+				s_qr_release_after &= (uint8_t)~bit;
+			}
+			return;
+		}
+		if (s_qr_pending & bit) {
+			s_qr_release_after |= bit;
+			return;
+		}
+	} else if (s_qr_pending) {
+		s_qr_apply_pending();
+	}
+	s_qr_set_pin(btn, pressed);
 }
 
 uint8_t ios_hal_get_lamps(void)

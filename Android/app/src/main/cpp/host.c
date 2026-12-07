@@ -278,6 +278,7 @@ JNIEXPORT jboolean JNICALL FN(nStart)(JNIEnv *env, jobject self, jlong h) {
     e->stop = false;
     e->live_secs = 0;
     e->ff_extra_secs = 0;
+    e->muted = false;
     e->running = true;
     if (pthread_create(&e->thread, NULL, run_loop, e) != 0) {
         e->running = false;

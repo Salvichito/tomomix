@@ -36,7 +36,7 @@ final class T18PlayViewModel: SaveBackupHost {
     /// A MyMeets-style marriage in progress (MarriageView, banner on the page).
     private(set) var marriage: MarriageStatus?
     @ObservationIgnored fileprivate var lastMarriageSpec: ios_t18_mm_spec?
-    /// Who this Tama is connected to (NearbyLinkSession / Game Center),
+    /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
     /// Kept here, not only on the engine: the engine is rebuilt every time

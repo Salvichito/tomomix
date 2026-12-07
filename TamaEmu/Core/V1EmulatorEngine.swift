@@ -75,30 +75,48 @@ final class V1EmulatorEngine {
         }
     )
 
-    /// Hold-to-fast-forward bookkeeping. While it's on, the Tama's own
-    /// clock runs ahead of real time by (multiplier - 1) seconds for every
-    /// real second held -- `fastForwardExtraSeconds` is that running
-    /// total, which whoever saves this engine's state must add to the
-    /// save's "caught up to" stamp (see V1PlayViewModel.stopEngine()).
-    /// Main thread only.
-    private static let fastForwardMultiplier: UInt8 = 2
-    private var fastForwardBeganAt: DispatchTime?
+    /// Speed bookkeeping (hold-to-fast-forward and Settings → Speed).
+    /// While fast-forward runs the core 2× fast, the Tama's own clock runs
+    /// ahead of real time by one second for every real second held --
+    /// `fastForwardExtraSeconds` is that running total, which whoever
+    /// saves this engine's state must add to the save's "caught up to"
+    /// stamp (see V1PlayViewModel.stopEngine()). Settings → Speed's lead
+    /// isn't counted there: it's kept for good, like Speed on the color
+    /// devices, so the time away still counts in full. Main thread only.
+    private static let fastForwardMultiplier = 2
+    private var fastForwardHeld = false
+    private var chosenSpeed = 1
+    private var appliedSpeed = 1
+    private var speedSegmentBeganAt: DispatchTime?
     private(set) var fastForwardExtraSeconds: TimeInterval = 0
 
-    /// Twice real speed while on. Only meaningful on a running engine.
+    /// Twice real speed while on (or the Settings speed, if faster).
+    /// Only meaningful on a running engine.
     func setFastForward(_ on: Bool) {
         guard thread != nil else { return }
-        if on {
-            guard fastForwardBeganAt == nil else { return }
-            fastForwardBeganAt = .now()
-            ios_hal_set_speed(Self.fastForwardMultiplier)
-        } else {
-            guard let began = fastForwardBeganAt else { return }
-            ios_hal_set_speed(1)
-            fastForwardBeganAt = nil
+        fastForwardHeld = on
+        applySpeed()
+    }
+
+    /// Settings → Speed (1-60×): the whole chip runs that much faster.
+    func setSpeed(_ multiplier: Int) {
+        guard thread != nil else { return }
+        chosenSpeed = max(1, min(60, multiplier))
+        applySpeed()
+    }
+
+    private func applySpeed() {
+        let effective = max(chosenSpeed, fastForwardHeld ? Self.fastForwardMultiplier : 1)
+        guard effective != appliedSpeed else { return }
+        if let began = speedSegmentBeganAt {
             let held = Double(DispatchTime.now().uptimeNanoseconds - began.uptimeNanoseconds) / 1_000_000_000
-            fastForwardExtraSeconds += held * Double(Self.fastForwardMultiplier - 1)
+            fastForwardExtraSeconds += held * Double(appliedSpeed - 1)
         }
+        // Only a fast-forward-only stretch is owed back (see above).
+        speedSegmentBeganAt = (effective > 1 && chosenSpeed == 1) ? .now() : nil
+        appliedSpeed = effective
+        ios_hal_set_speed(UInt8(effective))
+        audioOutput.isMuted = effective > Self.fastForwardMultiplier
     }
 
     /// Tap-an-icon shortcut (icon_nav.c): the stepping thread presses the
@@ -190,8 +208,12 @@ final class V1EmulatorEngine {
         lastButtonMask = 0
         nav = icon_nav_t()
         navLock.lock(); pendingNav = nil; navLock.unlock()
-        fastForwardBeganAt = nil
+        fastForwardHeld = false
+        chosenSpeed = 1
+        appliedSpeed = 1
+        speedSegmentBeganAt = nil
         fastForwardExtraSeconds = 0
+        audioOutput.isMuted = false
         stopLock.lock(); shouldStop = false; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
@@ -229,10 +251,16 @@ final class V1EmulatorEngine {
         guard thread != nil else { return }
         // Back to normal speed first, so the time spent fast-forwarding
         // is fully counted before anyone reads fastForwardExtraSeconds.
-        setFastForward(false)
+        fastForwardHeld = false
+        chosenSpeed = 1
+        applySpeed()
         stopLock.lock(); shouldStop = true; stopLock.unlock()
         thread = nil
         stoppedSemaphore.wait()
+        // Quick response (hal_ios.c) runs the core ahead to the moment the
+        // toy answers a press, then gives the time back over the next
+        // second. Whatever wasn't given back yet counts like fast-forward.
+        fastForwardExtraSeconds += Double(ios_hal_quick_response_lead_us()) / 1_000_000
         audioOutput.stop()
         ios_hal_stop()
     }

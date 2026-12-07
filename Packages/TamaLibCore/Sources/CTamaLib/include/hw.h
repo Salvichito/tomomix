@@ -47,6 +47,8 @@ typedef enum {
 
 
 bool_t hw_init(void);
+void hw_snapshot_get(u8_t out[2]); /* iOS port */
+void hw_snapshot_set(const u8_t in[2]);
 void hw_release(void);
 
 void hw_set_lcd_pin(u8_t seg, u8_t com, u8_t val);

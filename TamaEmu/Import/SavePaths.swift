@@ -141,7 +141,7 @@ struct SavePaths {
     /// Base path for the full snapshot, with `state_save`'s own suffixes
     /// appended — mirrors the plain string concatenation `state_path()`
     /// does in state.c (no extra dot).
-    private var stateFilePath: URL { stateBasePath.appendingPathExtension("state") }
+    var stateFilePath: URL { stateBasePath.appendingPathExtension("state") }
     private var stateLockPath: URL { stateBasePath.appendingPathExtension("lock") }
 
     /// Removes every file this device's ROM/save data occupies, for when the

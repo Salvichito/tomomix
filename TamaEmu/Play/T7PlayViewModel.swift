@@ -168,6 +168,12 @@ final class T7PlayViewModel: SaveBackupHost {
         engine.setFastForward(true)
     }
 
+    /// Settings → Speed changed: on the running game at once (each start
+    /// also sets it).
+    func applySpeed() {
+        engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
+    }
+
     func endFastForward() {
         guard isFastForwarding else { return }
         isFastForwarding = false
@@ -493,6 +499,7 @@ final class T7PlayViewModel: SaveBackupHost {
                     self.nameAwaitingEngine = nil
                 }
                 self.engine = newEngine
+                newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
             }
         }
     }

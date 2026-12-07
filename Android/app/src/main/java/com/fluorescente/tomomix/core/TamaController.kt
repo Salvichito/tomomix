@@ -141,7 +141,10 @@ class TamaController(device: TamaDevice) : PageController {
     fun openMenuIcon(light: Int, count: Int) { engine?.openIcon(light, count) }
 
     /** Settings that a running core picks up at once. */
-    fun applySettings() { engine?.setOptions(Settings.speed(device), stayAwake()) }
+    fun applySettings() { engine?.setOptions(speed(), stayAwake()) }
+
+    /** The color models' and Meets/On's clock speed, or the whole-device speed of the rest. */
+    private fun speed() = if (device.family.hasWholeDeviceSpeed) Settings.wholeDeviceSpeed(device) else Settings.speed(device)
 
     /** Speed is the color models' and Meets/On's setting, stay-awake the color models'; Meets/On always stays awake, like iOS. */
     private fun stayAwake() = if (device.family == Family.T18) true else Settings.stayAwake(device)
@@ -154,7 +157,7 @@ class TamaController(device: TamaDevice) : PageController {
             beforeBoot?.invoke()
             if (discardingGap) Settings.markSyncedNow(device.id)
             val e = NativeEngine(device.family, device.id, root)
-            e.setOptions(Settings.speed(device), stayAwake())
+            e.setOptions(speed(), stayAwake())
             if (device.family == Family.J2ME) e.setGameLanguage(phoneGameLanguage())
             Figures.pluggedData(device)?.let { e.setFigure(it) }
             if (!e.boot()) {

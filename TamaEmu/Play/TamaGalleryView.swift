@@ -24,7 +24,7 @@ struct TamaGalleryView: View {
     /// One connection to another phone at a time, for the whole gallery --
     /// it outlives the sheet that sets it up (see NearbyLinkView).
     @State private var nearbyLink = NearbyLinkSession()
-    /// Same, for a friend far away (Game Center).
+    /// Same, for a friend far away (invite link or code, via our relay).
     @State private var onlineLink = OnlineLinkSession()
     @State private var showingNearbyLink = false
     @State private var showingMarriage = false
@@ -143,19 +143,21 @@ struct TamaGalleryView: View {
         // the app was already open.
         .onAppear {
             showNotifiedDevice()
-            onlineLink.signInIfUsedBefore()
         }
-        // A friend's Game Center invite was accepted: open Connect on the
-        // Tama on screen, which answers it (or says the models don't match).
+        // A friend's invite link was opened: open Connect on a Tama that
+        // can answer it (the one on screen if it can), which joins.
         .onChange(of: onlineLink.hasPendingInvite) { _, pending in
-            if pending, let device = selectedDevice, NearbyLinkSession.supports(device) {
-                showingNearbyLink = true
-            }
+            if pending { openConnectForInvite() }
         }
         // Tapping a home-screen widget opens the app on that widget's Tama.
         // Same route as a tapped notification, so cold launch, coming
         // forward and already-open all behave the same way.
         .onOpenURL { url in
+            if OnlineLinkSession.handleDevRelayLink(url) { return }
+            if let invite = OnlineLinkSession.invite(from: url) {
+                onlineLink.receivedInvite(invite)
+                return
+            }
             guard let id = WidgetSharedState.deviceID(fromOpenURL: url) else { return }
             NotificationRouter.shared.pendingDeviceID = id
             if scenePhase == .active { showNotifiedDevice() }
@@ -193,6 +195,26 @@ struct TamaGalleryView: View {
             default:
                 break
             }
+        }
+    }
+
+    /// Picks the Tama for a friend's invite: the one on screen if it can
+    /// connect with theirs, otherwise the first one that can.
+    private func openConnectForInvite() {
+        guard let invite = onlineLink.pendingInvite else { return }
+        let fits: (TamaDevice) -> Bool = { device in
+            guard NearbyLinkSession.supports(device) else { return false }
+            guard let model = invite.modelID else { return true }
+            return NearbyLinkSession.canLink(device.modelID, model)
+        }
+        if let current = selectedDevice, fits(current) {
+            showingNearbyLink = true
+        } else if let other = gallery.ownedDevices.first(where: fits) {
+            gallery.selectedPage = other.id
+            showingNearbyLink = true
+        } else {
+            onlineLink.dropPendingInvite(because: "You got an invite to connect, but none of your Tamas can connect with your friend's.")
+            if let current = selectedDevice, NearbyLinkSession.supports(current) { showingNearbyLink = true }
         }
     }
 

@@ -225,6 +225,11 @@ u4_t cpu_get_out_port(u8_t index);
 
 void cpu_sync_ref_timestamp(void);
 
+/* iOS port: in-memory snapshot for hal_ios.c's quick-response look-ahead. */
+u32_t cpu_snapshot_size(void);
+void cpu_snapshot_save(u8_t *buf);
+void cpu_snapshot_load(const u8_t *buf);
+
 void cpu_refresh_hw(void);
 void cpu_sync_clock_from_io(void); /* iOS port, see cpu.c */
 

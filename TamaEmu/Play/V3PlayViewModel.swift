@@ -26,7 +26,7 @@ final class V3PlayViewModel: SaveBackupHost {
 
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: V3EmulatorEngine?
-    /// Who this Tama is connected to (NearbyLinkSession / Game Center),
+    /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
     /// Kept here, not only on the engine: the engine is rebuilt every time
@@ -115,6 +115,12 @@ final class V3PlayViewModel: SaveBackupHost {
         guard !isPaused, !isFastForwarding, let engine else { return }
         isFastForwarding = true
         engine.setFastForward(true)
+    }
+
+    /// Settings → Speed changed: on the running game at once (each start
+    /// also sets it).
+    func applySpeed() {
+        engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
     }
 
     func endFastForward() {
@@ -410,6 +416,7 @@ final class V3PlayViewModel: SaveBackupHost {
                     self.pointsAwaitingEngine = nil
                 }
                 self.engine = newEngine
+                newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
             }
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import TamaCore
 
 /// Settings → "Your Name": writes the owner's name straight into a Tama's
 /// memory, so it can be changed without the toy's letter-by-letter entry.
@@ -20,6 +21,9 @@ enum OwnerName {
         /// iD family, P's, Plus Color, Hexagontchi: 5 bytes, hiragana
         /// table, unused letters filled with 108 (blank).
         case kana5(offset: Int)
+        /// iD L English ("IDLE", v53): the same 5-byte spot style, but its
+        /// letters are A–Z and symbols (the 4U's codes), not hiragana.
+        case latin5(offset: Int)
         /// 4U and 4U+: up to 8 letters, each stored as the pair (4, code),
         /// then (0, 0). Hiragana, katakana, A–Z, 0–9.
         case pairs8(offset: Int)
@@ -40,6 +44,10 @@ enum OwnerName {
         case "plus-color-hexa": .kana5(offset: 45845)
         case "id", "id-melody": .kana5(offset: 45986)
         case "idl": .kana5(offset: 46085)  // also Princess Spacey
+        // The English iD L is its own firmware build, and its memory sits
+        // 32 bytes further on (found headless 2026-12-06: the toy greeted
+        // "SALVI", ".!?♥★", "♪~…," and "0129" after a write here).
+        case RomLayout.idlEnglish: .latin5(offset: 46117)
         case "ps": .kana5(offset: 5297)
         case "4u": .pairs8(offset: 5044)   // 4U+ (Japanese and English patch)
         case "4u-plain": .pairs8(offset: 5308)
@@ -56,7 +64,7 @@ enum OwnerName {
 
     static func maxLength(for deviceID: String) -> Int {
         switch format(for: deviceID) {
-        case .kana5: 5
+        case .kana5, .latin5: 5
         case .v3: 5
         default: 8
         }
@@ -67,6 +75,8 @@ enum OwnerName {
         switch format(for: deviceID) {
         case .kana5:
             "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
+        case .latin5:
+            "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪"
         case .pairs8, .t18(_, false):
             "Up to 8 letters: A–Z, numbers, hiragana or katakana."
         case .t18(_, true):
@@ -112,6 +122,10 @@ enum OwnerName {
             kana = kana.replacingOccurrences(of: "ゐ", with: "い").replacingOccurrences(of: "ゑ", with: "え")
             kana = kana.applyingTransform(.hiraganaToKatakana, reverse: true) ?? kana
             return codes(for: kana, table: kanaTable, max: 5).map { codes in
+                codes.map(UInt8.init) + Array(repeating: 108, count: 5 - codes.count)
+            }
+        case .latin5:
+            return codes(for: trimmed.uppercased(), table: idlEnglishTable, max: 5).map { codes in
                 codes.map(UInt8.init) + Array(repeating: 108, count: 5 - codes.count)
             }
         case .pairs8:
@@ -212,9 +226,56 @@ enum OwnerName {
         (224, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
     ])
 
+    /// English iD L: the 4U's A–Z and 0–9 codes, and the symbols from the
+    /// shared color table (its letter strip runs A–Z, then ~ … , ( ) . ! ?
+    /// ○ × ♥ ★ ♪). Checked by the toy greeting its owner with each.
+    private static let idlEnglishTable: [Character: Int] = table([
+        (108, " 　"),
+        (109, "0123456789"),
+        (224, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+        (81, "ー〜…、。()「」.・!?&○×♥"), (99, "★"), (101, "♪"),
+        (81, "-"), (82, "~"), (84, ","), (86, "（）"), (90, "．"), (92, "！？"), (94, "＆"), (97, "❤♡"),
+    ])
+
     private static let tamaGoTable: [Character: Int] = table([
         (1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
         (27, "0123456789"),
         (37, ".!?"),
     ])
+}
+
+/// Some models came out as more than one firmware build, and each build
+/// keeps its owner name and points in its own spots. `layoutID` names the
+/// build a Tama runs: its model ID, or a more specific ID where a build
+/// is laid out differently. Told apart by the ROM's power-up jump address
+/// (as DeviceDetector does at import).
+enum RomLayout {
+    /// iD L English v53 ("IDLE"): plays as "idl", memory 32+ bytes on.
+    static let idlEnglish = "idl-en"
+
+    private static let idlEnglishResetVector: UInt32 = 0x024C_AA72
+
+    /// From a ROM already in memory (the running engine's).
+    static func layoutID(modelID: String, rom: UnsafeBufferPointer<UInt8>) -> String {
+        guard modelID == "idl", rom.count >= 0x400004 else { return modelID }
+        return layoutID(modelID: modelID, vector: Array(rom[0x400000..<0x400004]))
+    }
+
+    /// From the Tama's imported ROM file (for screens with no engine at
+    /// hand). Reads 4 bytes, and only for models with more than one layout.
+    static func layoutID(for device: TamaDevice) -> String {
+        guard device.modelID == "idl",
+              let handle = try? FileHandle(forReadingFrom: SavePaths(device: device).importedROMPath)
+        else { return device.modelID }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: 0x400000)) != nil,
+              let bytes = try? handle.read(upToCount: 4) else { return device.modelID }
+        return layoutID(modelID: device.modelID, vector: Array(bytes))
+    }
+
+    private static func layoutID(modelID: String, vector bytes: [UInt8]) -> String {
+        guard bytes.count == 4 else { return modelID }
+        let v = UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24
+        return v == idlEnglishResetVector ? idlEnglish : modelID
+    }
 }

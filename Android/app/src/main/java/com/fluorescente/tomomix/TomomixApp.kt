@@ -6,6 +6,7 @@ class TomomixApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        com.fluorescente.tomomix.core.OnlineLink.init(this)
         com.fluorescente.tomomix.ui.Notifier.createChannels(this)
         com.fluorescente.tomomix.core.SoundPolicy.install(this)
         com.fluorescente.tomomix.core.CatchUpWorker.schedule(this)

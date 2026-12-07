@@ -2,7 +2,7 @@ import SwiftUI
 import TamaCore
 
 /// The Connect sheet: find another phone nearby (or invite a friend far
-/// away through Game Center), pair with it, then get out of the way -- the
+/// away with a link or code, iPhone or Android), pair with it, then get out of the way -- the
 /// connection itself is played out on the Tama's own screen, so once two
 /// phones are paired this sheet only explains what to do next and offers a
 /// way to disconnect.
@@ -14,6 +14,10 @@ struct NearbyLinkView: View {
     let onLinkChange: (TamaDevice, LinkPort?, String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PurchaseManager.self) private var purchases
+    @State private var showingPaywall = false
+    @State private var showingJoin = false
+    @State private var typedCode = ""
 
     /// While connected the sheet always describes the Tama that actually
     /// holds the connection, even if it was reopened from another page.
@@ -25,7 +29,9 @@ struct NearbyLinkView: View {
                 switch online.phase {
                 case .connected(let name):
                     connected(to: name, peerDeviceID: online.peerDeviceID) { online.end() }
-                case .signingIn, .choosing, .connecting:
+                case .waitingForFriend(let code):
+                    waitingForFriend(code: code)
+                case .opening, .joining, .connecting:
                     waitingOnline
                 case .idle:
                     switch session.phase {
@@ -57,6 +63,18 @@ struct NearbyLinkView: View {
         .onChange(of: online.hasPendingInvite) { _, pending in
             if pending { answerOnlineInvite() }
         }
+        .sheet(isPresented: $showingPaywall) {
+            PaywallView()
+        }
+        .alert("Join with Code", isPresented: $showingJoin) {
+            TextField("ABCDEF", text: $typedCode)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Join") { joinWithCode() }
+        } message: {
+            Text("Type the 6-letter code from your friend's invite.")
+        }
     }
 
     private func startIfNeeded() {
@@ -69,13 +87,29 @@ struct NearbyLinkView: View {
     }
 
     /// One connection at a time: going online stops looking nearby.
+    /// Inviting is Premium; answering a friend's invite is free.
     private func inviteOnline() {
+        guard purchases.isPremium else {
+            showingPaywall = true
+            return
+        }
         if !session.isConnected { session.end() }
         let device = device
         let onLinkChange = onLinkChange
         online.inviteFriend(for: device) { port, name in
             onLinkChange(device, port, name)
         }
+    }
+
+    private func joinWithCode() {
+        guard OnlineLinkSession.normalizedCode(typedCode) != nil else { return }
+        if !session.isConnected { session.end() }
+        let device = device
+        let onLinkChange = onLinkChange
+        online.join(code: typedCode, for: device) { port, name in
+            onLinkChange(device, port, name)
+        }
+        typedCode = ""
     }
 
     private func answerOnlineInvite() {
@@ -93,13 +127,27 @@ struct NearbyLinkView: View {
             Button {
                 inviteOnline()
             } label: {
-                Label("Invite a Game Center Friend…", systemImage: "globe")
+                HStack {
+                    Label("Invite a Friend…", systemImage: "globe")
+                    if !purchases.isPremium {
+                        Spacer()
+                        Text("Premium")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Button {
+                typedCode = ""
+                showingJoin = true
+            } label: {
+                Label("Join with Code…", systemImage: "number")
             }
         } header: {
             Text("Far away")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("For a friend who isn't close by. They get your invite through Game Center, and you play over the internet.")
+                Text("For a friend who isn't close by, on iPhone or Android. Send them your invite link, and you play over the internet.")
                 if let notice = online.notice {
                     Text(notice).foregroundStyle(.orange)
                 }
@@ -113,9 +161,46 @@ struct NearbyLinkView: View {
                 .controlSize(.large)
                 .padding(.bottom, 8)
         } description: {
-            Text(online.phase == .connecting ? "Connecting over the internet…" : "Waiting for Game Center…")
+            Text(online.phase == .opening ? "Making an invite…" : "Connecting over the internet…")
         } actions: {
             Button("Cancel", role: .cancel) { online.end() }
+        }
+    }
+
+    /// The invite is ready: share it, then wait. Closing the sheet keeps
+    /// it open, so the player can go to Messages and come back.
+    private func waitingForFriend(code: String) -> some View {
+        List {
+            Section {
+                VStack(spacing: 10) {
+                    Text(code)
+                        .font(.system(size: 40, weight: .bold, design: .monospaced))
+                        .tracking(6)
+                        .textSelection(.enabled)
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Waiting for your friend…")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            } footer: {
+                Text("Send your friend the link. When they tap it, Tomomix opens and connects. They can also choose Join with Code in Connect and type the code. The invite lasts 10 minutes.")
+            }
+            Section {
+                if let url = online.inviteURL {
+                    ShareLink(item: url, message: Text("Let's connect our Tamas in Tomomix! Tap the link, or open Connect and enter the code \(code).")) {
+                        Label("Send Invite Link…", systemImage: "square.and.arrow.up")
+                    }
+                }
+                Button {
+                    UIPasteboard.general.string = code
+                } label: {
+                    Label("Copy Code", systemImage: "doc.on.doc")
+                }
+                Button("Cancel Invite", role: .destructive) { online.end() }
+            }
         }
     }
 

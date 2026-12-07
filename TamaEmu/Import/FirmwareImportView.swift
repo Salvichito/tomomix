@@ -212,6 +212,8 @@ struct FirmwareImportView: View {
                 // firmware starts fresh, like a new toy.
                 paths.makeBackup(reason: .beforeImport)
                 paths.deleteSaveFiles()
+                // A new toy starts running, even if the old one was paused.
+                DevicePauseState.setPaused(false, for: device)
             }
             let destination = paths.importedROMPath
             if FileManager.default.fileExists(atPath: destination.path) {

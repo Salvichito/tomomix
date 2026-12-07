@@ -230,6 +230,11 @@ final class GalleryViewModel {
     /// (after stopping its engine, in case it was live) rather than kept
     /// around holding stale in-memory state.
     func deviceImported(_ device: TamaDevice) {
+        // Replacing the Tama that's on screen keeps the same page, so
+        // selectedPage doesn't change and nothing else starts the fresh
+        // view-model below: the page sat frozen on the old picture until
+        // the app was reopened. Start it here in that case.
+        let alreadyOnScreen = selectedPage == device.id
         cachedEngine(for: device.id)?.stopEngine()
         viewModels[device.id] = nil
         v1ViewModels[device.id] = nil
@@ -242,6 +247,7 @@ final class GalleryViewModel {
         }
         selectedPage = device.id
         WidgetSharedState.publishOwnedDevices(ownedDevices)
+        if alreadyOnScreen { pageDidAppear(device) }
     }
 
     /// An owned Tama's firmware is about to be replaced: stop its engine

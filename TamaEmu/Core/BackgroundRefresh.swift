@@ -306,8 +306,9 @@ enum BackgroundRefresh {
             guard device.modelID == "tamagotchi-monster",
                   let jar = try? Data(contentsOf: paths.importedROMPath),
                   let save = try? Data(contentsOf: paths.j2meSavePath),
+                  case let clock = J2MEPlayViewModel.readClock(paths),
                   let result = J2MEEngine.checkAttention(jar: jar, save: save,
-                                                         clockFloorMs: J2MEPlayViewModel.readClockFloor(paths))
+                                                         clockFloorMs: clock.floor, clockOffsetMs: clock.offset)
             else { return nil }
             if let image = result.image { WidgetSharedState.publish(image: image, device: device) }
             if result.calling {

@@ -80,6 +80,11 @@ enum AppSettings {
     /// "faster"/"slower" in Settings always lands on a value the firmware
     /// itself steps between.
     static let speedLadder = [1, 2, 5, 10, 30, 60, 120, 300, 600]
+    /// First-gen, Tama-Go/Friends, V3 and Monster: no separate clock chip
+    /// (or, on Monster, a game that follows its clock), so Speed runs the
+    /// whole device faster and the phone does that much more work. 60× is
+    /// as far as a phone runs it steadily (a ~1 h baby phase in ~1 min).
+    static let wholeDeviceSpeedLadder = [1, 2, 5, 10, 30, 60]
     static let catchUpCapOptions: [Double] = [0, 1, 6, 24]
     static let reminderIntervalOptions: [Double] = [4, 8, 12, 24]
 
@@ -129,6 +134,13 @@ enum AppSettings {
     static func speedMultiplier(for device: TamaDevice) -> Int {
         let stored = UserDefaults.standard.object(forKey: Keys.speedMultiplier(for: device)) as? Int ?? 1
         return speedLadder.contains(stored) ? stored : 1
+    }
+
+    /// Speed for the whole-device families: the same stored setting,
+    /// held to their shorter ladder.
+    static func wholeDeviceSpeed(for device: TamaDevice) -> Int {
+        let value = speedMultiplier(for: device)
+        return wholeDeviceSpeedLadder.contains(value) ? value : 1
     }
 
     static func setSpeedMultiplier(_ value: Int, for device: TamaDevice) {

@@ -73,7 +73,7 @@ static void rec_push(Audio *a, const float *s, int n) {
 static aaudio_data_callback_result_t on_data(AAudioStream *s, void *user, void *data, int32_t n) {
     Audio *a = user;
     float *out = data;
-    float amp = atomic_load(&g_amp) * core_trim(a->e->family);
+    float amp = a->e->muted ? 0 : atomic_load(&g_amp) * core_trim(a->e->family);
     const FamOps *ops = fam_ops(a->e->family);
     if (a->e->sound_pcm && ops->pcm) {
         bool restarted = atomic_exchange(&a->restarted, false);
@@ -159,8 +159,8 @@ void audio_tick(Audio *a, bool buttons_down) {
         open_stream(a);
     }
     const FamOps *ops = fam_ops(a->e->family);
-    bool active = buttons_down;
-    if (!active) {
+    bool active = buttons_down && !a->e->muted;
+    if (!active && !a->e->muted) {
         if (a->e->sound_pcm && ops->sound_busy) active = ops->sound_busy(a->e);
         else if (ops->tone) { bool on = false; float hz; ops->tone(a->e, &on, &hz); active = on; }
     }

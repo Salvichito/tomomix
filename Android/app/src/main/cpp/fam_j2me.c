@@ -35,8 +35,10 @@ typedef struct {
     bool reached;   /* got to the pet this run: only then is its save good */
     bool closed;    /* destroyApp sent */
     int64_t ahead_ms;   /* the game's clock minus real time (fast-forward) */
+    int64_t offset_ms;  /* the game's lasting lead from Settings → Speed */
     int64_t last_tick;  /* real ms at the previous frame */
-    bool sound_fast;
+    int64_t last_run_ns;/* how long the last j2me_run took */
+    int sound_k;
     uint32_t px[JW * JH];
 } J2;
 #define JP(e) ((J2 *)(e)->priv)
@@ -46,17 +48,23 @@ static int64_t wall_ms(void) {
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-/* The game's clock at its last close, or 0. */
-static int64_t read_clock_floor(Eng *e) {
+/* The game's clock at its last close (or 0), and its lasting lead from
+ * Settings → Speed: the file holds "<floor>" or "<floor> <offset>", same
+ * as iOS (J2MEPlayViewModel.readClock). */
+static int64_t read_clock_floor(Eng *e, int64_t *offset) {
+    *offset = 0;
     char p[600];
     path_of(e, p, sizeof p, "saves", ".j2clock");
     uint32_t n = 0;
     uint8_t *b = read_file(p, &n);
     if (!b) return 0;
-    char txt[32] = {0};
+    char txt[64] = {0};
     memcpy(txt, b, n < sizeof txt - 1 ? n : sizeof txt - 1);
     free(b);
-    return strtoll(txt, NULL, 10);
+    char *end = NULL;
+    int64_t floor_ms = strtoll(txt, &end, 10);
+    if (end && *end) { int64_t o = strtoll(end, NULL, 10); *offset = o > 0 ? o : 0; }
+    return floor_ms;
 }
 
 static bool fj_boot(Eng *e) {
@@ -69,7 +77,8 @@ static bool fj_boot(Eng *e) {
     uint8_t *save = read_file(sv, &sn);
     int lay[6] = {JW, JH, 60, 91, 123, 124};
     bool monster = j2me_tm_layout(jar, n, lay);
-    int64_t now = wall_ms(), floor_ms = read_clock_floor(e);
+    int64_t offset = 0, floor_ms = read_clock_floor(e, &offset);
+    int64_t now = wall_ms() + offset;
     int64_t ahead = floor_ms > now ? floor_ms - now : 0;
     int64_t start = now + ahead - (monster ? INTRO_HEAD_START_MS : 0);
     bool ok = j2me_start(jar, n, lay[0], lay[1], save, sn, start);
@@ -79,10 +88,12 @@ static bool fj_boot(Eng *e) {
     j->last_seq = 0xFFFFFFFF;
     j->w = lay[0]; j->h = lay[1];
     j->ahead_ms = ahead;
+    j->offset_ms = offset;
+    j->sound_k = 1;
     memcpy(j->lcd, lay + 2, sizeof j->lcd);
     /* The small build is English only, with no language menu. */
     int lang = lay[0] == JW ? e->game_lang : -1;
-    j->reached = monster ? j2me_tm_skip_intro(wall_ms() + ahead, lang) : true;
+    j->reached = monster ? j2me_tm_skip_intro(wall_ms() + offset + ahead, lang) : true;
     j->last_tick = wall_ms();
     e->priv = j;
     input_set_timing(&e->input, 80, 40);
@@ -112,12 +123,22 @@ static void fj_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
      * more ahead (2x); capped so a frozen process can't leap it ahead. */
     int64_t now = wall_ms(), dt = now - j->last_tick;
     j->last_tick = now;
-    if (fast && dt > 0) j->ahead_ms += dt < 250 ? dt : 250;
-    if (fast != j->sound_fast && e->sample_rate > 0) {
-        j2me_sound_config(e->sample_rate, fast ? 2 : 1);
-        j->sound_fast = fast;
+    if (dt > 250) dt = 250;
+    /* Settings → Speed: the clock (and so the game) runs that much faster,
+     * as far as the game keeps up; the lead is kept for good (offset_ms),
+     * like Speed on the color devices. Same as iOS J2MEEngine. */
+    int speed = whole_device_speed(e);
+    if (fast && speed < 2 && dt > 0) j->ahead_ms += dt;
+    if (speed > 1 && dt > 0 && j->last_run_ns < 8000000) j->offset_ms += dt * (speed - 1);
+    int k = speed > 1 ? speed : fast ? 2 : 1;
+    if (k != j->sound_k && e->sample_rate > 0) {
+        j2me_sound_config(e->sample_rate, k > 2 ? 2 : k);
+        j->sound_k = k;
     }
-    j2me_run(now + j->ahead_ms);
+    e->muted = k > 2;
+    int64_t r0 = host_mono_ns();
+    j2me_run(now + j->offset_ms + j->ahead_ms);
+    j->last_run_ns = host_mono_ns() - r0;
     /* Tamagotchi Monster starts a call by vibrating the phone. */
     if (j2me_take_vibrate() > 0) *called = true;
     e->live_secs += 1.0 / 60;
@@ -170,9 +191,9 @@ static bool fj_save(Eng *e) {
     free(b);
     if (ok) {
         j2me_save_dirty(true);
-        char cp[600], txt[32];
+        char cp[600], txt[64];
         path_of(e, cp, sizeof cp, "saves", ".j2clock");
-        int tn = snprintf(txt, sizeof txt, "%lld", (long long)j2me_now());
+        int tn = snprintf(txt, sizeof txt, "%lld %lld", (long long)j2me_now(), (long long)j->offset_ms);
         write_file_atomic(cp, (const uint8_t *)txt, (uint32_t)tn);
     }
     return ok;

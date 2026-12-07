@@ -91,6 +91,19 @@ final class J2MEEngine {
         stopLock.lock(); fastForward = on; stopLock.unlock()
     }
 
+    /// Settings → Speed (1-60×): the game's clock runs that much faster,
+    /// so the game itself (it follows its clock) does too. Unlike
+    /// fast-forward, the lead it builds is kept for good (`speedOffsetMs`),
+    /// like Speed on the color devices: the time away still counts.
+    private var speed = 1
+    /// The game's clock minus real time, from Speed. Engine thread while
+    /// running; read after stop() and saved with the clock.
+    private(set) var speedOffsetMs: Int64 = 0
+
+    func setSpeed(_ multiplier: Int) {
+        stopLock.lock(); speed = max(1, min(60, multiplier)); stopLock.unlock()
+    }
+
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (j2me_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
@@ -119,9 +132,9 @@ final class J2MEEngine {
     /// saved, so the next real start does the same catch-up. Returns
     /// whether the pet is calling and its screen, or nil if the game
     /// couldn't get to the pet. The caller holds the J2ME EngineGate.
-    static func checkAttention(jar: Data, save: Data, clockFloorMs: Int64?) -> (calling: Bool, image: CGImage?)? {
+    static func checkAttention(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64 = 0) -> (calling: Bool, image: CGImage?)? {
         let layout = J2MELayout(jar: jar)
-        let now = nowMs()
+        let now = nowMs() + max(0, clockOffsetMs)
         let target = max(now, clockFloorMs ?? now)
         let ok = jar.withUnsafeBytes { j in
             save.withUnsafeBytes { s in
@@ -157,15 +170,16 @@ final class J2MEEngine {
     /// Fast-forward leaves it ahead of real time; the game's clock then
     /// starts there instead of going back, so the time away is shortened
     /// by it, like the other devices' catch-up.
-    func start(jar: Data, save: Data?, skipIntro: Bool = false, clockFloorMs: Int64? = nil) -> String? {
+    func start(jar: Data, save: Data?, skipIntro: Bool = false, clockFloorMs: Int64? = nil, clockOffsetMs: Int64 = 0) -> String? {
         guard thread == nil else { return nil }
         self.skipIntro = skipIntro
         layout = skipIntro ? J2MELayout(jar: jar) : .big
         let w = Int32(layout.width), h = Int32(layout.height)
         reachedGame = !skipIntro
         let now = Self.nowMs()
-        clockAheadMs = max(0, (clockFloorMs ?? now) - now)
-        let startMs = now + clockAheadMs - (skipIntro ? Self.introHeadStartMs : 0)
+        speedOffsetMs = max(0, clockOffsetMs)
+        clockAheadMs = max(0, (clockFloorMs ?? now) - (now + speedOffsetMs))
+        let startMs = now + speedOffsetMs + clockAheadMs - (skipIntro ? Self.introHeadStartMs : 0)
         input.setTiming(minimumHoldMs: 80, minimumGapMs: 40)
         let ok = jar.withUnsafeBytes { j -> Bool in
             let jp = j.bindMemory(to: UInt8.self).baseAddress
@@ -183,7 +197,8 @@ final class J2MEEngine {
             return why.isEmpty ? "This game couldn't start." : why
         }
         j2me_sound_config(Int32(audioOutput.outputFormat.sampleRate.rounded()), 1)
-        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
+        audioOutput.isMuted = false
         let t = Thread { [weak self] in
             self?.runLoop()
             self?.stopped.signal()
@@ -253,24 +268,33 @@ final class J2MEEngine {
         var px = [UInt32](repeating: 0, count: layout.width * layout.height)
         if skipIntro {
             // Falls through to ordinary play (screens shown) if it can't.
-            if j2me_tm_skip_intro(Self.nowMs() + clockAheadMs, gameLanguage()) { reachedGame = true }
+            if j2me_tm_skip_intro(Self.nowMs() + speedOffsetMs + clockAheadMs, gameLanguage()) { reachedGame = true }
             next = DispatchTime.now().uptimeNanoseconds + frameNanos
         }
         let sampleRate = Int32(audioOutput.outputFormat.sampleRate.rounded())
-        var wasFast = false
+        var soundSpeed = 1
         var lastTick = DispatchTime.now().uptimeNanoseconds
+        // How long the last j2me_run took: Speed only leaps the clock on
+        // when the game kept up, so a slow phone runs it slower instead of
+        // falling further and further behind.
+        var lastRunNanos: UInt64 = 0
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
             if stop { break }
             // Fast-forward: every real millisecond held puts the game's
             // clock one more ahead (2x). Capped so a frozen thread can't
             // leap the game ahead.
             let tick = DispatchTime.now().uptimeNanoseconds
-            if fast { clockAheadMs += Int64(min(tick - lastTick, 250_000_000) / 1_000_000) }
+            let dtMs = Int64(min(tick - lastTick, 250_000_000) / 1_000_000)
+            if fast && speed < 2 { clockAheadMs += dtMs }
+            if speed > 1 && lastRunNanos < 8_000_000 { speedOffsetMs += dtMs * Int64(speed - 1) }
             lastTick = tick
-            if fast != wasFast {
-                wasFast = fast
-                j2me_sound_config(sampleRate, fast ? 2 : 1)
+            let wantSound = speed > 1 ? speed : (fast ? 2 : 1)
+            if wantSound != soundSpeed {
+                soundSpeed = wantSound
+                // Above 2x the game's beeps would only chirp: silent.
+                j2me_sound_config(sampleRate, Int32(min(wantSound, 2)))
+                audioOutput.isMuted = wantSound > 2
             }
             let mask = input.currentMask()
             let changed = mask ^ lastMask
@@ -278,7 +302,9 @@ final class J2MEEngine {
                 j2me_key(Self.keyCodes[b], mask & (1 << b) != 0)
             }
             lastMask = mask
-            j2me_run(Self.nowMs() + clockAheadMs)
+            let runStart = DispatchTime.now().uptimeNanoseconds
+            j2me_run(Self.nowMs() + speedOffsetMs + clockAheadMs)
+            lastRunNanos = DispatchTime.now().uptimeNanoseconds - runStart
             if j2me_take_vibrate() > 0 { onCall?() }
             audioOutput.tick(buttonsDown: mask != 0)
             let seq = j2me_frame(nil)

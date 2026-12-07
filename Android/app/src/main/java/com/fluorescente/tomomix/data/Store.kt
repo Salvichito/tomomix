@@ -40,6 +40,10 @@ object Settings {
     }
 
     val speedLadder = listOf(1, 2, 5, 10, 30, 60, 120, 300, 600)
+    /** First-gen, Tama-Go/Friends, V3 and Monster: no separate clock chip (or a game
+     *  that follows its clock), so Speed runs the whole device faster; 60× is as far
+     *  as a phone runs it steadily. Same as iOS AppSettings.wholeDeviceSpeedLadder. */
+    val wholeDeviceSpeedLadder = listOf(1, 2, 5, 10, 30, 60)
     val catchUpCapOptions = listOf(0.0, 1.0, 6.0, 24.0)
     val reminderIntervalOptions = listOf(4.0, 8.0, 12.0, 24.0)
 
@@ -138,6 +142,7 @@ object Settings {
         set(v) { prefs.edit { putString("ownerName", v) }; bump() }
 
     fun speed(d: TamaDevice): Int = tracked { prefs.getInt("speed.${d.id}", 1).takeIf { it in speedLadder } ?: 1 }
+    fun wholeDeviceSpeed(d: TamaDevice): Int = speed(d).takeIf { it in wholeDeviceSpeedLadder } ?: 1
     fun setSpeed(d: TamaDevice, v: Int) { prefs.edit { putInt("speed.${d.id}", v) }; bump() }
 
     fun stayAwake(d: TamaDevice): Boolean = tracked { prefs.getBoolean("stayAwake.${d.id}", true) }

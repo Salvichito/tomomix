@@ -10,6 +10,7 @@ import android.icu.text.Transliterator
 object OwnerName {
     private sealed class Format {
         data class Kana5(val offset: Int) : Format()
+        data class Latin5(val offset: Int) : Format()
         data class Pairs8(val offset: Int) : Format()
         data object TamaGo : Format()
         data class T18(val page: Int, val latinOnly: Boolean) : Format()
@@ -21,6 +22,8 @@ object OwnerName {
         "plus-color-hexa" -> Format.Kana5(45845)
         "id", "id-melody" -> Format.Kana5(45986)
         "idl" -> Format.Kana5(46085)
+        // English iD L ("IDLE"): its own build, memory 32 bytes further on.
+        RomLayout.IDL_ENGLISH -> Format.Latin5(46117)
         "ps" -> Format.Kana5(5297)
         "4u" -> Format.Pairs8(5044)
         "4u-plain" -> Format.Pairs8(5308)
@@ -35,6 +38,7 @@ object OwnerName {
 
     fun hint(id: String): String = when (val f = format(id)) {
         is Format.Kana5 -> "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
+        is Format.Latin5 -> "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪"
         is Format.Pairs8 -> "Up to 8 letters: A–Z, numbers, hiragana or katakana."
         is Format.T18 -> if (f.latinOnly) "Up to 8 letters: A–Z and numbers." else "Up to 8 letters: A–Z, numbers, hiragana or katakana."
         Format.TamaGo -> "Up to 8 letters: A–Z, numbers, and . ! ?"
@@ -57,6 +61,9 @@ object OwnerName {
                     val body = c.map { it.toByte() } + List(5 - c.size) { 108.toByte() }
                     withOffset(f.offset, body)
                 }
+            }
+            is Format.Latin5 -> codes(t.uppercase(), idlEnglishTable, 5).map { c ->
+                withOffset(f.offset, c.map { it.toByte() } + List(5 - c.size) { 108.toByte() })
             }
             is Format.Pairs8 -> codes(t.uppercase(), fourUTable, 8).map { c ->
                 withOffset(f.offset, pairs(4, c))
@@ -111,5 +118,34 @@ object OwnerName {
         224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 250 to "%", 252 to "+",
     ))
     private val onTable = table(listOf(108 to " 　", 109 to "0123456789", 224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+    /** English iD L: the 4U's A–Z and 0–9 codes plus the shared color symbols (iOS idlEnglishTable). */
+    private val idlEnglishTable = table(listOf(
+        108 to " 　", 109 to "0123456789", 224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        81 to "ー〜…、。()「」.・!?&○×♥", 99 to "★", 101 to "♪",
+        81 to "-", 82 to "~", 84 to ",", 86 to "（）", 90 to "．", 92 to "！？", 94 to "＆", 97 to "❤♡",
+    ))
     private val tamaGoTable = table(listOf(1 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 27 to "0123456789", 37 to ".!?"))
+}
+
+/**
+ * Which firmware build a Tama runs, for the name and points spots (port of
+ * the iOS RomLayout): its model ID, or a more specific ID where one build
+ * is laid out differently. Told apart by the ROM's power-up jump address.
+ * The C side does the same for points (fam_ctama.c layout_of).
+ */
+object RomLayout {
+    const val IDL_ENGLISH = "idl-en"
+    private const val IDL_ENGLISH_RESET_VECTOR = 0x024CAA72L
+
+    fun layoutID(device: TamaDevice): String {
+        if (device.modelID != "idl") return device.modelID
+        val b = runCatching {
+            java.io.RandomAccessFile(com.fluorescente.tomomix.data.Paths.rom(device.id), "r").use { f ->
+                f.seek(0x400000); ByteArray(4).also { f.readFully(it) }
+            }
+        }.getOrNull() ?: return device.modelID
+        val v = (b[0].toLong() and 0xFF) or ((b[1].toLong() and 0xFF) shl 8) or
+            ((b[2].toLong() and 0xFF) shl 16) or ((b[3].toLong() and 0xFF) shl 24)
+        return if (v == IDL_ENGLISH_RESET_VECTOR) IDL_ENGLISH else device.modelID
+    }
 }

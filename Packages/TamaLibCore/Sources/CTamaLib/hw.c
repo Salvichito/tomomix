@@ -33,6 +33,11 @@ static u8_t seg_pos[MEM_DISPLAY1_SIZE/2] = {0, 1, 2, 3, 4, 5, 6, 7, 32, 8, 9, 10
 static bool_t bz_out, bz_shot_on;
 static u8_t hw_model; /* iOS port: defined with the per-model wiring below */
 
+/* iOS port: buzzer pins for hal_ios.c's quick-response look-ahead
+ * (see cpu_snapshot_save). */
+void hw_snapshot_get(u8_t out[2]) { out[0] = bz_out; out[1] = bz_shot_on; }
+void hw_snapshot_set(const u8_t in[2]) { bz_out = in[0]; bz_shot_on = in[1]; }
+
 bool_t hw_init(void)
 {
 	bz_out = 0;

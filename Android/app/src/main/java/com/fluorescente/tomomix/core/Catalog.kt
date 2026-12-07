@@ -2,7 +2,10 @@ package com.fluorescente.tomomix.core
 
 /** Which emulator core plays a device (the iOS TamaDeviceFamily). */
 enum class Family(val code: Int, val hasColorScreen: Boolean) {
-    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), TOMOMIX(9, true)
+    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), TOMOMIX(9, true);
+
+    /** Settings → Speed runs the whole device faster (up to 60×) rather than just its clock. */
+    val hasWholeDeviceSpeed: Boolean get() = this == V1 || this == T7 || this == V3 || this == J2ME
 }
 
 /**
@@ -177,7 +180,7 @@ object Catalog {
 
     private val knownResetVectors = mapOf(
         0x024F6256L to "4u", 0x024C680AL to "4u-plain", 0x024FDFE6L to "ps", 0x024BD18AL to "idl",
-        0x024C14F6L to "idl", 0x00C907FAL to "id", 0x00C939EAL to "id-melody",
+        0x024C14F6L to "idl", 0x024CAA72L to "idl" /* English v53, "IDLE" */, 0x00C907FAL to "id", 0x00C939EAL to "id-melody",
         0x00C2F0ECL to "plus-color", 0x00C4215EL to "plus-color-hexa",
     )
 

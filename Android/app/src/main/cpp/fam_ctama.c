@@ -196,11 +196,24 @@ static const struct { const char *id; int off, bytes; } POINTS[] = {
     {"plus-color", 45792, 2}, {"id", 45920, 2}, {"4u-plain", 5220, 2},
     {"id-melody", 45920, 2}, {"idl", 46012, 4}, {"ps", 5224, 2},
     {"4u", 4956, 4}, {"plus-color-hexa", 45796, 4},
+    {"idl-en", 46048, 4},  /* English iD L "IDLE" (iOS RomLayout.idlEnglish) */
 };
+
+/* Which firmware build is running: the model ID, or "idl-en" for the
+ * English iD L, whose memory is laid out differently from the Japanese
+ * ones. Told apart by the power-up jump address (as at import). */
+static const char *layout_of(Eng *e) {
+    const Emu *m = CT(e)->emu;
+    if (strcmp(e->model, "idl") == 0 && m->rom && m->dev.rom_size >= 0x400004) {
+        const uint8_t *v = m->rom + 0x400000;
+        if (v[0] == 0x72 && v[1] == 0xAA && v[2] == 0x4C && v[3] == 0x02) return "idl-en";
+    }
+    return e->model;
+}
 
 static bool fc_set_points(Eng *e, int value) {
     for (unsigned i = 0; i < sizeof POINTS / sizeof *POINTS; i++) {
-        if (strcmp(POINTS[i].id, e->model) != 0) continue;
+        if (strcmp(POINTS[i].id, layout_of(e)) != 0) continue;
         int max = POINTS[i].bytes == 4 ? 99999 : 65535;
         int v = value < 0 ? 0 : value > max ? max : value;
         uint8_t *p = (uint8_t *)CT(e)->emu + POINTS[i].off;

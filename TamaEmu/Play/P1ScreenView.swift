@@ -427,9 +427,12 @@ struct V1IconProfile {
     ])
 
     /// Digital Monster Ver. 1-3. Call (bottom right) lights on its own.
+    /// Order checked headless 2026-12-07 on the V1 ROM: A steps lights
+    /// 0-6 and B on each opens status, food, ..., lights, heal. Training
+    /// is a workout (dumbbell), not the P1's discipline thumbs-down.
     static let digimon = grid([
         ("status", "P1IconStatus"), ("food", "P1IconFood"),
-        ("training", "P1IconTraining"), ("battle", "P1IconBattle"),
+        ("training", "P1IconWorkout"), ("battle", "P1IconBattle"),
         ("toilet", "P1IconBathroom"), ("lights", "P1IconLight"),
         ("treatment", "P1IconMedicine"), ("call", "P1IconAttention")
     ])

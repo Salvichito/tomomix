@@ -118,6 +118,12 @@ final class V1PlayViewModel: SaveBackupHost {
         engine.setFastForward(true)
     }
 
+    /// Settings → Speed changed: on the running game at once (each start
+    /// also sets it).
+    func applySpeed() {
+        engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
+    }
+
     func endFastForward() {
         guard isFastForwarding else { return }
         isFastForwarding = false
@@ -452,6 +458,7 @@ final class V1PlayViewModel: SaveBackupHost {
                 self.errorMessage = nil
                 self.isLoading = false
                 self.engine = newEngine
+                newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
             }
         }
     }

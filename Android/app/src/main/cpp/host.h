@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <time.h>
 #include <pthread.h>
 #include "input.h"
 #include "call_detect.h"
@@ -91,6 +92,9 @@ struct Eng {
     int rtc_mult;
     bool stay_awake;
     bool notify_catchup_calls;
+    /* Settings → Speed above 2x on the whole-device families: their beeps
+     * would only chirp, so the sound stays off (audio.c). */
+    volatile bool muted;
     int catchup_called;            /* a call was seen during catch-up */
 
     /* Link (nearby play): bytes the other side sent / this side sent. */
@@ -142,5 +146,18 @@ void local_time_now(int out6[6]); /* y mo d h mi s */
  * gate serializes boots (live engine, catch-up, peek, widget). */
 void fam_gate_lock(int family);
 void fam_gate_unlock(int family);
+
+/* Settings → Speed for the families without a separate clock chip
+ * (first-gen, Tama-Go/Friends, V3, Monster): the whole device runs that
+ * much faster, 1-60x (rtc_mult carries it; Kotlin keeps it on the ladder). */
+static inline int64_t host_mono_ns(void) {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+static inline int whole_device_speed(const Eng *e) {
+    int k = e->rtc_mult;
+    return k < 1 ? 1 : k > 60 ? 60 : k;
+}
 
 #endif

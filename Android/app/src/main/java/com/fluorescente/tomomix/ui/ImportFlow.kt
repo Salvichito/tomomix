@@ -76,6 +76,8 @@ object Importer {
             com.fluorescente.tomomix.data.Backups.make(device.id, com.fluorescente.tomomix.data.SaveBackup.Reason.BEFORE_IMPORT)
             Paths.saveFiles(device.id).forEach { it.delete() }
             Paths.frame(device.id).delete()
+            // A new toy starts running, even if the old one was paused.
+            com.fluorescente.tomomix.data.Settings.setPaused(device.id, false)
         }
         val tmp = java.io.File(Paths.rom(device.id).path + ".tmp")
         tmp.writeBytes(rom)

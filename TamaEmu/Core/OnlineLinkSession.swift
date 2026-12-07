@@ -1,32 +1,37 @@
 import Foundation
-import GameKit
 import Observation
 import TamaCore
-import UIKit
 
-/// Connects one Tama to a friend's anywhere over the internet, through
-/// Game Center -- the far-away twin of NearbyLinkSession. Apple carries the
-/// data, so there is no server of ours, no account beyond the Game Center
-/// one, and nobody can be matched with a stranger: it's invite-only.
+/// Connects one Tama to a friend's anywhere over the internet -- the
+/// far-away twin of NearbyLinkSession, and the same on iPhone and Android
+/// so the two can play together.
+///
+/// It goes through Tomomix's own small relay (Server/relay): the inviter
+/// gets a 6-letter code and a link to share however they like; the friend
+/// taps the link (or types the code) and both phones are put in one room.
+/// No accounts, nothing stored: the relay only hands each phone's messages
+/// to the other.
 ///
 /// Everything past "who is on the other end" is shared with Connect
 /// Nearby: the Tama only ever sees a LinkPort, and LinkPort's frame
-/// lockstep is what makes distance harmless -- a slow connection makes the
-/// few seconds of an exchange run slower, it doesn't garble it.
+/// lockstep is what makes distance harmless -- a slow connection makes
+/// the few seconds of an exchange run slower, it doesn't garble it.
 ///
-/// Flow: open Connect on a Tama, tap "Invite a Game Center Friend", pick a
-/// friend in Game Center's own screen. The friend gets a notification,
-/// taps it, and Tomomix opens Connect on whichever Tama they're looking at.
-/// Once both are in, each tells the other which model it is; a pair that
-/// can't link is told so and disconnected.
+/// On the wire (identical on Android, see OnlineLink.kt): binary messages
+/// are [0x01 + LinkPort bytes] or [0x02 + hello JSON {dev, title}]; text
+/// messages come from the relay ({"t":"room","code"}, {"t":"peer"}).
 @MainActor
 @Observable
 final class OnlineLinkSession: NSObject {
     enum Phase: Equatable {
         case idle
-        case signingIn
-        /// Game Center's invite screen is up.
-        case choosing
+        /// Asking the relay for a code.
+        case opening
+        /// Waiting for a friend to use this code.
+        case waitingForFriend(code: String)
+        /// Answering a friend's code.
+        case joining(code: String)
+        /// Both phones are in; swapping hellos.
         case connecting
         case connected(name: String)
     }
@@ -37,9 +42,17 @@ final class OnlineLinkSession: NSObject {
     private(set) var device: TamaDevice?
     /// The other side's model, once its hello has arrived.
     private(set) var peerDeviceID: String?
-    /// A friend's invite was accepted while no Connect sheet was open: the
-    /// gallery opens one, and the sheet calls acceptPendingInvite.
-    private(set) var hasPendingInvite = false
+    /// A friend's invite link was opened: the gallery picks a Tama and
+    /// opens Connect on it, and the sheet calls acceptPendingInvite.
+    private(set) var pendingInvite: Invite?
+    var hasPendingInvite: Bool { pendingInvite != nil }
+
+    struct Invite: Equatable {
+        let code: String
+        /// The inviter's model, when the link says, to pick a Tama that
+        /// can connect with it.
+        let modelID: String?
+    }
 
     var isConnected: Bool {
         if case .connected = phase { return true }
@@ -48,65 +61,131 @@ final class OnlineLinkSession: NSObject {
 
     var isActive: Bool { phase != .idle }
 
-    /// Set after the first successful sign-in, so later launches sign in
-    /// quietly at start (needed to hear invites) -- but players who never
-    /// use online play never see a Game Center banner.
-    private static let usedKey = "online.gameCenterUsed"
+    private var isWaitingForFriend: Bool {
+        if case .waitingForFriend = phase { return true }
+        return false
+    }
+
+    /// The link to share while waiting for a friend.
+    var inviteURL: URL? {
+        guard case .waitingForFriend(let code) = phase else { return nil }
+        return Self.inviteURL(code: code, modelID: device?.modelID)
+    }
+
+    // MARK: - Where the relay is
+
+    /// The relay's address (Server/relay, deployed with `npm run deploy`).
+    static let defaultRelay = URL(string: "https://relay.tomomix-relay.workers.dev")!
+
+    /// Debug builds can be pointed at a relay running on the Mac with
+    /// tomomix://devrelay?url=http://127.0.0.1:8787 (`npm run dev`).
+    static var relay: URL {
+        #if DEBUG
+        if let s = UserDefaults.standard.string(forKey: "online.devRelay"), let url = URL(string: s) { return url }
+        #endif
+        return defaultRelay
+    }
+
+    static func inviteURL(code: String, modelID: String?) -> URL? {
+        var parts = URLComponents(url: relay.appendingPathComponent("j/\(code)"), resolvingAgainstBaseURL: false)
+        if let modelID { parts?.queryItems = [URLQueryItem(name: "m", value: modelID)] }
+        return parts?.url
+    }
+
+    /// An invite inside a link: https://<relay>/j/CODE?m=model, or
+    /// tomomix://join?code=CODE&m=model from the invite page's button.
+    static func invite(from url: URL) -> Invite? {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let model = parts.queryItems?.first { $0.name == "m" }?.value
+        var code: String?
+        if url.scheme == "tomomix", url.host == "join" {
+            code = parts.queryItems?.first { $0.name == "code" }?.value
+        } else if url.scheme == "https" || url.scheme == "http" {
+            let path = url.pathComponents
+            if path.count == 3, path[1] == "j" { code = path[2] }
+        }
+        guard let code = code.flatMap(normalizedCode) else { return nil }
+        return Invite(code: code, modelID: model)
+    }
+
+    /// Upper-cased, six letters, or nil.
+    static func normalizedCode(_ text: String) -> String? {
+        let code = text.uppercased().filter { !$0.isWhitespace && $0 != "-" }
+        guard code.count == 6, code.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+        return code
+    }
+
+    /// Debug: tomomix://devrelay?url=... (empty url = back to the real one).
+    static func handleDevRelayLink(_ url: URL) -> Bool {
+        #if DEBUG
+        guard url.scheme == "tomomix", url.host == "devrelay" else { return false }
+        let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "url" }?.value
+        UserDefaults.standard.set(value?.isEmpty == false ? value : nil, forKey: "online.devRelay")
+        return true
+        #else
+        return false
+        #endif
+    }
 
     private nonisolated static let infraredMessage: UInt8 = 0x01
     private nonisolated static let helloMessage: UInt8 = 0x02
 
-    private var match: GKMatch?
-    private var pendingInvite: GKInvite?
+    private var socket: URLSessionWebSocketTask?
     private var onLinkChange: ((LinkPort?, String?) -> Void)?
     private var sentHello = false
-    private var peerName: String?
+    private var keepAlive: Timer?
     @ObservationIgnored private nonisolated let portBox = OnlinePortBox()
-    private var listenerRegistered = false
-    private var authenticateHandlerSet = false
-    /// What to do once signed in (show the invite screen, or answer an
-    /// invite).
-    private var afterSignIn: (() -> Void)?
-
-    // MARK: - App start
-
-    /// Call once at launch: signs in quietly if this player has used
-    /// online play before, so a friend's invite can reach them.
-    func signInIfUsedBefore() {
-        guard UserDefaults.standard.bool(forKey: Self.usedKey) else { return }
-        authenticate()
-    }
 
     // MARK: - Driving it
 
-    /// "Invite a Game Center Friend" in the Connect sheet.
+    /// A friend's invite link was opened.
+    func receivedInvite(_ invite: Invite) {
+        // Busy with another friend: don't drop them for a second link.
+        if isActive, !isWaitingForFriend {
+            notice = "Disconnect first to answer a new invite."
+            return
+        }
+        pendingInvite = invite
+    }
+
+    /// "Invite a Friend" in the Connect sheet: get a code to share.
     func inviteFriend(for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
         guard !isConnected else { return }
         teardown()
         self.device = device
         self.onLinkChange = onLinkChange
         notice = nil
-        phase = .signingIn
-        afterSignIn = { [weak self] in self?.showInviteScreen() }
-        authenticate()
+        phase = .opening
+        open(path: "ws/new")
     }
 
-    /// The Connect sheet opened because of an accepted invite.
-    func acceptPendingInvite(for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
-        guard let invite = pendingInvite else { return }
-        pendingInvite = nil
-        hasPendingInvite = false
+    /// "Join with Code", or a tapped invite link.
+    func join(code: String, for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+        guard !isConnected, let code = Self.normalizedCode(code) else { return }
         teardown()
         self.device = device
         self.onLinkChange = onLinkChange
         notice = nil
-        guard let vc = GKMatchmakerViewController(invite: invite) else {
-            notice = "That invite has expired. Ask your friend to send a new one."
+        phase = .joining(code: code)
+        open(path: "ws/join/\(code)")
+    }
+
+    /// The Connect sheet opened because of a tapped invite link.
+    func acceptPendingInvite(for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+        guard let invite = pendingInvite else { return }
+        pendingInvite = nil
+        if let model = invite.modelID, !NearbyLinkSession.canLink(device.modelID, model) {
+            teardown()
+            notice = "That invite is for a Tama that can't connect with your \(device.title)."
             return
         }
-        vc.matchmakerDelegate = self
-        phase = .choosing
-        Self.present(vc)
+        join(code: invite.code, for: device, onLinkChange: onLinkChange)
+    }
+
+    /// The invite was for a Tama this player doesn't have.
+    func dropPendingInvite(because reason: String) {
+        pendingInvite = nil
+        notice = reason
     }
 
     /// Disconnect and stop everything.
@@ -114,216 +193,154 @@ final class OnlineLinkSession: NSObject {
         teardown()
     }
 
-    /// The sheet closed while Game Center's own screens weren't involved:
-    /// a half-made connection isn't worth keeping.
+    /// The sheet closed: a half-made connection isn't worth keeping, but
+    /// a code a friend may still be about to use is.
     func sheetDidClose() {
-        if phase == .connecting || phase == .signingIn { teardown() }
+        if phase == .opening || phase == .connecting { teardown() }
+        if case .joining = phase { teardown() }
     }
 
     // MARK: - Steps
 
-    private func authenticate() {
-        let player = GKLocalPlayer.local
-        if player.isAuthenticated {
-            didSignIn()
-            return
+    private func open(path: String) {
+        let url = Self.relay.appendingPathComponent(path)
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        parts.scheme = parts.scheme == "http" ? "ws" : "wss"
+        let task = URLSession.shared.webSocketTask(with: parts.url!)
+        socket = task
+        task.resume()
+        receive(on: task)
+        // Mobile networks drop connections that go quiet; the relay
+        // answers "ping" without waking anything up.
+        keepAlive = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak task] _ in
+            task?.send(.string("ping")) { _ in }
         }
-        // GameKit calls this handler again on its own later (sign-in
-        // changes, app returning); setting it once is the documented way.
-        guard !authenticateHandlerSet else { return }
-        authenticateHandlerSet = true
-        player.authenticateHandler = { [weak self] viewController, error in
-            Task { @MainActor in
-                guard let self else { return }
-                if let viewController {
-                    Self.present(viewController)
-                } else if GKLocalPlayer.local.isAuthenticated {
-                    self.didSignIn()
-                } else if self.phase == .signingIn {
-                    self.teardown()
-                    self.notice = "Sign in to Game Center (Settings › Game Center) to play online."
-                    _ = error
+    }
+
+    private nonisolated func receive(on task: URLSessionWebSocketTask) {
+        task.receive { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(.data(let data)):
+                guard let first = data.first else { break }
+                if first == Self.infraredMessage {
+                    // Straight into the port, off the main thread, like Nearby.
+                    self.portBox.get()?.receive(Data(data.dropFirst()))
+                } else if first == Self.helloMessage {
+                    let body = Data(data.dropFirst())
+                    Task { @MainActor in
+                        guard task === self.socket else { return }
+                        self.didReceiveHello(body)
+                    }
                 }
+            case .success(.string(let text)):
+                Task { @MainActor in
+                    guard task === self.socket else { return }
+                    self.didReceiveRelayMessage(text)
+                }
+            case .success:
+                break
+            case .failure:
+                let code = task.closeCode.rawValue
+                Task { @MainActor in
+                    guard task === self.socket else { return }
+                    self.didClose(code: code)
+                }
+                return
             }
+            self.receive(on: task)
         }
     }
 
-    private func didSignIn() {
-        UserDefaults.standard.set(true, forKey: Self.usedKey)
-        if !listenerRegistered {
-            GKLocalPlayer.local.register(self)
-            listenerRegistered = true
+    private func didReceiveRelayMessage(_ text: String) {
+        guard let data = text.data(using: .utf8),
+              let message = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let kind = message["t"] as? String else { return }
+        switch kind {
+        case "room":
+            if phase == .opening, let code = message["code"] as? String {
+                phase = .waitingForFriend(code: code)
+            }
+        case "peer":
+            phase = .connecting
+            sendHello()
+        default:
+            break
         }
-        let next = afterSignIn
-        afterSignIn = nil
-        next?()
     }
 
-    private func showInviteScreen() {
-        guard phase == .signingIn else { return }
-        let request = GKMatchRequest()
-        request.minPlayers = 2
-        request.maxPlayers = 2
-        request.inviteMessage = device.map { "Let's connect our \($0.title)s in Tomomix!" }
-        guard let vc = GKMatchmakerViewController(matchRequest: request) else {
-            teardown()
-            notice = "Game Center couldn't open its invite screen."
-            return
-        }
-        vc.matchmakingMode = .inviteOnly
-        vc.matchmakerDelegate = self
-        phase = .choosing
-        Self.present(vc)
-    }
-
-    private func didFind(_ match: GKMatch) {
-        self.match = match
-        match.delegate = self
-        phase = .connecting
-        sendHelloIfReady()
-    }
-
-    private func sendHelloIfReady() {
-        guard let match, !sentHello, match.expectedPlayerCount == 0, let device else { return }
+    private func sendHello() {
+        guard let socket, !sentHello, let device else { return }
         sentHello = true
         let hello = ["dev": device.modelID, "title": device.title]
         guard let body = try? JSONSerialization.data(withJSONObject: hello) else { return }
         var message = Data([Self.helloMessage])
         message.append(body)
-        try? match.sendData(toAllPlayers: message, with: .reliable)
+        socket.send(.data(message)) { _ in }
     }
 
-    private func didReceiveHello(_ body: Data, from player: GKPlayer) {
-        guard phase == .connecting, let match, let device else { return }
+    private func didReceiveHello(_ body: Data) {
+        guard phase == .connecting, let socket, let device else { return }
         let info = (try? JSONSerialization.jsonObject(with: body)) as? [String: String] ?? [:]
         let theirDevice = info["dev"] ?? ""
-        let name = player.displayName
+        let title = info["title"] ?? "a different device"
         guard NearbyLinkSession.canLink(device.modelID, theirDevice) else {
-            let title = info["title"] ?? "a different device"
             teardown()
-            notice = "\(name) is on \(title), which can't connect with your \(device.title)."
+            notice = "Your friend is on \(title), which can't connect with your \(device.title)."
             return
         }
         peerDeviceID = theirDevice
-        peerName = name
+        let name = "your friend's \(title)"
 
         let port = LinkPort(window: LinkPort.window(for: device.modelID))
         let tag = Self.infraredMessage
-        port.setSendHandler { [match] data in
+        port.setSendHandler { [socket] data in
             var message = Data([tag])
             message.append(data)
-            // Reliable = in order and complete, as the Tamas need. Called
-            // from the emulator thread; GKMatch sends from any thread.
-            try? match.sendData(toAllPlayers: message, with: .reliable)
+            // A WebSocket keeps messages whole and in order, as the Tamas
+            // need. Called from the emulator thread; send is thread-safe.
+            socket.send(.data(message)) { _ in }
         }
         portBox.swap(port)
         phase = .connected(name: name)
         onLinkChange?(port, name)
     }
 
-    private func didDisconnect() {
+    private func didClose(code: Int) {
         guard phase != .idle else { return }
-        let name = peerName
+        let was = phase
         teardown()
-        notice = name.map { "The connection to \($0) ended." } ?? "Your friend left before connecting."
+        switch code {
+        case 4404: notice = "That code didn't work. It may be mistyped, used already, or the invite was cancelled."
+        case 4408: notice = "Your invite expired. Send a new one."
+        case 4409: notice = "Someone already joined with that code."
+        case 4000: notice = was == .connecting || isConnectedPhase(was) ? "The connection to your friend ended." : "Your friend left."
+        default:
+            notice = isConnectedPhase(was)
+                ? "The connection to your friend ended."
+                : "Couldn't reach the Tomomix server. Check your internet connection and try again."
+        }
+    }
+
+    private func isConnectedPhase(_ phase: Phase) -> Bool {
+        if case .connected = phase { return true }
+        return false
     }
 
     private func teardown() {
         let wasConnected = isConnected
-        afterSignIn = nil
-        match?.delegate = nil
-        match?.disconnect()
-        match = nil
+        keepAlive?.invalidate()
+        keepAlive = nil
+        let old = socket
+        socket = nil
+        old?.cancel(with: .normalClosure, reason: nil)
         portBox.swap(nil)?.setSendHandler(nil)
         sentHello = false
         peerDeviceID = nil
-        peerName = nil
         phase = .idle
         if wasConnected { onLinkChange?(nil, nil) }
         onLinkChange = nil
         device = nil
-    }
-
-    /// Game Center's screens go on top of whatever is showing (the Connect
-    /// sheet, usually).
-    private static func present(_ vc: UIViewController) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let root = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController else { return }
-        var top = root
-        while let next = top.presentedViewController { top = next }
-        top.present(vc, animated: true)
-    }
-}
-
-// MARK: - Game Center callbacks
-
-extension OnlineLinkSession: GKMatchmakerViewControllerDelegate {
-    nonisolated func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
-        Task { @MainActor in
-            viewController.dismiss(animated: true)
-            if self.phase == .choosing { self.teardown() }
-        }
-    }
-
-    nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
-        Task { @MainActor in
-            viewController.dismiss(animated: true)
-            self.teardown()
-            self.notice = "Game Center couldn't connect: \(error.localizedDescription)"
-        }
-    }
-
-    nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
-        Task { @MainActor in
-            viewController.dismiss(animated: true)
-            self.didFind(match)
-        }
-    }
-}
-
-extension OnlineLinkSession: GKMatchDelegate {
-    nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
-        guard let first = data.first else { return }
-        if first == Self.infraredMessage {
-            // Straight into the port, off the main thread, like Nearby.
-            portBox.get()?.receive(Data(data.dropFirst()))
-        } else if first == Self.helloMessage {
-            let body = Data(data.dropFirst())
-            Task { @MainActor in
-                guard match === self.match else { return }
-                self.sendHelloIfReady()
-                self.didReceiveHello(body, from: player)
-            }
-        }
-    }
-
-    nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
-        Task { @MainActor in
-            guard match === self.match else { return }
-            switch state {
-            case .connected: self.sendHelloIfReady()
-            case .disconnected: self.didDisconnect()
-            default: break
-            }
-        }
-    }
-
-    nonisolated func match(_ match: GKMatch, didFailWithError error: Error?) {
-        Task { @MainActor in
-            guard match === self.match else { return }
-            self.didDisconnect()
-        }
-    }
-}
-
-extension OnlineLinkSession: GKLocalPlayerListener {
-    /// A friend's invite was tapped (notification or Game Center).
-    nonisolated func player(_ player: GKPlayer, didAccept invite: GKInvite) {
-        Task { @MainActor in
-            guard !self.isConnected else { return }
-            self.pendingInvite = invite
-            self.hasPendingInvite = true
-        }
     }
 }
 
