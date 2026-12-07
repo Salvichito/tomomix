@@ -141,7 +141,8 @@ fun TomomixScreen(m: TomomixController, side: Dp, isCurrent: Boolean = true) {
                         val spot = TomoSceneRenderer.poopHit(m.brain.piles(m.outdoors), size.width.toFloat(), p.x, p.y)
                         if (spot != null && m.tapPoop(spot)) return@detectTapGestures
                     }
-                    if (m.brain.phase == TomoBrain.Phase.alive && TomoSceneRenderer.petHit(m.brain, t, size.width.toFloat(), p.x, p.y) && m.tapPet()) return@detectTapGestures
+                    if (m.brain.phase == TomoBrain.Phase.alive && TomoSceneRenderer.petHit(m.brain, t, size.width.toFloat(), p.x, p.y, m.grumpyStep) &&
+                        m.tapPet(awayRight = p.x < TomoSceneRenderer.petCenterX(m.brain, t, size.width.toFloat(), m.grumpyStep))) return@detectTapGestures
                     m.tapScreen()
                 }
             },

@@ -91,25 +91,30 @@ struct DeviceSwitcherView: View {
     @State private var frames: [TamaDevice.ID: UIImage] = [:]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 150), spacing: 14)], spacing: 18) {
-                    ForEach(devices) { device in
-                        Button { onPick(device) } label: { card(device) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(device.title)
-                            .accessibilityAddTraits(device.id == selectedID ? .isSelected : [])
+        // The closed iPhone Duo keeps a strip down the right edge for its
+        // clock, and the sheet's content was laid out only left of it,
+        // so the title and grid sat off-center in a full-width drawer.
+        // Lay out over the whole drawer instead, keeping only as much
+        // side inset as both edges share (a landscape notch, say).
+        GeometryReader { geo in
+            let side = 16 + min(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing)
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, side)
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 150), spacing: 14, alignment: .top)], spacing: 18) {
+                        ForEach(devices) { device in
+                            Button { onPick(device) } label: { card(device) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(device.title)
+                                .accessibilityAddTraits(device.id == selectedID ? .isSelected : [])
+                        }
                     }
-                }
-                .padding(16)
-            }
-            .navigationTitle("Devices")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Rearrange", action: onRearrange)
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, side)
                 }
             }
+            .ignoresSafeArea(.container, edges: .horizontal)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -123,6 +128,33 @@ struct DeviceSwitcherView: View {
                 }
                 return out
             }.value
+        }
+    }
+
+    /// Title centered on the whole sheet, Rearrange laid over the left
+    /// edge. A navigation bar centers the title only in the space the
+    /// buttons leave, so on a narrow screen (iPhone Duo outer display)
+    /// the Rearrange pill pushed "Devices" off-center.
+    private var header: some View {
+        ZStack {
+            Text("Devices")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                rearrangeButton
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.top, 18)
+        .padding(.bottom, 4)
+    }
+
+    @ViewBuilder private var rearrangeButton: some View {
+        if #available(iOS 26, *) {
+            Button("Rearrange", action: onRearrange).buttonStyle(.glass)
+        } else {
+            Button("Rearrange", action: onRearrange).buttonStyle(.bordered)
         }
     }
 
@@ -163,7 +195,9 @@ struct DeviceSwitcherView: View {
                 .font(.system(.footnote, design: .rounded, weight: current ? .bold : .medium))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                // Every name takes two lines' room, so one-line and
+                // two-line names keep the screens above them in a row.
+                .lineLimit(2, reservesSpace: true)
                 .minimumScaleFactor(0.8)
         }
     }

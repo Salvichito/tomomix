@@ -65,9 +65,34 @@ final class LinkPort: @unchecked Sendable {
     /// long, and proportionally slower beyond.
     private let window: UInt32
 
-    /// `window`: see `window(for:)`.
-    init(window: UInt32 = 3) {
+    /// Burst mode (`burstsOnly(for:)`): no lockstep. See `nextStep()`.
+    private let bursts: Bool
+    /// Burst mode: playing the other side's transmission, and how many
+    /// quiet frames of it have been played since its last event.
+    private var inBurst = false
+    private var burstQuiet = 0
+    /// A burst ends after this many frames without events: longer than
+    /// any pause inside a Digimon packet (its 64 ms opening pulse is the
+    /// longest).
+    private static let burstEnd = 6
+
+    /// `window`: see `window(for:)`. `bursts`: see `burstsOnly(for:)`.
+    init(window: UInt32 = 3, bursts: Bool = false) {
         self.window = max(1, window)
+        self.bursts = bursts
+    }
+
+    /// The Digimon waits well over a second for an answer (measured
+    /// headless 2026-12-07: a battle completes with 1.5 s each way), so
+    /// it needs none of the lockstep: each side runs at full speed and
+    /// plays the other's frames as they come, skipping quiet frames it is
+    /// behind on, and holds still only in the middle of the other's
+    /// transmission, so a transmission is always played back whole, frame
+    /// after frame. Measured through Android's identical link_port.c with
+    /// 15, 150 and 400 ms of one-way delay: full speed, battle completes.
+    /// The lockstep crawled at 150 ms (one frame per round trip).
+    static func burstsOnly(for deviceID: String) -> Bool {
+        deviceID.hasPrefix("digimon-")
     }
 
     /// Three frames suits every model but the Connection V3, which gives
@@ -110,6 +135,7 @@ final class LinkPort: @unchecked Sendable {
     func nextStep() -> Step {
         lock.lock()
         guard talking else { lock.unlock(); return .run(Data()) }
+        if bursts { return nextBurstStep() }
         if sent &- confirmedByPeer >= window || waiting.isEmpty {
             let confirm = confirmationIfNeeded()
             let handler = sendHandler
@@ -119,6 +145,39 @@ final class LinkPort: @unchecked Sendable {
         }
         let events = waiting.removeFirst()
         played &+= 1
+        playedEventsThisFrame = !events.isEmpty
+        lock.unlock()
+        return .run(events)
+    }
+
+    /// nextStep() in burst mode. Called with the lock held; unlocks.
+    private func nextBurstStep() -> Step {
+        // Behind on quiet frames: skip them (they only space bursts out).
+        while !inBurst && waiting.count > 1 && waiting[0].isEmpty {
+            waiting.removeFirst()
+            played &+= 1
+        }
+        if waiting.isEmpty {
+            if inBurst {
+                let confirm = confirmationIfNeeded()
+                let handler = sendHandler
+                lock.unlock()
+                if let confirm { handler?(confirm) }
+                return .wait
+            }
+            playedEventsThisFrame = false
+            lock.unlock()
+            return .run(Data())
+        }
+        let events = waiting.removeFirst()
+        played &+= 1
+        if !events.isEmpty {
+            inBurst = true
+            burstQuiet = 0
+        } else if inBurst {
+            burstQuiet += 1
+            if burstQuiet >= Self.burstEnd { inBurst = false }
+        }
         playedEventsThisFrame = !events.isEmpty
         lock.unlock()
         return .run(events)
@@ -210,6 +269,7 @@ final class LinkPort: @unchecked Sendable {
 
     private func stopTalking() {
         talking = false
+        inBurst = false
         // Nothing is owed in either direction any more.
         played &+= UInt32(waiting.count)
         waiting.removeAll()

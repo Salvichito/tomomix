@@ -1,0 +1,337 @@
+package com.fluorescente.tomomix.ui
+
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorSpace
+import android.graphics.HardwareRenderer
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.hardware.HardwareBuffer
+import android.media.ImageReader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.PageController
+import com.fluorescente.tomomix.data.AppTheme
+import com.fluorescente.tomomix.data.Settings
+import com.fluorescente.tomomix.tomomix.TomoSceneRenderer
+import com.fluorescente.tomomix.tomomix.TomomixController
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * How Photo and Video save the screen (iOS CaptureStyle, same words):
+ * "Clean" is just the screen; "With Tomomix Frame" puts it on a card made
+ * for sharing.
+ */
+object CaptureStyle {
+    const val CLEAN = "clean"
+    const val FRAMED = "framed"
+    val ids = listOf(CLEAN, FRAMED)
+    val labels = listOf("Clean", "With Tomomix Frame")
+
+    private val prefs get() = com.fluorescente.tomomix.TomomixApp.instance.getSharedPreferences("tomomix", Context.MODE_PRIVATE)
+    var current: String
+        get() = prefs.getString("captureStyle", FRAMED)?.takeIf { it in ids } ?: FRAMED
+        set(v) { prefs.edit().putString("captureStyle", v).apply() }
+}
+
+/**
+ * The shareable card around a captured screen (iOS CaptureFrame): the
+ * logo, the screen in its rim, the Tama's name and its buttons, on that
+ * Tama's own background. Always drawn off-screen at one fixed layout
+ * (4:5, 1080 × 1350), never a screenshot of the live page, so it looks the
+ * same on every phone and orientation.
+ *
+ * Everything but the screen is drawn once ([backdrop], [overlay]); each
+ * video frame is then just the live screen drawn between the two.
+ */
+class CaptureFrame private constructor(
+    private val backdrop: Bitmap,
+    private val overlay: Bitmap,
+    /** Where the screen goes, in pixels. */
+    val screenRect: RectF,
+    private val screenCorner: Float,
+) {
+    val width get() = W
+    val height get() = H
+
+    private val sharp = Paint().apply { isFilterBitmap = false }
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val clip = Path().apply { addRoundRect(screenRect, screenCorner, screenCorner, Path.Direction.CW) }
+
+    /** Draws the card around one screen picture into a canvas exactly [width] × [height]. */
+    fun draw(c: Canvas, screen: Bitmap) {
+        c.drawBitmap(backdrop, 0f, 0f, null)
+        c.save()
+        c.clipPath(clip)
+        c.drawColor(0xFF1C1A22.toInt()) // the Monster page's letterbox color
+        val k = minOf(screenRect.width() / screen.width, screenRect.height() / screen.height)
+        val w = screen.width * k; val h = screen.height * k
+        val dst = RectF(screenRect.centerX() - w / 2, screenRect.centerY() - h / 2, screenRect.centerX() + w / 2, screenRect.centerY() + h / 2)
+        // Small pixel screens stay pixel-sharp; Tomomix's smooth art doesn't.
+        c.drawBitmap(screen, null, dst, if (screen.width < 300) sharp else smooth)
+        c.restore()
+        c.drawBitmap(overlay, 0f, 0f, null)
+    }
+
+    fun compose(screen: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        draw(Canvas(out), screen)
+        return out
+    }
+
+    companion object {
+        const val W = 1080
+        const val H = 1350
+        /** Pixels per layout unit (the page's dp): the layout is 480 × 600. */
+        private const val U = 2.25f
+
+        /** The frame for [c]'s page when Settings asks for one, else null. */
+        fun forCurrentStyle(ctx: Context, c: PageController, sample: Bitmap?): CaptureFrame? =
+            if (CaptureStyle.current == CaptureStyle.FRAMED) runCatching { build(ctx, c, sample) }.getOrNull() else null
+
+        private fun build(ctx: Context, c: PageController, sample: Bitmap?): CaptureFrame {
+            val device = c.device
+            val dark = isDark(ctx)
+            val theme = Settings.theme(device).effective(Premium.isPremium, device)
+
+            // The screen is square, like every page; a wide picture (the
+            // Monster game) is letterboxed inside it, as its page does.
+            val sw = 300 * U
+            val sh = 300 * U
+            val bezel = 10 * U
+            val corner = minOf(sw, sh) * ScreenSize.cornerRatio
+
+            val pad = ButtonPadSize.regular
+            val button = pad.button.value * U
+            val spacing = pad.spacing.value * U
+            val row = (pad.button.value * 3 + pad.spacing.value * 2) * U
+            val logoW = LogoArt.width(row)
+            val logoH = LogoArt.height(row)
+            val logoGap = 26 * U; val nameGap = 22 * U; val nameH = 24 * U; val buttonGap = 18 * U
+            val total = logoH + logoGap + sh + 2 * bezel + nameGap + nameH + buttonGap + button
+            val top = ((H - total) / 2).roundToInt().toFloat()
+            val rimTop = top + logoH + logoGap
+            val screen = RectF((W - sw) / 2, rimTop + bezel, (W + sw) / 2, rimTop + bezel + sh)
+            val rim = RectF(screen.left - bezel, screen.top - bezel, screen.right + bezel, screen.bottom + bezel)
+            val nameTop = rim.bottom + nameGap
+            val buttonsTop = nameTop + nameH + buttonGap
+
+            val back = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+            val k = Canvas(back)
+            background(k, theme, dark, sample, c as? TomomixController)
+            // The logo comes back with room for its shadows around it.
+            logo(ctx, dark, logoW.roundToInt(), logoH.roundToInt())?.let { k.drawBitmap(it, (W - it.width) / 2f + LogoArt.shift(row), top - (it.height - logoH.roundToInt()) / 2f, null) }
+            frosted(k, rim, corner + bezel, dark)
+            name(ctx, k, device.title, dark, nameTop, nameH)
+            val count = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID).size else 3
+            val rowW = count * button + (count - 1) * spacing
+            for (i in 0 until count) {
+                val x = (W - rowW) / 2 + i * (button + spacing)
+                roundButton(k, RectF(x, buttonsTop, x + button, buttonsTop + button), dark)
+            }
+
+            val over = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+            val o = Canvas(over)
+            val clip = Path().apply { addRoundRect(screen, corner, corner, Path.Direction.CW) }
+            o.save(); o.clipPath(clip)
+            val inner = RectF(screen).apply { inset(1.25f * U, 1.25f * U) }
+            o.drawRoundRect(inner, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 2.5f * U
+                shader = LinearGradient(0f, screen.top, 0f, screen.bottom, argb(0.30f, 0), argb(0.05f, 0), Shader.TileMode.CLAMP)
+            })
+            val seam = RectF(screen).apply { inset(0.375f * U, 0.375f * U) }
+            o.drawRoundRect(seam, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 0.75f * U; color = argb(0.18f, 0)
+            })
+            o.restore()
+            return CaptureFrame(back, over, screen, corner)
+        }
+
+        private fun isDark(ctx: Context) = when (Settings.appearance) {
+            "light" -> false
+            "dark" -> true
+            else -> (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        }
+
+        /** White (1) or black (0) at [alpha]. */
+        private fun argb(alpha: Float, white: Int) = Color.argb((alpha * 255).roundToInt(), white * 255, white * 255, white * 255)
+
+        /** The page's backdrop (ThemeBackdrop / AmbientBackdrop / TomoSkyBackdrop), frozen. */
+        private fun background(c: Canvas, theme: AppTheme, dark: Boolean, sample: Bitmap?, tomomix: TomomixController?) {
+            val w = W.toFloat(); val h = H.toFloat()
+            if (tomomix != null) {
+                TomoSceneRenderer().backdrop(c, w, h, tomomix, System.currentTimeMillis())
+                if (dark) c.drawColor(argb(0.45f, 0))
+                else c.drawPaint(Paint().apply { color = argb(0.5f, 1); xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) })
+                return
+            }
+            if (theme == AppTheme.AMBIENT) {
+                c.drawColor(if (dark) 0xFF15121C.toInt() else 0xFFF6F1FF.toInt())
+                if (sample != null) {
+                    val crop = (sample.width / 1.7f).toInt().coerceAtLeast(1)
+                    val offX = (sample.width - crop) / 2; val offY = ((sample.height - crop) / 2).coerceAtLeast(0)
+                    val cut = Bitmap.createBitmap(sample, offX, offY, crop, crop.coerceAtMost(sample.height))
+                    val small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(cut, 12, 12, true), 6, 6, true)
+                    val side = max(w, h)
+                    c.drawBitmap(small, null, RectF((w - side) / 2, (h - side) / 2, (w + side) / 2, (h + side) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+                    if (!dark) c.drawPaint(Paint().apply { color = argb(0.5f, 1); xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) })
+                    else c.drawColor(argb(0.25f, 0))
+                }
+                return
+            }
+            val stops = (if (dark) theme.dark else theme.light) ?: return
+            val long = max(w, h)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.shader = LinearGradient(0f, 0f, 0f, h, (0xFF000000 or stops.first).toInt(), (0xFF000000 or stops.second).toInt(), Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, w, h, p)
+            val cx = w * 0.35f; val cy = h * 0.05f
+            p.shader = RadialGradient(cx, cy, long * 0.6f, argb(if (dark) 0.10f else 0.45f, 1), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, w, h, p)
+            p.shader = RadialGradient(cx, cy, long * 0.45f, argb(if (dark) 0.06f else 0.30f, 1), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, w, h, p)
+            p.shader = RadialGradient(w * 0.5f, h * 0.4f, long * 0.85f,
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, argb(if (dark) 0.30f else 0.10f, 0)), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, w, h, p)
+        }
+
+        /** The glass rim, as GlassRim draws it. */
+        private fun frosted(c: Canvas, r: RectF, radius: Float, dark: Boolean) {
+            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(0.16f, 0); maskFilter = BlurMaskFilter(8 * U, BlurMaskFilter.Blur.NORMAL) }
+            c.drawRoundRect(RectF(r).apply { offset(0f, 3 * U) }, radius, radius, shadow)
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, r.top, 0f, r.bottom,
+                    if (dark) argb(0.16f, 1) else argb(0.62f, 1), if (dark) argb(0.06f, 1) else argb(0.34f, 1), Shader.TileMode.CLAMP)
+            }
+            c.drawRoundRect(r, radius, radius, fill)
+            val edge = RectF(r).apply { inset(0.5f * U, 0.5f * U) }
+            c.drawRoundRect(edge, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 1 * U
+                shader = LinearGradient(0f, r.top, 0f, r.bottom, argb(0.7f, 1), argb(0.12f, 1), Shader.TileMode.CLAMP)
+            })
+        }
+
+        /** One A/B/C disc, as RoundButton draws it. */
+        private fun roundButton(c: Canvas, r: RectF, dark: Boolean) {
+            val cx = r.centerX(); val cy = r.centerY() + 4 * U; val rad = r.width() * 0.62f
+            c.drawCircle(cx, cy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(cx, cy, rad, argb(0.18f, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            })
+            c.drawOval(r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, r.top, 0f, r.bottom,
+                    if (dark) argb(0.24f, 1) else argb(0.92f, 1), if (dark) argb(0.10f, 1) else argb(0.55f, 1), Shader.TileMode.CLAMP)
+            })
+            c.drawOval(RectF(r).apply { inset(0.5f * U, 0.5f * U) }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 1 * U
+                shader = LinearGradient(0f, r.top, 0f, r.bottom, argb(0.9f, 1), argb(0.06f, 0), Shader.TileMode.CLAMP)
+            })
+        }
+
+        /** The name, in the other-pages dot color (DeviceName). */
+        private fun name(ctx: Context, c: Canvas, title: String, dark: Boolean, top: Float, height: Float) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = ResourcesCompat.getFont(ctx, R.font.nunito) ?: Typeface.DEFAULT_BOLD
+                fontVariationSettings = "'wght' 900"
+                textSize = 17 * U
+                textAlign = Paint.Align.CENTER
+                val on = if (dark) 0xE6E0E9 else 0x1D1B20
+                color = (((0.22f * 255).roundToInt()) shl 24) or on
+            }
+            val maxW = W - 60 * U
+            if (p.measureText(title) > maxW) p.textSize *= maxW / p.measureText(title)
+            val fm = p.fontMetrics
+            c.drawText(title, W / 2f, top + height / 2 - (fm.ascent + fm.descent) / 2, p)
+        }
+
+        /** The logo with its shadows and glitter finish (ShellLogo), at rest. */
+        private fun logo(ctx: Context, dark: Boolean, w: Int, h: Int): Bitmap? {
+            val art = ContextCompat.getDrawable(ctx, R.drawable.tomomix_logo) ?: return null
+            val padPx = (6 * U).roundToInt()
+            val mask = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            art.setBounds(0, 0, w, h)
+            art.setTint(Color.WHITE)
+            art.draw(Canvas(mask))
+
+            val out = Bitmap.createBitmap(w + 2 * padPx, h + 2 * padPx, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            c.translate(padPx.toFloat(), padPx.toFloat())
+            // No cast shadows (same as ShellLogo): the finish alone.
+            val face = (if (Build.VERSION.SDK_INT >= 33) runCatching { shaderFace(mask, dark) }.getOrNull() else null) ?: gradientFace(mask, dark)
+            c.drawBitmap(face, 0f, 0f, null)
+            return out
+        }
+
+        private fun gradientFace(mask: Bitmap, dark: Boolean): Bitmap {
+            val shade = if (dark) 0.86f else 1f
+            val stops = longArrayOf(0xFFF4F4F7, 0xFFE6DCE8, 0xFFC5C7CF, 0xFFD6E3E8, 0xFFF1F1F4, 0xFFC9C9D2).map {
+                val r = ((it shr 16) and 0xFF) * shade; val g = ((it shr 8) and 0xFF) * shade; val b = (it and 0xFF) * shade
+                Color.rgb(r.roundToInt(), g.roundToInt(), b.roundToInt())
+            }.toIntArray()
+            val out = mask.copy(Bitmap.Config.ARGB_8888, true)
+            val w = out.width.toFloat(); val h = out.height.toFloat()
+            Canvas(out).drawRect(0f, 0f, w, h, Paint().apply {
+                shader = LinearGradient(-w * 0.2f, 0f, w * 1.2f, h, stops, null, Shader.TileMode.CLAMP)
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            })
+            return out
+        }
+
+        /** The same glitter shader as the page, run once through the GPU. */
+        @RequiresApi(33)
+        private fun shaderFace(mask: Bitmap, dark: Boolean): Bitmap? {
+            val w = mask.width; val h = mask.height
+            val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 1,
+                HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
+            val renderer = HardwareRenderer()
+            try {
+                val shader = RuntimeShader(FINISH_AGSL).apply {
+                    setFloatUniform("box", 0f, 0f, w.toFloat(), h.toFloat())
+                    setFloatUniform("tilt", 0f, 0f)
+                    setFloatUniform("edge", 1.1f * U)
+                    setFloatUniform("flakeSize", 2.2f * U)
+                    setFloatUniform("dark", if (dark) 1f else 0f)
+                }
+                val node = RenderNode("captureLogo").apply {
+                    setPosition(0, 0, w, h)
+                    setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+                }
+                val rc = node.beginRecording()
+                rc.drawBitmap(mask, 0f, 0f, null)
+                node.endRecording()
+                renderer.setSurface(reader.surface)
+                renderer.setContentRoot(node)
+                renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+                val image = reader.acquireNextImage() ?: return null
+                image.use {
+                    val buffer = it.hardwareBuffer ?: return null
+                    buffer.use { hb ->
+                        val hw = Bitmap.wrapHardwareBuffer(hb, ColorSpace.get(ColorSpace.Named.SRGB)) ?: return null
+                        return hw.copy(Bitmap.Config.ARGB_8888, false)
+                    }
+                }
+            } finally {
+                renderer.destroy()
+                reader.close()
+            }
+        }
+    }
+}

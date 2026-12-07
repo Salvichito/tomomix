@@ -17,8 +17,9 @@ struct WelcomeView: View {
             VStack(spacing: 18) {
                 Spacer(minLength: 20)
                 VStack(spacing: 8) {
-                    Text("Tomomix")
-                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    // The same shared logo as above every Tama (TomomixLogo.swift).
+                    ShellLogo()
+                        .padding(.bottom, 2)
                     Text("Make a choice")
                         .font(.headline)
                         .foregroundStyle(.white.opacity(0.75))

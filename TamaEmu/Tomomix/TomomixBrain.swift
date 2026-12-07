@@ -123,6 +123,8 @@ struct TomoBrain: Codable, Sendable {
     private var outside: Bool?
     /// Taps on it since its last heart from them (`pet()`).
     private var pets: Int?
+    /// When taps last filled a heart, on its clock (nil in older saves).
+    private var petHeartAt: Date?
     private(set) var healthyLeft: Double = 45
     private(set) var sick = false
     private(set) var dosesGiven = 0
@@ -166,6 +168,7 @@ struct TomoBrain: Codable, Sendable {
     mutating func shiftClock(by delta: TimeInterval) {
         clock = clock.addingTimeInterval(delta)
         bornAt = bornAt.addingTimeInterval(delta)
+        petHeartAt = petHeartAt?.addingTimeInterval(delta)
     }
 
     /// Jumps over paused time without living through it. Lands one minute
@@ -599,16 +602,25 @@ struct TomoBrain: Codable, Sendable {
 
     /// A tap on it. Every `TomoRules.petsPerHeart` taps fill one heart of
     /// happiness (not while asleep, sick or misbehaving, like a snack).
-    /// Returns true when this tap filled one.
+    /// For `TomoRules.petHeartCooldown` after a heart from taps, taps
+    /// don't count. Returns true when this tap filled one.
     mutating func pet() -> Bool {
         guard canCare, !asleep, !sick, !misbehaving else { return false }
+        if petCoolingDown { return false }
         let n = (pets ?? 0) + 1
         guard n >= TomoRules.petsPerHeart else { pets = n; return false }
         pets = 0
         guard happiness < TomoRules.maxLevel else { return false }
         happiness += 1
+        petHeartAt = clock
         careAnswered()
         return true
+    }
+
+    /// Taps just filled a heart and won't fill another for a while.
+    var petCoolingDown: Bool {
+        guard let at = petHeartAt else { return false }
+        return clock.timeIntervalSince(at) < TomoRules.petHeartCooldown
     }
 
     enum MedicineResult: Equatable, Sendable { case notSick, needsMore, cured }

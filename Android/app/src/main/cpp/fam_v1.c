@@ -21,6 +21,7 @@ typedef struct {
     uint8_t last[32 * 16 + 8 + 1];
     int speed_fast;
     double qr_lead;   /* quick-response lead already in ff_extra_secs */
+    bool linked;      /* the Digimon's battle wire is plugged in (link_frame) */
 } V1;
 
 #define V1P(e) ((V1 *)(e)->priv)
@@ -150,7 +151,11 @@ static uint8_t forward_input(Eng *e, V1 *v, uint8_t mask) {
     int light = e->req_nav_light, count = e->req_nav_count;
     e->req_nav_light = -1;
     pthread_mutex_unlock(&e->req_lock);
-    if (light >= 0) icon_nav_start(&v->nav, (uint8_t)light, (uint8_t)count, ios_hal_elapsed_us());
+    if (light >= 0) {
+        icon_nav_start(&v->nav, (uint8_t)light, (uint8_t)count, ios_hal_elapsed_us());
+        /* B leaves the Digimon's clock screen (icon_nav.h) */
+        if (v->model == IOS_HAL_MODEL_DIGIMON) icon_nav_set_flags(&v->nav, ICON_NAV_B_RETRY);
+    }
     if (icon_nav_active(&v->nav)) {
         if (mask) icon_nav_cancel(&v->nav);
         else {
@@ -166,9 +171,60 @@ static uint8_t forward_input(Eng *e, V1 *v, uint8_t mask) {
     return mask;
 }
 
+/* Connected Digimon (the iOS V1EmulatorEngine.runLinkedFrame): a fixed
+ * frame of exactly 1/60 s of the toy's own time; link_port.c's burst
+ * mode plays the other phone's frames back whole. In: the other side's wire changes for this frame
+ * (host.c's link_before put them in link_in); out: this side's, for
+ * link_after. Speed and fast-forward don't apply while connected; time
+ * spent waiting on the other side is caught up by run_to_now afterwards. */
+static void link_frame(Eng *e, V1 *v, uint8_t mask_in) {
+    ios_hal_link_frame_begin();
+    pthread_mutex_lock(&e->link_lock);
+    if (e->link_in_len) { ios_hal_wire_give(e->link_in, (uint32_t)e->link_in_len); e->link_in_len = 0; }
+    pthread_mutex_unlock(&e->link_lock);
+    forward_input(e, v, mask_in);
+    int edges = 0;
+    while (ios_hal_link_frame_run(200000) && edges < 256) {
+        edges++;
+        bool tone = ios_hal_tone_on();
+        if (tone && !v->last_tone) input_acknowledge(&e->input);
+        v->last_tone = tone;
+        forward_input(e, v, input_mask(&e->input));
+    }
+    bool tone = ios_hal_tone_on();
+    if (tone && !v->last_tone) input_acknowledge(&e->input);
+    v->last_tone = tone;
+    uint8_t buf[600];
+    uint32_t n = ios_hal_wire_take(buf, sizeof buf);
+    if (n) {
+        pthread_mutex_lock(&e->link_lock);
+        if (e->link_out_len + (int)n <= (int)sizeof e->link_out) {
+            memcpy(e->link_out + e->link_out_len, buf, n);
+            e->link_out_len += n;
+        }
+        pthread_mutex_unlock(&e->link_lock);
+    }
+    e->live_secs += 1.0 / 60;
+}
+
 static void f1_frame(Eng *e, uint8_t mask_in, bool fast, bool *called, bool *clock_set) {
     V1 *v = V1P(e);
     if (!v->batched) { ios_hal_set_batched(true); v->batched = true; }
+    bool link = e->link_on && ios_hal_has_wire();
+    if (link != v->linked) {
+        v->linked = link;
+        ios_hal_link_reset();
+        /* Quick response runs the core ahead and back: nothing may be sent
+         * from a stretch that gets rewound. */
+        ios_hal_set_quick_response(!link);
+    }
+    if (link) {
+        if (v->speed_fast != 1) { ios_hal_set_speed(1); v->speed_fast = 1; }
+        e->muted = false;
+        link_frame(e, v, mask_in);
+        check_attention(v, called);
+        return;
+    }
     /* Settings → Speed, or 2x while fast-forward is held. Only the
      * fast-forward-only stretch is owed back (ff_extra_secs); Speed's lead
      * is kept for good, like Speed on the color devices. */

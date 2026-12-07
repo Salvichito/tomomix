@@ -483,9 +483,12 @@ struct V1IconProfile {
     /// 2026-11-25 on each model's ROM (every target, then 60 random ones):
     /// P1/P1J/P2, Angel, Genjintch, Mothra, Tamaotch all reached; Umino
     /// too, apart from runs started mid-game, where it gives up safely.
-    /// Yasashii has care buttons instead; Digimon isn't a menu of icons.
+    /// Yasashii has care buttons instead. Digimon 1-3 added 2026-12-07
+    /// (A steps 0-6 the same way; B leaves its clock screen, see
+    /// ICON_NAV_B_RETRY): 200/201 headless over all three ROMs.
     static func tappableMenuLights(for deviceID: String) -> Int? {
-        ["p1", "angel", "morino", "umino", "genjintch", "tamaotch", "mothra"].contains(deviceID) ? 7 : nil
+        ["p1", "angel", "morino", "umino", "genjintch", "tamaotch", "mothra",
+         "digimon-v1", "digimon-v2", "digimon-v3"].contains(deviceID) ? 7 : nil
     }
 
     /// Whether one icon can be tapped. Morino's "? box" (light 4) is only

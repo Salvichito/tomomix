@@ -81,6 +81,9 @@ private class Look(
 
 data class Wander(val x: Float, val depth: Int, val jump: Int /* 0 none, 1 up, 2 landed */, val heading: Int)
 
+/** Where a grumpy step puts it, as a distance across the stage of width [w] (like [wander]). */
+fun grumpyX(step: Int, w: Float): Float = step * 0.06f * w
+
 fun wander(t: Double, slow: Boolean, jumpChance: Double): Wander {
     val beat = if (slow) 1.0 else 0.5
     val stepsPerLeg = 8; val reach = 4; val stepSize = 0.06f
@@ -138,6 +141,9 @@ class TomoSceneRenderer {
         const val CENTER = 306f / 596
         const val STAGE_W = 0.8f
         const val STAGE_H = 0.64f
+        /** The paper plant's shadow: how soft, and how far it falls (fractions of the screen, as in scenery()). */
+        const val PLANT_SOFT = 0.045f
+        const val PLANT_DROP = 0.02f
         const val BASELINE = 442f / 512
         const val INK = 0xFF1D173C.toInt()
 
@@ -171,13 +177,25 @@ class TomoSceneRenderer {
             android.graphics.Color.rgb((r * 255).roundToInt(), (g * 255).roundToInt(), (b * 255).roundToInt())
 
         /** Where the pet stands, for taps (iOS TomoScene.petFrame). */
-        fun petHit(brain: TomoBrain, t: Double, side: Float, x: Float, y: Float): Boolean {
-            val size = side * STAGE_H * 0.86f
-            val walk = if (brain.sick) Wander(0f, 0, 0, 0) else wander(t * (if (brain.isOld) 0.7 else 1.0), false, 0.0)
-            val cx = side * CENTER + walk.x * side * STAGE_W
-            val feet = side * FEET + walk.depth * size * 0.035f
-            val body = size * brain.character.placeholderScale + size * 0.12f
-            return x in (cx - body * 0.6f)..(cx + body * 0.6f) && y in (feet - body)..(feet + size * 0.06f)
+        fun petHit(brain: TomoBrain, t: Double, side: Float, x: Float, y: Float, grumpyStep: Int = 0): Boolean =
+            petCenterX(brain, t, side, grumpyStep).let { cx ->
+                val size = side * STAGE_H * 0.86f
+                val walk = if (brain.sick || (brain.misbehaving && !brain.asleep)) Wander(0f, 0, 0, 0)
+                    else wander(t * (if (brain.isOld) 0.7 else 1.0), false, 0.0)
+                val feet = side * FEET + walk.depth * size * 0.035f
+                val body = size * brain.character.placeholderScale + size * 0.12f
+                x in (cx - body * 0.6f)..(cx + body * 0.6f) && y in (feet - body)..(feet + size * 0.06f)
+            }
+
+        /** Roughly where the middle of its body is across the screen, for taps:
+         *  sick it stands in the middle, misbehaving where it has stomped off to. */
+        fun petCenterX(brain: TomoBrain, t: Double, side: Float, grumpyStep: Int = 0): Float {
+            val x = when {
+                brain.sick -> 0f
+                brain.misbehaving && !brain.asleep -> grumpyStep * 0.06f
+                else -> wander(t * (if (brain.isOld) 0.7 else 1.0), false, 0.0).x
+            }
+            return side * CENTER + x * side * STAGE_W
         }
 
         /** A tapped pile: squashes, then is flicked up and off the nearer side of the screen. */
@@ -222,7 +240,7 @@ class TomoSceneRenderer {
             TomoBrain.Phase.star -> birthScene(c, side, m, now, if (moment?.isBirthIntro == true) moment else null, paper)
             TomoBrain.Phase.departed -> endingScene(c, side, m, now, moment?.progress(now))
             TomoBrain.Phase.alive -> {
-                room(c, side, m.simTime(now), m.outdoors, paper)
+                room(c, side, m.simTime(now), m.outdoors, paper, plantDown = brain.misbehaving, nowMs = nowMs)
                 stage(c, side, m, brain, moment, now, paper)
                 if (!brain.lightsOn && !m.outdoors) {
                     fill.color = INK; fill.alpha = ((if (brain.asleep) 0.7f else 0.55f) * 255).roundToInt()
@@ -256,7 +274,8 @@ class TomoSceneRenderer {
 
     /** [nightFade]: how far the sky behind has faded to the starry night (0…1),
      *  the dusk before the view tilts up for a new star. */
-    private fun room(c: Canvas, side: Float, simNow: Long, outdoors: Boolean, paper: Boolean, nightFade: Double = 0.0) {
+    private fun room(c: Canvas, side: Float, simNow: Long, outdoors: Boolean, paper: Boolean, nightFade: Double = 0.0,
+                     plantDown: Boolean = false, nowMs: Long = 0L) {
         sky(c, side, simNow, side, side)
         if (nightFade > 0) {
             c.saveLayerAlpha(0f, 0f, side, side, (nightFade * 255).roundToInt())
@@ -265,6 +284,69 @@ class TomoSceneRenderer {
         }
         val name = if (outdoors) "tomo-outdoors" else "tomo-room"
         c.drawBitmap(scenery(name, side.roundToInt(), paper), 0f, 0f, null)
+        if (paper) plant(c, name, side.roundToInt(), plantDown, nowMs)
+    }
+
+    /** The bottom-left corner of the plant's pot in its 596-point drawing: what it tips over on (iOS TomoPaperScenery.potCorner). */
+    private val potCorner = 469.5f / 596f to 373f / 596f
+    private var plantWasDown = false
+    private var plantChangedAt = 0L
+    /** The paper plant and its soft shadow, drawn apart from the rest of the room so it can tip over. */
+    private var plantArt: Triple<String, Bitmap, Bitmap>? = null
+
+    /**
+     * The room's plant (Paper Cut, where it's its own layer). A misbehaving
+     * tomomix knocks it over onto its side; it stands back up once it behaves.
+     */
+    private fun plant(c: Canvas, name: String, side: Int, down: Boolean, nowMs: Long) {
+        val key = "$name|$side"
+        val art = plantArt?.takeIf { it.first == key } ?: run {
+            val item = TomoArt.item("$name-plant") ?: return
+            val bmp = TomoArt.raster(item, side, side) ?: return
+            val shadow = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            val alpha = bmp.extractAlpha()
+            Canvas(shadow).drawBitmap(alpha, 0f, 0f, Paint().apply {
+                color = (0x59 shl 24) or (TomoArt.shadowColor and 0xFFFFFF)
+                maskFilter = BlurMaskFilter(side * PLANT_SOFT, BlurMaskFilter.Blur.NORMAL)
+            })
+            alpha.recycle()
+            plantArt?.let { it.second.recycle(); it.third.recycle() }
+            Triple(key, bmp, shadow).also { plantArt = it }
+        }
+        if (down != plantWasDown) { plantWasDown = down; plantChangedAt = nowMs }
+        // Falls in 0.4 s (speeding up), gets back up in 0.5 s (slowing down).
+        val e = (nowMs - plantChangedAt) / 1000.0
+        val angle = if (down) { val q = min(1.0, e / 0.4); -90.0 * q * q }
+            else { val q = min(1.0, e / 0.5); -90.0 * (1 - q) * (1 - q) }
+        val px = side * potCorner.first; val py = side * potCorner.second
+        val drop = side * PLANT_DROP
+        val tip = if (angle != 0.0) leafTip(side.toFloat()) else null
+        c.save(); c.translate(drop * 0.4f, drop); c.rotate(angle.toFloat(), px, py)
+        tip?.let { c.clipPath(it) }
+        c.drawBitmap(art.third, 0f, 0f, null); c.restore()
+        c.save(); c.rotate(angle.toFloat(), px, py)
+        tip?.let { c.clipPath(it) }
+        c.drawBitmap(art.second, 0f, 0f, null); c.restore()
+    }
+
+    /**
+     * The plant's right leaf runs off the edge of its 596-point drawing, which
+     * shows as a flat cut once it tips over: this rounds that end off (the
+     * whole drawing, minus the cut strip, plus half an ellipse, even-odd;
+     * iOS PlantLeafTip).
+     */
+    private fun leafTip(side: Float): android.graphics.Path {
+        val s = side / 596f
+        val k = 0.5523f
+        return android.graphics.Path().apply {
+            fillType = android.graphics.Path.FillType.EVEN_ODD
+            addRect(0f, 0f, side, side, android.graphics.Path.Direction.CW)
+            addRect(576 * s, 200 * s, 616 * s, 290 * s, android.graphics.Path.Direction.CW)
+            moveTo(576 * s, 216 * s)
+            cubicTo((576 + 20 * k) * s, 216 * s, 596 * s, (245.5f - 29.5f * k) * s, 596 * s, 245.5f * s)
+            cubicTo(596 * s, (245.5f + 29.5f * k) * s, (576 + 20 * k) * s, 275 * s, 576 * s, 275 * s)
+            close()
+        }
     }
 
     private fun sky(c: Canvas, side: Float, simNow: Long, w: Float, h: Float) {
@@ -306,6 +388,7 @@ class TomoSceneRenderer {
                 "bush-left" to (0.04f to 0.015f), "plant" to (0.045f to 0.02f), "flowers-right" to (0.02f to 0.01f),
                 "flowers-left" to (0.02f to 0.01f))
             for ((layer, sd) in layers) {
+                if (layer == "plant") continue   // drawn on its own, so it can tip over (plant())
                 val art = TomoArt.item("$name-$layer") ?: continue
                 val bmp = TomoArt.raster(art, side, side) ?: continue
                 if (sd.first > 0) {
@@ -353,6 +436,7 @@ class TomoSceneRenderer {
         c.save()
         c.translate(side * CENTER - w / 2, bottom - h)
         val game = (m.screen as? TomomixController.Screen.Game)?.g
+        grumpyStep = m.grumpyStep
         val look = liveLook(brain, moment, game, now, w, size, side)
         val head = (w / 2 + look.x) to (h - size * (look.character.placeholderScale + 0.2f) + look.y)
         val edge = if (paper) size * 0.012f else 0f
@@ -404,6 +488,7 @@ class TomoSceneRenderer {
             l.pose = TomoPose.sleep
             l.y = sleepDrop(brain.character, size, side)
         } else if (brain.sick) l.pose = TomoPose.sick
+        else if (brain.misbehaving) grumpy(l, t, grumpyStep, w, size)
         else if (brain.needsCare) l.pose = TomoPose.call
         else {
             l.frame = if (floor(t * 2).toLong() % 2 == 0L) 1 else 2
@@ -416,7 +501,7 @@ class TomoSceneRenderer {
             val start = (shuffle(n * 977 + 3) % 100uL).toDouble() / 100 * 1.2
             if (into >= start && into < start + 0.36) l.x = (if (((into - start) / 0.06).toInt() % 2 == 0) 1 else -1) * size * 0.025f
         }
-        if (!brain.asleep && !brain.sick) {
+        if (!brain.asleep && !brain.sick && !brain.misbehaving) {
             val calm = l.pose == TomoPose.idle || l.pose == TomoPose.blink
             val chance = if (!calm) 0.0 else if (brain.happiness >= TomoRules.maxLevel) 0.6 else if (brain.happiness * 2 > TomoRules.maxLevel) 0.35 else 0.0
             val walk = wander(t, brain.sick, chance)
@@ -488,10 +573,43 @@ class TomoSceneRenderer {
             } else { l.character = k.to; l.pose = TomoPose.happy }
             TomoMoment.Kind.Burst -> l.pose = TomoPose.happy
             TomoMoment.Kind.Confused -> l.pose = TomoPose.sad
+            is TomoMoment.Kind.Huff -> {
+                // Shakes its head, angry, then hops one step away.
+                l.pose = TomoPose.refuse
+                val from = grumpyX(k.from, w)
+                if (e < 0.45) l.x = from + (if ((e / 0.06).toInt() % 2 == 0) 1 else -1) * size * 0.03f
+                else {
+                    val q = min(1.0, (e - 0.45) / 0.25)
+                    l.x = from + (grumpyX(k.to, w) - from) * q.toFloat()
+                    l.y = (-sin(q * PI) * size * 0.1).toFloat()
+                }
+            }
             else -> {}
         }
         return l
     }
+
+    /**
+     * Misbehaving: it stays put with its angry face and, every 3 seconds,
+     * stomps twice, shakes with rage, sulks, then turns its face away (left
+     * one time, right the next). No new drawings: the refuse and look ones.
+     */
+    private fun grumpy(l: Look, t: Double, step: Int, w: Float, size: Float) {
+        l.x = grumpyX(step, w)
+        l.pose = TomoPose.refuse
+        val period = 3.0
+        val n = floor(t / period).toLong()
+        val into = t - n * period
+        when {
+            into < 0.5 -> if ((into / 0.125).toInt() % 2 == 0) l.y = -size * 0.05f
+            into < 0.9 -> l.x += (if (((into - 0.5) / 0.06).toInt() % 2 == 0) 1 else -1) * size * 0.025f
+            into < 1.9 -> {}
+            else -> l.pose = if (n % 2 == 0L) TomoPose.look else TomoPose.lookRight
+        }
+    }
+
+    /** Misbehaving: set before each frame from the controller (grumpy steps). */
+    private var grumpyStep = 0
 
     private fun sleepDrop(ch: TomoCharacter, size: Float, side: Float): Float {
         val top = side * FEET - size * BASELINE + size * inkBox(ch).minY

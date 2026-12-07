@@ -92,10 +92,11 @@ struct TamaPageView: View {
             // single most likely place to tap) is swallowed by the badge's
             // own opaque background instead of reaching the gesture below it.
             .contentShape(Rectangle())
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
-                    .onEnded { endPress(tap: $0.isTapLike) }
+            .gesture(
+                ScreenPress(
+                    onChanged: { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } },
+                    onEnded: { endPress(tap: $0.isTapLike) }
+                )
             )
             // Floats above the LCD's own frame (overlay, not layout) so it
             // never shifts the title/ButtonPad position while visible.
@@ -209,13 +210,73 @@ private struct LiveLCD: View {
     }
 }
 
-extension DragGesture.Value {
-    /// True while the finger has stayed put (under 10 pt from where it
-    /// went down). Every page's screen uses it so a swipe that starts on
-    /// the screen pages to the next Tama instead of pausing, and only a
-    /// real tap pauses.
-    var isTapLike: Bool {
-        hypot(translation.width, translation.height) <= 10
+/// What a screen press reports: whether the finger has stayed put so far
+/// (under 10 pt from where it went down, and never further away), and
+/// where it went down.
+struct ScreenPressValue {
+    var isTapLike: Bool
+    var startLocation: CGPoint
+}
+
+/// Press, hold and tap on a device's screen, without getting in the way of
+/// swiping to the next device.
+///
+/// It used to be a SwiftUI DragGesture(minimumDistance: 0). Since iOS 18 a
+/// SwiftUI drag over a paging TabView takes the touch for itself, even as a
+/// simultaneous gesture, so a swipe that started on the screen never turned
+/// the page (Android always did). This is a plain UIKit press recognizer
+/// that says yes to running alongside the pager's own pan, so the pager
+/// gets every swipe and this still sees taps and holds.
+struct ScreenPress: UIGestureRecognizerRepresentable {
+    var onChanged: (ScreenPressValue) -> Void
+    var onEnded: (ScreenPressValue) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var start: CGPoint = .zero
+        /// Where the finger went down on the phone's screen (window
+        /// coordinates). Movement is measured here, not in the page's own
+        /// space: while the pager turns, the page slides along under the
+        /// finger, so in local terms a swipe barely moves and used to end
+        /// as a "tap", pausing or unpausing the Tama it left.
+        var windowStart: CGPoint = .zero
+        var moved = false
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0
+        recognizer.allowableMovement = .greatestFiniteMagnitude
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let c = context.coordinator
+        let point = context.converter.localLocation
+        let windowPoint = recognizer.location(in: nil)
+        switch recognizer.state {
+        case .began:
+            c.start = point
+            c.windowStart = windowPoint
+            c.moved = false
+            onChanged(ScreenPressValue(isTapLike: true, startLocation: point))
+        case .changed:
+            if hypot(windowPoint.x - c.windowStart.x, windowPoint.y - c.windowStart.y) > 10 { c.moved = true }
+            onChanged(ScreenPressValue(isTapLike: !c.moved, startLocation: c.start))
+        case .ended:
+            if hypot(windowPoint.x - c.windowStart.x, windowPoint.y - c.windowStart.y) > 10 { c.moved = true }
+            onEnded(ScreenPressValue(isTapLike: !c.moved, startLocation: c.start))
+        case .cancelled, .failed:
+            // The pager took the touch over: that was a swipe, not a tap.
+            onEnded(ScreenPressValue(isTapLike: false, startLocation: c.start))
+        default:
+            break
+        }
     }
 }
 

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
 import java.io.FileOutputStream
 import kotlin.random.Random
 
@@ -44,6 +45,9 @@ data class TomoMoment(val kind: Kind, val start: Long = System.currentTimeMillis
         data object Burst : Kind()
         data class Depart(val c: TomoCharacter) : Kind()
         data object Poke : Kind()
+        /** Tapped while misbehaving: an angry head shake, then a hop one step
+         *  away from the finger (grumpy steps, see TomomixController.grumpyStep). */
+        data class Huff(val from: Int, val to: Int) : Kind()
     }
 
     val duration: Double
@@ -56,6 +60,7 @@ data class TomoMoment(val kind: Kind, val start: Long = System.currentTimeMillis
             is Kind.Medicine -> TomoFrogTiming.duration
             is Kind.Poop -> 1.4
             Kind.Poke -> 0.9
+            is Kind.Huff -> 0.8
             is Kind.Evolve, is Kind.Depart -> 3.0
             Kind.BirthIntro -> TomoRules.birthIntroSeconds
         }
@@ -140,6 +145,9 @@ class TomomixController : PageController {
     var cursor: Icon? = null; private set
     var caption: String? = null; private set
     var moment: TomoMoment? = null; private set
+    /** Misbehaving: how many steps from the middle it has hopped away from
+     *  taps (-4…4). Back to the middle when it behaves again. */
+    var grumpyStep = 0; private set
     var muted = false; private set
     var paused = false; private set
     var waitingForStar = false; private set
@@ -302,20 +310,45 @@ class TomomixController : PageController {
         save()
     }
 
+    /** When the tune, hop and words of a heart from taps are done. */
+    private var heartCelebrationUntil = 0L
+
     /**
      * A tap on the pet itself: a happy hop with hearts, whenever it's awake
      * and not sick. Every TomoRules.petsPerHeart taps fill a heart of
-     * happiness. Tapping again while it's still hopping counts too.
+     * happiness, then taps don't count for TomoRules.petHeartCooldownMs.
+     * During the cooldown taps leave the heart's tune, hop and words alone
+     * until they're done, then only say "No more hearts for now" (no hop,
+     * no hearts). Tapping again while it's still hopping counts too.
      * Returns false when the tap should do the usual thing.
      */
-    fun tapPet(): Boolean {
+    fun tapPet(awayRight: Boolean = true): Boolean {
         if (paused || brain.phase != TomoBrain.Phase.alive || !brain.canCare || prompt != null || screen != Screen.Main ||
             brain.asleep || brain.sick) return false
-        activeMoment(now)?.let { if (it.kind != TomoMoment.Kind.Poke) return false }
+        activeMoment(now)?.let { if (it.kind != TomoMoment.Kind.Poke && it.kind !is TomoMoment.Kind.Huff) return false }
         lastInput = now
+        if (brain.misbehaving) {
+            // Naughty: it won't come. An angry head shake, then a hop one step
+            // away from the finger (back the other way at the edge).
+            var to = grumpyStep + if (awayRight) 1 else -1
+            if (abs(to) > 4) to = grumpyStep + if (awayRight) -1 else 1
+            play(TomoMoment.Kind.Huff(grumpyStep, to))
+            grumpyStep = to
+            beep(Sound.click)
+            return true
+        }
+        grumpyStep = 0
+        if (brain.petCoolingDown) {
+            // Let the heart's celebration finish untouched, then just say so.
+            if (now < heartCelebrationUntil) return true
+            beep(Sound.click)
+            say("No more hearts for now", 2.0)
+            return true
+        }
         val heart = brain.pet()
         play(TomoMoment.Kind.Poke)
         if (heart) {
+            heartCelebrationUntil = now + 3_000
             beep(Sound.happy)
             val level = brain.happiness
             hint("$who is happy  " + "♥".repeat(level) + "♡".repeat(TomoRules.maxLevel - level), 3.0)
@@ -693,6 +726,7 @@ class TomomixController : PageController {
                 else if (brain.poop(!outdoors) > 0) hint(otherPoopText)
             }
             Icon.discipline -> if (brain.scold() == TomoBrain.DisciplineResult.scolded) {
+                grumpyStep = 0
                 play(TomoMoment.Kind.Scold); beep(Sound.scary)
                 val first = !tips.getBoolean(SCOLD_TIP, false)
                 if (hints) tips.edit().putBoolean(SCOLD_TIP, true).apply()

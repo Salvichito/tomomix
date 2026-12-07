@@ -8,6 +8,7 @@ void lp_init(LinkPort *p, uint32_t window) {
     memset(p, 0, sizeof *p);
     pthread_mutex_init(&p->lock, NULL);
     p->window = window ? window : 1;
+    p->bursts = window == 0;
 }
 
 static void put32(LpMsg *m, uint32_t v) {
@@ -18,6 +19,7 @@ static uint32_t get32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 |
 static void start_talking(LinkPort *p) { p->talking = true; p->quiet = 0; p->peer_quiet = 0; p->played_events_this_frame = false; }
 static void stop_talking(LinkPort *p) {
     p->talking = false;
+    p->in_burst = false;
     p->played += (uint32_t)p->qcount;
     p->qcount = 0; p->qhead = 0;
     p->confirmed_by_peer = p->sent;
@@ -37,6 +39,36 @@ int lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm) {
     confirm->n = 0;
     pthread_mutex_lock(&p->lock);
     if (!p->talking) { *n = 0; pthread_mutex_unlock(&p->lock); return 1; }
+    if (p->bursts) {
+        /* Behind on quiet frames: skip them (they only space bursts out). */
+        while (!p->in_burst && p->qcount > 1 && p->qlen[p->qhead] == 0) {
+            p->qhead = (p->qhead + 1) % LP_QUEUE;
+            p->qcount--;
+            p->played++;
+        }
+        if (p->qcount == 0) {
+            if (p->in_burst) {
+                confirmation_if_needed(p, confirm);
+                pthread_mutex_unlock(&p->lock);
+                return 0;
+            }
+            *n = 0;
+            p->played_events_this_frame = false;
+            pthread_mutex_unlock(&p->lock);
+            return 1;
+        }
+        int i = p->qhead;
+        *n = p->qlen[i];
+        memcpy(out, p->q[i], (size_t)*n);
+        p->qhead = (p->qhead + 1) % LP_QUEUE;
+        p->qcount--;
+        p->played++;
+        if (*n > 0) { p->in_burst = true; p->burst_quiet = 0; }
+        else if (p->in_burst && ++p->burst_quiet >= LP_BURST_END) p->in_burst = false;
+        p->played_events_this_frame = *n > 0;
+        pthread_mutex_unlock(&p->lock);
+        return 1;
+    }
     if (p->sent - p->confirmed_by_peer >= p->window || p->qcount == 0) {
         confirmation_if_needed(p, confirm);
         pthread_mutex_unlock(&p->lock);

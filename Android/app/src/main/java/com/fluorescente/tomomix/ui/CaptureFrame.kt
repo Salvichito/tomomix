@@ -13,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -270,18 +271,34 @@ class CaptureFrame private constructor(
             art.setBounds(0, 0, w, h)
             art.setTint(Color.WHITE)
             art.draw(Canvas(mask))
-            val alpha = mask.extractAlpha()
 
             val out = Bitmap.createBitmap(w + 2 * padPx, h + 2 * padPx, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             c.translate(padPx.toFloat(), padPx.toFloat())
-            // Cast onto the shell: a soft shadow and a crisp one under the edge.
-            c.drawBitmap(alpha, 0f, 2 * U, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = argb(0.12f, 0); maskFilter = BlurMaskFilter(2 * U, BlurMaskFilter.Blur.NORMAL)
-            })
-            c.drawBitmap(alpha, 0f, 0.8f * U, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb(0.22f, 0) })
-            val face = (if (Build.VERSION.SDK_INT >= 33) runCatching { shaderFace(mask, dark) }.getOrNull() else null) ?: gradientFace(mask, dark)
+            val style = LogoStyle.current
+            if (style == LogoStyle.CLASSIC) {
+                // Classic (ShellLogo ClassicFace): a soft drop under frosted white.
+                c.drawBitmap(mask, 0f, 2 * U, Paint().apply {
+                    colorFilter = PorterDuffColorFilter(Color.argb(if (dark) 89 else 56, 0, 0, 0), PorterDuff.Mode.SRC_IN)
+                })
+                c.drawBitmap(classicFace(mask, dark), 0f, 0f, null)
+                return out
+            }
+            // No cast shadows (same as ShellLogo): the finish alone.
+            val face = (if (Build.VERSION.SDK_INT >= 33) runCatching { shaderFace(mask, dark, style) }.getOrNull() else null) ?: gradientFace(mask, dark)
             c.drawBitmap(face, 0f, 0f, null)
+            return out
+        }
+
+        private fun classicFace(mask: Bitmap, dark: Boolean): Bitmap {
+            val out = mask.copy(Bitmap.Config.ARGB_8888, true)
+            val h = out.height.toFloat()
+            val top = if (dark) Color.argb(128, 255, 255, 255) else Color.argb(242, 255, 255, 255)
+            val bottom = if (dark) Color.argb(56, 255, 255, 255) else Color.argb(140, 255, 255, 255)
+            Canvas(out).drawRect(0f, 0f, out.width.toFloat(), h, Paint().apply {
+                shader = LinearGradient(0f, 0f, 0f, h, top, bottom, Shader.TileMode.CLAMP)
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            })
             return out
         }
 
@@ -302,7 +319,7 @@ class CaptureFrame private constructor(
 
         /** The same glitter shader as the page, run once through the GPU. */
         @RequiresApi(33)
-        private fun shaderFace(mask: Bitmap, dark: Boolean): Bitmap? {
+        private fun shaderFace(mask: Bitmap, dark: Boolean, style: String): Bitmap? {
             val w = mask.width; val h = mask.height
             val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 1,
                 HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
@@ -311,9 +328,11 @@ class CaptureFrame private constructor(
                 val shader = RuntimeShader(FINISH_AGSL).apply {
                     setFloatUniform("box", 0f, 0f, w.toFloat(), h.toFloat())
                     setFloatUniform("tilt", 0f, 0f)
-                    setFloatUniform("bevel", 0.8f * U)
+                    setFloatUniform("edge", 0.7f * U)
                     setFloatUniform("flakeSize", 2.2f * U)
                     setFloatUniform("dark", if (dark) 1f else 0f)
+                    setFloatUniform("glitter", LogoStyle.glitter(style))
+                    setFloatUniform("colorful", LogoStyle.colorful(style))
                 }
                 val node = RenderNode("captureLogo").apply {
                     setPosition(0, 0, w, h)

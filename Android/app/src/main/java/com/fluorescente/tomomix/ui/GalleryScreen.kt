@@ -82,6 +82,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -515,7 +518,7 @@ private fun Page(
         val stackGap = (16.dp + (maxHeight - 640.dp) * 0.06f).coerceIn(16.dp, 28.dp)
         val screen: @Composable () -> Unit = {
             when (c) {
-                is TomomixController -> GlassRim(side, glow = { Color.White.copy(alpha = 0.75f) }) { TomomixScreen(c, side, isCurrent) }
+                is TomomixController -> GlassRim(side, glow = { Color(0xFFFFF5DB) }, glowStrength = 0.6f) { TomomixScreen(c, side, isCurrent) }
                 is TamaController -> Box(shakeMod) {
                     EmulatedScreen(device, c, state, side, onPremium)
                     if (LiveTranslation.supports(device)) TranslationBubble(device, Modifier.align(Alignment.TopCenter))
@@ -590,12 +593,13 @@ private fun EmulatedScreen(
     onPremium: () -> Unit,
 ) {
     val openPremium by rememberUpdatedState(onPremium)
+    val screenSpot = remember { ScreenSpot() }
     val theme = Settings.theme(device).effective(Premium.isPremium, device)
     // Read in the draw phase only: a new frame never recomposes the page.
     val glow: (() -> Color?)? = if (theme == AppTheme.AMBIENT) ({ c.frame.value?.glow?.let { Color(it) } }) else null
     GlassRim(side, glow) {
         Box(
-            Modifier.size(side).pointerInput(c) {
+            Modifier.size(side).onGloballyPositioned { screenSpot.coords = it }.pointerInput(c) {
                 // Tap: pause/resume. Hold: fast-forward while held (Premium).
                 // A swipe that starts on the screen is neither: once the
                 // finger moves past the touch slop it's left to the pager,
@@ -605,6 +609,12 @@ private fun EmulatedScreen(
                     if (down.isConsumed) return@awaitEachGesture
 
                     val slop = viewConfiguration.touchSlop
+                    // Movement is measured on the phone's screen, not on
+                    // the page: while the pager turns, the page slides along
+                    // under the finger, so in page terms a quick swipe barely
+                    // moves and used to count as a tap, pausing or unpausing
+                    // the Tama it left.
+                    val downAt = screenSpot.onScreen(down.position)
                     // true = a tap (lifted in place), false = a swipe or a
                     // cancelled touch, null = still held in place.
                     val released: Boolean? = withTimeoutOrNull(180L) {
@@ -613,7 +623,7 @@ private fun EmulatedScreen(
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                             result = when {
                                 change == null -> false
-                                (change.position - down.position).getDistance() > slop -> false
+                                (screenSpot.onScreen(change.position) - downAt).getDistance() > slop -> false
                                 // A tap on the screen pauses; consumed so the
                                 // shell's tap sensor around it doesn't fire too.
                                 !change.pressed -> (!change.isConsumed).also { if (it) change.consume() }
@@ -671,8 +681,9 @@ fun WelcomeScreen(onAddTomomix: () -> Unit, onImport: () -> Unit) {
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Text("Tomomix", style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = Color.White)
-            Spacer(Modifier.height(8.dp))
+            // The same shared logo as above every Tama (TomomixLogo.kt).
+            ShellLogo(forceDark = true)
+            Spacer(Modifier.height(10.dp))
             Text("Make a choice", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.75f))
             Spacer(Modifier.height(36.dp))
             WelcomeChoice("Adopt a Tomomix", "An original little pet inspired by the classics.", Color(0xFFFFC740), Icons.Rounded.Star, onAddTomomix)
@@ -704,4 +715,10 @@ private fun WelcomeChoice(title: String, detail: String, tint: Color, icon: andr
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = tint)
     }
+}
+
+/** Where the Tama's screen sits in the window, for telling a tap from a swipe. */
+private class ScreenSpot {
+    var coords: LayoutCoordinates? = null
+    fun onScreen(p: Offset): Offset = coords?.takeIf { it.isAttached }?.localToRoot(p) ?: p
 }

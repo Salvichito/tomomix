@@ -92,7 +92,8 @@ object IconProfiles {
     fun padButtons(id: String) = if (id == "yasashii") listOf(1, 2) else listOf(0, 1, 2)
 
     fun tappableLights(id: String): Int? =
-        if (id in listOf("p1", "angel", "morino", "umino", "genjintch", "tamaotch", "mothra")) 7 else null
+        if (id in listOf("p1", "angel", "morino", "umino", "genjintch", "tamaotch", "mothra",
+            "digimon-v1", "digimon-v2", "digimon-v3")) 7 else null
 
     fun isTappable(light: Int, id: String): Boolean {
         val n = tappableLights(id) ?: return false

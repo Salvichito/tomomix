@@ -64,10 +64,11 @@ struct T7PageView: View {
                         .contentShape(Rectangle())
                         .frame(width: side, height: side * 0.6)
                         .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
-                                .onEnded { endPress(tap: $0.isTapLike) }
+                        .gesture(
+                            ScreenPress(
+                                onChanged: { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } },
+                                onEnded: { endPress(tap: $0.isTapLike) }
+                            )
                         )
                 }
             }

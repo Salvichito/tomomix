@@ -78,6 +78,8 @@ object TomoRules {
     const val poopSicknessSpeedup = 0.25
     /** Taps on it that fill one heart of happiness. */
     const val petsPerHeart = 10
+    /** After taps fill a heart, taps don't count toward the next one for this long (ms of its clock). It still hops for joy. */
+    const val petHeartCooldownMs = 15 * 60_000L
     const val snackSicknessPenalty = 15.0
     const val sicknessesBeforeCritical = 3
     const val criticalMinutes = 10

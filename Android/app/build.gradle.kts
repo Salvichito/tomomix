@@ -24,7 +24,7 @@ android {
         minSdk = 29
         targetSdk = 37
         // Advance the Android build code for Play uploads. Match the iOS version for shared releases.
-        versionCode = 7
+        versionCode = 8
         versionName = "1.5"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {

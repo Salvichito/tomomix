@@ -195,7 +195,7 @@ private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boole
             device.title, style = MaterialTheme.typography.labelLarge,
             fontWeight = if (current) FontWeight.ExtraBold else FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
         )
     }

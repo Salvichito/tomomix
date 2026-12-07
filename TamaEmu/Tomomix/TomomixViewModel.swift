@@ -77,6 +77,9 @@ final class TomomixViewModel {
     private(set) var caption: String?
     /// The animation playing now, if any (Animations.md §4).
     private(set) var moment: TomoMoment?
+    /// Misbehaving: how many steps from the middle it has hopped away
+    /// from taps (-4…4). Back to the middle when it behaves again.
+    private(set) var grumpyStep = 0
     private(set) var muted: Bool
     private(set) var paused: Bool
     /// The starry night before a star is caught: nothing happens until
@@ -300,23 +303,51 @@ final class TomomixViewModel {
         }
     }
 
+    /// When the tune, hop and words of a heart from taps are done.
+    private var heartCelebrationUntil: Date?
+
     /// Under "Catch a new star?": what saying yes does.
     var newStarText: String { "\(who) will go off happily, and a new baby arrives" }
 
     /// A tap on the tomomix itself: a happy hop with hearts, whenever it's
     /// awake and not sick. Every `TomoRules.petsPerHeart` taps fill a heart
-    /// of happiness. Tapping again while it's still hopping counts too.
+    /// of happiness, then taps don't count for `TomoRules.petHeartCooldown`.
+    /// During the cooldown taps leave the heart's tune, hop and words alone
+    /// until they're done, then only say "No more hearts for now" (no hop,
+    /// no hearts). Tapping again while it's still hopping counts too.
     /// Returns false when the tap should do the usual thing.
-    func tapPet() -> Bool {
+    func tapPet(awayRight: Bool = true) -> Bool {
         guard !paused, brain.phase == .alive, brain.canCare, prompt == nil, screen == .main,
               !brain.asleep, !brain.sick else { return false }
         if let m = activeMoment(at: Date()) {
-            guard case .poke = m.kind else { return false }
+            switch m.kind {
+            case .poke, .huff: break
+            default: return false
+            }
         }
         lastInput = Date()
+        if brain.misbehaving {
+            // Naughty: it won't come. An angry head shake, then a hop one
+            // step away from the finger (back the other way at the edge).
+            var to = grumpyStep + (awayRight ? 1 : -1)
+            if abs(to) > 4 { to = grumpyStep + (awayRight ? -1 : 1) }
+            play(.huff(from: grumpyStep, to: to))
+            grumpyStep = to
+            beep(.click)
+            return true
+        }
+        grumpyStep = 0
+        if brain.petCoolingDown {
+            // Let the heart's celebration finish untouched, then just say so.
+            if let until = heartCelebrationUntil, Date() < until { return true }
+            beep(.click)
+            say("No more hearts for now", seconds: 2)
+            return true
+        }
         let heart = brain.pet()
         play(.poke)
         if heart {
+            heartCelebrationUntil = Date().addingTimeInterval(3)
             beep(.happy)
             let level = brain.happiness
             hint("\(who) is happy  " + String(repeating: "♥", count: level)
@@ -776,6 +807,7 @@ final class TomomixViewModel {
         case .discipline:
             // Scolded for nothing: sad and confused (words only with Hints on).
             if brain.scold() == .scolded {
+                grumpyStep = 0
                 play(.scold); beep(.scary)
                 let first = !UserDefaults.standard.bool(forKey: Self.scoldTipKey)
                 if hints { UserDefaults.standard.set(true, forKey: Self.scoldTipKey) }

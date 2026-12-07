@@ -145,7 +145,7 @@ private fun AmbientBackdrop(frame: Bitmap?, dark: Boolean, modifier: Modifier) {
 
 /** The glass rim around every screen (iOS GlassScreenFrame). */
 @Composable
-fun GlassRim(side: Dp, glow: (() -> Color?)? = null, content: @Composable () -> Unit) {
+fun GlassRim(side: Dp, glow: (() -> Color?)? = null, glowStrength: Float = 1f, content: @Composable () -> Unit) {
     val corner = side * ScreenSize.cornerRatio
     val outer = RoundedCornerShape(corner + ScreenSize.bezel)
     val inner = RoundedCornerShape(corner)
@@ -156,7 +156,7 @@ fun GlassRim(side: Dp, glow: (() -> Color?)? = null, content: @Composable () -> 
                 val glow = glow?.invoke()
                 if (glow != null) {
                     drawRoundRect(
-                        Brush.radialGradient(listOf(glow.copy(alpha = 0.55f), glow.copy(alpha = 0.25f), Color.Transparent),
+                        Brush.radialGradient(listOf(glow.copy(alpha = 0.55f * glowStrength), glow.copy(alpha = 0.25f * glowStrength), Color.Transparent),
                             center = Offset(size.width / 2, size.height / 2), radius = size.width * 0.65f),
                         topLeft = Offset(-size.width * 0.15f, -size.height * 0.15f),
                         size = Size(size.width * 1.3f, size.height * 1.3f),

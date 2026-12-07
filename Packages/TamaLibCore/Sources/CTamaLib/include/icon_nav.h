@@ -31,6 +31,8 @@
  * idle), so the first-gen and Tama-Go/Friends engines never share one. */
 typedef struct {
 	uint8_t phase, target, count, held, back, dark, total;
+	uint8_t flags;       /* ICON_NAV_* below, set after icon_nav_start */
+	bool retried;        /* ICON_NAV_B_RETRY used up */
 	bool waiting;
 	uint16_t before;     /* lights when the press started */
 	uint32_t until;      /* end of the hold, or of the wait after it */
@@ -40,6 +42,14 @@ typedef struct {
  * progress. `count` is how many lights A cycles through (7 on the P1,
  * 9 on Tama-Go/Friends; at most 16). */
 void icon_nav_start(icon_nav_t *n, uint8_t target, uint8_t count, uint32_t now_us);
+
+/* Digimon: B on the main screen turns the clock on, and only B turns it
+ * off again; no icon is lit there and A does nothing (measured headless
+ * 2026-12-07 on the V1 ROM). With this flag, when A lights nothing twice
+ * it presses B once and tries A again before giving up. Off for the
+ * Tamagotchis, where B on a dark screen can start a clock setting. */
+#define ICON_NAV_B_RETRY 0x1
+void icon_nav_set_flags(icon_nav_t *n, uint8_t flags);
 
 /* Stops at once; the next icon_nav_tick() returns 0. */
 void icon_nav_cancel(icon_nav_t *n);

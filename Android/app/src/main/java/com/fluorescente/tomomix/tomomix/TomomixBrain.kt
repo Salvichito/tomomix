@@ -95,6 +95,8 @@ class TomoBrain(
     private var outside: Boolean? = null
     /** Taps on it since its last heart from them ([pet]). */
     private var pets: Int? = null
+    /** When taps last filled a heart, on its clock (null in older saves). */
+    private var petHeartAt: Long? = null
     var healthyLeft = 45.0; private set
     var sick = false; private set
     var dosesGiven = 0; private set
@@ -127,7 +129,7 @@ class TomoBrain(
 
     val birthTime get() = bornAt
 
-    fun shiftClock(deltaMs: Long) { clock += deltaMs; bornAt += deltaMs }
+    fun shiftClock(deltaMs: Long) { clock += deltaMs; bornAt += deltaMs; petHeartAt = petHeartAt?.plus(deltaMs) }
 
     /**
      * Jumps over paused time without living through it. Lands one minute
@@ -463,18 +465,25 @@ class TomoBrain(
     /**
      * A tap on it. Every TomoRules.petsPerHeart taps fill one heart of
      * happiness (not while asleep, sick or misbehaving, like a snack).
-     * Returns true when this tap filled one.
+     * For TomoRules.petHeartCooldownMs after a heart from taps, taps
+     * don't count. Returns true when this tap filled one.
      */
     fun pet(): Boolean {
         if (!canCare || asleep || sick || misbehaving) return false
+        if (petCoolingDown) return false
         val n = (pets ?: 0) + 1
         if (n < TomoRules.petsPerHeart) { pets = n; return false }
         pets = 0
         if (happiness >= TomoRules.maxLevel) return false
         happiness += 1
+        petHeartAt = clock
         careAnswered()
         return true
     }
+
+    /** Taps just filled a heart and won't fill another for a while. */
+    val petCoolingDown: Boolean
+        get() = petHeartAt?.let { clock - it < TomoRules.petHeartCooldownMs } ?: false
 
     enum class MedicineResult { notSick, needsMore, cured }
 

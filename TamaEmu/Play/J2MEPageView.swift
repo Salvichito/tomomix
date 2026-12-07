@@ -123,20 +123,21 @@ struct J2MEScreenView: View {
             .contentShape(Rectangle())
             // Simultaneous, like the other pages' hold, so the gallery's
             // swipe between Tamas still works over the screen.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { v in
+            .gesture(
+                ScreenPress(
+                    onChanged: { v in
                         // A swipe never starts (or keeps waiting on) a hold.
                         if !v.isTapLike { onSwipe(); return }
                         guard !pressing else { return }
                         pressing = true
                         onPressBegan()
-                    }
-                    .onEnded { v in
+                    },
+                    onEnded: { v in
                         pressing = false
                         // A swipe to the next Tama isn't a tap.
                         if !onPressEnded() && v.isTapLike { tap(at: v.startLocation, side: side) }
                     }
+                )
             )
         }
         .aspectRatio(1, contentMode: .fit)

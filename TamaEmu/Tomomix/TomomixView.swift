@@ -54,8 +54,10 @@ private struct TomoCaptureHost<Content: View>: UIViewControllerRepresentable {
     }
 }
 
-/// Sets the framed screen apart from the full-screen sky behind it: a big
-/// soft white halo behind the glass rim.
+/// Sets the framed screen apart from the full-screen sky behind it: a
+/// soft, warm halo behind the glass rim. Kept small and faint (it read as
+/// smoke when it was big and white, and the closed iPhone Duo's clock
+/// strip cut it off with a hard edge).
 private struct TomoScreenGlow: ViewModifier {
     let cornerRadius: CGFloat
 
@@ -65,9 +67,9 @@ private struct TomoScreenGlow: ViewModifier {
                 GeometryReader { geo in
                     let side = min(geo.size.width, geo.size.height)
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.white)
-                        .blur(radius: side * 0.11)
-                        .opacity(0.75)
+                        .fill(Color(red: 1, green: 0.96, blue: 0.86))
+                        .blur(radius: side * 0.06)
+                        .opacity(0.45)
                 }
                 .allowsHitTesting(false)
             }
@@ -198,7 +200,8 @@ private struct TomoScreen: View {
         if model.brain.phase == .alive,
            let spot = PoopPile.pile(at: location, piles: model.brain.piles(outdoors: model.outdoors), screen: side),
            model.tapPoop(spot) { return }
-        if TomoScene.petFrame(brain: model.brain, at: t, side: side, outdoors: model.outdoors).contains(location), model.tapPet() { return }
+        let pet = TomoScene.petFrame(brain: model.brain, at: t, side: side, outdoors: model.outdoors, grumpyStep: model.grumpyStep)
+        if pet.contains(location), model.tapPet(awayRight: location.x < pet.midX) { return }
         model.tapScreen()
     }
 
@@ -455,7 +458,7 @@ private struct TomoScene: View {
                     )
                 case .alive:
                     TomoRoom(simNow: model.simTime(at: now), lightsOn: brain.lightsOn, asleep: brain.asleep,
-                             outdoors: model.outdoors)
+                             outdoors: model.outdoors, plantDown: brain.misbehaving)
                     stage(brain: brain, moment: moment, now: now)
                     if !brain.lightsOn && !model.outdoors {
                         Color(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255).opacity(brain.asleep ? 0.7 : 0.55)
@@ -475,11 +478,13 @@ private struct TomoScene: View {
 
     /// Roughly where the tomomix's body is at time `t`, for poking it:
     /// a little bigger than the drawing so it's easy to hit.
-    static func petFrame(brain: TomoBrain, at t: TimeInterval, side: CGFloat, outdoors: Bool) -> CGRect {
+    static func petFrame(brain: TomoBrain, at t: TimeInterval, side: CGFloat, outdoors: Bool, grumpyStep: Int = 0) -> CGRect {
         let floor = Floor.at(outdoors: outdoors)
         let size = side * Floor.height * 0.86
-        // Sick, it stands still in the middle (see TomoStage.liveLook).
-        let walk = brain.sick ? (x: 0.0, depth: 0) : {
+        // Sick, it stands still in the middle; misbehaving, where it has
+        // stomped off to (see TomoStage.liveLook).
+        let walk = brain.sick ? (x: 0.0, depth: 0)
+            : brain.misbehaving && !brain.asleep ? (x: CGFloat(grumpyStep) * 0.06, depth: 0) : {
             let w = TomoStage.wander(at: t * (brain.isOld ? 0.7 : 1), slow: false, jumpChance: 0)
             return (x: w.x, depth: w.depth)
         }()
@@ -499,7 +504,8 @@ private struct TomoScene: View {
         var game: TomomixViewModel.GameState?
         if case .game(let g) = model.screen { game = g }
         return TomoStage(brain: brain, moment: moment, now: now, caption: nil,   // drawn by the screen, below the tomomix
-                         outdoors: model.outdoors, flings: model.flings, game: game)
+                         outdoors: model.outdoors, flings: model.flings, game: game,
+                         grumpyStep: model.grumpyStep)
             .frame(width: side * Floor.width, height: h)
             .position(x: side * floor.center, y: bottom - h / 2)
     }

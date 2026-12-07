@@ -66,10 +66,11 @@ struct T18PageView: View {
                 }
             }
             .contentShape(Rectangle())
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
-                    .onEnded { endPress(tap: $0.isTapLike) }
+            .gesture(
+                ScreenPress(
+                    onChanged: { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } },
+                    onEnded: { endPress(tap: $0.isTapLike) }
+                )
             )
             // Live translation bubble, as on the color models (TamaPageView).
             .overlay(alignment: .top) {

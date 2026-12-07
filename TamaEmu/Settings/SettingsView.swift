@@ -120,9 +120,14 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.pauseOtherAudio) private var pauseOtherAudio = false
     @AppStorage private var speedMultiplier: Int
     @AppStorage private var stayAwake: Bool
+    /// This Tama's theme, so the Theme row can show it.
+    @AppStorage private var themeRaw: String?
+    /// The App Icon row's current icon; read again each time Settings shows.
+    @State private var appIconLabel = ""
     @AppStorage(AppSettings.Keys.catchUpCapHours) private var catchUpCapHours = 24.0
     @AppStorage(AppSettings.Keys.appearanceMode) private var appearanceModeRaw = AppSettings.AppearanceMode.system.rawValue
     @AppStorage(CaptureStyle.key) private var captureStyleRaw = CaptureStyle.default.rawValue
+    @AppStorage(LogoStyle.key) private var logoStyleRaw = LogoStyle.default.rawValue
     @AppStorage(AppSettings.Keys.sharpPixels) private var sharpPixels = true
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
@@ -179,6 +184,7 @@ struct SettingsView: View {
         // give @AppStorage a key known only at instance-init time.
         _speedMultiplier = AppStorage(wrappedValue: 1, AppSettings.Keys.speedMultiplier(for: device))
         _stayAwake = AppStorage(wrappedValue: true, AppSettings.Keys.stayAwake(for: device))
+        _themeRaw = AppStorage(AppSettings.Keys.theme(for: device))
     }
 
     private var colorViewModel: PlayViewModel? {
@@ -360,8 +366,11 @@ struct SettingsView: View {
                             }
                         }
                 }
-                NavigationLink("Theme") {
+                NavigationLink {
                     ThemePickerView(device: device)
+                } label: {
+                    LabeledContent("Theme", value: AppTheme.stored(themeRaw, for: device)
+                        .effective(isPremium: purchases.isPremium, device: device).label)
                 }
             }
             if supportsOwnerName {
@@ -462,7 +471,7 @@ struct SettingsView: View {
             if tomoNotifications && notificationsDenied {
                 allowNotificationsButton("Notifications are off for Tomomix in iOS Settings, so your tomomix can't call you.")
             }
-            Picker("Difficulty", selection: $tomoDifficulty) {
+            segmentedRow("Difficulty", selection: $tomoDifficulty) {
                 ForEach(TomoCareSettings.Difficulty.allCases) { d in
                     Text(d.label).tag(d.rawValue)
                 }
@@ -557,8 +566,11 @@ struct SettingsView: View {
         Section {
             HStack {
                 Image(systemName: "speaker.fill")
+                    .accessibilityHidden(true)
                 Slider(value: $volume, in: 0...1)
+                    .accessibilityLabel("Volume")
                 Image(systemName: "speaker.wave.3.fill")
+                    .accessibilityHidden(true)
             }
             // No vibration motor: say so rather than offer a switch that does nothing.
             Toggle(isOn: Binding(get: { hapticsEnabled && canVibrate }, set: { hapticsEnabled = $0 })) {
@@ -570,7 +582,7 @@ struct SettingsView: View {
                 get: { !ignoreSilentSwitch },
                 set: { ignoreSilentSwitch = !$0; AudioOutput.applySessionCategory() }
             ))
-            Picker("Other Audio", selection: Binding(
+            segmentedRow("Other Audio", selection: Binding(
                 get: { pauseOtherAudio },
                 set: { pauseOtherAudio = $0; AudioOutput.applySessionCategory() }
             )) {
@@ -588,14 +600,7 @@ struct SettingsView: View {
     /// these knobs.
     private func gameplaySection(_ viewModel: PlayViewModel) -> some View {
         Section {
-            Stepper(
-                "Speed: \(speedMultiplier)×",
-                onIncrement: { setSpeed(AppSettings.speedLadder.first(where: { $0 > speedMultiplier }) ?? speedMultiplier) },
-                onDecrement: { setSpeed(AppSettings.speedLadder.last(where: { $0 < speedMultiplier }) ?? speedMultiplier) }
-            )
-            if speedMultiplier != 1 {
-                Button("Reset speed to 1×") { setSpeed(1) }
-            }
+            speedPicker(AppSettings.speedLadder)
             Toggle("Stay awake", isOn: Binding(
                 get: { stayAwake },
                 set: { stayAwake = $0; viewModel.refreshSettings() }
@@ -618,14 +623,7 @@ struct SettingsView: View {
     /// the only Gameplay setting here.
     private var t18GameplaySection: some View {
         Section {
-            Stepper(
-                "Speed: \(speedMultiplier)×",
-                onIncrement: { setSpeed(AppSettings.speedLadder.first(where: { $0 > speedMultiplier }) ?? speedMultiplier) },
-                onDecrement: { setSpeed(AppSettings.speedLadder.last(where: { $0 < speedMultiplier }) ?? speedMultiplier) }
-            )
-            if speedMultiplier != 1 {
-                Button("Reset speed to 1×") { setSpeed(1) }
-            }
+            speedPicker(AppSettings.speedLadder)
         } header: {
             Text("Gameplay")
         } footer: {
@@ -637,22 +635,39 @@ struct SettingsView: View {
     /// toy run faster (animations and buttons too), so it's an option for
     /// getting through a phase quickly, then back to 1× to play.
     private var wholeDeviceSpeedSection: some View {
-        let ladder = AppSettings.wholeDeviceSpeedLadder
-        let current = ladder.contains(speedMultiplier) ? speedMultiplier : 1
-        return Section {
-            Stepper(
-                "Speed: \(current)×",
-                onIncrement: { setSpeed(ladder.first(where: { $0 > current }) ?? current) },
-                onDecrement: { setSpeed(ladder.last(where: { $0 < current }) ?? current) }
-            )
-            if current != 1 {
-                Button("Reset speed to 1×") { setSpeed(1) }
-            }
+        Section {
+            speedPicker(AppSettings.wholeDeviceSpeedLadder)
         } header: {
             Text("Gameplay")
         } footer: {
             Text("For getting through a phase quickly, like the baby stage. On \(deviceName) the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to \(deviceName) only.")
         }
+    }
+
+    /// Speed as one menu of the steps (1× is always one tap away),
+    /// like Apple's own menu pickers for a list of values.
+    private func speedPicker(_ ladder: [Int]) -> some View {
+        Picker("Speed", selection: Binding(
+            get: { ladder.contains(speedMultiplier) ? speedMultiplier : 1 },
+            set: { setSpeed($0) }
+        )) {
+            ForEach(ladder, id: \.self) { Text("\($0)×").tag($0) }
+        }
+    }
+
+    /// A choice from 2–3 short options: the title, then a segmented
+    /// control under it (Apple's pattern for a few short, exclusive
+    /// choices; Android shows the same row with its segmented buttons).
+    private func segmentedRow<V: Hashable, Content: View>(
+        _ title: String, selection: Binding<V>, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+            Picker(title, selection: selection, content: content)
+                .pickerStyle(.segmented)
+                .labelsHidden()
+        }
+        .padding(.vertical, 4)
     }
 
     private func setSpeed(_ value: Int) {
@@ -695,8 +710,21 @@ struct SettingsView: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        return Section("About") {
+        return Section {
+            Link(destination: URL(string: "https://salvichito.github.io/tomomix/privacy/")!) {
+                HStack {
+                    Text("Privacy Policy")
+                    Spacer()
+                    Image(systemName: "arrow.up.right.square")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
             LabeledContent("Version", value: "\(version) (\(build))")
+        } header: {
+            Text("About")
+        } footer: {
+            Text("Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu and V3Emu by their authors; Nunito font under the SIL Open Font License.")
         }
     }
 
@@ -757,10 +785,16 @@ struct SettingsView: View {
 
     private var displaySection: some View {
         Section {
-            Picker("Appearance", selection: $appearanceModeRaw) {
+            segmentedRow("Appearance", selection: $appearanceModeRaw) {
                 ForEach(AppSettings.AppearanceMode.allCases) { mode in
                     Text(mode.label).tag(mode.rawValue)
                 }
+            }
+            NavigationLink {
+                LogoStylePickerView(theme: AppTheme.stored(themeRaw, for: device)
+                    .effective(isPremium: purchases.isPremium, device: device))
+            } label: {
+                LabeledContent("Logo", value: (LogoStyle(rawValue: logoStyleRaw) ?? .default).label)
             }
             Picker("Photos & Videos", selection: $captureStyleRaw) {
                 ForEach(CaptureStyle.allCases) { style in
@@ -777,8 +811,14 @@ struct SettingsView: View {
                 ))
             }
             if AppIconChoice.isSupported {
-                NavigationLink("App Icon") {
+                NavigationLink {
                     AppIconPickerView()
+                } label: {
+                    LabeledContent("App Icon", value: appIconLabel)
+                }
+                .onAppear {
+                    let name = UIApplication.shared.alternateIconName
+                    appIconLabel = AppIconChoice.all.first { $0.alternateName == name }?.label ?? ""
                 }
             }
         } header: {

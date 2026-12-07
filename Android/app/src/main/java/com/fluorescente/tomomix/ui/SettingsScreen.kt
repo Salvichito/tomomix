@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -45,8 +46,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.automirrored.rounded.VolumeMute
@@ -258,21 +257,13 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 if (tc != null && (color || device.family == Family.T18)) {
                     group("Gameplay", if (color) "Speed and stay-awake apply to ${device.title} only. Catch-up controls how much time it ages through the next time it's opened or refreshed in the background."
                         else "Speed applies to ${device.title} only.") {
+                        // One list of the steps, so 1× is always one tap away (iOS: a menu).
                         row {
-                            val speed = Settings.speed(device)
-                            Plain(
-                                headline = "Speed: ${speed}×",
-                                trailing = {
-                                    Row {
-                                        IconButton({ Settings.speedLadder.lastOrNull { it < speed }?.let { Settings.setSpeed(device, it); tc.applySettings() } },
-                                            enabled = speed > Settings.speedLadder.first()) { Icon(Icons.Rounded.Remove, "Slower") }
-                                        IconButton({ Settings.speedLadder.firstOrNull { it > speed }?.let { Settings.setSpeed(device, it); tc.applySettings() } },
-                                            enabled = speed < Settings.speedLadder.last()) { Icon(Icons.Rounded.Add, "Faster") }
-                                    }
-                                },
-                            )
+                            val ladder = Settings.speedLadder
+                            Picker("Speed", ladder.map { "${it}×" }, ladder.indexOf(Settings.speed(device)).coerceAtLeast(0)) {
+                                Settings.setSpeed(device, ladder[it]); tc.applySettings()
+                            }
                         }
-                        if (Settings.speed(device) != 1) row { Row2("Reset speed to 1×", null) { Settings.setSpeed(device, 1); tc.applySettings() } }
                         if (color) row { Toggle("Stay awake", null, Settings.stayAwake(device)) { Settings.setStayAwake(device, it); tc.applySettings() } }
                         if (color) row {
                             Picker("Catch-up when away", listOf("Off", "Up to 1 hour", "Up to 6 hours", "Up to 24 hours"),
@@ -288,21 +279,11 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 if (tc != null && device.family.hasWholeDeviceSpeed) {
                     group("Gameplay", "For getting through a phase quickly, like the baby stage. On ${device.title} the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to ${device.title} only.") {
                         row {
-                            val speed = Settings.wholeDeviceSpeed(device)
                             val ladder = Settings.wholeDeviceSpeedLadder
-                            Plain(
-                                headline = "Speed: ${speed}×",
-                                trailing = {
-                                    Row {
-                                        IconButton({ ladder.lastOrNull { it < speed }?.let { Settings.setSpeed(device, it); tc.applySettings() } },
-                                            enabled = speed > ladder.first()) { Icon(Icons.Rounded.Remove, "Slower") }
-                                        IconButton({ ladder.firstOrNull { it > speed }?.let { Settings.setSpeed(device, it); tc.applySettings() } },
-                                            enabled = speed < ladder.last()) { Icon(Icons.Rounded.Add, "Faster") }
-                                    }
-                                },
-                            )
+                            Picker("Speed", ladder.map { "${it}×" }, ladder.indexOf(Settings.wholeDeviceSpeed(device)).coerceAtLeast(0)) {
+                                Settings.setSpeed(device, ladder[it]); tc.applySettings()
+                            }
                         }
-                        if (Settings.wholeDeviceSpeed(device) != 1) row { Row2("Reset speed to 1×", null) { Settings.setSpeed(device, 1); tc.applySettings() } }
                     }
                 }
 
@@ -351,7 +332,8 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
 
             // Display. Only the color screens read the last two; the black-and-white
             // screens and Tomomix draw their own look and ignore them.
-            val photosHint = "Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share."
+            val photosHint = "Logo: tilt your phone to see the holo and sparkle. Classic stays still and uses the least battery. " +
+                "Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share."
             group("Display", if ((device?.family == Family.CTAMA || device?.family == Family.T18)) "$photosHint Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen. These apply to every color device." else photosHint) {
                 row {
                     Choice("Appearance", listOf("Auto", "Light", "Dark"), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
@@ -359,6 +341,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         Settings.appearance = listOf("system", "light", "dark")[it]
                     }
                 }
+                row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }) }
                 row {
                     var style by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CaptureStyle.current) }
                     Choice("Photos & Videos", CaptureStyle.labels, CaptureStyle.ids.indexOf(style).coerceAtLeast(0)) {
@@ -790,6 +773,50 @@ private fun themeHint(device: TamaDevice): String {
 private fun greyOf(c: Color): Color {
     val l = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
     return Color(l, l, l, c.alpha)
+}
+
+/**
+ * Settings > Display > Logo (iOS LogoStylePickerView): a row of tiles like
+ * the theme picker, each the live logo in that style over this Tama's own
+ * backdrop. Free for everyone.
+ */
+@Composable
+private fun LogoPicker(theme: AppTheme?) {
+    val current = LogoStyle.current
+    val dark = isAppDark()
+    val stops = theme?.let { if (dark) it.dark else it.light }
+    val brush = when {
+        theme == null -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerHighest))
+        stops != null -> Brush.verticalGradient(listOf(Color(0xFF000000 or stops.first), Color(0xFF000000 or stops.second)))
+        else -> Brush.sweepGradient(listOf(Color(0xFFFF9AC8), Color(0xFF9AD0FF), Color(0xFFB4F0B0), Color(0xFFFFE08A), Color(0xFFFF9AC8)))
+    }
+    Item(supporting = {
+        LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(LogoStyle.ids) { id ->
+                val selected = id == current
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) { LogoStyle.current = id }
+                        .semantics { contentDescription = LogoStyle.label(id) }
+                        .padding(2.dp),
+                ) {
+                    Box(Modifier.size(132.dp, 72.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.matchParentSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(brush)
+                                .border(if (selected) 3.dp else 1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                    RoundedCornerShape(16.dp)),
+                        )
+                        ShellLogo(rowWidth = 120.dp, styleOverride = id)
+                    }
+                    Text(LogoStyle.label(id), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }) { Text("Logo") }
 }
 
 /**

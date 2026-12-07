@@ -126,6 +126,9 @@ enum TomoRules {
     static let poopSicknessSpeedup = 0.25                      // §10, per poop
     /// Taps on it that fill one heart of happiness.
     static let petsPerHeart = 10
+    /// After taps fill a heart, taps don't count toward the next one for
+    /// this long (seconds of its clock). It still hops for joy.
+    static let petHeartCooldown: TimeInterval = 15 * 60
     static let snackSicknessPenalty = 15.0                     // §5
     static let sicknessesBeforeCritical = 3                    // §10
     static let criticalMinutes = 10                            // §12

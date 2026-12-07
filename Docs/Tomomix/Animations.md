@@ -67,7 +67,8 @@ The character is **never flipped while walking**, since some characters aren't s
 | Cleaned up | Only if there was poop: right after the swoosh, it hops for joy a few times (the Happy moment) with the happy chime | 1.5 s | ✅ |
 | Poop appears | Poop drops in beside it | 1 s | ✅ |
 | Scold | No effect: upset (`refuse`, quick shake, 0–0.7 s), crying (`sad`, smaller shake, to 1.5 s), then it accepts it (`happy` with a hop) | 2.3 s | ✅ |
-| Misbehaving | Nothing changes (as on the classic toy): only the attention icon lights up | — | ✅ |
+| Misbehaving | Grumpy, with no new drawings: it stops wandering and wears its `refuse` face; every 3 s it stomps twice, shakes with rage, sulks, then turns its face away (`look`, then `look-right` the next time). In the room (Paper Cut) it has knocked the plant over onto its side (falls in 0.4 s, stands back up in 0.5 s once it behaves; the leaf that runs off the drawing's edge is rounded off while tipped) | loops | ✅ |
+| Tapped while misbehaving | It won't come: an angry head shake (`refuse`), then a hop one step away from the finger (back the other way at 4 steps); no hearts. Back to the middle once scolded | 0.8 s | ✅ |
 | Scolded for nothing | `sad` face with the confused squiggle (`tomo-confused-1`, `-2`, `-2-1`) turning where the spiral goes | 2 s | ✅ |
 | Medicine when not sick | The `refuse` "no", like refusing food | 1 s | ✅ |
 | Calling | `call` while the attention icon is lit | loops | — |

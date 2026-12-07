@@ -21,7 +21,7 @@ object TomomixTransfer {
     /** Seconds between 1970 and 2001 (Foundation's reference date). */
     private const val REF_2001 = 978_307_200L
 
-    private val brainDates = setOf("clock", "bornAt", "departedAt", "evolvedAt")
+    private val brainDates = setOf("clock", "bornAt", "departedAt", "evolvedAt", "petHeartAt")
     private val saveDates = setOf("pausedAt", "evolutionShown")
     private val albumDates = setOf("id", "from", "to")
 

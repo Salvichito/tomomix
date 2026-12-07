@@ -131,6 +131,87 @@ final class V1EmulatorEngine {
     private var pendingNav: (light: UInt8, count: UInt8)?
     /// Stepping thread only (start() resets it before the thread exists).
     private var nav = icon_nav_t()
+    /// Set by start(); the shortcut needs B to leave the Digimon's clock.
+    private var isDigimon = false
+
+    // MARK: - Connecting two Digimon (the battle wire)
+
+    /// Set from the main thread (V1PlayViewModel), read once per frame by
+    /// the stepping thread -- same pattern as the other engines.
+    private let linkLock = NSLock()
+    private var requestedLinkPort: LinkPort?
+    /// Stepping thread only.
+    private var attachedLinkPort: LinkPort?
+    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+
+    /// Wires this Digimon's battle contacts to `port` (nil unplugs them).
+    /// Takes effect at the next frame. Safe from any thread, also before
+    /// start(). Ignored on every model without the wire (all but the
+    /// Digimon).
+    ///
+    /// What travels is the wire itself: each frame, when this end started
+    /// or stopped pulling the line low, at which tick of the frame
+    /// (ios_hal_wire_take). While a port is attached the core runs fixed
+    /// frames of exactly 1/60 s of its own time, and LinkPort plays the
+    /// other side's frames back whole (burst mode, `burstsOnly(for:)`),
+    /// so the other Digimon sees the pulses with the same spacing they
+    /// were sent with. The toys wait well over a second
+    /// for each other's answer (measured headless, 2026-12-07), so any
+    /// usable network is fine.
+    func setLinkPort(_ port: LinkPort?) {
+        linkLock.lock(); requestedLinkPort = port; linkLock.unlock()
+    }
+
+    /// Stepping thread: start of each frame. Brings the wire in step with
+    /// what was last requested.
+    private func syncLink() {
+        linkLock.lock(); let requested = requestedLinkPort; linkLock.unlock()
+        let port = ios_hal_has_wire() ? requested : nil
+        guard port !== attachedLinkPort else { return }
+        attachedLinkPort = port
+        ios_hal_link_reset()
+        // Quick response runs the core ahead and back; nothing may be
+        // sent from a stretch that gets rewound.
+        ios_hal_set_quick_response(port == nil)
+    }
+
+    /// Stepping thread: one linked frame (the other side's pulses in,
+    /// this frame's run, this side's pulses out). False if a stop came
+    /// while waiting for the other side.
+    private func runLinkedFrame(_ port: LinkPort, input forwardInput: () -> UInt8, tone toneChanged: (UInt8) -> Void) -> Bool {
+        ios_hal_link_frame_begin()
+        let started = DispatchTime.now().uptimeNanoseconds
+        waiting: while true {
+            switch port.nextStep() {
+            case .run(let data):
+                if !data.isEmpty {
+                    data.withUnsafeBytes { raw in
+                        ios_hal_wire_give(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+                    }
+                }
+                break waiting
+            case .wait:
+                stopLock.lock(); let stop = shouldStop; stopLock.unlock()
+                if stop { return false }
+                if DispatchTime.now().uptimeNanoseconds &- started > Self.linkWaitLimitNanos {
+                    port.giveUpWaiting()
+                    break waiting
+                }
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+        }
+        var mask = forwardInput()
+        var edges = 0
+        while ios_hal_link_frame_run(Self.maxStepsPerRun) && edges < 256 {
+            edges += 1
+            toneChanged(mask)
+            mask = forwardInput()
+        }
+        var out = [UInt8](repeating: 0, count: 600)
+        let count = Int(ios_hal_wire_take(&out, UInt32(out.count)))
+        port.finishFrame(Data(out[0..<count]))
+        return true
+    }
 
     /// For ScreenRecorder -- same pass-throughs the CTama engine has.
     var audioFormat: AVAudioFormat { audioOutput.outputFormat }
@@ -161,6 +242,7 @@ final class V1EmulatorEngine {
 
         romWords = Self.parseROM(romData)
         let model = V1EmulatorEngine.model(for: romWords)
+        isDigimon = model == IOS_HAL_MODEL_DIGIMON
         // See InputController.setTiming: Tamaotch drops taps under ~0.15 s
         // and taps closer than ~0.3 s apart, so hold each 0.2 s and space
         // them 0.3 s (quick taps queue up instead of being lost). The
@@ -272,6 +354,7 @@ final class V1EmulatorEngine {
     private static let maxStepsPerRun: UInt32 = 200_000
 
     private func runLoop() {
+        attachedLinkPort = nil
         var bitsBuf = [UInt8](repeating: 0, count: 64)
         var lastPublish = Date.distantPast
         var lastToneOn = false
@@ -297,7 +380,10 @@ final class V1EmulatorEngine {
             // itself, timed by the core's own clock, until the user
             // presses anything.
             navLock.lock(); let request = pendingNav; pendingNav = nil; navLock.unlock()
-            if let request { icon_nav_start(&nav, request.light, request.count, ios_hal_elapsed_us()) }
+            if let request {
+                icon_nav_start(&nav, request.light, request.count, ios_hal_elapsed_us())
+                if isDigimon { icon_nav_set_flags(&nav, UInt8(ICON_NAV_B_RETRY)) }
+            }
             if icon_nav_active(&nav) {
                 if mask != 0 {
                     icon_nav_cancel(&nav)
@@ -325,20 +411,36 @@ final class V1EmulatorEngine {
             stopLock.lock(); let stop = shouldStop; stopLock.unlock()
             if stop { break }
 
-            var mask = forwardInput()
-            // Everything due up to now. Each buzzer edge stops the run, so
-            // the beep is heard (and acknowledged) at its own moment rather
-            // than at the end of the frame.
-            var edges = 0
-            while ios_hal_run_to_now(Self.maxStepsPerRun) && edges < 256 {
-                edges += 1
-                // A new beep is the firmware's "got it" for a held press
-                // (InputController.setAckHold; a no-op unless a press waits).
-                let toneNow = ios_hal_tone_on()
-                if toneNow && !lastToneOn { input.acknowledge() }
-                lastToneOn = toneNow
-                audioOutput.tick(buttonsDown: mask != 0)
+            var mask: UInt8 = 0
+            syncLink()
+            if let port = attachedLinkPort {
+                // Connected: a fixed frame in step with the other Digimon
+                // (see setLinkPort). Time spent waiting on the other side
+                // is caught up by run_to_now once the link is unplugged.
+                let ran = runLinkedFrame(port, input: forwardInput) { buttons in
+                    let toneNow = ios_hal_tone_on()
+                    if toneNow && !lastToneOn { input.acknowledge() }
+                    lastToneOn = toneNow
+                    audioOutput.tick(buttonsDown: buttons != 0)
+                }
+                if !ran { break }
+                mask = input.currentMask()
+            } else {
                 mask = forwardInput()
+                // Everything due up to now. Each buzzer edge stops the run, so
+                // the beep is heard (and acknowledged) at its own moment rather
+                // than at the end of the frame.
+                var edges = 0
+                while ios_hal_run_to_now(Self.maxStepsPerRun) && edges < 256 {
+                    edges += 1
+                    // A new beep is the firmware's "got it" for a held press
+                    // (InputController.setAckHold; a no-op unless a press waits).
+                    let toneNow = ios_hal_tone_on()
+                    if toneNow && !lastToneOn { input.acknowledge() }
+                    lastToneOn = toneNow
+                    audioOutput.tick(buttonsDown: mask != 0)
+                    mask = forwardInput()
+                }
             }
             let toneNow = ios_hal_tone_on()
             if toneNow && !lastToneOn { input.acknowledge() }

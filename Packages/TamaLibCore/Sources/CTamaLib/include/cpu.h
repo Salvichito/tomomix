@@ -223,6 +223,16 @@ void cpu_set_input_pin(pin_t pin, pin_state_t state);
  * I/O port P0x-P3x (index 4-7). 0xF before the ROM writes one. */
 u4_t cpu_get_out_port(u8_t index);
 
+/* iOS port: the Digimon's battle wire (P20), see cpu.c. Ticks are the
+ * core's own 32,768 Hz tick counter. */
+extern int cpu_wire_enabled;
+void cpu_wire_reset(void);
+u32_t cpu_wire_tick(void);
+void cpu_wire_peer_at(u32_t tick, u8_t low);
+u32_t cpu_wire_take(u32_t *ticks, u8_t *lows, u32_t cap);
+u8_t cpu_wire_own_low(void);
+u32_t cpu_wire_activity(void);
+
 void cpu_sync_ref_timestamp(void);
 
 /* iOS port: in-memory snapshot for hal_ios.c's quick-response look-ahead. */

@@ -58,7 +58,7 @@ The buttons are the classic way to play. Tapping is a quicker, modern way to do 
 | Any of the 7 care icons, New Star or Album | Pressing A until that icon is selected, then B |
 | A food (meal or snack) in the food menu | Selecting it and pressing B |
 
-**Tap the tomomix.** Whenever it's awake and not sick, tapping it makes it jump for joy with its happy face while hearts float up (tapping again mid-jump counts too). Every **10 taps** fill **1 heart of happiness**, like a snack but without the weight (not while it's misbehaving; at full happiness the taps just make it happy). Asleep or sick, a tap does what the next paragraph says. Change
+**Tap the tomomix.** Whenever it's awake and not sick, tapping it makes it jump for joy with its happy face while hearts float up (tapping again mid-jump counts too). Every **10 taps** fill **1 heart of happiness**, like a snack but without the weight (at full happiness the taps just make it happy). While it's misbehaving it won't come: it shakes its head angrily and hops a step away from your finger, and the taps don't count. After taps fill a heart there's a **15-minute cooldown**. More taps never cut the heart's tune, jump or words short: they're ignored until those finish (about 3 s), and after that a tap only says "No more hearts for now" (no jump, no hearts) until the 15 minutes pass. Asleep or sick, a tap does what the next paragraph says. Change
 
 **Tap a poop.** Tapping a poop pile (small or big) flings it up and off the nearest side of the screen, so poop can be cleaned one pile at a time. Taps on poop win over taps on the tomomix (the poop is drawn in front). Clearing the last pile makes it hop for joy, as after the sweep. Change
 

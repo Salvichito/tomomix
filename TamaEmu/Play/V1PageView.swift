@@ -97,15 +97,26 @@ struct V1PageView: View {
                         .contentShape(Rectangle())
                         .frame(width: side, height: hasScreenButtons ? side * 0.5 : side)
                         .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } }
-                                .onEnded { endPress(tap: $0.isTapLike) }
+                        .gesture(
+                            ScreenPress(
+                                onChanged: { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } },
+                                onEnded: { endPress(tap: $0.isTapLike) }
+                            )
                         )
                 }
             }
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
+
+            if let peerName = viewModel.linkPeerName {
+                Label("Connected to \(peerName)", systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.green.opacity(0.85), in: Capsule())
+                    .transition(.opacity)
+            }
 
             ButtonPad(
                 onPress: { viewModel.pressButton($0) },

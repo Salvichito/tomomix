@@ -51,19 +51,29 @@ object NearbyLink {
         setOf("id", "idl"), setOf("idl", "ps"), setOf("id-melody"), setOf("id-melody", "id"), setOf("id-melody", "idl"),
         // Meets / On, any edition with any (iOS NearbyLinkSession, measured 2026-11-30)
         setOf("meets-on"),
+        // Digimon V1/V2/V3 battles over the battle wire (iOS NearbyLinkSession, 2026-12-07)
+        setOf("digimon"),
     )
     private val meetsOn by lazy { Catalog.all().filter { it.family == Family.T18 }.map { it.id }.toSet() }
     private fun fam(id: String) = when {
         id in meetsOn -> "meets-on"
+        id.startsWith("digimon-") -> "digimon"
         id == "plus-color-hexa" -> "plus-color"
         else -> id
     }
     fun supports(d: TamaDevice) = pairs.any { fam(d.modelID) in it }
     fun canLink(a: String, b: String) = pairs.any { it == setOf(fam(a), fam(b)) }
     /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3). */
-    fun window(id: String) = if (id == "connection-v3") 2 else 3
+    /** 0 = burst mode, no lockstep (link_port.h, iOS LinkPort.burstsOnly): the Digimon waits over a second for an answer. */
+    fun window(id: String) = when {
+        id.startsWith("digimon-") -> 0
+        id == "connection-v3" -> 2
+        else -> 3
+    }
 
     fun permissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 37 -> arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.NEARBY_WIFI_DEVICES, "android.permission.ACCESS_LOCAL_NETWORK")
         Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
             Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.NEARBY_WIFI_DEVICES)
         Build.VERSION.SDK_INT >= 31 -> arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
@@ -81,9 +91,16 @@ object NearbyLink {
         _phase.value = Phase.Searching
         val name = "${Build.MODEL}|${c.device.modelID}"
         client().startAdvertising(name, SERVICE, lifecycle, AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
-            .addOnFailureListener { _phase.value = Phase.Failed("Couldn't start looking for friends: ${it.localizedMessage}") }
+            .addOnFailureListener { couldntSearch(it) }
         client().startDiscovery(SERVICE, discovery, DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
-            .addOnFailureListener { _phase.value = Phase.Failed("Couldn't start looking for friends: ${it.localizedMessage}") }
+            .addOnFailureListener { couldntSearch(it) }
+    }
+
+    private fun couldntSearch(e: Exception) {
+        android.util.Log.w("NearbyLink", "start failed", e)
+        if (_phase.value is Phase.Failed) return
+        runCatching { client().stopAdvertising(); client().stopDiscovery() }
+        _phase.value = Phase.Failed("Couldn't look for phones nearby. Check that Bluetooth and Wi-Fi are on, or invite a friend over the internet below.")
     }
 
     /** The other phone's device, for the "What to do now" steps. */
@@ -107,7 +124,10 @@ object NearbyLink {
         ctx?.let {
             runCatching { client().stopAdvertising(); client().stopDiscovery(); client().stopAllEndpoints() }
         }
-        controller?.setLink(null, null)
+        // Only drop a link this session made: the same Tama may be linked
+        // over the internet (OnlineLink), and closing Connect after that
+        // used to cut it (iOS NearbyLinkSession.teardown does the same check).
+        if (endpoint != null) controller?.setLink(null, null)
         endpoint = null
         _peers.value = emptyList()
         _phase.value = Phase.Idle

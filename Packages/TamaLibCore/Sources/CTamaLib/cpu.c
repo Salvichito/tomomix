@@ -178,6 +178,101 @@ u4_t cpu_get_out_port(u8_t index)
 	return index < 8 ? out_ports[index] : 0xF;
 }
 
+/* iOS port: the Digimon's battle wire (cpu_wire_enabled, set for the
+ * Digimon only). One open-drain wire between two toys, idle high: the ROM
+ * (identical routine in V1/V2/V3, 0xB06-0xBF2) switches port P2 to output
+ * with bit 2 of 0xF7D (IOC2) and pulls P20 low by writing 0 to it, and
+ * listens by reading P20 back with P2 as an input. The line is low while
+ * either side pulls it low.
+ *
+ * The other toy is a queue of "from tick T its end of the wire is low /
+ * released" changes (cpu_wire_peer_at), applied as this core's own
+ * tick_counter (32,768 Hz) reaches them; this side's own changes collect
+ * in an outgoing list (cpu_wire_take). None of it is saved: a save always
+ * resumes with the wire released at both ends. */
+int cpu_wire_enabled = 0;
+static u4_t wire_io_ctrl = 0;
+static u8_t wire_own_low = 0;
+static u8_t wire_peer_low = 0;
+#define WIRE_QUEUE 512
+static u32_t wire_in_tick[WIRE_QUEUE];
+static u8_t wire_in_low[WIRE_QUEUE];
+static u32_t wire_in_head = 0, wire_in_count = 0;
+static u32_t wire_out_tick[WIRE_QUEUE];
+static u8_t wire_out_low[WIRE_QUEUE];
+static u32_t wire_out_count = 0;
+static u32_t wire_activity = 0;
+
+static u32_t tick_counter;
+
+static void wire_note_own(void)
+{
+	u8_t low = (wire_io_ctrl & 0x4) && !(out_ports[6] & 0x1);
+	if (low == wire_own_low) return;
+	wire_own_low = low;
+	wire_activity++;
+	if (wire_out_count < WIRE_QUEUE) {
+		wire_out_tick[wire_out_count] = tick_counter;
+		wire_out_low[wire_out_count] = low;
+		wire_out_count++;
+	}
+}
+
+static u4_t wire_read(void)
+{
+	while (wire_in_count > 0 && (int32_t)(tick_counter - wire_in_tick[wire_in_head]) >= 0) {
+		wire_peer_low = wire_in_low[wire_in_head];
+		wire_in_head = (wire_in_head + 1) % WIRE_QUEUE;
+		wire_in_count--;
+	}
+	/* P21-P23 aren't connected: they read high, like the other unused
+	 * pins (see REG_P30_P33_IO_PORT). */
+	return 0xE | ((wire_own_low || wire_peer_low) ? 0 : 1);
+}
+
+void cpu_wire_reset(void)
+{
+	wire_peer_low = 0;
+	wire_in_head = 0;
+	wire_in_count = 0;
+	wire_out_count = 0;
+}
+
+u32_t cpu_wire_tick(void)
+{
+	return tick_counter;
+}
+
+void cpu_wire_peer_at(u32_t tick, u8_t low)
+{
+	if (wire_in_count >= WIRE_QUEUE) return;
+	u32_t i = (wire_in_head + wire_in_count) % WIRE_QUEUE;
+	wire_in_tick[i] = tick;
+	wire_in_low[i] = low ? 1 : 0;
+	wire_in_count++;
+}
+
+u32_t cpu_wire_take(u32_t *ticks, u8_t *lows, u32_t cap)
+{
+	u32_t n = wire_out_count < cap ? wire_out_count : cap;
+	for (u32_t i = 0; i < n; i++) {
+		ticks[i] = wire_out_tick[i];
+		lows[i] = wire_out_low[i];
+	}
+	wire_out_count = 0;
+	return n;
+}
+
+u8_t cpu_wire_own_low(void)
+{
+	return wire_own_low;
+}
+
+u32_t cpu_wire_activity(void)
+{
+	return wire_activity;
+}
+
 /* Interrupts (in priority order) */
 static interrupt_t interrupts[INT_SLOT_NUM] = {
 	{0x0, 0x0, 0, 0x0C}, // Prog timer
@@ -515,6 +610,20 @@ static u4_t get_io(u12_t n)
 			/* Output port (R40-R43) */
 			return GET_IO_MEMORY(memory, n);
 
+		case REG_P20_P23_IO_PORT:
+			if (cpu_wire_enabled) {
+				return wire_read();
+			}
+			g_hal->log(LOG_ERROR, "Read from unimplemented I/O 0x%03X - PC = 0x%04X\n", n, pc);
+			return 0;
+
+		case REG_IO_CTRL:
+			if (cpu_wire_enabled) {
+				return wire_io_ctrl;
+			}
+			g_hal->log(LOG_ERROR, "Read from unimplemented I/O 0x%03X - PC = 0x%04X\n", n, pc);
+			return 0;
+
 		case REG_P30_P33_IO_PORT:
 			/* iOS port: only the Yasashii reads this (checked against every
 			 * first-gen ROM, 2026-11-24). Bit 0 low puts it in a fast test
@@ -741,10 +850,19 @@ static void set_io(u12_t n, u4_t v)
 		case REG_P30_P33_IO_PORT:
 			/* iOS port: kept for the Yasashii's button lamps */
 			out_ports[4 + (n - REG_P00_P03_IO_PORT)] = v;
+			if (cpu_wire_enabled && n == REG_P20_P23_IO_PORT) {
+				wire_note_own();
+			}
+			break;
+
+		case REG_IO_CTRL:
+			if (cpu_wire_enabled) {
+				wire_io_ctrl = v;
+				wire_note_own();
+			}
 			break;
 
 		case REG_HIGH_IMPEDANCE_OUTPUT_CTRL:
-		case REG_IO_CTRL:
 		case REG_IO_PULLUP_CFG:
 			/* iOS port: port direction/pull-up setup. Nothing to model,
 			 * but the Yasashii writes these dozens of times a second, and
@@ -2065,6 +2183,9 @@ void cpu_reset(void)
 	for (int p = 0; p < 8; p++) {
 		out_ports[p] = 0xF;
 	}
+	wire_io_ctrl = 0;
+	wire_own_low = 0;
+	cpu_wire_reset();
 
 	/* iOS port: upstream relies on a fresh process for the rest of the
 	 * chip's state, but the app starts the core many times in one process

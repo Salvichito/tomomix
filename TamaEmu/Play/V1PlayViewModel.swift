@@ -32,6 +32,13 @@ final class V1PlayViewModel: SaveBackupHost {
     /// True while the screen is being held down -- see
     /// PlayViewModel.isFastForwarding. Never persisted.
     private(set) var isFastForwarding = false
+    /// Who this Digimon is connected to (NearbyLinkSession /
+    /// OnlineLinkSession), for the badge on its page; nil when not
+    /// connected.
+    private(set) var linkPeerName: String?
+    /// Kept here, not only on the engine: the engine is rebuilt whenever
+    /// the page comes back, and the connection should survive that.
+    private var linkPort: LinkPort?
 
     /// Whether `screenState` has ever been given a real frame -- a paused
     /// Tama has no engine to supply one, so resumeIfNeeded() reads it
@@ -104,6 +111,14 @@ final class V1PlayViewModel: SaveBackupHost {
     /// on the way back in. Never automatic (not on unpause). Not offered on the Digimon,
     /// whose clock the core can't set (ios_hal_set_clock).
     var canSyncClock: Bool { !selectedDevice.modelID.hasPrefix("digimon") }
+
+    /// Plugs this Digimon's battle wire into a connection to another
+    /// Digimon, or unplugs it (nil). Same as V3PlayViewModel.setLink.
+    func setLink(port: LinkPort?, peerName: String?) {
+        linkPort = port
+        linkPeerName = port == nil ? nil : peerName
+        engine?.setLinkPort(port)
+    }
 
     func syncClockToNow() {
         guard engine != nil, !isPaused, canSyncClock else { return }
@@ -459,6 +474,7 @@ final class V1PlayViewModel: SaveBackupHost {
                 self.isLoading = false
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
+                newEngine.setLinkPort(self.linkPort)
             }
         }
     }

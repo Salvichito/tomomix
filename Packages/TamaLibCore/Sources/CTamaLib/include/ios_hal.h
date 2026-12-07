@@ -57,6 +57,23 @@ void ios_hal_step_many(uint32_t count);
 void ios_hal_set_batched(bool enabled);
 bool ios_hal_run_to_now(uint32_t max_steps);
 
+/* Linked play over the Digimon's battle wire (hal_ios.c, cpu.c). While a
+ * link is attached the caller runs fixed frames instead of run_to_now():
+ * ios_hal_link_frame_begin(), then ios_hal_wire_give() with the other
+ * side's events for this frame, then ios_hal_link_frame_run() until it
+ * returns false (true = stopped at a tone edge, call again), then
+ * ios_hal_wire_take() for this side's events. Events are 3 bytes each:
+ * tick offset into the frame (little-endian u16, 32,768 Hz) and 1 = this
+ * end now pulls the wire low, 0 = released. ios_hal_link_reset() when a
+ * link is attached or detached. Quick response must be off meanwhile. */
+bool ios_hal_has_wire(void);
+void ios_hal_link_reset(void);
+void ios_hal_link_frame_begin(void);
+bool ios_hal_link_frame_run(uint32_t max_steps);
+uint32_t ios_hal_wire_take(uint8_t *out, uint32_t cap);
+void ios_hal_wire_give(const uint8_t *data, uint32_t len);
+uint32_t ios_hal_wire_activity(void);
+
 void ios_hal_stop(void);
 
 bool ios_hal_get_pixel(uint8_t x, uint8_t y);

@@ -91,6 +91,11 @@ object Settings {
         get() = tracked { prefs.getString("appearance", "system") ?: "system" }
         set(v) { prefs.edit { putString("appearance", v) }; bump() }
 
+    /** Settings > Display > Logo (iOS LogoStyle): see ui.LogoStyle for the ids. */
+    var logoStyle: String
+        get() = tracked { prefs.getString("logoStyle", "holoSparkly") ?: "holoSparkly" }
+        set(v) { prefs.edit { putString("logoStyle", v) }; bump() }
+
     var sharpPixels: Boolean
         get() = tracked { prefs.getBoolean("sharpPixels", true) }
         set(v) { prefs.edit { putBoolean("sharpPixels", v) }; bump() }

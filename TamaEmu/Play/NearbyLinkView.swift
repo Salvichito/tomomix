@@ -358,6 +358,12 @@ struct NearbyLinkView: View {
                 "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one.",
                 "When both screens show STANDBY, one of you presses B.",
             ]
+        case "digimon-v1", "digimon-v2", "digimon-v3":
+            return [
+                "Close this sheet. On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle.",
+                "When both screens show the battle screen, one of you presses A to start.",
+                "Watch the battle. Both screens show who won.",
+            ]
         case _ where NearbyLinkSession.isMeetsOn(deviceID):
             return [
                 "Close this sheet. On both devices, press A until CONNECTION (the heart with waves) is lit, then press B.",

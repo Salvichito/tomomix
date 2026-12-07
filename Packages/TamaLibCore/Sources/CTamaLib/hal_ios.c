@@ -183,6 +183,7 @@ static timestamp_t s_real_elapsed_locked(void)
 }
 
 static uint8_t s_qr_pending;
+static bool s_link_valid = false; /* see ios_hal_link_frame_begin */
 static uint32_t s_qr_left_lead;
 static void s_qr_apply_pending(void);
 
@@ -251,6 +252,7 @@ void ios_hal_set_batched(bool enabled)
 #define QR_MAX_BOOST_US  800000u
 #define QR_MAX_LEAD_US   1600000
 #define QR_MIN_BOOST_US  40000u
+#define QR_AFTER_BEEP_EXTRA_US 200000u
 #define QR_MAX_CHECKS    (QR_MAX_BOOST_US / QR_CHECK_US + 2)
 
 static bool s_qr_enabled;
@@ -259,6 +261,7 @@ static uint8_t s_speed = 1;
 static uint8_t s_qr_release_after;  /* ...that were already let go */
 static uint8_t s_btn_down;          /* K00-K03 as the core sees them */
 static timestamp_t s_btn_up_at[4];
+static uint8_t s_btn_up_known;      /* s_btn_up_at[b] set this session */
 static uint32_t s_qr_gap_us = 60000;
 static bool s_keep_valid;
 static bool s_qr_continue_valid;   /* see the end of s_qr_flush */
@@ -335,6 +338,46 @@ static uint32_t s_qr_signature(void)
 	return (h ^ s_tone_on) * 16777619u;
 }
 
+/* The picture alone (no tone). */
+static uint32_t s_qr_screen_signature(void)
+{
+	uint32_t h = 2166136261u;
+	const bool *p = &s_lcd[0][0];
+	for (uint32_t i = 0; i < sizeof(s_lcd); i++) h = (h ^ p[i]) * 16777619u;
+	for (int i = 0; i < IOS_HAL_ICON_COUNT; i++) h = (h ^ s_icons[i]) * 16777619u;
+	return h;
+}
+
+/* Quick response stops at the first changed pixel, but these toys write
+ * a new picture over several ms: holding there (the lead is given back
+ * by pausing) showed half an old and half a new frame -- "tearing",
+ * Salvador, 2026-12-07. So step on until the picture has stayed the same
+ * for QR_SETTLE_QUIET_US (at most QR_SETTLE_MAX_US), stopping at any tone
+ * edge so no beep is skipped. True if it stopped at a tone edge. */
+static void s_qr_step(void);
+#define QR_SETTLE_QUIET_US 40000u
+#define QR_SETTLE_MAX_US   250000u
+static bool s_qr_settle(void)
+{
+	timestamp_t start = s_batch_get(), last_change = start;
+	uint32_t sig = s_qr_screen_signature();
+	bool tone = s_tone_on;
+	for (uint32_t i = 0; i < 400000; i++) {
+		timestamp_t now = s_batch_get();
+		if ((uint32_t)(now - last_change) >= QR_SETTLE_QUIET_US || (uint32_t)(now - start) >= QR_SETTLE_MAX_US) {
+#ifdef QR_DEBUG
+			fprintf(stderr, "settle: last change at +%u us, stopped at +%u us\n", (uint32_t)(last_change - start), (uint32_t)(now - start));
+#endif
+			return false;
+		}
+		s_qr_step();
+		if (s_tone_on != tone) return true;
+		uint32_t n = s_qr_screen_signature();
+		if (n != sig) { sig = n; last_change = s_batch_get(); }
+	}
+	return false;
+}
+
 static void s_qr_set_pin(int btn, bool pressed)
 {
 	tamalib_set_button((button_t)btn, pressed ? BTN_STATE_PRESSED : BTN_STATE_RELEASED);
@@ -342,7 +385,10 @@ static void s_qr_set_pin(int btn, bool pressed)
 		if (pressed) {
 			s_btn_down |= (uint8_t)(1 << btn);
 		} else {
-			if (s_btn_down & (1 << btn)) s_btn_up_at[btn] = s_batch_get();
+			if (s_btn_down & (1 << btn)) {
+				s_btn_up_at[btn] = s_batch_get();
+				s_btn_up_known |= (uint8_t)(1 << btn);
+			}
 			s_btn_down &= (uint8_t)~(1 << btn);
 		}
 	}
@@ -385,8 +431,16 @@ static void s_qr_flush(void)
 	 * (it scans ~every 27 ms): step on with it up if it only just let go. */
 	for (int b = 0; b < 4; b++) {
 		if (!(s_qr_pending & (1 << b))) continue;
+		/* Only after a release this session has seen: the clock is a
+		 * wrapping 32-bit count, so against the never-set 0 a running
+		 * time past ~36 min read as "just released" and this stepped
+		 * ~30 s of Tama time ahead on every first press -- found
+		 * 2026-12-07 as "tapping any button freezes" on an iPhone. */
+		if (!(s_btn_up_known & (1 << b))) continue;
 		timestamp_t since = s_btn_up_at[b];
-		for (uint32_t i = 0; i < 200000 && (int32_t)(s_batch_get() - since) < (int32_t)s_qr_gap_us; i++) {
+		for (uint32_t i = 0; i < 200000; i++) {
+			int32_t d = (int32_t)(s_batch_get() - since);
+			if (d < 0 || d >= (int32_t)s_qr_gap_us) break;
 			s_qr_step();
 		}
 	}
@@ -456,14 +510,28 @@ static void s_qr_flush(void)
 	/* After its beep the two runs can't be compared any more (the run
 	 * without the press stopped before any tone edge), so look on for the
 	 * icon change alone, to the end of the window. */
-	int32_t icon_after_tone = -1;
+	int32_t icon_after_tone = -1, screen_after_tone = -1;
 	if (tone_at >= 0 && first_icon < 0) {
-		while ((uint32_t)(s_batch_get() - t0) < checks * QR_CHECK_US) {
+		/* Inside a menu (no icons move) these toys beep at once but only
+		 * redraw at their next beat, ~0.5 s later (Angel, P1, measured
+		 * 2026-12-07): look on for that redraw too, a little past the
+		 * window, so the picture follows the beep instead of the beat. */
+		uint32_t px0 = s_qr_screen_signature();
+		uint32_t after_end = limit + QR_AFTER_BEEP_EXTRA_US;
+		if ((int32_t)after_end > room) after_end = (uint32_t)room;
+		while ((uint32_t)(s_batch_get() - t0) < after_end) {
 			s_qr_step();
 			uint32_t is = 0;
 			for (int i = 0; i < IOS_HAL_ICON_COUNT; i++) is = is * 2 + s_icons[i];
 			if (is != icon_sig0) { icon_after_tone = (int32_t)(s_batch_get() - t0); break; }
+			if (screen_after_tone < 0 && s_qr_screen_signature() != px0) {
+				screen_after_tone = (int32_t)(s_batch_get() - t0);
+			}
+			/* The first redraw is the answer unless an icon moves soon
+			 * after it (main screen: the pet's frame changes first). */
+			if (screen_after_tone >= 0 && (int32_t)(s_batch_get() - t0) - screen_after_tone > 150000) break;
 		}
+		if (icon_after_tone < 0) icon_after_tone = screen_after_tone;
 	}
 #ifdef QR_DEBUG
 	fprintf(stderr, "qr: limit %u checks %u any %d icon %d tone %d icon-after-tone %d\n", limit, checks, first_any, first_icon, tone_at, icon_after_tone);
@@ -487,6 +555,11 @@ static void s_qr_flush(void)
 			if (s_qr_pending & (1 << b)) s_qr_set_pin(b, true);
 		}
 		while ((int32_t)(s_batch_get() - t0) < stop_at) s_qr_step();
+	}
+	/* A stop at a changed picture: let the toy finish drawing it. (A stop
+	 * at the beep shows nothing new yet; the continuation settles.) */
+	if (answered && stop_at != tone_at) {
+		s_qr_settle();
 	}
 
 	if (answered) {
@@ -546,6 +619,9 @@ bool ios_hal_run_to_now(uint32_t max_steps)
 			if (s_tone_on) {
 				return true;
 			}
+		}
+		if (s_qr_settle()) {
+			return true;
 		}
 	}
 	os_unfair_lock_lock(&s_clock_lock);
@@ -720,6 +796,7 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model)
 	s_qr_release_after = 0;
 	s_btn_down = 0;
 	memset(s_btn_up_at, 0, sizeof(s_btn_up_at));
+	s_btn_up_known = 0;
 	s_keep_valid = false;
 	s_keep_lead = 0;
 	s_qr_continue_valid = false;
@@ -747,11 +824,92 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model)
 	                 || model == IOS_HAL_MODEL_GENJINTCH);
 	cpu_prog_timer_sel_fix = (model == IOS_HAL_MODEL_TAMAOTCH || model == IOS_HAL_MODEL_MOTHRA
 	                          || model == IOS_HAL_MODEL_GENJINTCH);
+	cpu_wire_enabled = (model == IOS_HAL_MODEL_DIGIMON);
+	s_link_valid = false;
 
 	tamalib_register_hal(&s_hal);
 	/* 0 = success, matching tamalib_init's own convention (ORs cpu_init's
 	 * and hw_init's results, both 0 on success). */
 	return tamalib_init((const u12_t *)program, NULL, 1000000);
+}
+
+/* Linked play (the Digimon's battle wire): fixed frames of exactly 1/60 s
+ * of the toy's own time, counted on the core's 32,768 Hz tick counter
+ * (546 or 547 ticks, alternating so 60 make a second). Events are stamped
+ * relative to the frame's nominal start, and the other side's are played
+ * back at the same offsets into this side's frame, so the waveform arrives
+ * exactly as sent, only later by whole frames. */
+static uint32_t s_link_frame_start = 0;
+static uint32_t s_link_frame_end = 0;
+static uint32_t s_link_frame_index = 0;
+
+void ios_hal_link_reset(void)
+{
+	s_link_valid = false;
+	cpu_wire_reset();
+}
+
+void ios_hal_link_frame_begin(void)
+{
+	if (!s_link_valid) {
+		s_link_valid = true;
+		s_link_frame_end = cpu_wire_tick();
+		s_link_frame_index = 0;
+	}
+	s_link_frame_start = s_link_frame_end;
+	uint32_t i = s_link_frame_index % 60;
+	uint32_t len = ((i + 1) * 32768u) / 60u - (i * 32768u) / 60u;
+	s_link_frame_end = s_link_frame_start + len;
+	s_link_frame_index++;
+}
+
+bool ios_hal_link_frame_run(uint32_t max_steps)
+{
+	if (s_qr_pending) {
+		s_qr_flush();
+	}
+	bool tone = s_tone_on;
+	for (uint32_t i = 0; i < max_steps && (int32_t)(cpu_wire_tick() - s_link_frame_end) < 0; i++) {
+		tamalib_step();
+		s_step_count++;
+		if (s_tone_on != tone) {
+			return true;
+		}
+	}
+	return false;
+}
+
+uint32_t ios_hal_wire_take(uint8_t *out, uint32_t cap)
+{
+	u32_t ticks[64];
+	u8_t lows[64];
+	uint32_t n = cpu_wire_take(ticks, lows, cap / 3 < 64 ? cap / 3 : 64);
+	for (uint32_t i = 0; i < n; i++) {
+		uint32_t off = ticks[i] - s_link_frame_start;
+		if (off > 0xFFFF) off = 0xFFFF;
+		out[3 * i] = (uint8_t)off;
+		out[3 * i + 1] = (uint8_t)(off >> 8);
+		out[3 * i + 2] = lows[i];
+	}
+	return n * 3;
+}
+
+void ios_hal_wire_give(const uint8_t *data, uint32_t len)
+{
+	for (uint32_t i = 0; i + 3 <= len; i += 3) {
+		uint32_t off = (uint32_t)data[i] | (uint32_t)data[i + 1] << 8;
+		cpu_wire_peer_at(s_link_frame_start + off, data[i + 2]);
+	}
+}
+
+uint32_t ios_hal_wire_activity(void)
+{
+	return cpu_wire_activity();
+}
+
+bool ios_hal_has_wire(void)
+{
+	return cpu_wire_enabled != 0;
 }
 
 void ios_hal_step(void)
@@ -1236,6 +1394,8 @@ bool ios_hal_load_state(const uint8_t *data, uint32_t len)
 	 * at all. cpu_sync_ref_timestamp() is TamaLib's own public function
 	 * for this resync, called from cpu_reset() for the same reason. */
 	cpu_sync_ref_timestamp();
+	/* The clock just jumped: earlier release times mean nothing now. */
+	s_btn_up_known = 0;
 
 	return true;
 }

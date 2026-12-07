@@ -10,6 +10,7 @@
 
 #define LP_QUEUE 256
 #define LP_MAXEV 128
+#define LP_BURST_END 6
 
 typedef struct {
     pthread_mutex_t lock;
@@ -21,11 +22,22 @@ typedef struct {
     int quiet, peer_quiet;
     bool played_events_this_frame;
     uint32_t window;
+    /* Burst mode (window 0, the Digimon; iOS LinkPort.burstsOnly): no
+     * lockstep. Each side runs freely and plays the other's frames as they
+     * come, skipping quiet ones it is behind on, and only holds still in
+     * the middle of the other's transmission, so a burst is always played
+     * back whole, frame after frame. A burst ends after LP_BURST_END
+     * frames without events: longer than any pause inside a Digimon
+     * packet (its 64 ms opening pulse is the longest). */
+    bool bursts;
+    bool in_burst;
+    int burst_quiet;  /* quiet frames played since the burst's last event */
 } LinkPort;
 
 /* Outgoing message buffer (filled by the calls below, sent by the caller). */
 typedef struct { uint8_t b[LP_MAXEV + 8]; int n; } LpMsg;
 
+/* window 0 = burst mode (see LinkPort.bursts). */
 void lp_init(LinkPort *p, uint32_t window);
 /* 1: run this frame with events in out (len in *n); 0: wait. *confirm gets a
  * message to send (n = 0 if none). */

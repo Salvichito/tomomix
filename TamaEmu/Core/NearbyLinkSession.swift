@@ -73,6 +73,7 @@ final class NearbyLinkSession: NSObject {
     /// different shells.
     private static func family(of deviceID: String) -> String {
         if isMeetsOn(deviceID) { return "meets-on" }
+        if deviceID.hasPrefix("digimon-") { return "digimon" }
         return deviceID == "plus-color-hexa" ? "plus-color" : deviceID
     }
 
@@ -119,6 +120,12 @@ final class NearbyLinkSession: NSObject {
         // Fairy with EN On Magic, through LinkPort with a simulated
         // network): a PLAYDATE completes, the guest visits and goes home.
         ["meets-on"],
+        // Digimon V1/V2/V3 battles over the battle wire (2026-12-07,
+        // headless, two cores on one wire): a V1 battle runs to its
+        // win/lose screens on both sides with 1 to 90 frames of delay;
+        // a V1 with a V2 too (the V2 answering). Every version speaks
+        // the same protocol (DMComm), so all three are one family.
+        ["digimon"],
     ]
 
     /// Bonjour service name; also listed in Info.plist (NSBonjourServices),
@@ -235,7 +242,8 @@ final class NearbyLinkSession: NSObject {
         pendingInvitation = nil
         incomingInviteName = nil
 
-        let port = LinkPort(window: LinkPort.window(for: device?.modelID ?? ""))
+        let port = LinkPort(window: LinkPort.window(for: device?.modelID ?? ""),
+                            bursts: LinkPort.burstsOnly(for: device?.modelID ?? ""))
         let tag = Self.infraredMessage
         port.setSendHandler { [session] data in
             var message = Data([tag])

@@ -163,6 +163,9 @@ struct TomoMoment {
         case depart(TomoCharacter)
         /// Tapped: a surprised little hop (happy face).
         case poke
+        /// Tapped while misbehaving: an angry head shake, then a hop one
+        /// step away from the finger (grumpy steps, see `TomoStage.grumpyStep`).
+        case huff(from: Int, to: Int)
     }
 
     let kind: Kind
@@ -183,6 +186,7 @@ struct TomoMoment {
         case .medicine: return TomoFrog.duration
         case .poop: return PoopPile.flightDuration
         case .poke: return 0.9
+        case .huff: return 0.8
         case .evolve, .depart: return 3
         case .birthIntro: return TomoRules.birthIntroSeconds
         }
@@ -406,6 +410,9 @@ struct TomoStage: View {
     var flings: [TomomixViewModel.PoopFling] = []
     /// Playing Follow Me: it stands in the middle and shows the directions.
     var game: TomomixViewModel.GameState? = nil
+    /// Misbehaving: how many steps from the middle it has stomped off to,
+    /// hopping away from taps (see `TomoMoment.Kind.huff`).
+    var grumpyStep = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -485,6 +492,8 @@ struct TomoStage: View {
             l.y = sleepDrop(size: size)
         } else if brain.sick {
             l.pose = .sick
+        } else if brain.misbehaving {
+            Self.grumpy(&l, at: t, step: grumpyStep, width: w, size: size)
         } else if brain.needsCare {
             l.pose = .call
         } else {
@@ -509,7 +518,7 @@ struct TomoStage: View {
                 l.x = (Int((into - start) / 0.06) % 2 == 0 ? 1 : -1) * size * 0.025
             }
         }
-        if !brain.asleep, !brain.sick {
+        if !brain.asleep, !brain.sick, !brain.misbehaving {
             // Happy jumps (happiness above half), only while it's just
             // hanging around: not sick, calling or misbehaving.
             let calm = l.pose == .idle || l.pose == .blink
@@ -639,10 +648,46 @@ struct TomoStage: View {
             l.pose = .happy
         case .confused:
             l.pose = .sad
+        case .huff(let from, let to):
+            // Shakes its head, angry, then hops one step away.
+            l.pose = .refuse
+            if e < 0.45 {
+                l.x = Self.grumpyX(from, width: w) + (Int(e / 0.06) % 2 == 0 ? 1 : -1) * size * 0.03
+            } else {
+                let q = min(1, (e - 0.45) / 0.25)
+                l.x = Self.grumpyX(from, width: w) + (Self.grumpyX(to, width: w) - Self.grumpyX(from, width: w)) * q
+                l.y = -sin(q * .pi) * size * 0.1
+            }
         case .birthIntro, .depart, .poke:
             break
         }
         return l
+    }
+
+    /// Where a grumpy step puts it (a fraction of the stage, like `wander`).
+    static func grumpyX(_ step: Int, width w: CGFloat) -> CGFloat { CGFloat(step) * 0.06 * w }
+
+    /// Misbehaving: it stays put with its angry face and, every 3 seconds,
+    /// stomps twice, shakes with rage, sulks, then turns its face away
+    /// (left one time, right the next). No new drawings: the refuse and
+    /// look ones.
+    private static func grumpy(_ l: inout TomoLook, at t: TimeInterval, step: Int, width w: CGFloat, size: CGFloat) {
+        l.x = grumpyX(step, width: w)
+        l.pose = .refuse
+        let period = 3.0
+        let n = Int((t / period).rounded(.down))
+        let into = t - Double(n) * period
+        switch into {
+        case ..<0.5:
+            // Two stomps: up, down, up, down.
+            if Int(into / 0.125) % 2 == 0 { l.y = -size * 0.05 }
+        case ..<0.9:
+            l.x += (Int((into - 0.5) / 0.06) % 2 == 0 ? 1 : -1) * size * 0.025
+        case ..<1.9:
+            break
+        default:
+            l.pose = n.isMultiple(of: 2) ? .look : .lookRight
+        }
     }
 
     /// The wandering tomomix at time `t`: where it stands (a fraction of
@@ -820,7 +865,7 @@ struct TomoStage: View {
                 effect("tomo-skull", fallback: Text("☠︎").font(.title2))
                     .position(x: w - 22, y: 22)
             }
-            // Misbehaving only lights the attention icon: no mark, no change.
+            // Misbehaving has no mark: it acts grumpy instead (liveLook).
             if !brain.asleep, brain.needsCare, !brain.sick, moment == nil, game == nil,
                       let art = TomoArt.item("tomo-needy-\(Int(t / 0.22) % 3 + 1)") {
                 // Needs care: the dizzy spiral turns beside its head, top right.
@@ -1197,6 +1242,9 @@ struct TomoRoom: View {
     /// How far the sky behind has faded to the starry night (0…1): the
     /// dusk before the view tilts up for a new star.
     var nightFade: Double = 0
+    /// Misbehaving: the plant is knocked over (Paper Cut only, where the
+    /// plant is its own layer).
+    var plantDown = false
     @Environment(\.tomoPaper) private var paper
 
     enum TimeOfDay: String { case morning, day, evening, night }
@@ -1222,7 +1270,7 @@ struct TomoRoom: View {
             let name = outdoors ? "tomo-outdoors" : "tomo-room"
             if paper, TomoPaperScenery.has(name) {
                 // Paper Cut: its layers (no white veil), each with its own shadow.
-                TomoPaperScenery(name: name)
+                TomoPaperScenery(name: name, plantDown: plantDown)
             } else if let room = TomoArt.item(name) {
                 Image(room).resizable().scaledToFill()
             } else {
@@ -1522,6 +1570,17 @@ struct PoopPile: View {
 /// big soft shadow: the room's plant; the meadow's hill, bushes and flowers.
 struct TomoPaperScenery: View {
     let name: String
+    /// Knocked over by a misbehaving tomomix: the plant tips over onto
+    /// its side, and stands back up once it behaves.
+    var plantDown = false
+
+    /// The bottom-left corner of the plant's pot in its 596-point drawing:
+    /// what it tips over on.
+    static let potCorner = CGPoint(x: 469.5, y: 373)
+    static let artSide: CGFloat = 596
+    /// While it's (still) tipped: its right leaf runs off the edge of the
+    /// drawing, so its cut end is rounded off (`PlantLeafTip`).
+    @State private var tipClip = false
 
     /// Back to front, with how soft and far each one's shadow falls
     /// (fractions of the screen).
@@ -1537,6 +1596,14 @@ struct TomoPaperScenery: View {
         TomoArt.item(name + "-hill") != nil || TomoArt.item(name + "-plant") != nil
     }
 
+    /// `potCorner` as a point of this view (the drawing fills it, cropped).
+    static func pivot(in size: CGSize) -> UnitPoint {
+        let s = max(size.width, size.height) / artSide
+        let x = size.width / 2 + (potCorner.x - artSide / 2) * s
+        let y = size.height / 2 + (potCorner.y - artSide / 2) * s
+        return UnitPoint(x: x / max(1, size.width), y: y / max(1, size.height))
+    }
+
     var body: some View {
         GeometryReader { geo in
             let side = max(geo.size.width, geo.size.height)
@@ -1545,12 +1612,50 @@ struct TomoPaperScenery: View {
                     if let art = TomoArt.item("\(name)-\(layer)") {
                         Image(art).resizable().scaledToFill()
                             .frame(width: geo.size.width, height: geo.size.height)
+                            .clipShape(PlantLeafTip(on: layer == "plant" && tipClip), style: FillStyle(eoFill: true))
+                            .rotationEffect(.degrees(layer == "plant" && plantDown ? -90 : 0),
+                                            anchor: Self.pivot(in: geo.size))
+                            .animation(plantDown ? .easeIn(duration: 0.4) : .easeOut(duration: 0.5), value: plantDown)
                             .shadow(color: TomoPaperCut.shadowColor.opacity(soft > 0 ? 0.35 : 0),
                                     radius: side * soft, x: side * drop * 0.4, y: side * drop)
                     }
                 }
             }
+            .onAppear { tipClip = plantDown }
+            .onChange(of: plantDown) { _, down in
+                if down { tipClip = true; return }
+                // Keep the leaf rounded until it's back up.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.6))
+                    if !plantDown { tipClip = false }
+                }
+            }
         }
+    }
+}
+
+/// The room plant's right leaf runs off the edge of its 596-point drawing,
+/// which shows as a flat cut once the plant tips over. This clips that end
+/// into a rounded tip (the whole view, minus the cut strip, plus half an
+/// ellipse, even-odd). Off: the whole view.
+struct PlantLeafTip: Shape {
+    var on: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path(rect)
+        guard on else { return p }
+        let side = TomoPaperScenery.artSide
+        let s = max(rect.width, rect.height) / side
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.midX + (x - side / 2) * s, y: rect.midY + (y - side / 2) * s)
+        }
+        let k: CGFloat = 0.5523
+        p.addRect(CGRect(origin: pt(576, 200), size: CGSize(width: 40 * s, height: 90 * s)))
+        p.move(to: pt(576, 216))
+        p.addCurve(to: pt(596, 245.5), control1: pt(576 + 20 * k, 216), control2: pt(596, 245.5 - 29.5 * k))
+        p.addCurve(to: pt(576, 275), control1: pt(596, 245.5 + 29.5 * k), control2: pt(576 + 20 * k, 275))
+        p.closeSubpath()
+        return p
     }
 }
 

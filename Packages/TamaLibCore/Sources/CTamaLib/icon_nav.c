@@ -28,6 +28,8 @@ void icon_nav_start(icon_nav_t *n, uint8_t target, uint8_t count, uint32_t now_u
 	n->until = now_us;
 }
 
+void icon_nav_set_flags(icon_nav_t *n, uint8_t flags) { n->flags = flags; }
+
 void icon_nav_cancel(icon_nav_t *n) { n->phase = NAV_IDLE; n->held = 0; }
 
 bool icon_nav_active(const icon_nav_t *n) { return n->phase != NAV_IDLE; }
@@ -77,7 +79,18 @@ uint8_t icon_nav_tick(icon_nav_t *n, uint32_t now_us, uint16_t lights)
 	case NAV_SELECT:
 		if (n->target == cur) { n->phase = NAV_OPEN; return hold(n, 0x2, now_us, lights); }
 		if (cur < 0) {
-			if (++n->dark >= MAX_DARK) { icon_nav_cancel(n); return 0; }
+			/* After the B retry, one more A: the Digimon drops an A
+			 * that comes within ~0.7 s of leaving its clock. */
+			if (++n->dark >= MAX_DARK + (n->retried ? 1 : 0)) {
+				if ((n->flags & ICON_NAV_B_RETRY) && !n->retried) {
+					/* Digimon clock screen: B leaves it. */
+					n->retried = true;
+					n->dark = 0;
+					return hold(n, 0x2, now_us, lights);
+				}
+				icon_nav_cancel(n);
+				return 0;
+			}
 		} else {
 			n->dark = 0;
 		}
