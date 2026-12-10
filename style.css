@@ -234,3 +234,55 @@ table.results { margin: 0 0 16px; }
 .card.feat .tile { width: 52px; height: 52px; background: var(--brand); border-radius: 15px; padding: 6px; margin-bottom: 14px; }
 @media (max-width: 960px) { .grid.four { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .grid.four { grid-template-columns: 1fr; } }
+
+/* Growth chart */
+.ch-hint { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+.ch-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 10px; }
+.ch-head .ch-adult { margin: 0; }
+.ch-all { font: inherit; font-size: 14px; font-weight: 700; color: #fff; background: var(--brand); border: 0; border-radius: 99px; padding: 7px 16px; cursor: pointer; }
+.ch-tap { cursor: pointer; transition: transform .15s; }
+.ch-tap:hover { transform: translateY(-2px); }
+.ch-tap:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.chart { margin-top: 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 22px; padding: 22px; }
+.ch-row { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; padding: 10px 0; }
+.ch-label h3 { margin: 0; font-size: 22px; }
+.ch-label p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.ch-flow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.ch-node { position: relative; flex: 1 1 0; min-width: 170px; display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px 12px 10px; }
+.ch-node img { width: 58px; height: 58px; object-fit: contain; flex: none; }
+.ch-pic { position: relative; width: 58px; height: 58px; overflow: hidden; flex: none; }
+.ch-pic img { position: absolute; max-width: none; width: calc(58px * 512 / var(--w)); height: auto; left: calc(-58px * var(--x) / var(--w)); top: calc(-58px * var(--y) / var(--w)); }
+.ch-node b { display: block; font-size: 17px; }
+.ch-node small { color: var(--muted); font-size: 13px; }
+.ch-when { position: absolute; top: -11px; left: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 1px 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.ch-arrow { font-size: 24px; font-weight: 800; color: var(--brand); }
+.ch-pill { margin: 6px auto; width: fit-content; background: var(--line); color: var(--text); border-radius: 99px; padding: 6px 16px; font-size: 14px; font-weight: 600; }
+.ch-pill.deep { background: var(--brand-deep); color: #fff; }
+.ch-adult { margin: 18px 0 10px; font-size: 22px; }
+.ch-grid { display: grid; grid-template-columns: 130px repeat(4, 1fr); gap: 8px; }
+.ch-corner { font-size: 11.5px; color: var(--muted); line-height: 1.35; align-self: end; }
+.ch-col { text-align: center; font-weight: 700; font-size: 15px; align-self: end; }
+.ch-tier, .ch-cell { border-radius: 14px; border: 1px solid var(--line); }
+.ch-tier { padding: 10px; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; justify-content: center; }
+.ch-tier b { font-size: 18px; color: var(--text); }
+.ch-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 4px 8px; }
+.ch-cell img { width: 100%; max-width: 92px; aspect-ratio: 1; object-fit: contain; }
+.ch-cell span { font-size: 12.5px; font-weight: 700; }
+.t1 { background: rgba(120, 200, 150, 0.14); }
+.t2 { background: rgba(126, 111, 202, 0.12); }
+.t3 { background: rgba(255, 160, 110, 0.14); }
+.ch-note { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+.ch-defs { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ch-defs h3 { margin: 0 0 4px; font-size: 16px; }
+.ch-defs p { margin: 0; color: var(--muted); font-size: 15px; }
+@media (max-width: 760px) {
+  .chart { padding: 14px; }
+  .ch-row { grid-template-columns: 1fr; gap: 14px; }
+  .ch-flow { flex-direction: column; align-items: stretch; gap: 18px; }
+  .ch-arrow { display: none; }
+  .ch-grid { grid-template-columns: 64px repeat(4, 1fr); gap: 5px; }
+  .ch-corner { font-size: 10px; }
+  .ch-tier { padding: 6px; font-size: 11px; }
+  .ch-tier b { font-size: 14px; }
+  .ch-cell span { font-size: 11px; }
+}
