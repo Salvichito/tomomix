@@ -777,4 +777,5 @@
     <string name="all_devices_app_hint">Se aplican a todos los dispositivos y a la propia app.</string>
     <string name="this_device_only_hint">Estos ajustes son solo para este dispositivo.</string>
     <string name="catch_up_hint_all">Ponerse al día controla cuánto tiempo envejecen los dispositivos a color la próxima vez que se abren o se actualizan en segundo plano.</string>
+    <string name="more_info">Más información</string>
 </resources>

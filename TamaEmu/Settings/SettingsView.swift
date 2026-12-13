@@ -434,11 +434,13 @@ struct SettingsView: View {
                     DownloadsView(device: device, viewModel: vm)
                 }
             }
-        } footer: {
+        } header: {
+            // Tomomix's look switches get their explanation behind ⓘ; a
+            // Tama's Theme needs none (the card says it's this device's).
             if target.isTomomix {
-                Text("Tomomix's sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen. Paper Cut makes the characters look cut out of paper, with soft shadows.")
-            } else {
-                Text("Theme is the backdrop behind \(device.title). Each device keeps its own.")
+                InfoHeader(Text(verbatim: "")) {
+                    Text("Tomomix's sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen. Paper Cut makes the characters look cut out of paper, with soft shadows.")
+                }
             }
         }
     }
@@ -506,9 +508,9 @@ struct SettingsView: View {
             Toggle("No Deaths", isOn: $tomoNoDeaths)
             Toggle("Hints", isOn: $tomoHints)
         } header: {
-            Text("Care")
-        } footer: {
-            Text("Hints show short words on screen: what your tomomix needs, and why it says no. Turn them off for the classic, wordless care. Notifications let your tomomix call you when it needs something. Easy makes it get hungry, unhappy and sick about 1.5 times slower, with more time to answer a call; Hard about 1.3 times faster. With No Deaths, its life never ends: an old tomomix stays old, and leaving it hungry or unhappy too long makes it sick instead.")
+            InfoHeader("Care") {
+                Text("Hints show short words on screen: what your tomomix needs, and why it says no. Turn them off for the classic, wordless care. Notifications let your tomomix call you when it needs something. Easy makes it get hungry, unhappy and sick about 1.5 times slower, with more time to answer a call; Hard about 1.3 times faster. With No Deaths, its life never ends: an old tomomix stays old, and leaving it hungry or unhappy too long makes it sick instead.")
+            }
         }
     }
 
@@ -619,9 +621,9 @@ struct SettingsView: View {
                 Text("Pause").tag(true)
             }
         } header: {
-            Text("Sound & Haptics")
-        } footer: {
-            Text("The slider sets the emulated devices' volume, from silent up to about the level of your device's other sounds; your device's volume buttons go from there. Respect Silent Mode mutes them when your device is silenced. Other Audio chooses whether music and podcasts keep playing alongside or pause while the app is open. These apply to every device.")
+            InfoHeader("Sound & Haptics") {
+                Text("The slider sets the emulated devices' volume, from silent up to about the level of your device's other sounds; your device's volume buttons go from there. Respect Silent Mode mutes them when your device is silenced. Other Audio chooses whether music and podcasts keep playing alongside or pause while the app is open. These apply to every device.")
+            }
         }
     }
 
@@ -651,9 +653,9 @@ struct SettingsView: View {
                 Text("Up to 24 hours").tag(24.0)
             }
         } header: {
-            Text("Gameplay")
-        } footer: {
-            Text("Catch-up sets how much time the color devices age through the next time they're opened or refreshed in the background.")
+            InfoHeader("Gameplay") {
+                Text("Catch-up sets how much time the color devices age through the next time they're opened or refreshed in the background.")
+            }
         }
     }
 
@@ -738,8 +740,6 @@ struct SettingsView: View {
             speedPicker(AppSettings.speedLadder)
         } header: {
             Text("Gameplay")
-        } footer: {
-            Text("Speed applies to \(deviceName) only.")
         }
     }
 
@@ -750,9 +750,9 @@ struct SettingsView: View {
         Section {
             speedPicker(AppSettings.wholeDeviceSpeedLadder)
         } header: {
-            Text("Gameplay")
-        } footer: {
-            Text("For getting through a phase quickly, like the baby stage. On \(deviceName) the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to \(deviceName) only.")
+            InfoHeader("Gameplay") {
+                Text("For getting through a phase quickly, like the baby stage. On \(deviceName) the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to \(deviceName) only.")
+            }
         }
     }
 
@@ -831,11 +831,11 @@ struct SettingsView: View {
                 ))
             }
         } header: {
-            Text("Clock")
-        } footer: {
-            Text(ownClockOffset
-                 ? String(localized: "\(deviceName) keeps its own time, ahead of or behind your phone. 0 h is your phone's real time.")
-                 : String(localized: "\(deviceName) follows the Clock setting for all devices, further down."))
+            InfoHeader("Clock") {
+                Text(ownClockOffset
+                     ? String(localized: "\(deviceName) keeps its own time, ahead of or behind your phone. 0 h is your phone's real time.")
+                     : String(localized: "\(deviceName) follows the Clock setting for all devices, further down."))
+            }
         }
     }
 
@@ -866,9 +866,9 @@ struct SettingsView: View {
                 Button("Set All Device Clocks Now…") { showingSetClocksConfirm = true }
             }
         } header: {
-            Text("Clock")
-        } footer: {
-            Text("Real Time follows your phone. Shifted moves every device the same number of hours ahead or behind, so their days line up with yours. A device can keep its own offset in its Clock setting above. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away.")
+            InfoHeader("Clock") {
+                Text("Real Time follows your phone. Shifted moves every device the same number of hours ahead or behind, so their days line up with yours. A device can keep its own offset in its Clock setting above. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away.")
+            }
         }
     }
 
@@ -985,9 +985,9 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Text("Reminders")
-        } footer: {
-            Text("A plain nudge to open the app if you haven't in a while — it has no idea whether your devices actually need anything, just that time has passed. Applies app-wide, not just to \(deviceName).")
+            InfoHeader("Reminders") {
+                Text("A plain nudge to open the app if you haven't in a while — it has no idea whether your devices actually need anything, just that time has passed. Applies app-wide, not just to \(deviceName).")
+            }
         }
     }
 
@@ -1054,11 +1054,11 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Text("Display")
-        } footer: {
-            Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
-            if target.usesLCDView {
-                Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
+            InfoHeader("Display") {
+                Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
+                if target.usesLCDView {
+                    Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
+                }
             }
         }
     }
@@ -1094,12 +1094,12 @@ struct SettingsView: View {
         } header: {
             // "(beta)" — this is genuinely rough right now (small on-device
             // model, tiny LCD font); players should go in expecting that.
-            Text("Live Translation (beta)")
-        } footer: {
-            if liveTranslationUsesCloud {
-                Text("On-device translation is free, fully offline, and private, but the tiny LCD font pushes its accuracy. Gemini reads the screen instead, for much better results, using the free API key you provide below.")
-            } else {
-                Text("Reads the screen with Apple's on-device model — free, fully offline, and private, but the tiny LCD font pushes its accuracy. Switch to Gemini for much better results, using a free API key from Google.")
+            InfoHeader("Live Translation (beta)") {
+                if liveTranslationUsesCloud {
+                    Text("On-device translation is free, fully offline, and private, but the tiny LCD font pushes its accuracy. Gemini reads the screen instead, for much better results, using the free API key you provide below.")
+                } else {
+                    Text("Reads the screen with Apple's on-device model — free, fully offline, and private, but the tiny LCD font pushes its accuracy. Switch to Gemini for much better results, using a free API key from Google.")
+                }
             }
         }
 
@@ -1297,6 +1297,51 @@ struct FigureListView: View {
         }
         .alert(toast ?? "", isPresented: Binding(get: { toast != nil }, set: { if !$0 { toast = nil } })) {
             Button("OK") { toast = nil }
+        }
+    }
+}
+
+/// A section title with an ⓘ that shows the section's longer explanation
+/// in a small popover (Apple's own pattern in Settings-style lists), so
+/// the list itself stays short. Android: the same ⓘ opens a dialog.
+struct InfoHeader<Info: View>: View {
+    private let title: Text
+    private let info: () -> Info
+    @State private var showing = false
+
+    init(_ title: LocalizedStringKey, @ViewBuilder info: @escaping () -> Info) {
+        self.title = Text(title)
+        self.info = info
+    }
+
+    init(_ title: Text, @ViewBuilder info: @escaping () -> Info) {
+        self.title = title
+        self.info = info
+    }
+
+    var body: some View {
+        HStack(alignment: .center) {
+            title
+            Spacer(minLength: 8)
+            Button {
+                showing = true
+            } label: {
+                Image(systemName: "info.circle")
+                    .imageScale(.large)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("More Info")
+            .popover(isPresented: $showing) {
+                VStack(alignment: .leading, spacing: 8) {
+                    info()
+                }
+                .font(.subheadline)
+                .textCase(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 300, alignment: .leading)
+                .padding()
+                .presentationCompactAdaptation(.popover)
+            }
         }
     }
 }

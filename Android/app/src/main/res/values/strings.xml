@@ -777,4 +777,5 @@
     <string name="all_devices_app_hint">These apply to every device and to the app itself.</string>
     <string name="this_device_only_hint">These settings are for this device only.</string>
     <string name="catch_up_hint_all">Catch-up sets how much time the color devices age through the next time they\'re opened or refreshed in the background.</string>
+    <string name="more_info">More Info</string>
 </resources>

@@ -777,4 +777,5 @@
     <string name="all_devices_app_hint">Valgono per tutti i dispositivi e per l\'app stessa.</string>
     <string name="this_device_only_hint">Queste impostazioni valgono solo per questo dispositivo.</string>
     <string name="catch_up_hint_all">Il recupero regola quanto tempo vivono i dispositivi a colori la prossima volta che vengono aperti o aggiornati in background.</string>
+    <string name="more_info">Altre info</string>
 </resources>

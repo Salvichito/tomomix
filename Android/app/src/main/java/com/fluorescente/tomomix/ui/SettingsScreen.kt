@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lock
@@ -270,7 +271,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // (the game clock; they always stay awake), like iOS.
                 val color = device.family == Family.CTAMA
                 if (tc != null && (color || device.family == Family.T18)) {
-                    group(tr(R.string.gameplay), if (color) null else tr(R.string.speed_applies_to_x_only, device.title)) {
+                    group(tr(R.string.gameplay)) {
                         // One list of the steps, so 1× is always one tap away (iOS: a menu).
                         row {
                             val ladder = Settings.speedLadder
@@ -316,7 +317,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 }
 
                 // Save
-                group(tr(R.string.save), tr(R.string.a_backup_is_kept_automatically_about_onc)) {
+                group(tr(R.string.save), note = tr(R.string.a_backup_is_kept_automatically_about_onc)) {
                     row {
                         Row2(tr(R.string.export_save), null, icon = Icons.Rounded.Upload) {
                             if (tomomix != null) {
@@ -348,7 +349,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             if (Premium.isPremium) {
                 group(null) { row { Row2(tr(R.string.premium_unlocked), null, icon = Icons.Rounded.Star, onClick = null) } }
             } else {
-                group(null, tr(R.string.unlocks_more_than_one_device_ambient_bac)) {
+                group(null, note = tr(R.string.unlocks_more_than_one_device_ambient_bac)) {
                     row { Row2(tr(R.string.unlock_premium), null, icon = Icons.Rounded.Star, onClick = onPremium) }
                     row { Row2(tr(R.string.restore_purchase), null, icon = Icons.Rounded.Restore) { Premium.restore(); onPremium() } }
                 }
@@ -640,26 +641,45 @@ private class RowGroup {
 private val LocalRowShapes = androidx.compose.runtime.compositionLocalOf<ListItemShapes?> { null }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun androidx.compose.foundation.lazy.LazyListScope.group(title: String?, hint: String? = null, build: RowGroup.() -> Unit) {
+/**
+ * One card of rows. [hint] is the longer explanation, kept behind an ⓘ by
+ * the title (a small dialog) so the list stays short (iOS InfoHeader's
+ * popover); [note] is a short line that stays visible under the card.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.group(title: String?, hint: String? = null, note: String? = null, build: RowGroup.() -> Unit) {
     val g = RowGroup().apply(build)
     if (g.rows.isEmpty()) return
     item {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            if (title != null) Section(title)
+            if (title != null || hint != null) Section(title ?: "", hint)
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 g.rows.forEachIndexed { i, r ->
                     androidx.compose.runtime.CompositionLocalProvider(LocalRowShapes provides ListItemDefaults.segmentedShapes(i, g.rows.size)) { r() }
                 }
             }
-            if (hint != null) Hint(hint) else Spacer(Modifier.height(8.dp))
+            if (note != null) Hint(note) else Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
-private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() })
+private fun Section(title: String, info: String? = null) {
+    var showing by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = if (info != null) 0.dp else 16.dp,
+            top = if (info != null) 8.dp else 20.dp, bottom = if (info != null) 0.dp else 8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        if (info != null) IconButton({ showing = true }) {
+            Icon(Icons.Outlined.Info, tr(R.string.more_info), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (showing && info != null) AlertDialog(
+        onDismissRequest = { showing = false },
+        confirmButton = { TextButton({ showing = false }) { Text(tr(R.string.ok)) } },
+        title = if (title.isNotEmpty()) ({ Text(title) }) else null,
+        text = { Text(info) },
+    )
 }
 
 @Composable
