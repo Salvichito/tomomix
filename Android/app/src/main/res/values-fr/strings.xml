@@ -773,4 +773,8 @@
     <string name="an_hour_earlier">Une heure plus tôt</string>
     <string name="an_hour_later">Une heure plus tard</string>
     <string name="clock_x">Horloge (%1$s)</string>
+    <string name="all_devices_app">Tous les appareils et l\'app</string>
+    <string name="all_devices_app_hint">Ils s\'appliquent à tous les appareils et à l\'app elle-même.</string>
+    <string name="this_device_only_hint">Ces réglages concernent uniquement cet appareil.</string>
+    <string name="catch_up_hint_all">Le rattrapage règle combien de temps les appareils couleur vieillissent la prochaine fois qu\'ils sont ouverts ou actualisés en arrière-plan.</string>
 </resources>

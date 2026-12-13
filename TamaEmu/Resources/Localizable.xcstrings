@@ -2730,6 +2730,166 @@
         }
       }
     },
+    "All Devices & App" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Geräte & App"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los dispositivos y la app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les appareils et l'app"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i dispositivi e l'app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全デバイスとアプリ"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos os dispositivos e o app"
+          }
+        }
+      }
+    },
+    "Catch-up sets how much time the color devices age through the next time they're opened or refreshed in the background." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachholen legt fest, wie viel Zeit die Farbgeräte beim nächsten Öffnen oder Aktualisieren im Hintergrund durchleben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ponerse al día controla cuánto tiempo envejecen los dispositivos a color la próxima vez que se abren o se actualizan en segundo plano."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rattrapage règle combien de temps les appareils couleur vieillissent la prochaine fois qu'ils sont ouverts ou actualisés en arrière-plan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il recupero regola quanto tempo vivono i dispositivi a colori la prossima volta che vengono aperti o aggiornati in background."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「留守中の進行」は、カラーのデバイスを次に開いたときやバックグラウンドで更新されたときに、どれだけの時間を進めるかを決めます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A recuperação define quanto tempo os dispositivos coloridos vivem da próxima vez que forem abertos ou atualizados em segundo plano."
+          }
+        }
+      }
+    },
+    "These apply to every device and to the app itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese gelten für jedes Gerät und für die App selbst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se aplican a todos los dispositivos y a la propia app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ils s'appliquent à tous les appareils et à l'app elle-même."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valgono per tutti i dispositivi e per l'app stessa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのデバイスとアプリ全体に適用されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valem para todos os dispositivos e para o próprio app."
+          }
+        }
+      }
+    },
+    "These settings are for this device only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Einstellungen gelten nur für dieses Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos ajustes son solo para este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces réglages concernent uniquement cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queste impostazioni valgono solo per questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この設定はこのデバイスだけに適用されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes ajustes valem só para este dispositivo."
+          }
+        }
+      }
+    },
     "☠︎" : {
 
     },

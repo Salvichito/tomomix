@@ -118,7 +118,8 @@ import java.util.Date
 /**
  * The gear button's screen, for whichever device is on screen. Same
  * sections, order, wording and per-device rules as the iOS SettingsView:
- * Premium, this device's own settings and save, then the app-wide ones.
+ * this device's card, its own settings and save, then "All Devices & App"
+ * (Premium and the settings stored once for the whole app).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -185,23 +186,28 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         },
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 32.dp)) {
-            // Premium
-            if (Premium.isPremium) {
-                group(null) { row { Row2(tr(R.string.premium_unlocked), null, icon = Icons.Rounded.Star, onClick = null) } }
-            } else {
-                group(null, tr(R.string.unlocks_more_than_one_device_ambient_bac)) {
-                    row { Row2(tr(R.string.unlock_premium), null, icon = Icons.Rounded.Star, onClick = onPremium) }
-                    row { Row2(tr(R.string.restore_purchase), null, icon = Icons.Rounded.Restore) { Premium.restore(); onPremium() } }
-                }
-            }
-
             if (device != null) {
                 val c = Gallery.controller(device)
                 val tomomix = c as? TomomixController
                 val tc = c as? TamaController
-                // This device: how it looks, and (Tomomix) the names.
+                // Part 1, this device only (iOS same): a card naming it, then
+                // only the settings stored for this one device, with plain
+                // headers, since the card already says which device.
+                item {
+                    Row(Modifier.padding(horizontal = 32.dp, vertical = 8.dp).semantics(mergeDescendants = true) { heading() },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        DeviceThumbnail(device, 56.dp)
+                        Column(Modifier.padding(start = 16.dp)) {
+                            Text(if (tomomix != null) "Tomomix" else device.title, style = MaterialTheme.typography.titleLarge,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(tr(R.string.this_device_only_hint), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                // How it looks, and (Tomomix) the names.
                 group(
-                    if (tomomix != null) "Tomomix" else device.title,
+                    null,
                     if (tomomix != null) tr(R.string.tomomix_s_sky_always_fills_your_whole_sc)
                     else themeHint(device),
                 ) {
@@ -264,8 +270,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // (the game clock; they always stay awake), like iOS.
                 val color = device.family == Family.CTAMA
                 if (tc != null && (color || device.family == Family.T18)) {
-                    group(tr(R.string.gameplay), if (color) tr(R.string.speed_and_stay_awake_apply_to_x_only_cat, device.title)
-                        else tr(R.string.speed_applies_to_x_only, device.title)) {
+                    group(tr(R.string.gameplay), if (color) null else tr(R.string.speed_applies_to_x_only, device.title)) {
                         // One list of the steps, so 1× is always one tap away (iOS: a menu).
                         row {
                             val ladder = Settings.speedLadder
@@ -274,12 +279,6 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                             }
                         }
                         if (color) row { Toggle(tr(R.string.stay_awake), null, Settings.stayAwake(device)) { Settings.setStayAwake(device, it); tc.applySettings() } }
-                        if (color) row {
-                            Picker(tr(R.string.catch_up_when_away), listOf(tr(R.string.off), tr(R.string.up_to_1_hour), tr(R.string.up_to_6_hours), tr(R.string.up_to_24_hours)),
-                                Settings.catchUpCapOptions.indexOf(Settings.catchUpCapHours)) {
-                                Settings.catchUpCapHours = Settings.catchUpCapOptions[it]
-                            }
-                        }
                     }
                 }
 
@@ -300,7 +299,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // or its own offset (0 = the phone's real time). iOS deviceClockSection.
                 if (tomomix != null || tc?.supportsGlobalClock == true) {
                     val own = GlobalClock.hasOwnOffset(device)
-                    group(tr(R.string.clock_x, device.title), if (own) tr(R.string.x_keeps_its_own_time, device.title) else tr(R.string.x_follows_the_clock_setting_for_all, device.title)) {
+                    group(tr(R.string.clock), if (own) tr(R.string.x_keeps_its_own_time, device.title) else tr(R.string.x_follows_the_clock_setting_for_all, device.title)) {
                         row {
                             Choice(tr(R.string.time), listOf(tr(R.string.same_as_all_devices), tr(R.string.own_offset)), if (own) 1 else 0) {
                                 GlobalClock.setOwnOffset(device, it == 1)
@@ -332,6 +331,26 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     row { Row2(tr(R.string.backups), null, icon = Icons.Rounded.Restore, chevron = true) { dialog = "backups" } }
                     if (tc != null) row { Row2(tr(R.string.restart_soft_reset), null, icon = Icons.Rounded.RestartAlt) { dialog = "restart" } }
                     row { Row2(if (tomomix != null) tr(R.string.delete_tomomix) else tr(R.string.delete_x_3, device.title), null, danger = true, icon = Icons.Rounded.DeleteOutline) { dialog = "remove" } }
+                }
+            }
+
+            // Part 2, "All Devices & App": settings stored once for the whole
+            // app. Its title opens it, over Premium (iOS same).
+            item {
+                Column(Modifier.padding(start = 32.dp, end = 32.dp, top = if (device != null) 28.dp else 8.dp, bottom = 4.dp)) {
+                    Text(tr(R.string.all_devices_app), style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() })
+                    Text(tr(R.string.all_devices_app_hint), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            // Premium
+            if (Premium.isPremium) {
+                group(null) { row { Row2(tr(R.string.premium_unlocked), null, icon = Icons.Rounded.Star, onClick = null) } }
+            } else {
+                group(null, tr(R.string.unlocks_more_than_one_device_ambient_bac)) {
+                    row { Row2(tr(R.string.unlock_premium), null, icon = Icons.Rounded.Star, onClick = onPremium) }
+                    row { Row2(tr(R.string.restore_purchase), null, icon = Icons.Rounded.Restore) { Premium.restore(); onPremium() } }
                 }
             }
 
@@ -391,7 +410,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // Clock, every device (iOS clockSection): Real Time (the phone's) or
             // Shifted, a number of hours ahead or behind. Devices keeping their
             // own offset are listed, so none is hidden.
-            group(tr(R.string.clock_all_devices), tr(R.string.global_clock_hint_v2)) {
+            group(tr(R.string.clock), tr(R.string.global_clock_hint_v2)) {
                 row {
                     Choice(tr(R.string.time), listOf(tr(R.string.real_time), tr(R.string.shifted)), if (GlobalClock.isShifted) 1 else 0) {
                         GlobalClock.isShifted = it == 1; clockChanged = true
@@ -407,6 +426,19 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // set in an earlier visit, can take it from here.
                 if (clockChanged || GlobalClock.isShifted) row {
                     Row2(tr(R.string.set_all_device_clocks_now), null) { dialog = "setClocks" }
+                }
+            }
+
+            // Catch-up: stored once, read by every color device, so it's here,
+            // shown while any color device is owned (iOS catchUpSection).
+            if (owned.any { it.family == Family.CTAMA }) {
+                group(tr(R.string.gameplay), tr(R.string.catch_up_hint_all)) {
+                    row {
+                        Picker(tr(R.string.catch_up_when_away), listOf(tr(R.string.off), tr(R.string.up_to_1_hour), tr(R.string.up_to_6_hours), tr(R.string.up_to_24_hours)),
+                            Settings.catchUpCapOptions.indexOf(Settings.catchUpCapHours)) {
+                            Settings.catchUpCapHours = Settings.catchUpCapOptions[it]
+                        }
+                    }
                 }
             }
 

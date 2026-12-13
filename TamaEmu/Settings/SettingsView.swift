@@ -158,6 +158,8 @@ struct SettingsView: View {
     private let canVibrate = CHHapticEngine.capabilitiesForHardware().supportsHaptics
     /// This Tama's own name, as typed; blank means its model's name.
     @State private var tamaName = ""
+    /// This device's latest screen, for the card at the top.
+    @State private var deviceFrame: UIImage?
 
     @State private var showingSaveImporter = false
     @State private var showingSaveExporter = false
@@ -213,8 +215,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                premiumSection
-                // This Tama
+                // Part 1, this device only: a card naming it, then only
+                // settings stored for this one device (plain headers, the
+                // card already says which device they're for).
+                deviceHeaderSection
                 deviceSection
                 if let tomomix { tomomixCareSection(tomomix) }
                 if let colorViewModel { gameplaySection(colorViewModel) }
@@ -222,10 +226,13 @@ struct SettingsView: View {
                 if target.hasWholeDeviceSpeed { wholeDeviceSpeedSection }
                 if supportsGlobalClock { deviceClockSection }
                 saveSection
-                // Every Tama
+                // Part 2, "All Devices & App": settings stored once for
+                // the whole app (Premium carries the part's title).
+                premiumSection
                 soundSection
                 displaySection
                 clockSection
+                if ownsColorDevice { catchUpSection }
                 if !controllerMapping.controllers.isEmpty { controllerSection }
                 remindersSection
                 if #available(iOS 27.0, *), target.isColor {
@@ -427,8 +434,6 @@ struct SettingsView: View {
                     DownloadsView(device: device, viewModel: vm)
                 }
             }
-        } header: {
-            Text(deviceName)
         } footer: {
             if target.isTomomix {
                 Text("Tomomix's sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen. Paper Cut makes the characters look cut out of paper, with soft shadows.")
@@ -575,6 +580,8 @@ struct SettingsView: View {
                     Task { await purchases.restore() }
                 }
             }
+        } header: {
+            allDevicesHeader
         } footer: {
             if !purchases.isPremium {
                 Text("Unlocks more than one device, Ambient Background, extra app icons, Live Translation, Fast-Forward, photo/video capture, and the points hacks. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
@@ -627,6 +634,16 @@ struct SettingsView: View {
                 get: { stayAwake },
                 set: { stayAwake = $0; viewModel.refreshSettings() }
             ))
+        } header: {
+            Text("Gameplay")
+        }
+    }
+
+    /// Catch-up is stored once for the app and read by every color
+    /// device, so it sits in the All Devices & App part, shown while
+    /// any color device is owned.
+    private var catchUpSection: some View {
+        Section {
             Picker("Catch-up when away", selection: $catchUpCapHours) {
                 Text("Off").tag(0.0)
                 Text("Up to 1 hour").tag(1.0)
@@ -636,8 +653,81 @@ struct SettingsView: View {
         } header: {
             Text("Gameplay")
         } footer: {
-            Text("Speed and stay-awake apply to \(deviceName) only. Catch-up controls how much time it ages through the next time it's opened or refreshed in the background.")
+            Text("Catch-up sets how much time the color devices age through the next time they're opened or refreshed in the background.")
         }
+    }
+
+    private var ownsColorDevice: Bool {
+        target.isColor || ActiveDeviceLookup.allImported().contains { $0.family == .ctama }
+    }
+
+    // MARK: - Part headers
+
+    /// The top card: this device's picture and name, so every section
+    /// under it, down to Save, reads as this device's own.
+    private var deviceHeaderSection: some View {
+        Section {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(uiColor: .tertiarySystemFill))
+                    if let deviceFrame {
+                        Image(uiImage: deviceFrame)
+                            .resizable()
+                            .interpolation(.none)
+                            .scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .padding(5)
+                    } else {
+                        Image(systemName: target.isTomomix ? "sparkles" : "gamecontroller")
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 56, height: 56)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(headerName)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text("These settings are for this device only.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        }
+        .task {
+            let d = device
+            deviceFrame = await Task.detached(priority: .userInitiated) {
+                WidgetSharedState.latestFramePath(for: d).flatMap { UIImage(contentsOfFile: $0.path) }
+            }.value
+        }
+    }
+
+    /// The name as it's being typed, so the card follows the Name field.
+    private var headerName: String {
+        if target.isTomomix { return DeviceCatalog.tomomix.title }
+        let typed = tamaName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? device.defaultTitle : typed
+    }
+
+    /// Opens part 2, over the Premium section.
+    private var allDevicesHeader: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("All Devices & App")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+            Text("These apply to every device and to the app itself.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .textCase(nil)
+        .padding(.top, 24)
+        .padding(.bottom, 4)
     }
 
     /// Meets/On: the same Speed as the color devices (the game clock
@@ -741,7 +831,7 @@ struct SettingsView: View {
                 ))
             }
         } header: {
-            Text("Clock (\(deviceName))")
+            Text("Clock")
         } footer: {
             Text(ownClockOffset
                  ? String(localized: "\(deviceName) keeps its own time, ahead of or behind your phone. 0 h is your phone's real time.")
@@ -776,7 +866,7 @@ struct SettingsView: View {
                 Button("Set All Device Clocks Now…") { showingSetClocksConfirm = true }
             }
         } header: {
-            Text("Clock (All Devices)")
+            Text("Clock")
         } footer: {
             Text("Real Time follows your phone. Shifted moves every device the same number of hours ahead or behind, so their days line up with yours. A device can keep its own offset in its Clock setting above. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away.")
         }

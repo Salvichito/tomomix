@@ -773,4 +773,8 @@
     <string name="an_hour_earlier">Eine Stunde früher</string>
     <string name="an_hour_later">Eine Stunde später</string>
     <string name="clock_x">Uhr (%1$s)</string>
+    <string name="all_devices_app">Alle Geräte &amp; App</string>
+    <string name="all_devices_app_hint">Diese gelten für jedes Gerät und für die App selbst.</string>
+    <string name="this_device_only_hint">Diese Einstellungen gelten nur für dieses Gerät.</string>
+    <string name="catch_up_hint_all">Nachholen legt fest, wie viel Zeit die Farbgeräte beim nächsten Öffnen oder Aktualisieren im Hintergrund durchleben.</string>
 </resources>

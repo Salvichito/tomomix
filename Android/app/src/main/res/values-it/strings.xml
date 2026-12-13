@@ -773,4 +773,8 @@
     <string name="an_hour_earlier">Un’ora prima</string>
     <string name="an_hour_later">Un’ora dopo</string>
     <string name="clock_x">Orologio (%1$s)</string>
+    <string name="all_devices_app">Tutti i dispositivi e l\'app</string>
+    <string name="all_devices_app_hint">Valgono per tutti i dispositivi e per l\'app stessa.</string>
+    <string name="this_device_only_hint">Queste impostazioni valgono solo per questo dispositivo.</string>
+    <string name="catch_up_hint_all">Il recupero regola quanto tempo vivono i dispositivi a colori la prossima volta che vengono aperti o aggiornati in background.</string>
 </resources>

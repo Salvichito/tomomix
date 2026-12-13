@@ -773,4 +773,8 @@
     <string name="an_hour_earlier">Una hora antes</string>
     <string name="an_hour_later">Una hora después</string>
     <string name="clock_x">Reloj (%1$s)</string>
+    <string name="all_devices_app">Todos los dispositivos y la app</string>
+    <string name="all_devices_app_hint">Se aplican a todos los dispositivos y a la propia app.</string>
+    <string name="this_device_only_hint">Estos ajustes son solo para este dispositivo.</string>
+    <string name="catch_up_hint_all">Ponerse al día controla cuánto tiempo envejecen los dispositivos a color la próxima vez que se abren o se actualizan en segundo plano.</string>
 </resources>

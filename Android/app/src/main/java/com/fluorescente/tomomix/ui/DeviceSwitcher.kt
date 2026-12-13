@@ -202,3 +202,37 @@ private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boole
         )
     }
 }
+
+/**
+ * One device's latest screen in a small rounded tile (Settings' top card;
+ * iOS SettingsView.deviceHeaderSection). Same drawing as the switcher's
+ * cards, without the pause badge.
+ */
+@Composable
+fun DeviceThumbnail(device: TamaDevice, size: Dp) {
+    var frame by remember(device.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(device.id) {
+        frame = withContext(Dispatchers.IO) {
+            val f = Paths.frame(device.id)
+            if (!f.exists()) null else BitmapFactory.decodeFile(f.path)?.asImageBitmap()
+        }
+    }
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.size(size).clearAndSetSemantics {}) {
+        Box(contentAlignment = Alignment.Center) {
+            val f = frame
+            if (f != null && device.family in DOT_FAMILIES) {
+                val screen = remember(f) { ScreenFrame(f.asAndroidBitmap(), IntArray(0), 0, true, 0, 0) }
+                BoxWithConstraints(Modifier.fillMaxSize().padding(5.dp).clip(RoundedCornerShape(6.dp))) {
+                    TamaScreen(device, screen, minOf(maxWidth, maxHeight), sharp = true)
+                }
+            } else if (f != null) {
+                Image(f, null, Modifier.fillMaxSize().padding(5.dp).clip(RoundedCornerShape(6.dp)),
+                    filterQuality = FilterQuality.None)
+            } else {
+                Icon(if (device.family == Family.TOMOMIX) Icons.Rounded.AutoAwesome else Icons.Rounded.VideogameAsset, null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
