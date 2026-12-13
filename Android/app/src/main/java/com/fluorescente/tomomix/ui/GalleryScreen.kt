@@ -243,13 +243,7 @@ fun GalleryScreen(
                     }
                     PageDotsRow(owned.size, pager.currentPage) { switcher = true }
                     OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
-                        onPicture = {
-                            scope.launch {
-                                val ok = Media.savePicture(ctx, current, controller)
-                                snackbar.showSnackbar(if (ok) tr(R.string.picture_saved_to_photos) else tr(R.string.couldn_t_save_the_picture))
-                            }
-                        },
-                        onRecord = { onRecord(controller) }, onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
+                        onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
                         onMarriage = { marriageFor = controller as? TamaController }, onPremium = onPremium)
                 }
             },
@@ -258,7 +252,14 @@ fun GalleryScreen(
                 beyondViewportPageCount = 0, key = { owned[it].id }) { i ->
                 val d = owned[i]
                 key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
-                    sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size), fold = fold) }
+                    sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size), fold = fold,
+                    onPicture = { pc ->
+                        scope.launch {
+                            val ok = Media.savePicture(ctx, d, pc)
+                            snackbar.showSnackbar(if (ok) tr(R.string.picture_saved_to_photos) else tr(R.string.couldn_t_save_the_picture))
+                        }
+                    },
+                    onRecord = onRecord) }
             }
         }
     }
@@ -273,13 +274,13 @@ private fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
 /**
  * ⋯, the same rule as iOS for every model: what you reach for while playing
  * first, then moving between devices. Everything else is in Settings.
- * Android adaptation: picture and video live here too (iOS has them in a
- * bottom toolbar this screen doesn't have).
+ * Picture, video and translation are not here: they're buttons on the page
+ * itself ([CaptureBar]), like iOS's bottom toolbar.
  */
 @Composable
 private fun OverflowMenu(
     device: TamaDevice, c: PageController, paused: Boolean, linkPeer: String?, onImport: () -> Unit, onAddTomomix: () -> Unit,
-    onLink: () -> Unit, onPicture: () -> Unit, onRecord: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
+    onLink: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
     onMarriage: () -> Unit, onPremium: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -297,18 +298,6 @@ private fun OverflowMenu(
                 leadingIcon = { Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null) },
                 onClick = { open = false; c.togglePause() },
             )
-            // Live Translation (Premium; iOS's own toolbar button): one tap reads
-            // what's on screen now, once. The engine and key are in Settings.
-            if (tc != null && LiveTranslation.supports(device)) {
-                val busy by LiveTranslation.busy.collectAsState()
-                DropdownMenuItem(
-                    text = { Text(tr(R.string.translate_screen)) },
-                    leadingIcon = { Icon(Icons.Rounded.Translate, null) },
-                    trailingIcon = if (premium) null else { { Icon(Icons.Rounded.Lock, "Premium") } },
-                    enabled = busy == null,
-                    onClick = { open = false; if (Premium.isPremium) LiveTranslation.translateNow(device, tc) else onPremium() },
-                )
-            }
             if (tomomix != null) DropdownMenuItem(
                 text = { Text(tr(R.string.send_a_new_shooting_star_2)) }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
                 onClick = {
@@ -346,20 +335,6 @@ private fun OverflowMenu(
                 text = { Text(tr(R.string.game_menu)) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) },
                 enabled = !paused,
                 onClick = { open = false; tc.tapKey(3) },
-            )
-            // Picture and video: Premium on every model except Tomomix.
-            val captureFree = premium || tomomix != null
-            DropdownMenuItem(
-                text = { Text(tr(R.string.take_a_picture)) },
-                leadingIcon = { Icon(Icons.Rounded.CameraAlt, null) },
-                trailingIcon = if (captureFree) null else { { Icon(Icons.Rounded.Lock, "Premium") } },
-                onClick = { open = false; if (Premium.isPremium || tomomix != null) onPicture() else onPremium() },
-            )
-            DropdownMenuItem(
-                text = { Text(tr(R.string.record_a_video)) },
-                leadingIcon = { Icon(Icons.Rounded.Videocam, null) },
-                trailingIcon = if (captureFree) null else { { Icon(Icons.Rounded.Lock, "Premium") } },
-                onClick = { open = false; if (Premium.isPremium || tomomix != null) onRecord() else onPremium() },
             )
             HorizontalDivider()
             DropdownMenuItem(text = { Text(tr(R.string.add_a_device)) }, leadingIcon = { Icon(Icons.Rounded.Add, null) },
@@ -439,6 +414,7 @@ private fun canSyncClock(d: TamaDevice) = when (d.family) {
 private fun Page(
     device: TamaDevice, c: PageController, isCurrent: Boolean, onPremium: () -> Unit,
     sideBySide: Boolean = false, dotsWidth: Dp = 0.dp, fold: android.graphics.Rect? = null,
+    onPicture: (PageController) -> Unit = {}, onRecord: (PageController) -> Unit = {},
 ) {
     val state by c.state.collectAsState()
     // Angel, Morino, Umino: tapping around the screen, or shaking the
@@ -496,6 +472,8 @@ private fun Page(
         val margin = 16.dp
         // The floating Settings / ⋯ buttons' band, side by side.
         val topBarBand = 60.dp
+        // Stacked: the picture / video / translate bar's band at the bottom.
+        val captureBand = 64.dp
         // Half open: the screen in the half before the fold, the logo,
         // name and buttons in the half after it (clear of the floating top
         // bar, side by side).
@@ -525,7 +503,7 @@ private fun Page(
                 }
                 s
             } else {
-                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - rim - 256.dp + (if (small) 10.dp else 0.dp)))
+                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - rim - 256.dp - captureBand + (if (small) 10.dp else 0.dp)))
             }
         }
         val regularSide = if (half != null) min(ScreenSize.side, min(half.firstWidth - margin * 2 - rim, half.firstHeight - margin * 2 - rim))
@@ -541,7 +519,7 @@ private fun Page(
         val side = (if (half != null) regularSide else if (mini) fit(true, mini = true) else if (compact) fit(true) else regularSide).coerceAtLeast(120.dp)
         // Side by side in a short window the logo gives its room to the
         // name and buttons (and stays clear of the floating top bar).
-        val showLogo = if (half != null) half.secondHeight >= 300.dp else !landscape || maxHeight >= 308.dp
+        val showLogo = if (half != null) half.secondHeight >= 356.dp else !landscape || maxHeight >= 364.dp
         // Stacked: one gap between logo, screen, name and buttons, growing a
         // little on taller screens (16 dp up to ~640 dp, +6 per 100, at most
         // 28), with the group centered in the page (iOS PlayPageStack).
@@ -587,6 +565,8 @@ private fun Page(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (showLogo) ShellLogo(buttonSize.width(), Modifier.padding(bottom = if (compact) 8.dp else 16.dp).then(shakeMod))
                 controls()
+                Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
+                CaptureBar(device, c, onPicture, onRecord, onPremium)
             }
         }
         val tapLayer = if (sensor) Modifier.pointerInput(live) { detectTapGestures { tapShell() } } else Modifier
@@ -607,7 +587,8 @@ private fun Page(
         // huge font size) still can't fit it all, the page scrolls instead
         // of clipping the buttons.
         Column(
-            Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight)
+            Modifier.fillMaxWidth().padding(bottom = if (landscape) 0.dp else captureBand)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight - if (landscape) 0.dp else captureBand)
                 // The scroll container covers the page, so the shell's tap
                 // sensor listens here (taps on the screen and buttons are
                 // theirs and never reach it).
@@ -628,7 +609,49 @@ private fun Page(
                 controls()
             }
         }
+        // Stacked: picture, video and translate along the bottom, like
+        // iOS's bottom toolbar (side by side they're under the buttons).
+        if (half == null && !landscape) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
+            CaptureBar(device, c, onPicture, onRecord, onPremium)
+        }
     }
+    }
+}
+
+/**
+ * Picture and video (one pill, Premium on every model except Tomomix) and,
+ * on the models that have it, one-tap Live Translation (Premium) in its own
+ * circle: iOS's bottom toolbar, kept out of ⋯ so players find them.
+ */
+@Composable
+private fun CaptureBar(
+    device: TamaDevice, c: PageController, onPicture: (PageController) -> Unit, onRecord: (PageController) -> Unit,
+    onPremium: () -> Unit,
+) {
+    val free = c is TomomixController
+    val tc = c as? TamaController
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        androidx.compose.material3.Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+            contentColor = MaterialTheme.colorScheme.onSurface) {
+            Row(Modifier.padding(horizontal = 4.dp)) {
+                androidx.compose.material3.IconButton({ if (free || Premium.isPremium) onPicture(c) else onPremium() }) {
+                    Icon(Icons.Rounded.CameraAlt, tr(R.string.take_a_picture))
+                }
+                androidx.compose.material3.IconButton({ if (free || Premium.isPremium) onRecord(c) else onPremium() }) {
+                    Icon(Icons.Rounded.Videocam, tr(R.string.record_a_video))
+                }
+            }
+        }
+        if (tc != null && LiveTranslation.supports(device)) {
+            val busy by LiveTranslation.busy.collectAsState()
+            FilledTonalIconButton(
+                onClick = { if (Premium.isPremium) LiveTranslation.translateNow(device, tc) else onPremium() },
+                enabled = busy == null, colors = glassIconColors(),
+            ) {
+                if (busy != null) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.Translate, tr(R.string.translate_screen))
+            }
+        }
     }
 }
 
