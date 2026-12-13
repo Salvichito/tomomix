@@ -214,7 +214,7 @@ struct TomoBrain: Codable, Sendable {
 
     /// Plays every whole minute up to `target`. Returns what happened.
     @discardableResult
-    mutating func advance(to target: Date, calendar: Calendar = .current) -> [Event] {
+    mutating func advance(to target: Date, calendar: Calendar = GlobalClock.tomomixCalendar) -> [Event] {
         var events: [Event] = []
         if phase == .star {
             guard target >= bornAt else { return events }
@@ -249,7 +249,7 @@ struct TomoBrain: Codable, Sendable {
         }
     }
 
-    func isSleepTime(_ date: Date, calendar: Calendar = .current) -> Bool {
+    func isSleepTime(_ date: Date, calendar: Calendar = GlobalClock.tomomixCalendar) -> Bool {
         let p = character.params
         guard let wake = p.wake, let sleep = p.sleep else { return false }
         let hour = calendar.component(.hour, from: date)

@@ -251,6 +251,20 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         pauseEngine(action)
     }
 
+    /// ⋯ "Sync Clock to Now" (and Settings' Global Clock): jumps the
+    /// clock straight to this Tama's time (Global Clock's), nothing aging
+    /// in between. Does nothing without a running engine (paused); a
+    /// Global Clock sync then waits for the next start.
+    func syncClockToNow() {
+        guard engine != nil else { return }
+        let time = GlobalClock.now(for: selectedDevice)
+        GlobalClock.markSynced(selectedDevice)
+        restartTamaClock { engine in
+            let now = Calendar.current.dateComponents([.hour, .minute, .second], from: time)
+            _ = engine.setClock(hour: now.hour ?? 0, minute: now.minute ?? 0, second: now.second ?? 0)
+        }
+    }
+
     /// Runs `action` on the stopped engine now, or, while paused (no
     /// engine), right before the next one starts (Set Points, Your Name).
     func applyToEngine(_ action: @escaping (EmulatorEngine) -> Void) {
@@ -603,10 +617,15 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
                     releaseGate()
                     return
                 }
-                if syncClockToNow {
+                // Sync Clock to Now, or a Global Clock sync this Tama still
+                // owes (taken only for a live start, not a paused one).
+                let clockTime = isPausedNow && !syncClockToNow
+                    ? nil
+                    : GlobalClock.clockTime(for: device, syncingNow: syncClockToNow)
+                if let clockTime {
                     // The engine's thread hasn't started yet, so writing the
                     // clock registers directly is safe here.
-                    let now = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
+                    let now = Calendar.current.dateComponents([.hour, .minute, .second], from: clockTime)
                     newEngine.setClock(hour: now.hour ?? 0, minute: now.minute ?? 0, second: now.second ?? 0)
                 }
                 let image = LCDImageBuilder.makeImage(

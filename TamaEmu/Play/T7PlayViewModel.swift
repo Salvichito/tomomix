@@ -475,7 +475,7 @@ final class T7PlayViewModel: SaveBackupHost {
                 })
                 guard newEngine.start(
                     romData: romData, eepromData: eepromToLoad, stateData: stateToLoad,
-                    figure: figureData, setClockTo: syncClock ? Date() : nil
+                    figure: figureData, setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)
                 ) else {
                     releaseGate()
                     self.errorMessage = "Couldn't start this device's emulator core."

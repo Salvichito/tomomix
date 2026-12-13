@@ -361,15 +361,6 @@ struct TamaGalleryView: View {
         }
     }
 
-    /// Moved here from SettingsView — jumps straight to the current time,
-    /// unlike normal catch-up which ages through every second in between.
-    private func syncClockToNow(for viewModel: PlayViewModel) {
-        viewModel.restartTamaClock { engine in
-            let now = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
-            _ = engine.setClock(hour: now.hour ?? 0, minute: now.minute ?? 0, second: now.second ?? 0)
-        }
-    }
-
     // MARK: - Top bar: gear + ⋯ (same on every page)
     //
     // The rule for every model, present and future: ⋯ holds what you
@@ -750,7 +741,7 @@ struct TamaGalleryView: View {
                 ) {
                     Button("Set clock", role: .destructive) {
                         if let viewModel = selectedViewModel {
-                            syncClockToNow(for: viewModel)
+                            viewModel.syncClockToNow()
                         } else if let viewModel = selectedV1ViewModel {
                             viewModel.syncClockToNow()
                         } else if let device = selectedDevice, device.family == .t7 {
@@ -763,7 +754,11 @@ struct TamaGalleryView: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("This jumps straight to the current time, unlike normal catch-up which ages through every second in between.")
+                    if let device = selectedDevice, GlobalClock.offset(for: device) != 0 {
+                        Text("This jumps straight to the Global Clock time (\(GlobalClock.describe(minutes: Int(GlobalClock.offset(for: device) / 60)))), unlike normal catch-up which ages through every second in between.")
+                    } else {
+                        Text("This jumps straight to the current time, unlike normal catch-up which ages through every second in between.")
+                    }
                 }
                 .alert("Get Gotchi Points", isPresented: $showingSetPointsPrompt) {
                     TextField("e.g. 5000", text: $pointsInputText)

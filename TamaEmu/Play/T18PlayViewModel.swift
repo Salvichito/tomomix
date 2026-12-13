@@ -424,7 +424,9 @@ final class T18PlayViewModel: SaveBackupHost {
                 }
                 guard newEngine.start(
                     romData: romData, flashData: flashToLoad, stateData: stateToLoad,
-                    setClockTo: syncClock ? Date() : nil
+                    // A cold boot starts at Global Clock's time too.
+                    setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)
+                        ?? (stateToLoad == nil ? GlobalClock.now(for: device) : nil)
                 ) else {
                     releaseGate()
                     self.errorMessage = "Couldn't start this device's emulator core."

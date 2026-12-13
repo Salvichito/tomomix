@@ -1251,7 +1251,7 @@ struct TomoRoom: View {
 
     static func timeOfDay(_ date: Date, lightsOn: Bool) -> TimeOfDay {
         guard lightsOn else { return .night }
-        switch Calendar.current.component(.hour, from: date) {
+        switch GlobalClock.tomomixCalendar.component(.hour, from: date) {
         case 6..<10: return .morning
         case 10..<17: return .day
         case 17..<20: return .evening

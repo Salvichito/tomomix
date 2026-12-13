@@ -1276,7 +1276,9 @@ final class TomomixViewModel {
         guard hints else { return "Shh… sleeping" }
         if brain.napLeft != nil { return "\(who) is napping… back soon" }
         guard let wake = brain.character.params.wake,
-              let date = Calendar.current.date(bySettingHour: wake, minute: 0, second: 0, of: Date()) else {
+              // Its wake hour by its own (possibly shifted) clock, shown
+              // as the phone's time.
+              let date = GlobalClock.tomomixCalendar.date(bySettingHour: wake, minute: 0, second: 0, of: Date()) else {
             return "\(who) is sleeping"
         }
         return "\(who) is sleeping until \(date.formatted(date: .omitted, time: .shortened))"

@@ -134,6 +134,13 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.reminderNotificationsEnabled) private var reminderNotificationsEnabled = false
     @AppStorage(AppSettings.Keys.reminderIntervalHours) private var reminderIntervalHours = 8.0
     @AppStorage(AppSettings.Keys.liveTranslationUsesCloud) private var liveTranslationUsesCloud = false
+    @AppStorage(GlobalClock.Keys.shifted) private var clockShifted = false
+    @AppStorage(GlobalClock.Keys.offsetMinutes) private var clockOffsetMinutes = 0
+    @AppStorage private var usesRealTime: Bool
+    /// Global Clock changed while Settings is open: offer to set every
+    /// device's clock to the new time.
+    @State private var clockChanged = false
+    @State private var showingSetClocksConfirm = false
     // Tomomix only.
     @AppStorage(TomoRetroScreen.settingKey) private var tomoRetro = false
     @AppStorage(TomoPaperCut.settingKey) private var tomoPaper = true
@@ -185,6 +192,7 @@ struct SettingsView: View {
         _speedMultiplier = AppStorage(wrappedValue: 1, AppSettings.Keys.speedMultiplier(for: device))
         _stayAwake = AppStorage(wrappedValue: true, AppSettings.Keys.stayAwake(for: device))
         _themeRaw = AppStorage(AppSettings.Keys.theme(for: device))
+        _usesRealTime = AppStorage(wrappedValue: false, GlobalClock.Keys.usesRealTime(for: device))
     }
 
     private var colorViewModel: PlayViewModel? {
@@ -214,6 +222,7 @@ struct SettingsView: View {
                 // Every Tama
                 soundSection
                 displaySection
+                clockSection
                 if !controllerMapping.controllers.isEmpty { controllerSection }
                 remindersSection
                 if #available(iOS 27.0, *), target.isColor {
@@ -284,6 +293,16 @@ struct SettingsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(target.restartMessage)
+            }
+            .confirmationDialog(
+                "Set every device's clock to the new time?",
+                isPresented: $showingSetClocksConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Set Clocks") { setAllDeviceClocks() }
+                Button("Not Now", role: .cancel) {}
+            } message: {
+                Text("Each clock jumps straight to the new time, as when you set the time on the real toy. The device on screen changes now, the others the next time you open them. Devices set to Use Real Time keep your phone's time.")
             }
             .alert("Your Name", isPresented: $showingOwnerNamePrompt) {
                 TextField("Name", text: $ownerNameDraft)
@@ -680,6 +699,105 @@ struct SettingsView: View {
         case .v3(let vm): vm.applySpeed()
         case .j2me(let vm): vm.applySpeed()
         default: break
+        }
+    }
+
+    // MARK: - Global Clock
+
+    /// One time for every device: Automatic (the phone's) or Custom, a
+    /// set amount ahead of or behind it. See GlobalClock.
+    private var clockSection: some View {
+        Section {
+            segmentedRow("Global Clock", selection: Binding(
+                get: { clockShifted },
+                set: { clockShifted = $0; clockChanged = true }
+            )) {
+                Text("Automatic").tag(false)
+                Text("Custom").tag(true)
+            }
+            if clockShifted {
+                // Redrawn each minute so the time shown keeps moving.
+                TimelineView(.everyMinute) { _ in
+                    DatePicker("Device Time", selection: Binding(
+                        get: { Date().addingTimeInterval(TimeInterval(GlobalClock.normalized(clockOffsetMinutes) * 60)) },
+                        set: { setDeviceTime($0) }
+                    ), displayedComponents: .hourAndMinute)
+                }
+                LabeledContent("Difference", value: GlobalClock.describe(minutes: GlobalClock.normalized(clockOffsetMinutes)))
+                if supportsGlobalClock {
+                    Toggle("Use Real Time", isOn: Binding(
+                        get: { usesRealTime },
+                        set: { setUsesRealTime($0) }
+                    ))
+                }
+            }
+            // Also any time Custom is on: devices added since, or a
+            // shift set in an earlier visit, can take it from here.
+            if clockChanged || clockShifted {
+                Button("Set All Device Clocks Now…") { showingSetClocksConfirm = true }
+            }
+        } header: {
+            Text("Clock")
+        } footer: {
+            Text(clockFooter)
+        }
+    }
+
+    private var clockFooter: String {
+        var text = "Automatic follows your phone's time. Custom gives every device the same time, ahead of or behind your phone, so their days line up with yours. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away."
+        if clockShifted && supportsGlobalClock {
+            text += " Use Real Time keeps \(deviceName) on your phone's time."
+        }
+        return text
+    }
+
+    /// Every model whose clock the app can set, and Tomomix. Not the
+    /// Digimon (the core can't set its clock) or the phone games (they
+    /// read the phone's time all along).
+    private var supportsGlobalClock: Bool {
+        switch target {
+        case .j2me: false
+        case .firstGen(let vm): vm.canSyncClock
+        case .color, .t7, .t18, .v3, .tomomix: true
+        }
+    }
+
+    /// The time picked becomes the shift from the phone's time, to the
+    /// minute (the seconds stay the phone's).
+    private func setDeviceTime(_ picked: Date) {
+        let calendar = Calendar.current
+        let p = calendar.dateComponents([.hour, .minute], from: picked)
+        let n = calendar.dateComponents([.hour, .minute], from: Date())
+        let pickedMinutes = (p.hour ?? 0) * 60 + (p.minute ?? 0)
+        let nowMinutes = (n.hour ?? 0) * 60 + (n.minute ?? 0)
+        let offset = GlobalClock.normalized(pickedMinutes - nowMinutes)
+        guard offset != GlobalClock.normalized(clockOffsetMinutes) else { return }
+        clockOffsetMinutes = offset
+        clockChanged = true
+    }
+
+    private func setUsesRealTime(_ value: Bool) {
+        usesRealTime = value
+        GlobalClock.requestSync(for: device)
+        syncThisDeviceClock()
+    }
+
+    private func setAllDeviceClocks() {
+        GlobalClock.requestSyncForAll()
+        syncThisDeviceClock()
+        clockChanged = false
+    }
+
+    /// The device on screen takes its new time now (a paused one when it
+    /// next starts; Tomomix needs nothing).
+    private func syncThisDeviceClock() {
+        switch target {
+        case .color(let vm): vm.syncClockToNow()
+        case .firstGen(let vm): if vm.canSyncClock { vm.syncClockToNow() }
+        case .t7(let vm): vm.syncClockToNow()
+        case .t18(let vm): vm.syncClockToNow()
+        case .v3(let vm): vm.syncClockToNow()
+        case .j2me, .tomomix: break
         }
     }
 
