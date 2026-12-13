@@ -202,9 +202,11 @@ final class V3EmulatorEngine {
         self.onClockSetByApp = onClockSetByApp
     }
 
-    /// Stepping thread only: set the clock to the real time as soon as the
-    /// game starts it (once, then cleared).
+    /// Stepping thread only: set the clock to the real time (moved by
+    /// `clockShift`) as soon as the game starts it (once, then cleared).
     private var setClockWhenItStarts = false
+    /// Global Clock's shift for this Tama, for `setClockWhenItStarts`.
+    private var clockShift: TimeInterval = 0
 
     /// romData: the user's 512 KB dump. eepromData: the game's own save;
     /// stateData: the session. With a session, play resumes mid-moment;
@@ -222,7 +224,8 @@ final class V3EmulatorEngine {
         eepromData: Data?,
         stateData: Data?,
         setClockTo clockTime: Date? = nil,
-        setClockWhenItStarts: Bool = false
+        setClockWhenItStarts: Bool = false,
+        clockShift: TimeInterval = 0
     ) -> Bool {
         guard thread == nil else { return true }
         // Some screens only look at the buttons every so often. Measured
@@ -236,6 +239,7 @@ final class V3EmulatorEngine {
         // Only a clock that stands now: one already running is the
         // player's (some keep a Tama on a deliberate offset).
         self.setClockWhenItStarts = setClockWhenItStarts && !ios_v3_clock_running()
+        self.clockShift = clockShift
 
         // Sound only for live play: catch-up runs without it, faster.
         ios_v3_sound_live(true, UInt32(audioOutput.outputFormat.sampleRate.rounded()))
@@ -435,7 +439,7 @@ final class V3EmulatorEngine {
                     var now5: [Int32] = [-1, -1, -1, -1, -1]
                     now5.withUnsafeMutableBufferPointer { ios_v3_get_time($0.baseAddress) }
                     let second = now5[0] >= 0 ? Int(now5[4]) : nil
-                    if let second, let last = lastClockSecond, second != last, Self.setClock(Date()) {
+                    if let second, let last = lastClockSecond, second != last, Self.setClock(Date().addingTimeInterval(clockShift)) {
                         setClockWhenItStarts = false
                         onClockSetByApp?()
                     }

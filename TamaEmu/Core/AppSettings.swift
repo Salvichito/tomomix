@@ -245,6 +245,148 @@ enum AppSettings {
     }
 }
 
+/// Global Clock: one time for every device, Tomomix included. Automatic
+/// (the default) is the phone's own time; Shifted runs every device's
+/// clock that many minutes ahead of or behind it, for people whose day
+/// starts later or earlier than the toys' (they wake and sleep by their
+/// own clock, at times that differ by device and character).
+///
+/// Stored as a shift rather than a fixed time, so the clock keeps moving
+/// and daylight-saving changes carry over on their own.
+///
+/// An emulated device keeps its own clock once set, as the real toy does,
+/// so a new shift reaches it when its clock is next set: "Sync Clock to
+/// Now", a new toy's first boot, or a sync asked for here
+/// (`requestSyncForAll`), which each device takes the next time its
+/// engine starts. Tomomix has no clock of its own and follows at once.
+enum GlobalClock {
+    enum Keys {
+        static let shifted = "settings.globalClock.shifted"
+        static let offsetMinutes = "settings.globalClock.offsetMinutes"
+        static let syncGeneration = "settings.globalClock.syncGeneration"
+        static func usesRealTime(for device: TamaDevice) -> String {
+            "settings.globalClock.usesRealTime.\(device.id)"
+        }
+        static func syncedGeneration(for device: TamaDevice) -> String {
+            "settings.globalClock.syncedGeneration.\(device.id)"
+        }
+    }
+
+    /// Half a day either way reaches every time of day.
+    static let maxOffsetMinutes = 12 * 60
+
+    /// Off (Automatic) by default.
+    static var isShifted: Bool {
+        get { UserDefaults.standard.bool(forKey: Keys.shifted) }
+        set { UserDefaults.standard.set(newValue, forKey: Keys.shifted) }
+    }
+
+    /// The chosen shift, kept while Automatic is on so switching back
+    /// finds it again. Positive: devices run ahead of the phone.
+    static var offsetMinutes: Int {
+        get { normalized(UserDefaults.standard.integer(forKey: Keys.offsetMinutes)) }
+        set { UserDefaults.standard.set(normalized(newValue), forKey: Keys.offsetMinutes) }
+    }
+
+    /// Any number of minutes, as the same time of day within ±12 hours.
+    static func normalized(_ minutes: Int) -> Int {
+        let day = 24 * 60
+        var m = ((minutes % day) + day) % day
+        if m > maxOffsetMinutes { m -= day }
+        return m
+    }
+
+    /// A device can opt out and keep the phone's real time.
+    static func usesRealTime(_ device: TamaDevice) -> Bool {
+        UserDefaults.standard.bool(forKey: Keys.usesRealTime(for: device))
+    }
+
+    static func setUsesRealTime(_ value: Bool, for device: TamaDevice) {
+        UserDefaults.standard.set(value, forKey: Keys.usesRealTime(for: device))
+    }
+
+    /// The shift in effect app-wide, in seconds (0 while Automatic).
+    static var appOffset: TimeInterval {
+        isShifted ? TimeInterval(offsetMinutes * 60) : 0
+    }
+
+    /// The shift `device` follows, in seconds.
+    static func offset(for device: TamaDevice) -> TimeInterval {
+        usesRealTime(device) ? 0 : appOffset
+    }
+
+    /// What time it is for `device`: what its clock is set to.
+    static func now(for device: TamaDevice) -> Date {
+        Date().addingTimeInterval(offset(for: device))
+    }
+
+    /// The phone's calendar, moved by `device`'s shift: its hours are the
+    /// device's hours. For code that asks a calendar what hour a real
+    /// moment falls in (Tomomix's day and night). The phone's own while
+    /// there's no shift.
+    static func calendar(for device: TamaDevice) -> Calendar {
+        let shift = Int(offset(for: device))
+        guard shift != 0 else { return .current }
+        var calendar = Calendar.current
+        let zone = TimeZone.current
+        // TimeZone allows ±18 h from GMT; a far-east zone plus a big
+        // shift past that is the same time of day a day earlier.
+        var seconds = zone.secondsFromGMT() + shift
+        if seconds > 18 * 3600 { seconds -= 24 * 3600 }
+        if seconds < -18 * 3600 { seconds += 24 * 3600 }
+        calendar.timeZone = TimeZone(secondsFromGMT: seconds) ?? zone
+        return calendar
+    }
+
+    /// Tomomix's hours (it has no clock of its own, so it follows a new
+    /// shift at once). Here so Tomomix's files needn't import TamaCore.
+    static var tomomixCalendar: Calendar { calendar(for: DeviceCatalog.tomomix) }
+
+    /// "Set every device's clock now": each device sets its clock to its
+    /// own time the next time its engine starts (a running one restarts
+    /// to take it: SettingsView does that for the one on screen).
+    static func requestSyncForAll() {
+        let defaults = UserDefaults.standard
+        defaults.set(defaults.integer(forKey: Keys.syncGeneration) + 1, forKey: Keys.syncGeneration)
+    }
+
+    /// Just this device (its "Use Real Time" switch changed).
+    static func requestSync(for device: TamaDevice) {
+        UserDefaults.standard.set(-1, forKey: Keys.syncedGeneration(for: device))
+    }
+
+    /// Whether `device` still owes a requested sync. Doesn't clear it.
+    static func needsSync(_ device: TamaDevice) -> Bool {
+        let defaults = UserDefaults.standard
+        return defaults.integer(forKey: Keys.syncedGeneration(for: device))
+            < defaults.integer(forKey: Keys.syncGeneration)
+    }
+
+    /// `device`'s clock was just set to its own time: nothing owed.
+    static func markSynced(_ device: TamaDevice) {
+        let defaults = UserDefaults.standard
+        defaults.set(defaults.integer(forKey: Keys.syncGeneration), forKey: Keys.syncedGeneration(for: device))
+    }
+
+    /// What to set `device`'s clock to as its engine starts: its time for
+    /// Sync Clock to Now (`syncingNow`) or a sync it still owes, else nil
+    /// (the clock stays as it was). Either way nothing is owed after.
+    static func clockTime(for device: TamaDevice, syncingNow: Bool) -> Date? {
+        guard syncingNow || needsSync(device) else { return nil }
+        markSynced(device)
+        return now(for: device)
+    }
+
+    /// "2 h 15 min behind", "1 h ahead", "Same as your phone".
+    static func describe(minutes: Int) -> String {
+        guard minutes != 0 else { return String(localized: "Same as your phone") }
+        let m = abs(minutes), h = m / 60, min = m % 60
+        let amount = h > 0 && min > 0 ? String(localized: "\(h) h \(min) min")
+            : h > 0 ? String(localized: "\(h) h") : String(localized: "\(min) min")
+        return minutes > 0 ? String(localized: "\(amount) ahead") : String(localized: "\(amount) behind")
+    }
+}
+
 private extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)

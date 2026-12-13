@@ -387,10 +387,12 @@ final class V3PlayViewModel: SaveBackupHost {
                     NotificationScheduler.fireCallingNotification(device: device)
                 })
                 // The game's clock stands until its own setup sets it;
-                // from then on it keeps the real time.
+                // from then on it keeps the real time (Global Clock's).
                 guard newEngine.start(
                     romData: romData, eepromData: eepromToLoad, stateData: stateToLoad,
-                    setClockTo: syncClock ? Date() : nil, setClockWhenItStarts: true
+                    setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock),
+                    setClockWhenItStarts: true,
+                    clockShift: GlobalClock.offset(for: device)
                 ) else {
                     releaseGate()
                     self.errorMessage = String(localized: "Couldn't start this device's emulator core.")

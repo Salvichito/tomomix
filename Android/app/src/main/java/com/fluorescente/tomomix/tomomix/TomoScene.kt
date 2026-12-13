@@ -169,7 +169,7 @@ class TomoSceneRenderer {
 
         fun timeOfDay(at: Long, lightsOn: Boolean): String {
             if (!lightsOn) return "night"
-            val h = Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.HOUR_OF_DAY)
+            val h = com.fluorescente.tomomix.data.GlobalClock.tomomixCalendar().apply { timeInMillis = at }.get(Calendar.HOUR_OF_DAY)
             return when (h) { in 6..9 -> "morning"; in 10..16 -> "day"; in 17..19 -> "evening"; else -> "night" }
         }
 

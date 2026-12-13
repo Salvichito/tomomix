@@ -749,4 +749,24 @@
     <string name="a11y_star_cue">Estrelas cadentes estão passando. Toque duas vezes na tela para pegar uma.</string>
     <string name="a11y_suggested">Necessário agora</string>
     <string name="a11y_unavailable">Ainda não disponível</string>
+    <string name="global_clock">Relógio global</string>
+    <string name="custom">Personalizado</string>
+    <string name="device_time">Hora dos dispositivos</string>
+    <string name="difference">Diferença</string>
+    <string name="use_real_time">Usar a hora real</string>
+    <string name="set_all_device_clocks_now">Acertar agora todos os relógios…</string>
+    <string name="clock">Relógio</string>
+    <string name="global_clock_hint">Automático segue a hora do seu telefone. Personalizado dá a todos os dispositivos a mesma hora, adiantada ou atrasada em relação ao telefone, para que os dias deles combinem com os seus. Como nos brinquedos reais, cada dispositivo tem o próprio relógio, então a nova hora chega a ele quando o relógio é acertado: com Acertar todos os relógios, Sincronizar relógio ou quando um novo dispositivo começa. Seu tomomix acompanha na hora.</string>
+    <string name="use_real_time_keeps_x">Usar a hora real mantém %1$s na hora do seu telefone.</string>
+    <string name="set_every_device_s_clock_to_the_new_time">Acertar o relógio de todos os dispositivos para a nova hora?</string>
+    <string name="set_clocks">Acertar relógios</string>
+    <string name="not_now">Agora não</string>
+    <string name="each_clock_jumps_straight_to_the_new_time">Cada relógio pula direto para a nova hora, como quando você acerta a hora no brinquedo real. O dispositivo na tela muda agora; os outros, da próxima vez que você os abrir. Dispositivos com Usar a hora real mantêm a hora do telefone.</string>
+    <string name="this_jumps_straight_to_the_global_clock_time">Pula direto para a hora do relógio global (%1$s), em vez de avançar segundo a segundo como no recuperar normal.</string>
+    <string name="same_as_your_phone">Igual ao seu telefone</string>
+    <string name="x_h_x_min">%1$d h %2$d min</string>
+    <string name="x_h">%1$d h</string>
+    <string name="x_min">%1$d min</string>
+    <string name="x_ahead">%1$s adiantado</string>
+    <string name="x_behind">%1$s atrasado</string>
 </resources>

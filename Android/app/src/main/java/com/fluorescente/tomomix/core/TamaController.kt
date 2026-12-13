@@ -159,6 +159,9 @@ class TamaController(device: TamaDevice) : PageController {
             if (discardingGap) Settings.markSyncedNow(device.id)
             val e = NativeEngine(device.family, device.id, root)
             e.setOptions(speed(), stayAwake())
+            // Global Clock: the shift the core uses when it sets a clock itself
+            // (Meets/On cold boot, V3 setup).
+            e.setClockShift(com.fluorescente.tomomix.data.GlobalClock.offsetMs(device) / 1000)
             if (device.family == Family.J2ME) e.setGameLanguage(phoneGameLanguage())
             Figures.pluggedData(device)?.let { e.setFigure(it) }
             if (!e.boot()) {
@@ -191,8 +194,12 @@ class TamaController(device: TamaDevice) : PageController {
                 return@launch
             }
             while (true) { val p = pendingPokes.poll() ?: break; p(e) }
-            if (syncClock) {
-                val c = Calendar.getInstance()
+            // Sync Clock to Now, or a Global Clock sync this Tama still owes
+            // (the Digimon and phone games can't set theirs: nothing owed).
+            val clockTime = if (supportsGlobalClock) com.fluorescente.tomomix.data.GlobalClock.clockTime(device, syncClock) else null
+            if (clockTime != null) {
+                // Its own hours (the phone's time moved by the shift).
+                val c = Calendar.getInstance().apply { timeInMillis = clockTime }
                 e.setClock(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH),
                     c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), c.get(Calendar.SECOND))
                 caughtUpTo = System.currentTimeMillis()
@@ -327,6 +334,13 @@ class TamaController(device: TamaDevice) : PageController {
 
     /** Runs [body] (export or import) with the save flushed to disk. */
     fun withSaveFiles(body: () -> Unit) = withStopped { body() }
+
+    /** Every model whose clock the app can set (not the Digimon, not the phone games). */
+    val supportsGlobalClock: Boolean get() = when (device.family) {
+        Family.CTAMA, Family.T7, Family.T18, Family.V3 -> true
+        Family.V1 -> !device.modelID.startsWith("digimon")
+        else -> false
+    }
 
     fun syncClockToNow() {
         if (_state.value.paused) return

@@ -749,4 +749,24 @@
     <string name="a11y_star_cue">Des étoiles filantes passent. Touchez deux fois l’écran pour en attraper une.</string>
     <string name="a11y_suggested">Nécessaire maintenant</string>
     <string name="a11y_unavailable">Pas encore disponible</string>
+    <string name="global_clock">Horloge globale</string>
+    <string name="custom">Personnalisée</string>
+    <string name="device_time">Heure des appareils</string>
+    <string name="difference">Écart</string>
+    <string name="use_real_time">Utiliser l’heure réelle</string>
+    <string name="set_all_device_clocks_now">Régler toutes les horloges maintenant…</string>
+    <string name="clock">Horloge</string>
+    <string name="global_clock_hint">Automatique suit l’heure de ton téléphone. Personnalisée donne la même heure à tous les appareils, en avance ou en retard sur ton téléphone, pour que leurs journées suivent la tienne. Comme les vrais jouets, chaque appareil garde sa propre horloge : une nouvelle heure l’atteint quand son horloge est réglée, avec Régler toutes les horloges, Synchroniser l’horloge ou au démarrage d’un nouvel appareil. Ton tomomix suit tout de suite.</string>
+    <string name="use_real_time_keeps_x">Utiliser l’heure réelle garde %1$s à l’heure de ton téléphone.</string>
+    <string name="set_every_device_s_clock_to_the_new_time">Régler l’horloge de tous les appareils sur la nouvelle heure ?</string>
+    <string name="set_clocks">Régler les horloges</string>
+    <string name="not_now">Plus tard</string>
+    <string name="each_clock_jumps_straight_to_the_new_time">Chaque horloge passe directement à la nouvelle heure, comme quand tu règles l’heure sur le vrai jouet. L’appareil à l’écran change tout de suite, les autres la prochaine fois que tu les ouvres. Les appareils réglés sur Utiliser l’heure réelle gardent l’heure de ton téléphone.</string>
+    <string name="this_jumps_straight_to_the_global_clock_time">Passe directement à l’heure de l’horloge globale (%1$s), au lieu de rattraper chaque seconde comme d’habitude.</string>
+    <string name="same_as_your_phone">Comme ton téléphone</string>
+    <string name="x_h_x_min">%1$d h %2$d min</string>
+    <string name="x_h">%1$d h</string>
+    <string name="x_min">%1$d min</string>
+    <string name="x_ahead">%1$s d’avance</string>
+    <string name="x_behind">%1$s de retard</string>
 </resources>

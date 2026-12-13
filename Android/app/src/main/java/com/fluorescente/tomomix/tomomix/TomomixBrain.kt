@@ -194,7 +194,8 @@ class TomoBrain(
             clock = bornAt
             beBorn(ev)
         }
-        val cal = Calendar.getInstance()
+        // Its hours are Global Clock's (Tomomix has no clock of its own).
+        val cal = com.fluorescente.tomomix.data.GlobalClock.tomomixCalendar()
         while (phase == Phase.alive && target - clock >= 60_000) {
             clock += 60_000
             stepMinute(cal, ev)
@@ -216,7 +217,7 @@ class TomoBrain(
         if (asleep) sleepMinute(ev) else awakeMinute(ev)
     }
 
-    fun isSleepTime(at: Long, cal: Calendar = Calendar.getInstance()): Boolean {
+    fun isSleepTime(at: Long, cal: Calendar = com.fluorescente.tomomix.data.GlobalClock.tomomixCalendar()): Boolean {
         val p = character.params
         val wake = p.wake ?: return false
         val sleep = p.sleep ?: return false

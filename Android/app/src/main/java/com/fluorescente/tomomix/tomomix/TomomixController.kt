@@ -1171,7 +1171,8 @@ class TomomixController : PageController {
             if (!hints) return tr(R.string.shh_sleeping)
             if (brain.napLeft != null) return tr(R.string.x_is_napping_back_soon, who)
             val wake = brain.character.params.wake ?: return tr(R.string.x_is_sleeping, who)
-            val cal = java.util.Calendar.getInstance().apply {
+            // Its wake hour by its own (possibly shifted) clock, shown as the phone's time.
+            val cal = com.fluorescente.tomomix.data.GlobalClock.tomomixCalendar().apply {
                 set(java.util.Calendar.HOUR_OF_DAY, wake); set(java.util.Calendar.MINUTE, 0)
             }
             val time = android.text.format.DateFormat.getTimeFormat(com.fluorescente.tomomix.TomomixApp.instance).format(cal.time)

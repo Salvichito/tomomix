@@ -24,8 +24,8 @@ typedef struct {
 } T18;
 #define T18P(e) ((T18 *)(e)->priv)
 
-static void set_clock_now(void) {
-    int t[6]; local_time_now(t);
+static void set_clock_now(const Eng *e) {
+    int t[6]; local_time_now(e, t);
     ios_t18_set_time(t[0], t[1], t[2], t[3], t[4], t[5]);
 }
 
@@ -45,7 +45,7 @@ static bool f18_boot(Eng *e) {
     bool resumed = false;
     uint8_t *state = read_file(st, &n);
     if (state) { resumed = ios_t18_load_state(state, n); free(state); }
-    if (!resumed) set_clock_now();
+    if (!resumed) set_clock_now(e);
     T18 *t = calloc(1, sizeof *t);
     t->last_seq = 0xFFFFFFFF;
     t->last_backlight = -1;

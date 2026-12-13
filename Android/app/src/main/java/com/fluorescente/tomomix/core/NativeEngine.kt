@@ -31,6 +31,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun renderNow(out: ByteArray): Int = nRenderNow(handle, out)
     fun setClock(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) = nSetClock(handle, y, mo, d, h, mi, s)
     fun setPoints(v: Int) = nSetPoints(handle, v)
+    /** Global Clock's shift, for the clocks the core sets on its own. */
+    fun setClockShift(seconds: Long) = nSetClockShift(handle, seconds)
     fun setName(bytes: ByteArray, kind: Int) = nSetName(handle, bytes, kind)
     fun getPoints(): Int = nGetPoints(handle)
     fun openIcon(light: Int, count: Int) = nOpenIcon(handle, light, count)
@@ -84,6 +86,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nRenderNow(h: Long, out: ByteArray): Int
     private external fun nSetClock(h: Long, y: Int, mo: Int, d: Int, hh: Int, mi: Int, s: Int): Boolean
     private external fun nSetPoints(h: Long, v: Int): Boolean
+    private external fun nSetClockShift(h: Long, secs: Long)
     private external fun nSetName(h: Long, bytes: ByteArray, kind: Int): Boolean
     private external fun nGetPoints(h: Long): Int
     private external fun nOpenIcon(h: Long, light: Int, count: Int)

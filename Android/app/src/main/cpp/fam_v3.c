@@ -25,8 +25,8 @@ typedef struct {
 } V3;
 #define V3P(e) ((V3 *)(e)->priv)
 
-static bool set_clock_now(void) {
-    int t[6]; local_time_now(t);
+static bool set_clock_now(const Eng *e) {
+    int t[6]; local_time_now(e, t);
     return ios_v3_set_time(t[1], t[2], t[3], t[4], t[5]);
 }
 
@@ -146,7 +146,7 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
             int t5[5] = {-1, -1, -1, -1, -1};
             ios_v3_get_time(t5);
             int second = t5[0] >= 0 ? t5[4] : -1;
-            if (second >= 0 && v->last_clock_second >= 0 && second != v->last_clock_second && set_clock_now()) {
+            if (second >= 0 && v->last_clock_second >= 0 && second != v->last_clock_second && set_clock_now(e)) {
                 v->clock_when_starts = false;
                 *clock_set = true;
             }

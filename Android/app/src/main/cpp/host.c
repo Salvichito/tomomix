@@ -72,8 +72,8 @@ double now_secs(void) {
     return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
-void local_time_now(int t[6]) {
-    time_t now = time(NULL);
+void local_time_now(const Eng *e, int t[6]) {
+    time_t now = time(NULL) + (e ? e->clock_shift : 0);
     struct tm lt; localtime_r(&now, &lt);
     t[0] = lt.tm_year + 1900; t[1] = lt.tm_mon + 1; t[2] = lt.tm_mday;
     t[3] = lt.tm_hour; t[4] = lt.tm_min; t[5] = lt.tm_sec;
@@ -434,6 +434,10 @@ JNIEXPORT void JNICALL FN(nSetOptions)(JNIEnv *env, jobject self, jlong h, jint 
     e->stay_awake = stay_awake;
     const FamOps *ops = fam_ops(e->family);
     if (e->priv && ops->apply_settings) ops->apply_settings(e);
+}
+
+JNIEXPORT void JNICALL FN(nSetClockShift)(JNIEnv *env, jobject self, jlong h, jlong secs) {
+    H(h)->clock_shift = (long)secs;
 }
 
 /* Phone games: the language a first start picks in the game's own menu. */

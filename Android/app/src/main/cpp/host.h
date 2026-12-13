@@ -72,6 +72,11 @@ struct Eng {
     double live_secs;
     double ff_extra_secs;
 
+    /* Global Clock: seconds this Tama's time runs ahead of (or behind)
+     * the phone's, for the clocks the core sets itself (T18 cold boot,
+     * V3 setup). iOS GlobalClock.offset(for:). */
+    long clock_shift;
+
     /* Frame handoff. */
     pthread_mutex_t frame_lock;
     uint8_t frame[FRAME_MAX];
@@ -140,7 +145,7 @@ uint8_t *read_file(const char *path, uint32_t *len);
 bool write_file_atomic(const char *path, const uint8_t *data, uint32_t len);
 bool file_exists(const char *path);
 double now_secs(void);
-void local_time_now(int out6[6]); /* y mo d h mi s */
+void local_time_now(const Eng *e, int out6[6]); /* y mo d h mi s, moved by e->clock_shift */
 
 /* One core of each global-state family may exist per process: the
  * gate serializes boots (live engine, catch-up, peek, widget). */

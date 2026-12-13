@@ -377,7 +377,12 @@ private fun OverflowMenu(
     if (confirmClock) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmClock = false },
         title = { Text(tr(R.string.set_the_clock_to_the_current_time)) },
-        text = { Text(tr(R.string.this_jumps_straight_to_the_current_time)) },
+        text = {
+            val shift = com.fluorescente.tomomix.data.GlobalClock.offsetMs(device)
+            Text(if (shift != 0L) tr(R.string.this_jumps_straight_to_the_global_clock_time,
+                com.fluorescente.tomomix.data.GlobalClock.describe((shift / 60_000).toInt()))
+            else tr(R.string.this_jumps_straight_to_the_current_time))
+        },
         confirmButton = { androidx.compose.material3.TextButton({ confirmClock = false; tc?.syncClockToNow() }) { Text(tr(R.string.set_clock), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { androidx.compose.material3.TextButton({ confirmClock = false }) { Text(tr(R.string.cancel)) } },
     )

@@ -106,6 +106,7 @@ import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.data.AppTheme
 import com.fluorescente.tomomix.data.Backups
 import com.fluorescente.tomomix.data.SaveBackup
+import com.fluorescente.tomomix.data.GlobalClock
 import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.tomomix.TomoCareSettings
 import com.fluorescente.tomomix.tomomix.TomomixController
@@ -130,6 +131,10 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
     val geminiKeySet by com.fluorescente.tomomix.core.LiveTranslation.hasKey.collectAsState()
     var dialog by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
+    /** Global Clock changed while Settings is open: offer to set every device's clock. */
+    var clockChanged by remember { mutableStateOf(false) }
+    // Read here so any Global Clock change redraws the list.
+    @Suppress("UNUSED_VARIABLE") val clockTick = GlobalClock.isShifted
     val ctxT = LocalContext.current
     var transferMsg by remember { mutableStateOf<String?>(null) }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -361,6 +366,38 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 }
             }
 
+            // Clock (iOS clockSection): one time for every device, Automatic
+            // (the phone's) or Custom, a set amount ahead of or behind it.
+            run {
+                val gcTc = device?.let { Gallery.controller(it) } as? TamaController
+                val supportsGC = device != null && (device.family == Family.TOMOMIX || gcTc?.supportsGlobalClock == true)
+                var hint = tr(R.string.global_clock_hint)
+                if (GlobalClock.isShifted && supportsGC) hint += " " + tr(R.string.use_real_time_keeps_x, device!!.title)
+                group(tr(R.string.clock), hint) {
+                    row {
+                        Choice(tr(R.string.global_clock), listOf(tr(R.string.automatic), tr(R.string.custom)), if (GlobalClock.isShifted) 1 else 0) {
+                            GlobalClock.isShifted = it == 1; clockChanged = true
+                        }
+                    }
+                    if (GlobalClock.isShifted) {
+                        row { DeviceTimeRow { GlobalClock.offsetMinutes = it; clockChanged = true } }
+                        row { Row2(tr(R.string.difference), GlobalClock.describe(GlobalClock.offsetMinutes), onClick = null) }
+                        if (supportsGC && device != null) row {
+                            Toggle(tr(R.string.use_real_time), null, GlobalClock.usesRealTime(device)) {
+                                GlobalClock.setUsesRealTime(device, it)
+                                GlobalClock.requestSync(device)
+                                gcTc?.syncClockToNow()
+                            }
+                        }
+                    }
+                    // Also any time Custom is on: devices added since, or a shift
+                    // set in an earlier visit, can take it from here.
+                    if (clockChanged || GlobalClock.isShifted) row {
+                        Row2(tr(R.string.set_all_device_clocks_now), null) { dialog = "setClocks" }
+                    }
+                }
+            }
+
             // Controller: only while one is connected (iOS shows it the same way).
             if (controllers.isNotEmpty()) {
                 val name = com.fluorescente.tomomix.core.GamepadInput.device(controllers.first())?.name ?: tr(R.string.controller)
@@ -463,6 +500,12 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             tomo?.renamePet(v); dialog = null
         }
         "appIcon" -> AppIconSheet(onPremium) { dialog = null }
+        "setClocks" -> Confirm(tr(R.string.set_every_device_s_clock_to_the_new_time), tr(R.string.each_clock_jumps_straight_to_the_new_time), tr(R.string.set_clocks)) {
+            GlobalClock.requestSyncForAll()
+            // The device on screen takes it now (a paused one when it next starts; Tomomix needs nothing).
+            if (tc?.supportsGlobalClock == true) tc.syncClockToNow()
+            clockChanged = false; dialog = null
+        } ?: run { dialog = null }
         "geminiKey" -> GeminiKeyPrompt({ dialog = null }) { v -> com.fluorescente.tomomix.core.LiveTranslation.setKey(v); dialog = null }
         else -> dialog = null
     }
@@ -729,6 +772,30 @@ private fun Picker(title: String, options: List<String>, selected: Int, onSelect
                 }
             }
         }
+    }
+}
+
+/**
+ * Global Clock's "Device Time": the phone's time moved by the shift, kept
+ * moving each minute. A tap opens the system time picker; the time picked
+ * becomes the shift from the phone's time, to the minute (iOS setDeviceTime).
+ */
+@Composable
+private fun DeviceTimeRow(onOffset: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000); now = System.currentTimeMillis() }
+    }
+    val shown = now + GlobalClock.offsetMinutes * 60_000L
+    val label = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(shown))
+    Row2(tr(R.string.device_time), label) {
+        val c = java.util.Calendar.getInstance().apply { timeInMillis = System.currentTimeMillis() + GlobalClock.offsetMinutes * 60_000L }
+        android.app.TimePickerDialog(ctx, { _, h, m ->
+            val n = java.util.Calendar.getInstance()
+            val offset = GlobalClock.normalized(h * 60 + m - (n.get(java.util.Calendar.HOUR_OF_DAY) * 60 + n.get(java.util.Calendar.MINUTE)))
+            if (offset != GlobalClock.offsetMinutes) onOffset(offset)
+        }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(ctx)).show()
     }
 }
 

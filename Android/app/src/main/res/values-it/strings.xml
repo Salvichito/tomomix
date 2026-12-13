@@ -749,4 +749,24 @@
     <string name="a11y_star_cue">Passano stelle cadenti. Tocca due volte lo schermo per prenderne una.</string>
     <string name="a11y_suggested">Serve ora</string>
     <string name="a11y_unavailable">Non ancora disponibile</string>
+    <string name="global_clock">Orologio globale</string>
+    <string name="custom">Personalizzato</string>
+    <string name="device_time">Ora dei dispositivi</string>
+    <string name="difference">Differenza</string>
+    <string name="use_real_time">Usa l’ora reale</string>
+    <string name="set_all_device_clocks_now">Imposta ora tutti gli orologi…</string>
+    <string name="clock">Orologio</string>
+    <string name="global_clock_hint">Automatico segue l’ora del telefono. Personalizzato dà a tutti i dispositivi la stessa ora, avanti o indietro rispetto al telefono, così le loro giornate seguono le tue. Come i giocattoli veri, ogni dispositivo ha il suo orologio, quindi la nuova ora gli arriva quando il suo orologio viene impostato: con Imposta tutti gli orologi, Sincronizza orologio o all’avvio di un nuovo dispositivo. Il tuo tomomix la segue subito.</string>
+    <string name="use_real_time_keeps_x">Usa l’ora reale tiene %1$s sull’ora del telefono.</string>
+    <string name="set_every_device_s_clock_to_the_new_time">Impostare l’orologio di tutti i dispositivi sulla nuova ora?</string>
+    <string name="set_clocks">Imposta orologi</string>
+    <string name="not_now">Non ora</string>
+    <string name="each_clock_jumps_straight_to_the_new_time">Ogni orologio salta subito alla nuova ora, come quando imposti l’ora sul giocattolo vero. Il dispositivo sullo schermo cambia ora, gli altri la prossima volta che li apri. I dispositivi con Usa l’ora reale mantengono l’ora del telefono.</string>
+    <string name="this_jumps_straight_to_the_global_clock_time">Salta subito all’ora dell’orologio globale (%1$s), invece di recuperare ogni secondo come di solito.</string>
+    <string name="same_as_your_phone">Come il telefono</string>
+    <string name="x_h_x_min">%1$d h %2$d min</string>
+    <string name="x_h">%1$d h</string>
+    <string name="x_min">%1$d min</string>
+    <string name="x_ahead">%1$s avanti</string>
+    <string name="x_behind">%1$s indietro</string>
 </resources>

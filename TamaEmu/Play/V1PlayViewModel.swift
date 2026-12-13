@@ -453,7 +453,7 @@ final class V1PlayViewModel: SaveBackupHost {
                     NotificationScheduler.fireCallingNotification(device: device)
                 })
                 guard newEngine.start(romData: romData, savedState: stateToLoad,
-                                      setClockTo: syncClock ? Date() : nil) else {
+                                      setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)) else {
                     releaseGate()
                     self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
                     self.isLoading = false
