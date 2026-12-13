@@ -179,7 +179,6 @@ struct TomoAlbumView: View {
                 .frame(width: zoomed, height: zoomed)
                 .offset(x: zoomed * (0.5 - box.midX), y: zoomed * (0.5 - box.midY))
                 .frame(width: picture, height: picture)
-                .modifier(TomoPaperCut(edge: picture * 0.02, outline: false))   // shadow only: no white edge in the album
                 .overlay(alignment: .topTrailing) {
                     // How it left: its star (off happily), or a little moon (its ending).
                     Group {
