@@ -36,14 +36,14 @@ object AppIcons {
     }
 
     val all = listOf(
-        Choice("default", "Classic", "IconClassic", R.mipmap.ic_launcher),
-        Choice("yellow", "Yellow", "IconYellow", R.mipmap.ic_launcher_yellow),
-        Choice("pastelorange", "Pastel Orange", "IconPastelOrange", R.mipmap.ic_launcher_pastelorange),
-        Choice("fuchsia", "Fuchsia", "IconFuchsia", R.mipmap.ic_launcher_fuchsia),
-        Choice("pastelpurple", "Pastel Purple", "IconPastelPurple", R.mipmap.ic_launcher_pastelpurple),
-        Choice("blueyellow", "Blue Yellow", "IconBlueYellow", R.mipmap.ic_launcher_blueyellow),
-        Choice("clearblue", "Clear Blue", "IconClearBlue", R.mipmap.ic_launcher_clearblue),
-        Choice("white", "White", "IconWhite", R.mipmap.ic_launcher_white),
+        Choice("default", tr(R.string.classic), "IconClassic", R.mipmap.ic_launcher),
+        Choice("yellow", tr(R.string.yellow), "IconYellow", R.mipmap.ic_launcher_yellow),
+        Choice("pastelorange", tr(R.string.pastel_orange), "IconPastelOrange", R.mipmap.ic_launcher_pastelorange),
+        Choice("fuchsia", tr(R.string.fuchsia), "IconFuchsia", R.mipmap.ic_launcher_fuchsia),
+        Choice("pastelpurple", tr(R.string.pastel_purple), "IconPastelPurple", R.mipmap.ic_launcher_pastelpurple),
+        Choice("blueyellow", tr(R.string.blue_yellow), "IconBlueYellow", R.mipmap.ic_launcher_blueyellow),
+        Choice("clearblue", tr(R.string.clear_blue), "IconClearBlue", R.mipmap.ic_launcher_clearblue),
+        Choice("white", tr(R.string.white), "IconWhite", R.mipmap.ic_launcher_white),
     )
     val classic get() = all.first()
 

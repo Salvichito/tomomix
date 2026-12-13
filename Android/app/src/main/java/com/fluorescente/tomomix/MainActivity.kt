@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix
 
+import com.fluorescente.tomomix.core.tr
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -189,7 +190,7 @@ class MainActivity : ComponentActivity() {
                         other != null -> { Gallery.select(other.id); linkFor = Gallery.current() }
                         else -> {
                             com.fluorescente.tomomix.core.OnlineLink.dropPending(
-                                "You got an invite to connect, but none of your Tamas can connect with your friend's.")
+                                tr(R.string.you_got_an_invite_to_connect_but_none_of))
                             if (current != null && link.supports(current.device)) linkFor = current
                         }
                     }

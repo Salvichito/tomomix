@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -48,6 +50,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -220,7 +225,13 @@ fun ButtonPad(
     size: ButtonPadSize = ButtonPadSize.regular,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(size.spacing), verticalAlignment = Alignment.CenterVertically) {
-        buttons.forEachIndexed { i, b -> RoundButton(enabled, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }) }
+        buttons.forEachIndexed { i, b ->
+            // The universal three-button convention: A cycles, B confirms, C goes back.
+            val hint = when (labels.getOrElse(i) { "" }) {
+                "A" -> tr(R.string.a11y_button_a_hint); "B" -> tr(R.string.a11y_button_b_hint); "C" -> tr(R.string.a11y_button_c_hint); else -> null
+            }
+            RoundButton(enabled, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }, hint)
+        }
     }
 }
 
@@ -238,7 +249,7 @@ data class ButtonPadSize(val button: Dp, val spacing: Dp) {
 }
 
 @Composable
-private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit) {
+private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit, hint: String? = null) {
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
@@ -264,7 +275,14 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
             )
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.06f))), CircleShape)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .semantics { contentDescription = "Button $label" }
+            // TalkBack: one labeled button that presses and releases once per
+            // double-tap (its synthesized touch can't be relied on for that).
+            .semantics {
+                contentDescription = tr(R.string.button_x, label)
+                role = androidx.compose.ui.semantics.Role.Button
+                if (!enabled) disabled()
+                onClick(label = hint) { if (enabled) { onPress(); onRelease() }; enabled }
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -304,13 +322,13 @@ fun PausedBadge() {
                 androidx.compose.material.icons.Icons.Rounded.PauseCircle, null, tint = Color.White,
                 modifier = Modifier.size(36.dp),
             )
-            Text("Paused", style = tomoStyle(13f), color = Color.White)
+            Text(tr(R.string.paused), style = tomoStyle(13f), color = Color.White)
         }
     }
 }
 
 @Composable
-fun LoadingBadge(text: String = "Catching up…") {
+fun LoadingBadge(text: String = tr(R.string.catching_up)) {
     Box(
         Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -327,7 +345,7 @@ fun LoadingBadge(text: String = "Catching up…") {
 @Composable
 fun FastForwardChip(modifier: Modifier = Modifier) {
     Box(modifier.padding(6.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 7.dp, vertical = 4.dp)) {
-        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FastForward, "Fast-forwarding",
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FastForward, tr(R.string.fast_forwarding),
             tint = Color.White, modifier = Modifier.size(12.dp))
     }
 }

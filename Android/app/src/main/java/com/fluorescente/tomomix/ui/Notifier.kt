@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.core.tr
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -29,12 +30,12 @@ object Notifier {
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CALLS, "Calls for attention", NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = "When a device needs you while the app is closed." },
+            NotificationChannel(CALLS, tr(R.string.calls_for_attention), NotificationManager.IMPORTANCE_HIGH)
+                .apply { description = tr(R.string.when_a_device_needs_you_while_the_app_is) },
         )
         nm.createNotificationChannel(
-            NotificationChannel(REMINDERS, "Check-in reminders", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "A gentle nudge to visit your devices." },
+            NotificationChannel(REMINDERS, tr(R.string.check_in_reminders), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = tr(R.string.a_gentle_nudge_to_visit_your_devices) },
         )
     }
 
@@ -45,7 +46,7 @@ object Notifier {
         // No in-app switch, like iOS: the "Calls for attention" channel can be
         // turned off in the system's notification settings.
         if (!force && appInForeground()) return
-        post(device.id.hashCode(), CALLS, "Your ${device.title} is calling", "It needs your attention.", device.id)
+        post(device.id.hashCode(), CALLS, tr(R.string.your_x_is_calling, device.title), tr(R.string.it_needs_your_attention), device.id)
         // A real call is the better heads-up: no plain reminder on top of it.
         com.fluorescente.tomomix.core.ReminderWorker.cancel(TomomixApp.instance)
     }
@@ -56,7 +57,7 @@ object Notifier {
         post(id, CALLS, title, text, "tomomix")
     }
 
-    fun reminder() = post(1, REMINDERS, "Check on your devices", "It's been a while since you last opened Tomomix.", null)
+    fun reminder() = post(1, REMINDERS, tr(R.string.check_on_your_devices), tr(R.string.it_s_been_a_while_since_you_last_opened), null)
 
     private fun post(id: Int, channel: String, title: String, text: String, deviceId: String?) {
         val ctx = TomomixApp.instance

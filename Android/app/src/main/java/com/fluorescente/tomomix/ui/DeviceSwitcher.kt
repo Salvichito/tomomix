@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -99,7 +101,7 @@ fun PageDotsRow(count: Int, current: Int, onOpenSwitcher: () -> Unit) {
         }
         if (switcher) {
             IconButton(onOpenSwitcher, Modifier.size(48.dp).padding(start = 0.dp)) {
-                Icon(Icons.Rounded.GridView, "All Devices", Modifier.size(18.dp), tint = pageDotColor(true))
+                Icon(Icons.Rounded.GridView, tr(R.string.all_devices), Modifier.size(18.dp), tint = pageDotColor(true))
             }
         }
     }
@@ -132,8 +134,8 @@ fun DeviceSwitcherSheet(
     ModalBottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Devices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onRearrange) { Text("Rearrange") }
+                Text(tr(R.string.devices), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onRearrange) { Text(tr(R.string.rearrange)) }
             }
             LazyVerticalGrid(
                 GridCells.Adaptive(104.dp),
@@ -185,7 +187,7 @@ private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boole
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (Settings.isPaused(device.id)) {
-                    Icon(Icons.Rounded.Pause, "Paused", tint = Color.White,
+                    Icon(Icons.Rounded.Pause, tr(R.string.paused), tint = Color.White,
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
                             .background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(3.dp))
                 }

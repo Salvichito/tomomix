@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.util.AtomicFile
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -84,12 +86,12 @@ object Premium {
                                             message = null
                                         }
                                         updated.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> pending = true
-                                        else -> message = "Google Play couldn’t verify the purchase. Try restoring it."
+                                        else -> message = tr(R.string.google_play_couldn_t_verify_the_purchase)
                                     }
                                 }
                                 BillingResponseCode.ITEM_ALREADY_OWNED -> restoreFromPlay()
                                 BillingResponseCode.USER_CANCELED -> Unit
-                                else -> message = "The purchase couldn’t be completed. Try again."
+                                else -> message = tr(R.string.the_purchase_couldn_t_be_completed_try_a)
                             }
                         } finally {
                             purchaseInProgress = false
@@ -137,10 +139,10 @@ object Premium {
     fun loadProduct() = runUserAction {
         price = null
         if (!connect() || !queryOwnership()) {
-            message = "Couldn’t check your purchase with Google Play. Try again."
+            message = tr(R.string.couldn_t_check_your_purchase_with_google)
         } else if (!isOwned && !pending) {
             price = findProduct()?.second?.formattedPrice
-            if (price == null) message = "Premium isn’t available on Google Play right now."
+            if (price == null) message = tr(R.string.premium_isn_t_available_on_google_play_r)
         }
     }
 
@@ -148,26 +150,26 @@ object Premium {
 
     fun buy(activity: ComponentActivity) = runUserAction {
         if (!connect()) {
-            message = "Couldn’t connect to Google Play. Try again."
+            message = tr(R.string.couldn_t_connect_to_google_play_try_agai)
             return@runUserAction
         }
 
         // Recheck ownership and use a fresh offer token before each checkout.
         if (!queryOwnership()) {
-            message = "Couldn’t check your purchase with Google Play. Try again."
+            message = tr(R.string.couldn_t_check_your_purchase_with_google)
             return@runUserAction
         }
         if (isOwned || pending) return@runUserAction
         val product = findProduct()
         if (product == null) {
             price = null
-            message = "Premium isn’t available on Google Play right now."
+            message = tr(R.string.premium_isn_t_available_on_google_play_r)
             return@runUserAction
         }
         val (details, offer) = product
         if (price != offer.formattedPrice) {
             price = offer.formattedPrice
-            message = "The price changed. Review it before buying."
+            message = tr(R.string.the_price_changed_review_it_before_buyin)
             return@runUserAction
         }
         if (activity.isFinishing || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -188,7 +190,7 @@ object Premium {
             }
             else -> {
                 purchaseInProgress = false
-                message = "Couldn’t open Google Play checkout. Try again."
+                message = tr(R.string.couldn_t_open_google_play_checkout_try_a)
             }
         }
     }
@@ -239,9 +241,9 @@ object Premium {
 
     private suspend fun restoreFromPlay() {
         message = when {
-            !connect() || !queryOwnership() -> "Couldn’t check your purchase with Google Play. Try again."
+            !connect() || !queryOwnership() -> tr(R.string.couldn_t_check_your_purchase_with_google)
             isOwned || pending -> null
-            else -> "No Premium purchase was found. Check which account you’re using in Google Play."
+            else -> tr(R.string.no_premium_purchase_was_found_check_whic)
         }
     }
 

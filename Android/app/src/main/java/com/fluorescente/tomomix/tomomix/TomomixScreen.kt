@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.tomomix
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -65,6 +67,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import com.fluorescente.tomomix.core.A11y
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -129,12 +140,33 @@ fun TomomixScreen(m: TomomixController, side: Dp, isCurrent: Boolean = true) {
     // Only on the page actually showing: a neighbour page composed mid-swipe must not swallow Back.
     androidx.activity.compose.BackHandler(enabled = isCurrent && m.backCloses) { m.back() }
 
+    // TalkBack: shooting stars are passing; say how to catch one.
+    LaunchedEffect(m.waitingForStar) { if (m.waitingForStar) A11y.announce(tr(R.string.a11y_star_cue)) }
+
     Box(Modifier.size(side).clip(RoundedCornerShape(side * 0.08f))) {
+        val petLabel = tr(R.string.a11y_action_pet)
         Canvas(
-            Modifier.fillMaxSize().pointerInput(m) {
+            // TalkBack: the room is one element that describes the tomomix;
+            // a double-tap does what a tap on the screen does.
+            Modifier.fillMaxSize().semantics {
+                contentDescription = m.displayName
+                stateDescription = m.accessibilityDescription
+                onClick {
+                    if (m.waitingForStar) m.catchPassingStar()
+                    else if (!(m.brain.phase == TomoBrain.Phase.star && !m.paused && m.tapStar())) m.tapScreen()
+                    true
+                }
+                customActions = listOf(CustomAccessibilityAction(petLabel) {
+                    if (!(m.brain.phase == TomoBrain.Phase.alive && m.tapPet())) m.tapScreen()
+                    true
+                })
+            }.pointerInput(m) {
                 detectTapGestures { p ->
                     if (m.paused) { m.tapScreen(); return@detectTapGestures }
                     if (m.waitingForStar) { m.catchPassingStar(); return@detectTapGestures }
+                    // The fallen star pulsing: a tap makes it glow and takes a second
+                    // off its countdown (anywhere on the screen, like catching it).
+                    if (m.brain.phase == TomoBrain.Phase.star && m.tapStar()) return@detectTapGestures
                     val t = (m.frozenAt ?: System.currentTimeMillis()) / 1000.0
                     // A poop pile first (it's drawn in front of the pet), then the pet.
                     if (m.brain.phase == TomoBrain.Phase.alive) {
@@ -189,15 +221,15 @@ fun TomomixScreen(m: TomomixController, side: Dp, isCurrent: Boolean = true) {
             is TomomixController.Screen.Game -> GameArrows(m, s.g, side)
             is TomomixController.Screen.Album -> Card(side * 0.92f, side * 0.66f) { AlbumView(m, s.page) }
             is TomomixController.Screen.Food -> Card(side * 0.8f, side * 0.56f) {
-                ChoiceMenu(listOf("tomo-meal-1" to "Meal", "tomo-snack-1" to "Snack"), s.choice, side) { m.tapFood(it == 1) }
+                ChoiceMenu(listOf("tomo-meal-1" to tr(R.string.meal), "tomo-snack-1" to tr(R.string.snack)), s.choice, side) { m.tapFood(it == 1) }
             }
             is TomomixController.Screen.Lights -> Card(side * 0.8f, side * 0.56f) {
-                ChoiceMenu(listOf("tomo-light-on" to "On", "tomo-light-off" to "Off"), s.choice, side) { m.tapLights(it == 0) }
+                ChoiceMenu(listOf("tomo-light-on" to tr(R.string.tomo_light_on), "tomo-light-off" to tr(R.string.tomo_light_off)), s.choice, side) { m.tapLights(it == 0) }
             }
             TomomixController.Screen.Status -> Card(side * 0.8f, side * 0.56f) { StatusView(m.brain, m.petName ?: "", side) }
             is TomomixController.Screen.NewStar -> Card(side * 0.8f, side * 0.56f) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxSize()) {
-                    Text("Catch a new star?", style = tomoStyle(17f), color = INK)
+                    Text(tr(R.string.catch_a_new_star), style = tomoStyle(17f), color = INK)
                     // What happens, in the panel itself rather than a caption behind it.
                     Text(m.newStarText, style = tomoStyle(12f), color = INK, textAlign = TextAlign.Center, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp))
@@ -234,7 +266,12 @@ private fun IconRow(m: TomomixController, icons: List<TomomixController.Icon>, o
             val res = TomoArt.id(iconArt(icon))
             Box(
                 Modifier.weight(1f).fillMaxHeight()
-                    .semantics { contentDescription = icon.name }
+                    .semantics {
+                        contentDescription = icon.hintName
+                        if (icon != TomomixController.Icon.attention) role = Role.Button
+                        selected = lit && icon != blink
+                        m.iconValue(icon).takeIf { it.isNotEmpty() }?.let { stateDescription = it }
+                    }
                     .clickable(remember { MutableInteractionSource() }, null) { m.tapIcon(icon) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -249,9 +286,9 @@ private fun IconRow(m: TomomixController, icons: List<TomomixController.Icon>, o
 @Composable
 private fun WelcomeCard(page: Int, name: String, side: Dp) {
     val (icons, text) = when (page) {
-        0 -> listOf(TomomixController.Icon.food, TomomixController.Icon.game) to "Feed $name and play together to fill the hearts."
-        1 -> listOf(TomomixController.Icon.clean, TomomixController.Icon.medicine) to "Clean up the poop, and give medicine when $name is sick."
-        else -> listOf(TomomixController.Icon.light, TomomixController.Icon.attention) to "Turn off the light at bedtime. When this icon lights up, $name needs you."
+        0 -> listOf(TomomixController.Icon.food, TomomixController.Icon.game) to tr(R.string.feed_x_and_play_together_to_fill_the_hea, name)
+        1 -> listOf(TomomixController.Icon.clean, TomomixController.Icon.medicine) to tr(R.string.clean_up_the_poop_and_give_medicine_when, name)
+        else -> listOf(TomomixController.Icon.light, TomomixController.Icon.attention) to tr(R.string.turn_off_the_light_at_bedtime_when_this, name)
     }
     Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -266,7 +303,7 @@ private fun WelcomeCard(page: Int, name: String, side: Dp) {
                 Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(INK.copy(alpha = if (i == page) 0.8f else 0.2f)))
             }
         }
-        Text(if (page + 1 < TomomixController.welcomePages) "Tap to continue" else "Tap to start",
+        Text(if (page + 1 < TomomixController.welcomePages) tr(R.string.tap_to_continue) else tr(R.string.tap_to_start),
             style = tomoStyle(12f), color = INK.copy(alpha = 0.6f))
     }
 }
@@ -288,7 +325,7 @@ private fun ChoiceMenu(options: List<Pair<String, String>>, selected: Int, side:
             // Each option says its own word under it, below the selection
             // ring so the ring never runs through the word.
             Column(
-                Modifier.width(96.dp * k).semantics { contentDescription = label }
+                Modifier.width(96.dp * k).semantics { contentDescription = label; role = Role.Button; this.selected = i == selected }
                     .clickable(remember { MutableInteractionSource() }, null) { onTap(i) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -311,7 +348,8 @@ private fun YesNo(selected: Int, side: Dp, onTap: (Int) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp * k)) {
         listOf(Icons.Rounded.Check to GREEN, Icons.Rounded.Close to RED).forEachIndexed { i, (icon, tint) ->
             Column(
-                Modifier.width(96.dp * k).clickable(remember { MutableInteractionSource() }, null) { onTap(i) },
+                Modifier.width(96.dp * k).semantics { role = Role.Button; this.selected = i == selected }
+                    .clickable(remember { MutableInteractionSource() }, null) { onTap(i) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(84.dp * k), contentAlignment = Alignment.Center) {
@@ -319,7 +357,7 @@ private fun YesNo(selected: Int, side: Dp, onTap: (Int) -> Unit) {
                     Icon(icon, null, tint = tint, modifier = Modifier.size(48.dp * k))
                 }
                 Spacer(Modifier.height(10.dp * k))
-                Text(if (i == 0) "Yes" else "No", style = tomoStyle(13f * k), color = INK)
+                Text(if (i == 0) tr(R.string.yes) else tr(R.string.no), style = tomoStyle(13f * k), color = INK)
             }
         }
     }
@@ -332,18 +370,20 @@ private fun StatusView(brain: TomoBrain, name: String, side: Dp) {
         verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
         if (name.isNotEmpty()) Text(name, style = tomoStyle(side.value * 0.085f), color = INK, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Column(verticalArrangement = Arrangement.spacedBy(side * 0.022f)) {
-            Meter("tomo-meter-hunger", "Hunger", brain.hunger, TomoRules.maxLevel, stepColor, side)
-            Meter("tomo-meter-happy", "Happiness", brain.happiness, TomoRules.maxLevel, stepColor, side)
-            Meter("tomo-meter-discipline", "Discipline", brain.discipline / TomoRules.disciplineStep, 100 / TomoRules.disciplineStep, { Color(0xFF5989A3) }, side)
+            Meter("tomo-meter-hunger", tr(R.string.hunger), brain.hunger, TomoRules.maxLevel, stepColor, side)
+            Meter("tomo-meter-happy", tr(R.string.happiness), brain.happiness, TomoRules.maxLevel, stepColor, side)
+            Meter("tomo-meter-discipline", tr(R.string.discipline), brain.discipline / TomoRules.disciplineStep, 100 / TomoRules.disciplineStep, { Color(0xFF5989A3) }, side)
         }
-        Text("${brain.weight} kg, ${if (brain.ageYears == 1) "1 year old" else "${brain.ageYears} years old"}",
+        Text("${brain.weight} kg, ${if (brain.ageYears == 1) tr(R.string.n_1_year_old) else tr(R.string.x_years_old, brain.ageYears)}",
             style = tomoStyle(15f), color = INK)
     }
 }
 
 @Composable
 private fun Meter(art: String, label: String, level: Int, segments: Int, color: (Int) -> Color, side: Dp) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(side * 0.03f)) {
+    val value = tr(R.string.a11y_meter_value, level, segments)
+    Row(Modifier.clearAndSetSemantics { contentDescription = label; stateDescription = value },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(side * 0.03f)) {
         TomoArt.item(art)?.let {
             Image(painterResource(TomoArt.id(it)), label, colorFilter = ColorFilter.tint(INK), modifier = Modifier.size(side * 0.1f))
         }
@@ -362,11 +402,12 @@ private fun GameArrows(m: TomomixController, g: TomomixController.GameState, sid
         for (right in listOf(false, true)) {
             val lit = g.lit == right
             Box(
-                Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null) { m.tapGameSide(right) },
+                Modifier.weight(1f).fillMaxHeight().semantics { role = Role.Button }
+                    .clickable(remember { MutableInteractionSource() }, null) { m.tapGameSide(right) },
                 contentAlignment = if (right) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
                 TomoArt.item("tomo-arrow")?.let {
-                    Image(painterResource(TomoArt.id(it)), if (right) "Right" else "Left",
+                    Image(painterResource(TomoArt.id(it)), TomomixController.sideName(right),
                         modifier = Modifier.padding(horizontal = side * 0.1f).size(side * 0.17f)
                             .graphicsLayer { scaleX = (if (right) -1f else 1f) * (if (lit) 1.18f else 1f); scaleY = if (lit) 1.18f else 1f }
                             .alpha(if (lit) 1f else 0.6f))
@@ -379,23 +420,28 @@ private fun GameArrows(m: TomomixController, g: TomomixController.GameState, sid
 @Composable
 private fun AlbumView(m: TomomixController, page: Int) {
     val entries = m.albumEntries
-    val pages = albumPages(entries.size)
+    val missing = m.albumMissing
+    val total = entries.size + missing.size
+    val pages = albumPages(total)
     Box(Modifier.fillMaxSize().pointerInput(page) {
         detectHorizontalDragGestures { change, drag ->
             if (kotlin.math.abs(drag) > 20) { change.consume(); val next = page + (if (drag < 0) 1 else -1); if (next in 0 until pages) m.turnAlbum(next) }
         }
     }) {
-        if (entries.isEmpty()) {
+        if (total == 0) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("No one here yet", style = tomoStyle(17f), color = INK)
-                Text("Every tomomix that leaves is kept here.", style = tomoStyle(13f), color = INK.copy(alpha = 0.6f),
+                Text(tr(R.string.no_one_here_yet), style = tomoStyle(17f), color = INK)
+                Text(tr(R.string.every_tomomix_that_leaves_is_kept_here), style = tomoStyle(13f), color = INK.copy(alpha = 0.6f),
                     textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp, 6.dp))
             }
         } else {
-            val shown = entries.drop(page * 4).take(4)
+            val shown = (page * 4 until minOf(total, (page + 1) * 4)).toList()
             Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
                 for (row in shown.chunked(2)) Row(Modifier.weight(1f)) {
-                    for (e in row) AlbumCell(e, Modifier.weight(1f))
+                    for (i in row) {
+                        if (i < entries.size) AlbumCell(entries[i], Modifier.weight(1f))
+                        else AlbumSilhouette(missing[i - entries.size], Modifier.weight(1f))
+                    }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
                 if (pages > 1) Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -417,9 +463,23 @@ private fun AlbumCell(e: TomomixAlbum.Entry, modifier: Modifier) {
         }
         Column(Modifier.padding(start = 8.dp)) {
             Text(e.name.ifEmpty { "Tomomix" }, style = tomoStyle(15f), color = INK, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Age ${e.ageYears}", style = tomoStyle(12f), color = INK.copy(alpha = 0.7f))
+            Text(tr(R.string.age_x, e.ageYears), style = tomoStyle(12f), color = INK.copy(alpha = 0.7f))
             Text(albumDates(e.from, e.to), style = tomoStyle(11f), color = INK.copy(alpha = 0.55f), maxLines = 2)
         }
+    }
+}
+
+/** A form not collected yet: its drawing as a dark shape, no name. */
+@Composable
+private fun AlbumSilhouette(c: TomoCharacter, modifier: Modifier) {
+    Row(modifier.fillMaxHeight().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(56.dp)) {
+            TomoArt.imageName(c, TomoPose.idle, 1)?.let {
+                Image(painterResource(TomoArt.id(it)), null, Modifier.fillMaxSize().alpha(0.18f),
+                    colorFilter = ColorFilter.tint(Color.Black))
+            }
+        }
+        Text("???", style = tomoStyle(16f), color = INK.copy(alpha = 0.3f), modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -440,10 +500,10 @@ private fun NamePrompt(prompt: TomomixController.Prompt, side: Dp, onAnswer: (St
             .clip(RoundedCornerShape(20.dp)).background(PANEL).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(if (prompt == TomomixController.Prompt.playerName) "Your name?" else "Name your baby", style = tomoStyle(17f), color = INK)
+        Text(if (prompt == TomomixController.Prompt.playerName) tr(R.string.your_name_4) else tr(R.string.name_your_baby), style = tomoStyle(17f), color = INK)
         OutlinedTextField(
             value = text, onValueChange = { text = it.take(TomomixController.maxNameLength) }, singleLine = true,
-            placeholder = { Text(if (prompt == TomomixController.Prompt.playerName) "Your name" else "Its name") },
+            placeholder = { Text(if (prompt == TomomixController.Prompt.playerName) tr(R.string.your_name_3) else tr(R.string.its_name)) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onAnswer(text.trim()) }),
             // Explicit, so the text never takes the dark theme's light color on a light panel.
@@ -456,8 +516,8 @@ private fun NamePrompt(prompt: TomomixController.Prompt, side: Dp, onAnswer: (St
             modifier = Modifier.focusRequester(focus),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { onAnswer(null) }) { Text("Skip") }
-            Button(onClick = { onAnswer(text.trim()) }, enabled = text.isNotBlank()) { Text("OK") }
+            OutlinedButton(onClick = { onAnswer(null) }) { Text(tr(R.string.skip)) }
+            Button(onClick = { onAnswer(text.trim()) }, enabled = text.isNotBlank()) { Text(tr(R.string.ok)) }
         }
     }
 }

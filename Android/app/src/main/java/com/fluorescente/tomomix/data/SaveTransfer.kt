@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.data
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.content.Context
 import android.net.Uri
 import com.fluorescente.tomomix.core.Catalog
@@ -68,7 +70,7 @@ object SaveTransfer {
             Family.J2ME -> file(d, ".j2me").takeIf { it.exists() }?.readBytes()
             Family.CTAMA -> encodeColor(d)
             else -> encode(d, formats.getValue(d.family))
-        } ?: error("There's no save to export yet.")
+        } ?: error(tr(R.string.there_s_no_save_to_export_yet))
         ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
     }
 
@@ -122,10 +124,10 @@ object SaveTransfer {
 
     /** The new flash is this Tama's own firmware with the save's written parts laid over it. */
     private fun decodeColor(d: TamaDevice, b: ByteArray): Map<String, ByteArray?> {
-        val notASave = "This isn't a save file for the ${d.title}."
+        val notASave = tr(R.string.this_isn_t_a_save_file_for_the_x, d.title)
         val size = runCatching { NativeEngine.nCtamaRomSize(d.modelID) }.getOrDefault(0)
         require(size > 0) { notASave }
-        val flash = firmware(d, size)?.takeIf { it.size == size } ?: error("This Tama's firmware is missing or damaged.")
+        val flash = firmware(d, size)?.takeIf { it.size == size } ?: error(tr(R.string.this_tama_s_firmware_is_missing_or_damag))
         val isBundle = b.size >= COLOR_MAGIC.length && String(b, 0, COLOR_MAGIC.length, Charsets.US_ASCII) == COLOR_MAGIC
         if (!isBundle) {
             // A whole-chip .sav from earlier versions. On the Plus Color the
@@ -145,9 +147,9 @@ object SaveTransfer {
         }
         fun u32in() = ByteBuffer.wrap(take(4)).order(ByteOrder.LITTLE_ENDIAN).int
         take(COLOR_MAGIC.length)
-        require(take(1)[0].toInt() == 1) { "This save was made by a newer version of the app." }
+        require(take(1)[0].toInt() == 1) { tr(R.string.this_save_was_made_by_a_newer_version_of) }
         val id = String(take(take(1)[0].toInt() and 0xFF), Charsets.UTF_8)
-        require(Catalog.parse(id).first == d.modelID) { "This save is from ${Catalog.find(id)?.modelTitle ?: "another device"}, not ${d.modelTitle}." }
+        require(Catalog.parse(id).first == d.modelID) { tr(R.string.this_save_is_from_x_not_x, Catalog.find(id)?.modelTitle ?: tr(R.string.another_device), d.modelTitle) }
         require(u32in() == size) { notASave }
         val count = u32in()
         require(count >= 0 && count <= size / BLOCK) { notASave }
@@ -172,7 +174,7 @@ object SaveTransfer {
             data.size > 2 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte() -> legacyZip(d, data)
             d.family == Family.CTAMA -> decodeColor(d, data)
             d.family == Family.J2ME -> {
-                require(data.size >= 8 && String(data, 0, 4, Charsets.US_ASCII) == "RMS1") { "This isn't a save from this game." }
+                require(data.size >= 8 && String(data, 0, 4, Charsets.US_ASCII) == "RMS1") { tr(R.string.this_isn_t_a_save_from_this_game) }
                 mapOf(".j2me" to data)
             }
             else -> decode(d, formats.getValue(d.family), data)
@@ -187,7 +189,7 @@ object SaveTransfer {
     }
 
     private fun decode(d: TamaDevice, f: Format, b: ByteArray): Map<String, ByteArray?> {
-        val notASave = "This isn't a save file for the ${d.title}."
+        val notASave = tr(R.string.this_isn_t_a_save_file_for_the_x, d.title)
         var i = 0
         fun take(n: Int): ByteArray {
             require(n >= 0 && i + n <= b.size) { notASave }
@@ -195,9 +197,9 @@ object SaveTransfer {
         }
         fun length() = ByteBuffer.wrap(take(4)).order(ByteOrder.LITTLE_ENDIAN).int
         require(take(f.magic.length).contentEquals(f.magic.toByteArray(Charsets.US_ASCII))) { notASave }
-        require(take(1)[0].toInt() == 1) { "This save was made by a newer version of the app." }
+        require(take(1)[0].toInt() == 1) { tr(R.string.this_save_was_made_by_a_newer_version_of) }
         val id = String(take(take(1)[0].toInt() and 0xFF), Charsets.UTF_8)
-        require(Catalog.parse(id).first == d.modelID) { "This save is from ${Catalog.find(id)?.modelTitle ?: "another device"}, not ${d.modelTitle}." }
+        require(Catalog.parse(id).first == d.modelID) { tr(R.string.this_save_is_from_x_not_x, Catalog.find(id)?.modelTitle ?: tr(R.string.another_device), d.modelTitle) }
         if (f.state == null) {
             require(i < b.size) { notASave }
             return mapOf(f.game to take(b.size - i))
@@ -218,8 +220,8 @@ object SaveTransfer {
                 if (!e.isDirectory) entries[File(e.name).name] = z.readBytes()
             }
         }
-        val id = entries["device.txt"]?.toString(Charsets.UTF_8) ?: throw IllegalArgumentException("This isn't a Tomomix save file.")
-        require(Catalog.parse(id).first == d.modelID) { "This save is from ${Catalog.find(id)?.modelTitle ?: "another device"}, not ${d.modelTitle}." }
+        val id = entries["device.txt"]?.toString(Charsets.UTF_8) ?: throw IllegalArgumentException(tr(R.string.this_isn_t_a_tomomix_save_file))
+        require(Catalog.parse(id).first == d.modelID) { tr(R.string.this_save_is_from_x_not_x, Catalog.find(id)?.modelTitle ?: tr(R.string.another_device), d.modelTitle) }
         val result = LinkedHashMap<String, ByteArray?>()
         for (f in Paths.saveFiles(d.id)) f.name.removePrefix(d.id).let { ext -> result[ext] = entries[id + ext] }
         return result

@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.core.tr
 import android.content.Context
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
@@ -354,7 +355,7 @@ object LogoStyle {
     const val SILVER = "silver"
     const val CLASSIC = "classic"
     val ids = listOf(HOLO_SPARKLY, HOLO, SILVER_SPARKLY, SILVER, CLASSIC)
-    val labels = listOf("Holo Sparkly", "Holo", "Silver Sparkly", "Silver", "Classic")
+    val labels = listOf(tr(R.string.holo_sparkly), tr(R.string.holo), tr(R.string.silver_sparkly), tr(R.string.silver), tr(R.string.classic))
     fun label(id: String) = labels[ids.indexOf(id).coerceAtLeast(0)]
 
     var current: String

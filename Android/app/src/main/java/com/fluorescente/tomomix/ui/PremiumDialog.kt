@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,45 +57,45 @@ fun PremiumDialog(activity: ComponentActivity, onDismiss: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(Icons.Rounded.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp))
-            Text("Tomomix Premium", style = MaterialTheme.typography.headlineSmall)
+            Text(tr(R.string.tomomix_premium), style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!",
+                tr(R.string.premium_helps_cover_the_costs_of_running),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
             )
-            Text("Unlocks", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+            Text(tr(R.string.unlocks), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            Feature(Icons.AutoMirrored.Rounded.ViewList, "More than one device")
-            Feature(Icons.Rounded.Gradient, "Ambient Background")
-            Feature(Icons.Rounded.Translate, "Live Translation")
-            Feature(Icons.Rounded.FastForward, "Fast-Forward")
-            Feature(Icons.Rounded.CameraAlt, "Photos & Videos")
-            Feature(Icons.Rounded.Numbers, "Points Hacks")
-            Feature(Icons.Rounded.Widgets, "Widgets")
+            Feature(Icons.AutoMirrored.Rounded.ViewList, tr(R.string.more_than_one_device), tr(R.string.premium_sub_devices))
+            Feature(Icons.Rounded.Gradient, tr(R.string.ambient_background), tr(R.string.premium_sub_ambient))
+            Feature(Icons.Rounded.Translate, tr(R.string.live_translation), tr(R.string.premium_sub_translation))
+            Feature(Icons.Rounded.FastForward, tr(R.string.fast_forward), tr(R.string.premium_sub_ff))
+            Feature(Icons.Rounded.CameraAlt, tr(R.string.photos_videos), tr(R.string.premium_sub_media))
+            Feature(Icons.Rounded.Numbers, tr(R.string.points_hacks), tr(R.string.premium_sub_points))
+            Feature(Icons.Rounded.Widgets, tr(R.string.widgets), tr(R.string.premium_sub_widgets))
 
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (Premium.isOwned) {
-                    Text("Premium is unlocked.", style = MaterialTheme.typography.titleSmall)
-                    Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Done") }
+                    Text(tr(R.string.premium_is_unlocked), style = MaterialTheme.typography.titleSmall)
+                    Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr(R.string.done)) }
                 } else {
                     val status = when {
-                        Premium.working -> "Checking with Google Play…"
-                        Premium.pending -> "Payment is pending. Premium unlocks once Google Play confirms it."
+                        Premium.working -> tr(R.string.checking_with_google_play)
+                        Premium.pending -> tr(R.string.payment_is_pending_premium_unlocks_once)
                         else -> Premium.message
                     }
                     status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
                     if (!Premium.pending) {
                         if (price != null) {
                             Button({ Premium.buy(activity) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !Premium.working) {
-                                Text("Unlock for $price")
+                                Text(tr(R.string.pay_x_once, price))
                             }
                         } else if (!Premium.working) {
-                            OutlinedButton({ Premium.loadProduct() }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Try again") }
+                            OutlinedButton({ Premium.loadProduct() }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr(R.string.try_again_2)) }
                         }
                     }
-                    Text("One-time payment. No subscription, no ads.", style = MaterialTheme.typography.bodySmall,
+                    Text(tr(R.string.no_subscription), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton({ Premium.restore() }, enabled = !Premium.working) { Text("Restore Purchase") }
+                    TextButton({ Premium.restore() }, enabled = !Premium.working) { Text(tr(R.string.restore_purchase)) }
                 }
             }
         }
@@ -101,10 +103,11 @@ fun PremiumDialog(activity: ComponentActivity, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Feature(icon: ImageVector, label: String) {
+private fun Feature(icon: ImageVector, label: String, subtitle: String) {
     ListItem(
         leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+        supportingContent = { Text(subtitle) },
     ) { Text(label) }
 }

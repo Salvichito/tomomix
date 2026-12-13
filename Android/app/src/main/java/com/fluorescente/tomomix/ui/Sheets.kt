@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -59,22 +61,22 @@ fun LinkSheet(c: PageController, onPremium: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet({ link.sheetClosed(); online.sheetClosed(); onDismiss() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
-            Text("Connect", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 12.dp))
+            Text(tr(R.string.connect_2), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 12.dp))
             when {
-                tc == null || !link.supports(tc.device) -> Text("This device can't connect to another phone yet.")
+                tc == null || !link.supports(tc.device) -> Text(tr(R.string.this_device_can_t_connect_to_another_pho))
                 onlinePhase != com.fluorescente.tomomix.core.OnlineLink.Phase.Idle -> OnlineContent(tc, onDismiss)
                 denied -> {
-                    Text("Connect Nearby needs permission to find phones around you. You can allow it in the system settings.")
+                    Text(tr(R.string.connect_nearby_needs_permission_to_find))
                     FarAway(tc, onPremium)
                 }
                 else -> when (val p = phase) {
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected -> {
-                        Text("Connected to ${p.name}", style = MaterialTheme.typography.titleMedium)
+                        Text(tr(R.string.connected_to_x, p.name), style = MaterialTheme.typography.titleMedium)
                         Text(c.device.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Your devices can now see each other, as if you were holding them head to head. Keep both on screen while they connect.",
+                        Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 8.dp))
-                        Text("What to do now", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                        Text(tr(R.string.what_to_do_now), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                         linkSteps(c.device.modelID, p.peerDeviceId).forEachIndexed { i, step ->
                             Row(Modifier.padding(vertical = 4.dp)) {
@@ -84,35 +86,35 @@ fun LinkSheet(c: PageController, onPremium: () -> Unit, onDismiss: () -> Unit) {
                             }
                         }
                         androidx.compose.material3.OutlinedButton({ link.stop(); onDismiss() }, Modifier.padding(top = 12.dp)) {
-                            Text("Disconnect", color = MaterialTheme.colorScheme.error)
+                            Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
                         }
                     }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Connecting -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Text("Connecting to ${p.name}…", modifier = Modifier.padding(start = 12.dp))
+                        Text(tr(R.string.connecting_to_x, p.name), modifier = Modifier.padding(start = 12.dp))
                     }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Failed -> {
                         Text(p.message, color = MaterialTheme.colorScheme.error)
                         FarAway(tc, onPremium)
                     }
                     else -> {
-                        Text("Nearby", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                        Text(tr(R.string.nearby), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(bottom = 4.dp))
                         if (peers.isEmpty()) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text("Looking for devices nearby…", modifier = Modifier.padding(start = 12.dp))
+                            Text(tr(R.string.looking_for_devices_nearby), modifier = Modifier.padding(start = 12.dp))
                         }
                         peers.forEach { peer ->
                             androidx.compose.material3.ListItem(
                                 headlineContent = { Text(peer.name) },
                                 supportingContent = {
                                     val title = com.fluorescente.tomomix.core.Catalog.findModel(peer.deviceId)?.title ?: peer.deviceId
-                                    Text(if (peer.compatible) title else "$title · can't connect with this device")
+                                    Text(if (peer.compatible) title else tr(R.string.x_can_t_connect_with_this_device, title))
                                 },
                                 modifier = Modifier.clickable(enabled = peer.compatible) { link.connect(peer) },
                             )
                         }
-                        Text("Ask your friend to open Connect on their device too, then tap their name here.",
+                        Text(tr(R.string.ask_your_friend_to_open_connect_on_their),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 8.dp))
                         FarAway(tc, onPremium)
@@ -129,10 +131,10 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
     val online = com.fluorescente.tomomix.core.OnlineLink
     val notice by online.notice.collectAsState()
     var joining by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    Text("Far away", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+    Text(tr(R.string.far_away), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
     androidx.compose.material3.ListItem(
-        headlineContent = { Text("Invite a Friend…") },
+        headlineContent = { Text(tr(R.string.invite_a_friend)) },
         leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Public, null) },
         trailingContent = if (Premium.isPremium) null else ({ Text("Premium", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant) }),
@@ -144,11 +146,11 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
         },
     )
     androidx.compose.material3.ListItem(
-        headlineContent = { Text("Join with Code…") },
+        headlineContent = { Text(tr(R.string.join_with_code_2)) },
         leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Tag, null) },
         modifier = Modifier.clickable { joining = true },
     )
-    Text("For a friend who isn't close by, on Android or iPhone. Send them your invite link, and you play over the internet.",
+    Text(tr(R.string.for_a_friend_who_isn_t_close_by_on_andro),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(top = 6.dp)) }
@@ -156,10 +158,10 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
         var typed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { joining = false },
-            title = { Text("Join with Code") },
+            title = { Text(tr(R.string.join_with_code)) },
             text = {
                 Column {
-                    Text("Type the 6-letter code from your friend's invite.")
+                    Text(tr(R.string.type_the_6_letter_code_from_your_friend))
                     androidx.compose.material3.OutlinedTextField(typed, { typed = it.uppercase().take(8) },
                         singleLine = true, placeholder = { Text("ABCDEF") },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -172,9 +174,9 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
                     joining = false
                     com.fluorescente.tomomix.core.NearbyLink.stop()
                     online.join(typed, tc)
-                }) { Text("Join") }
+                }) { Text(tr(R.string.join)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton({ joining = false }) { Text("Cancel") } },
+            dismissButton = { androidx.compose.material3.TextButton({ joining = false }) { Text(tr(R.string.cancel)) } },
         )
     }
 }
@@ -193,31 +195,31 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
                 modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical = 8.dp))
             Row(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("Waiting for your friend…", modifier = Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr(R.string.waiting_for_your_friend), modifier = Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Send your friend the link. When they tap it, Tomomix opens and connects. They can also choose Join with Code in Connect and type the code. The invite lasts 10 minutes.",
+            Text(tr(R.string.send_your_friend_the_link_when_they_tap),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
             androidx.compose.material3.Button({
                 val url = online.inviteUrl(p.code, tc.device.modelID)
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(android.content.Intent.EXTRA_TEXT, "Let's connect our Tamas in Tomomix! Tap the link, or open Connect and enter the code ${p.code}.\n$url")
-                ctx.startActivity(android.content.Intent.createChooser(send, "Send Invite Link"))
-            }, Modifier.fillMaxWidth()) { Text("Send Invite Link…") }
+                    .putExtra(android.content.Intent.EXTRA_TEXT, tr(R.string.let_s_connect_our_tamas_in_tomomix_tap_t, p.code, url))
+                ctx.startActivity(android.content.Intent.createChooser(send, tr(R.string.send_invite_link_2)))
+            }, Modifier.fillMaxWidth()) { Text(tr(R.string.send_invite_link)) }
             androidx.compose.material3.OutlinedButton({
                 val clip = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                clip?.setPrimaryClip(android.content.ClipData.newPlainText("Tomomix code", p.code))
-            }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Copy Code") }
+                clip?.setPrimaryClip(android.content.ClipData.newPlainText(tr(R.string.tomomix_code), p.code))
+            }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(tr(R.string.copy_code)) }
             androidx.compose.material3.TextButton({ online.stop() }, Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Text("Cancel Invite", color = MaterialTheme.colorScheme.error)
+                Text(tr(R.string.cancel_invite), color = MaterialTheme.colorScheme.error)
             }
         }
         is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected -> {
-            Text("Connected to ${p.name}", style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.connected_to_x, p.name), style = MaterialTheme.typography.titleMedium)
             Text(tc.device.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Your devices can now see each other, as if you were holding them head to head. Keep both on screen while they connect.",
+            Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp))
-            Text("What to do now", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+            Text(tr(R.string.what_to_do_now), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
             linkSteps(tc.device.modelID, p.peerDeviceId).forEachIndexed { i, step ->
                 Row(Modifier.padding(vertical = 4.dp)) {
@@ -227,15 +229,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
                 }
             }
             androidx.compose.material3.OutlinedButton({ online.stop(); onDismiss() }, Modifier.padding(top = 12.dp)) {
-                Text("Disconnect", color = MaterialTheme.colorScheme.error)
+                Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
             }
         }
         else -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            Text(if (p == com.fluorescente.tomomix.core.OnlineLink.Phase.Opening) "Making an invite…" else "Connecting over the internet…",
+            Text(if (p == com.fluorescente.tomomix.core.OnlineLink.Phase.Opening) tr(R.string.making_an_invite) else tr(R.string.connecting_over_the_internet),
                 modifier = Modifier.padding(start = 12.dp))
             Spacer(Modifier.weight(1f))
-            androidx.compose.material3.TextButton({ online.stop() }) { Text("Cancel") }
+            androidx.compose.material3.TextButton({ online.stop() }) { Text(tr(R.string.cancel)) }
         }
     }
 }
@@ -245,43 +247,43 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
  * NearbyLinkView.steps): each model's connection menu is laid out differently.
  */
 private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
-    val open = "Close this sheet. On both devices, press A until the heart icon lights up, then press B."
-    val start = "When both screens show two hearts, one of you presses B."
+    val open = tr(R.string.close_this_sheet_on_both_devices_press_a_4)
+    val start = tr(R.string.when_both_screens_show_two_hearts_one_of)
     val meetsOn = com.fluorescente.tomomix.core.Catalog.find(deviceId)?.family == com.fluorescente.tomomix.core.Family.T18
     return when {
         deviceId == "tamago" -> listOf(
-            "Close this sheet. On both Tama-Gos, press A until the connection icon (heart with waves) is lit, then press B.",
-            "Choose TAMA-GO with B, then GAME or VISIT (press A to move to VISIT) with B. Both of you pick the same one.",
-            "When both screens show STAND BY, one of you presses B. For a visit, that device is the one who goes.",
+            tr(R.string.close_this_sheet_on_both_tama_gos_press),
+            tr(R.string.choose_tama_go_with_b_then_game_or_visit),
+            tr(R.string.when_both_screens_show_stand_by_one_of_y),
         )
         deviceId == "connection-v3" -> listOf(
-            "Close this sheet. On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B.",
-            "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one.",
-            "When both screens show STANDBY, one of you presses B.",
+            tr(R.string.close_this_sheet_on_both_devices_press_a_3),
+            tr(R.string.choose_v3_to_v3_the_first_option_with_b),
+            tr(R.string.when_both_screens_show_standby_one_of_yo),
         )
         deviceId.startsWith("digimon-") -> listOf(
-            "Close this sheet. On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle.",
-            "When both screens show the battle screen, one of you presses A to start.",
-            "Watch the battle. Both screens show who won.",
+            tr(R.string.close_this_sheet_on_both_devices_press_a_2),
+            tr(R.string.when_both_screens_show_the_battle_screen),
+            tr(R.string.watch_the_battle_both_screens_show_who_w),
         )
         meetsOn -> listOf(
-            "Close this sheet. On both devices, press A until CONNECTION (the heart with waves) is lit, then press B.",
-            "Choose TAMAGOTCHI with B, then PLAYDATE, GIFT or MARRY (A moves down) with B. Both of you pick the same one.",
-            "When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both devices slow down until it's done.",
+            tr(R.string.close_this_sheet_on_both_devices_press_a),
+            tr(R.string.choose_tamagotchi_with_b_then_playdate_g),
+            tr(R.string.when_both_screens_show_waiting_one_of_yo),
         )
-        deviceId == "id" || deviceId == "id-melody" -> listOf(open, "Choose たまごっちiD, the first option, with B.", start)
+        deviceId == "id" || deviceId == "id-melody" -> listOf(open, tr(R.string.choose_id_the_first_option_with_b), start)
         deviceId == "idl" -> if (peerDeviceId == "id" || peerDeviceId == "id-melody")
-            listOf(open, "Press A once to move to たまごっちiD, then press B.", start)
-        else listOf(open, "Choose たまごっちiDL, the first option, with B.", "Choose あそぶ (Play), the first option, with B.", start)
+            listOf(open, tr(R.string.press_a_once_to_move_to_id_then_press_b), start)
+        else listOf(open, tr(R.string.choose_idl_the_first_option_with_b), tr(R.string.choose_play_the_first_option_with_b), start)
         deviceId == "ps" -> if (peerDeviceId == "idl")
-            listOf(open, "Press A once to move to たまごっちiDL, then press B.", "Choose あそぶ (Play), the first option, with B.", start)
+            listOf(open, tr(R.string.press_a_once_to_move_to_idl_then_press_b), tr(R.string.choose_play_the_first_option_with_b), start)
         else listOf(
             open,
-            "Choose たまごっちP's, then あそぶ (Play): the first option both times.",
-            "One of you chooses あそびにいく (Go visit). The other chooses ともだちをよぶ (Invite), then ふたりであそぶ (Two players), then a game.",
-            "Whoever invited presses B when their screen asks for it.",
+            tr(R.string.choose_p_s_then_play_the_first_option_bo),
+            tr(R.string.one_of_you_chooses_go_visit_the_other_ch),
+            tr(R.string.whoever_invited_presses_b_when_their_scr),
         )
-        else -> listOf(open, "Both choose the first option in the list with B.", start)
+        else -> listOf(open, tr(R.string.both_choose_the_first_option_in_the_list), start)
     }
 }
 
@@ -308,12 +310,12 @@ fun RecordSheet(c: PageController, onDismiss: () -> Unit) {
     }
     ModalBottomSheet({ finish() }) {
         Column(Modifier.fillMaxWidth().padding(24.dp).navigationBarsPadding(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-            Text(when (state) { "recording" -> "Recording"; "saving" -> "Saving…"; "saved" -> "Saved to Movies"; else -> "Couldn't save the video" },
+            Text(when (state) { "recording" -> tr(R.string.recording); "saving" -> tr(R.string.saving); "saved" -> tr(R.string.saved_to_movies); else -> tr(R.string.couldn_t_save_the_video) },
                 style = MaterialTheme.typography.headlineSmall)
             Text(String.format(java.util.Locale.US, "%d:%02d", seconds / 60, seconds % 60), style = MaterialTheme.typography.displaySmall,
                 modifier = Modifier.padding(vertical = 12.dp))
             androidx.compose.material3.Button(onClick = { finish() }, enabled = state != "saving") {
-                Text(if (state == "recording") "Stop" else "Done")
+                Text(if (state == "recording") tr(R.string.stop) else tr(R.string.done))
             }
         }
     }
@@ -326,17 +328,17 @@ fun ReorderSheet(onDismiss: () -> Unit) {
     val owned by com.fluorescente.tomomix.core.Gallery.owned.collectAsState()
     ModalBottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding()) {
-            Text("Rearrange Devices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Text(tr(R.string.rearrange_devices), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             owned.forEachIndexed { i, d ->
                 androidx.compose.material3.ListItem(
                     headlineContent = { Text(d.title) },
                     trailingContent = {
                         Row {
                             androidx.compose.material3.IconButton({ com.fluorescente.tomomix.core.Gallery.move(i, i - 1) }, enabled = i > 0) {
-                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, "Move up")
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, tr(R.string.move_up))
                             }
                             androidx.compose.material3.IconButton({ com.fluorescente.tomomix.core.Gallery.move(i, i + 1) }, enabled = i < owned.size - 1) {
-                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, "Move down")
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, tr(R.string.move_down))
                             }
                         }
                     },

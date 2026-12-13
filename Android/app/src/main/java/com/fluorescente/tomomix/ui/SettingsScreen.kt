@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -135,11 +137,11 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         val d = device; val c = d?.let { Gallery.controller(it) }
         if (uri != null && d != null && c is TamaController) c.withSaveFiles {
             runCatching { com.fluorescente.tomomix.data.SaveTransfer.export(ctxT, d, uri) }
-                .onFailure { transferMsg = it.message ?: "Couldn't export the save." }
+                .onFailure { transferMsg = it.message ?: tr(R.string.couldn_t_export_the_save) }
         }
         if (uri != null && c is TomomixController) {
             runCatching { ctxT.contentResolver.openOutputStream(uri)!!.use { it.write(c.exportJson().toByteArray()) } }
-                .onFailure { transferMsg = it.message ?: "Couldn't export the save." }
+                .onFailure { transferMsg = it.message ?: tr(R.string.couldn_t_export_the_save) }
         }
     }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -147,12 +149,12 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         val d = device; val c = d?.let { Gallery.controller(it) }
         if (uri != null && d != null && c is TamaController) c.withSaveFiles {
             runCatching { com.fluorescente.tomomix.data.SaveTransfer.import(ctxT, d, uri) }
-                .onSuccess { transferMsg = "Save imported. The save it replaced is in Backups." }.onFailure { transferMsg = it.message }
+                .onSuccess { transferMsg = tr(R.string.save_imported_the_save_it_replaced_is_in) }.onFailure { transferMsg = it.message }
         }
         if (uri != null && c is TomomixController) {
             runCatching { c.importJson(ctxT.contentResolver.openInputStream(uri)!!.use { it.readBytes() }.toString(Charsets.UTF_8)) }
-                .onSuccess { transferMsg = "Save imported. The save it replaced is in Backups."; refresh++ }
-                .onFailure { transferMsg = it.message ?: "This isn't a Tomomix save file." }
+                .onSuccess { transferMsg = tr(R.string.save_imported_the_save_it_replaced_is_in); refresh++ }
+                .onFailure { transferMsg = it.message ?: tr(R.string.this_isn_t_a_tomomix_save_file) }
         }
     }
     val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -168,8 +170,8 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         containerColor = settingsBackground(),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                title = { Text(tr(R.string.settings)) },
+                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr(R.string.back)) } },
                 scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = settingsBackground(), scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             )
@@ -178,11 +180,11 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 32.dp)) {
             // Premium
             if (Premium.isPremium) {
-                group(null) { row { Row2("Premium unlocked", null, icon = Icons.Rounded.Star, onClick = null) } }
+                group(null) { row { Row2(tr(R.string.premium_unlocked), null, icon = Icons.Rounded.Star, onClick = null) } }
             } else {
-                group(null, "Unlocks more than one device, Ambient Background, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!") {
-                    row { Row2("Unlock Premium…", null, icon = Icons.Rounded.Star, onClick = onPremium) }
-                    row { Row2("Restore Purchase", null, icon = Icons.Rounded.Restore) { Premium.restore(); onPremium() } }
+                group(null, tr(R.string.unlocks_more_than_one_device_ambient_bac)) {
+                    row { Row2(tr(R.string.unlock_premium), null, icon = Icons.Rounded.Star, onClick = onPremium) }
+                    row { Row2(tr(R.string.restore_purchase), null, icon = Icons.Rounded.Restore) { Premium.restore(); onPremium() } }
                 }
             }
 
@@ -193,61 +195,61 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // This device: how it looks, and (Tomomix) the names.
                 group(
                     if (tomomix != null) "Tomomix" else device.title,
-                    if (tomomix != null) "Tomomix's sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen. Paper Cut makes the characters look cut out of paper, with soft shadows."
+                    if (tomomix != null) tr(R.string.tomomix_s_sky_always_fills_your_whole_sc)
                     else themeHint(device),
                 ) {
                     if (tomomix != null) {
                         if (tomomix.brain.phase == com.fluorescente.tomomix.tomomix.TomoBrain.Phase.alive) row {
-                            Row2("Your tomomix", tomomix.petName?.ifEmpty { null } ?: "Name") { dialog = "petName" }
+                            Row2(tr(R.string.your_tomomix), tomomix.petName?.ifEmpty { null } ?: tr(R.string.name)) { dialog = "petName" }
                         }
-                        row { Toggle("Sound", null, !tomomix.muted) { tomomix.setMuted(!it); refresh++ } }
-                        row { Toggle("Retro Screen", null, Settings.tomoRetro) { Settings.tomoRetro = it } }
-                        row { Toggle("Paper Cut", null, Settings.tomoPaper) { Settings.tomoPaper = it } }
+                        row { Toggle(tr(R.string.sound), null, !tomomix.muted) { tomomix.setMuted(!it); refresh++ } }
+                        row { Toggle(tr(R.string.retro_screen), null, Settings.tomoRetro) { Settings.tomoRetro = it } }
+                        row { Toggle(tr(R.string.paper_cut), null, Settings.tomoPaper) { Settings.tomoPaper = it } }
                         row {
-                            Row2("How to Play", null, external = true) {
+                            Row2(tr(R.string.how_to_play), null, external = true) {
                                 ctxT.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                                     android.net.Uri.parse("https://salvichito.github.io/tomomix/how-to-play/")))
                             }
                         }
                     } else {
                         // Its own name, so two of the same model are easy to tell apart.
-                        row { Row2("Name", device.title) { dialog = "tamaName" } }
+                        row { Row2(tr(R.string.name), device.title) { dialog = "tamaName" } }
                         row { ThemePicker(device, onPremium) }
                     }
                     if (tc != null && com.fluorescente.tomomix.core.OwnerName.supports(com.fluorescente.tomomix.core.RomLayout.layoutID(device))) row {
-                        Row2("Your Name…", null) { dialog = "ownerName" }
+                        Row2(tr(R.string.your_name_2), null) { dialog = "ownerName" }
                     }
-                    if (device.family == Family.V3) row { Row2("Pet's Name…", null) { dialog = "v3PetName" } }
-                    if (device.family == Family.V1) row { Row2("Screen Style…", null, chevron = true) { dialog = "screenStyle" } }
+                    if (device.family == Family.V3) row { Row2(tr(R.string.pet_s_name_2), null) { dialog = "v3PetName" } }
+                    if (device.family == Family.V1) row { Row2(tr(R.string.screen_style_2), null, chevron = true) { dialog = "screenStyle" } }
                     if (tc != null && com.fluorescente.tomomix.core.Figures.supports(device)) row {
                         val plugged = com.fluorescente.tomomix.core.Figures.pluggedId(device.id)
                         val name = plugged?.let { id -> com.fluorescente.tomomix.core.Figures.all().firstOrNull { it.id == id }?.name }
-                        Row2("Figures", name, chevron = true) { dialog = "figures" }
+                        Row2(tr(R.string.figures), name, chevron = true) { dialog = "figures" }
                     }
-                    if (tc != null && tc.supportsDownloads) row { Row2("Downloads", null, chevron = true) { dialog = "downloads" } }
+                    if (tc != null && tc.supportsDownloads) row { Row2(tr(R.string.downloads), null, chevron = true) { dialog = "downloads" } }
                 }
 
                 // Care (Tomomix)
                 if (tomomix != null) {
-                    group("Care", "Hints show short words on screen: what your tomomix needs, and why it says no. Turn them off for the classic, wordless care. Notifications let your tomomix call you when it needs something. Easy makes it get hungry, unhappy and sick about 1.5 times slower, with more time to answer a call; Hard about 1.3 times faster. With No Deaths, its life never ends: an old tomomix stays old, and leaving it hungry or unhappy too long makes it sick instead.") {
+                    group(tr(R.string.care), tr(R.string.hints_show_short_words_on_screen_what_yo)) {
                         row {
-                            Toggle("Notifications", null, TomoCareSettings.notifications) {
+                            Toggle(tr(R.string.notifications), null, TomoCareSettings.notifications) {
                                 TomoCareSettings.notifications = it; refresh++
                                 if (it) requestNotificationPermission() else com.fluorescente.tomomix.tomomix.TomomixNotifications.cancel()
                             }
                         }
                         // On, but blocked by the system: nothing would ever arrive.
                         if (TomoCareSettings.notifications && !notifAllowed) row {
-                            Row2("Allow Notifications…", "Notifications are off for Tomomix in Android Settings, so your tomomix can't call you.",
+                            Row2(tr(R.string.allow_notifications), tr(R.string.notifications_are_off_for_tomomix_in_and_2),
                                 external = true) { openNotificationSettings(ctxT) }
                         }
                         row {
-                            Choice("Difficulty", TomoCareSettings.Difficulty.entries.map { it.label }, TomoCareSettings.difficulty.ordinal) {
+                            Choice(tr(R.string.difficulty), TomoCareSettings.Difficulty.entries.map { it.label }, TomoCareSettings.difficulty.ordinal) {
                                 TomoCareSettings.difficulty = TomoCareSettings.Difficulty.entries[it]; refresh++
                             }
                         }
-                        row { Toggle("No Deaths", null, TomoCareSettings.noDeaths) { TomoCareSettings.noDeaths = it; refresh++ } }
-                        row { Toggle("Hints", null, TomoCareSettings.hints) { TomoCareSettings.hints = it; refresh++ } }
+                        row { Toggle(tr(R.string.no_deaths), null, TomoCareSettings.noDeaths) { TomoCareSettings.noDeaths = it; refresh++ } }
+                        row { Toggle(tr(R.string.hints), null, TomoCareSettings.hints) { TomoCareSettings.hints = it; refresh++ } }
                     }
                 }
 
@@ -255,18 +257,18 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // (the game clock; they always stay awake), like iOS.
                 val color = device.family == Family.CTAMA
                 if (tc != null && (color || device.family == Family.T18)) {
-                    group("Gameplay", if (color) "Speed and stay-awake apply to ${device.title} only. Catch-up controls how much time it ages through the next time it's opened or refreshed in the background."
-                        else "Speed applies to ${device.title} only.") {
+                    group(tr(R.string.gameplay), if (color) tr(R.string.speed_and_stay_awake_apply_to_x_only_cat, device.title)
+                        else tr(R.string.speed_applies_to_x_only, device.title)) {
                         // One list of the steps, so 1× is always one tap away (iOS: a menu).
                         row {
                             val ladder = Settings.speedLadder
-                            Picker("Speed", ladder.map { "${it}×" }, ladder.indexOf(Settings.speed(device)).coerceAtLeast(0)) {
+                            Picker(tr(R.string.speed), ladder.map { "${it}×" }, ladder.indexOf(Settings.speed(device)).coerceAtLeast(0)) {
                                 Settings.setSpeed(device, ladder[it]); tc.applySettings()
                             }
                         }
-                        if (color) row { Toggle("Stay awake", null, Settings.stayAwake(device)) { Settings.setStayAwake(device, it); tc.applySettings() } }
+                        if (color) row { Toggle(tr(R.string.stay_awake), null, Settings.stayAwake(device)) { Settings.setStayAwake(device, it); tc.applySettings() } }
                         if (color) row {
-                            Picker("Catch-up when away", listOf("Off", "Up to 1 hour", "Up to 6 hours", "Up to 24 hours"),
+                            Picker(tr(R.string.catch_up_when_away), listOf(tr(R.string.off), tr(R.string.up_to_1_hour), tr(R.string.up_to_6_hours), tr(R.string.up_to_24_hours)),
                                 Settings.catchUpCapOptions.indexOf(Settings.catchUpCapHours)) {
                                 Settings.catchUpCapHours = Settings.catchUpCapOptions[it]
                             }
@@ -277,10 +279,10 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // Gameplay for the devices without a separate clock chip: Speed runs the
                 // whole toy faster, an option for getting through a phase quickly (iOS same).
                 if (tc != null && device.family.hasWholeDeviceSpeed) {
-                    group("Gameplay", "For getting through a phase quickly, like the baby stage. On ${device.title} the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to ${device.title} only.") {
+                    group(tr(R.string.gameplay), tr(R.string.for_getting_through_a_phase_quickly_like, device.title)) {
                         row {
                             val ladder = Settings.wholeDeviceSpeedLadder
-                            Picker("Speed", ladder.map { "${it}×" }, ladder.indexOf(Settings.wholeDeviceSpeed(device)).coerceAtLeast(0)) {
+                            Picker(tr(R.string.speed), ladder.map { "${it}×" }, ladder.indexOf(Settings.wholeDeviceSpeed(device)).coerceAtLeast(0)) {
                                 Settings.setSpeed(device, ladder[it]); tc.applySettings()
                             }
                         }
@@ -288,9 +290,9 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 }
 
                 // Save
-                group("Save", "A backup is kept automatically, about once an hour while you play.") {
+                group(tr(R.string.save), tr(R.string.a_backup_is_kept_automatically_about_onc)) {
                     row {
-                        Row2("Export Save…", null, icon = Icons.Rounded.Upload) {
+                        Row2(tr(R.string.export_save), null, icon = Icons.Rounded.Upload) {
                             if (tomomix != null) {
                                 val stamp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                                 exportLauncher.launch("${tomomix.displayName} $stamp.${com.fluorescente.tomomix.tomomix.TomomixExport.EXTENSION}".replace('/', '-'))
@@ -299,20 +301,20 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                             }
                         }
                     }
-                    row { Row2("Import Save…", null, icon = Icons.Rounded.Download) { importLauncher.launch(arrayOf("*/*")) } }
-                    row { Row2("Backups", null, icon = Icons.Rounded.Restore, chevron = true) { dialog = "backups" } }
-                    if (tc != null) row { Row2("Restart (soft reset)…", null, icon = Icons.Rounded.RestartAlt) { dialog = "restart" } }
-                    row { Row2(if (tomomix != null) "Delete Tomomix…" else "Delete ${device.title}…", null, danger = true, icon = Icons.Rounded.DeleteOutline) { dialog = "remove" } }
+                    row { Row2(tr(R.string.import_save), null, icon = Icons.Rounded.Download) { importLauncher.launch(arrayOf("*/*")) } }
+                    row { Row2(tr(R.string.backups), null, icon = Icons.Rounded.Restore, chevron = true) { dialog = "backups" } }
+                    if (tc != null) row { Row2(tr(R.string.restart_soft_reset), null, icon = Icons.Rounded.RestartAlt) { dialog = "restart" } }
+                    row { Row2(if (tomomix != null) tr(R.string.delete_tomomix) else tr(R.string.delete_x_3, device.title), null, danger = true, icon = Icons.Rounded.DeleteOutline) { dialog = "remove" } }
                 }
             }
 
             // Sound & Haptics
-            group("Sound & Haptics", "The slider sets the emulated devices' volume, from silent up to about the level of your device's other sounds; your device's volume buttons go from there. Respect Silent Mode mutes them when your device is silenced. Other Audio chooses whether music and podcasts keep playing alongside or pause while the app is open. These apply to every device.") {
+            group(tr(R.string.sound_haptics), tr(R.string.the_slider_sets_the_emulated_devices_vol)) {
                 row {
                     var v by remember { mutableFloatStateOf(Settings.volume) }
                     Plain(headline = null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Rounded.VolumeMute, "Volume", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.AutoMirrored.Rounded.VolumeMute, tr(R.string.volume), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Slider(v, { v = it; NativeEngine.nSetVolume(it) }, Modifier.weight(1f).padding(horizontal = 8.dp),
                                 onValueChangeFinished = { Settings.volume = v; com.fluorescente.tomomix.core.SoundPolicy.apply() })
                             Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -320,11 +322,11 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     }
                 }
                 // Many tablets have no vibration motor: say so rather than offer a switch that does nothing.
-                row { Toggle("Haptics", if (vibrates) null else "This device can't vibrate.", Settings.haptics && vibrates, enabled = vibrates) { Settings.haptics = it } }
-                row { Toggle("Respect Silent Mode", null, Settings.respectSilentMode) {
+                row { Toggle(tr(R.string.haptics), if (vibrates) null else tr(R.string.this_device_can_t_vibrate), Settings.haptics && vibrates, enabled = vibrates) { Settings.haptics = it } }
+                row { Toggle(tr(R.string.respect_silent_mode), null, Settings.respectSilentMode) {
                     Settings.respectSilentMode = it; com.fluorescente.tomomix.core.SoundPolicy.apply() } }
                 row {
-                    Choice("Other Audio", listOf("Mix", "Pause"), if (Settings.pauseOtherAudio) 1 else 0) {
+                    Choice(tr(R.string.other_audio), listOf(tr(R.string.mix), tr(R.string.pause)), if (Settings.pauseOtherAudio) 1 else 0) {
                         Settings.pauseOtherAudio = it == 1; com.fluorescente.tomomix.core.SoundPolicy.foreground(it == 1)
                     }
                 }
@@ -332,11 +334,11 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
 
             // Display. Only the color screens read the last two; the black-and-white
             // screens and Tomomix draw their own look and ignore them.
-            val photosHint = "Logo: tilt your phone to see the holo and sparkle. Classic stays still and uses the least battery. " +
-                "Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share."
-            group("Display", if ((device?.family == Family.CTAMA || device?.family == Family.T18)) "$photosHint Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen. These apply to every color device." else photosHint) {
+            val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) +
+                tr(R.string.photos_videos_clean_saves_just_the_scree)
+            group(tr(R.string.display), if ((device?.family == Family.CTAMA || device?.family == Family.T18)) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
                 row {
-                    Choice("Appearance", listOf("Auto", "Light", "Dark"), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
+                    Choice(tr(R.string.appearance), listOf(tr(R.string.auto), tr(R.string.light), tr(R.string.dark)), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
                         icons = listOf(Icons.Rounded.BrightnessAuto, Icons.Rounded.LightMode, Icons.Rounded.DarkMode)) {
                         Settings.appearance = listOf("system", "light", "dark")[it]
                     }
@@ -344,44 +346,44 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }) }
                 row {
                     var style by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CaptureStyle.current) }
-                    Choice("Photos & Videos", CaptureStyle.labels, CaptureStyle.ids.indexOf(style).coerceAtLeast(0)) {
+                    Choice(tr(R.string.photos_videos), CaptureStyle.labels, CaptureStyle.ids.indexOf(style).coerceAtLeast(0)) {
                         style = CaptureStyle.ids[it]
                         CaptureStyle.current = style
                     }
                 }
                 if ((device?.family == Family.CTAMA || device?.family == Family.T18)) {
-                    row { Toggle("Sharp pixels", null, Settings.sharpPixels) { Settings.sharpPixels = it } }
-                    row { Toggle("LCD Screen Effect", null, Settings.lcdEffect) { Settings.lcdEffect = it } }
+                    row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
+                    row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) { Settings.lcdEffect = it } }
                 }
                 row {
                     val iconName = androidx.compose.runtime.remember(dialog) { com.fluorescente.tomomix.core.AppIcons.current(ctxT).label }
-                    Row2("App Icon", iconName, chevron = true) { dialog = "appIcon" }
+                    Row2(tr(R.string.app_icon), iconName, chevron = true) { dialog = "appIcon" }
                 }
             }
 
             // Controller: only while one is connected (iOS shows it the same way).
             if (controllers.isNotEmpty()) {
-                val name = com.fluorescente.tomomix.core.GamepadInput.device(controllers.first())?.name ?: "Controller"
-                group("Controller") {
-                    row { Row2(if (controllers.size > 1) "${controllers.size} controllers" else name, "Buttons and remapping",
+                val name = com.fluorescente.tomomix.core.GamepadInput.device(controllers.first())?.name ?: tr(R.string.controller)
+                group(tr(R.string.controller)) {
+                    row { Row2(if (controllers.size > 1) tr(R.string.x_controllers, controllers.size) else name, tr(R.string.buttons_and_remapping),
                         icon = Icons.Rounded.SportsEsports, chevron = true, onClick = onController) }
                 }
             }
 
             // Reminders
-            group("Reminders", "A plain nudge to open the app if you haven't in a while — it has no idea whether your devices actually need anything, just that time has passed. Applies app-wide, not just to ${device?.title ?: "this device"}.") {
+            group(tr(R.string.reminders), tr(R.string.a_plain_nudge_to_open_the_app_if_you_hav, device?.title ?: tr(R.string.this_device))) {
                 row {
-                    Toggle("Reminder Notifications", null, Settings.remindersEnabled) {
+                    Toggle(tr(R.string.reminder_notifications), null, Settings.remindersEnabled) {
                         Settings.remindersEnabled = it
                         if (it) requestNotificationPermission()
                     }
                 }
                 if (Settings.remindersEnabled && !notifAllowed) row {
-                    Row2("Allow Notifications…", "Notifications are off for Tomomix in Android Settings, so reminders can't reach you.",
+                    Row2(tr(R.string.allow_notifications), tr(R.string.notifications_are_off_for_tomomix_in_and),
                         external = true) { openNotificationSettings(ctxT) }
                 }
                 if (Settings.remindersEnabled) row {
-                    Picker("Remind me after", Settings.reminderIntervalOptions.map { "${it.toInt()} hours" },
+                    Picker(tr(R.string.remind_me_after), Settings.reminderIntervalOptions.map { tr(R.string.x_hours, it.toInt()) },
                         Settings.reminderIntervalOptions.indexOf(Settings.reminderIntervalHours)) {
                         Settings.reminderIntervalHours = Settings.reminderIntervalOptions[it]
                     }
@@ -392,13 +394,13 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // only (no on-device model that reads pictures on most phones), so
             // there's no engine choice: just the key.
             if (device != null && com.fluorescente.tomomix.core.LiveTranslation.supports(device)) {
-                group("Live Translation (beta)", "Tap Translate Screen in the ⋯ menu to read the screen in English. Gemini reads the screen using a free API key from Google: get one at aistudio.google.com, no credit card needed. It only ever leaves this device to reach Google's own API.") {
+                group(tr(R.string.live_translation_beta), tr(R.string.tap_translate_screen_in_the_menu_to_read)) {
                     if (geminiKeySet) {
-                        row { Row2("API Key", "Key set", onClick = null) }
-                        row { Row2("Change Gemini API Key…", null) { dialog = "geminiKey" } }
-                        row { Row2("Remove key", null, danger = true) { com.fluorescente.tomomix.core.LiveTranslation.setKey(null) } }
+                        row { Row2(tr(R.string.api_key), tr(R.string.key_set), onClick = null) }
+                        row { Row2(tr(R.string.change_gemini_api_key), null) { dialog = "geminiKey" } }
+                        row { Row2(tr(R.string.remove_key), null, danger = true) { com.fluorescente.tomomix.core.LiveTranslation.setKey(null) } }
                     } else {
-                        row { Row2("Add Gemini API Key…", null) { dialog = "geminiKey" } }
+                        row { Row2(tr(R.string.add_gemini_api_key), null) { dialog = "geminiKey" } }
                     }
                 }
             }
@@ -406,38 +408,38 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // Android only: the debug build's Premium preview, and the
             // privacy policy and licences Google Play asks an app to show.
             if (BuildConfig.DEBUG) {
-                group("Test build") {
-                    row { Toggle("Premium features", "Preview Premium features in this test build.", Settings.premiumOverride) { Settings.premiumOverride = it } }
+                group(tr(R.string.test_build)) {
+                    row { Toggle(tr(R.string.premium_features), tr(R.string.preview_premium_features_in_this_test_bu), Settings.premiumOverride) { Settings.premiumOverride = it } }
                 }
             }
-            group("About") {
+            group(tr(R.string.about)) {
                 row {
-                    Row2("Privacy Policy", null, icon = Icons.Rounded.Policy, external = true) {
+                    Row2(tr(R.string.privacy_policy), null, icon = Icons.Rounded.Policy, external = true) {
                         ctxT.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                             android.net.Uri.parse("https://salvichito.github.io/tomomix/privacy/")))
                     }
                 }
-                row { Row2("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", icon = Icons.Rounded.Info, onClick = null, subtitle = "Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu and V3Emu by their authors; Nunito font under the SIL Open Font License.") }
+                row { Row2(tr(R.string.version_x_x, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), icon = Icons.Rounded.Info, onClick = null, subtitle = tr(R.string.free_software_under_the_gnu_gpl_v3_emula)) }
             }
             item { Spacer(Modifier.navigationBarsPadding()) }
         }
     }
 
     transferMsg?.let { m ->
-        AlertDialog({ transferMsg = null }, confirmButton = { TextButton({ transferMsg = null }) { Text("OK") } }, text = { Text(m) })
+        AlertDialog({ transferMsg = null }, confirmButton = { TextButton({ transferMsg = null }) { Text(tr(R.string.ok)) } }, text = { Text(m) })
     }
     val tc = device?.let { Gallery.controller(it) } as? TamaController
     val tomo = device?.let { Gallery.controller(it) } as? TomomixController
     when (val d = dialog) {
         null -> {}
-        "restart" -> if (device != null) Confirm("Restart ${device.title}?", restartMessage(device), "Restart", danger = true) {
+        "restart" -> if (device != null) Confirm(tr(R.string.restart_x, device.title), restartMessage(device), tr(R.string.restart), danger = true) {
             tc?.restartTama(); dialog = null; onBack()
         } ?: run { dialog = null }
         "remove" -> if (device != null) Confirm(
-            if (tomo != null) "Delete your tomomix?" else "Delete ${device.title}?",
-            if (tomo != null) "Your tomomix and its progress will be gone. You can add a new one later from the ⋯ menu."
-            else "This deletes its firmware and save data from this device. It can be re-imported later, but progress will be lost.",
-            "Delete", danger = true,
+            if (tomo != null) tr(R.string.delete_your_tomomix) else tr(R.string.delete_x, device.title),
+            if (tomo != null) tr(R.string.your_tomomix_and_its_progress_will_be_go)
+            else tr(R.string.this_deletes_its_firmware_and_save_data),
+            tr(R.string.delete), danger = true,
         ) {
             Gallery.remove(device); dialog = null; onBack()
         } ?: run { dialog = null }
@@ -447,17 +449,17 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         "downloads" -> tc?.let { DownloadsSheet(it) { dialog = null } }
         "ownerName" -> if (device != null) OwnerNamePrompt(device, { dialog = null }) { bytes ->
             tc?.setName(bytes, 0); dialog = null
-            transferMsg = "Name set. ${device.title} will use it from now on."
+            transferMsg = tr(R.string.name_set_x_will_use_it_from_now_on, device.title)
         }
-        "v3PetName" -> if (device != null) OwnerNamePrompt(device, { dialog = null }, title = "Pet's Name", initial = "") { bytes ->
+        "v3PetName" -> if (device != null) OwnerNamePrompt(device, { dialog = null }, title = tr(R.string.pet_s_name), initial = "") { bytes ->
             tc?.setName(bytes, 1); dialog = null
-            transferMsg = "Pet's name set. Friends will see it when you connect."
+            transferMsg = tr(R.string.pet_s_name_set_friends_will_see_it_when)
         }
-        "tamaName" -> if (device != null) TextPrompt("Name", Settings.tamaName(device.id) ?: "", KeyboardType.Text, { dialog = null },
+        "tamaName" -> if (device != null) TextPrompt(tr(R.string.name), Settings.tamaName(device.id) ?: "", KeyboardType.Text, { dialog = null },
             placeholder = device.defaultTitle, allowBlank = true, maxLength = 32) { v ->
             Gallery.rename(device, v); dialog = null
         }
-        "petName" -> TextPrompt("Your tomomix", tomo?.petName ?: "", KeyboardType.Text, { dialog = null }) { v ->
+        "petName" -> TextPrompt(tr(R.string.your_tomomix), tomo?.petName ?: "", KeyboardType.Text, { dialog = null }) { v ->
             tomo?.renamePet(v); dialog = null
         }
         "appIcon" -> AppIconSheet(onPremium) { dialog = null }
@@ -472,13 +474,13 @@ private fun GeminiKeyPrompt(onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var v by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ onSave(v.trim()) }, enabled = v.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-        title = { Text("Gemini API Key") },
+        confirmButton = { TextButton({ onSave(v.trim()) }, enabled = v.isNotBlank()) { Text(tr(R.string.save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
+        title = { Text(tr(R.string.gemini_api_key)) },
         text = {
             Column {
-                Text("Get a free key at aistudio.google.com — no credit card needed.")
-                OutlinedTextField(v, { v = it }, singleLine = true, placeholder = { Text("Paste your Gemini API key") },
+                Text(tr(R.string.get_a_free_key_at_aistudio_google_com_no))
+                OutlinedTextField(v, { v = it }, singleLine = true, placeholder = { Text(tr(R.string.paste_your_gemini_api_key)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false,
                         capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None),
                     modifier = Modifier.padding(top = 12.dp))
@@ -489,12 +491,12 @@ private fun GeminiKeyPrompt(onDismiss: () -> Unit, onSave: (String) -> Unit) {
 
 /** What Restart does to the game, in the confirmation (iOS restartMessage). */
 private fun restartMessage(d: TamaDevice) = when (d.family) {
-    Family.V1 -> "Like taking the battery out and back in: this model keeps everything in memory, so the game starts over from the beginning. What's there now is kept in Backups, so you can undo this."
-    Family.T7 -> "Like pressing the toy's reset button. What's there now is kept in Backups, so you can undo this."
-    Family.J2ME -> "Closes the game and opens it again, like restarting it on the phone. Its own save is kept."
-    Family.V3 -> "Like taking the battery out and back in: the game's own save is kept, and it starts again from it. What's there now is kept in Backups, so you can undo this."
-    Family.T18 -> "Like taking the battery out and back in: the game's own save is kept, and it starts at CONTINUE / RESET ALL. What's there now is kept in Backups, so you can undo this."
-    else -> "Same save data, but the CPU and clock reset — like taking the battery out and back in."
+    Family.V1 -> tr(R.string.like_taking_the_battery_out_and_back_in_3)
+    Family.T7 -> tr(R.string.like_pressing_the_toy_s_reset_button_wha)
+    Family.J2ME -> tr(R.string.closes_the_game_and_opens_it_again_like)
+    Family.V3 -> tr(R.string.like_taking_the_battery_out_and_back_in_2)
+    Family.T18 -> tr(R.string.like_taking_the_battery_out_and_back_in)
+    else -> tr(R.string.same_save_data_but_the_cpu_and_clock_res)
 }
 
 /**
@@ -507,14 +509,14 @@ private fun BackupsSheet(device: TamaDevice, onRestored: () -> Unit, onDismiss: 
     var refresh by remember { mutableStateOf(0) }
     var pending by remember { mutableStateOf<SaveBackup?>(null) }
     val backups = remember(refresh) { Backups.list(device.id) }
-    val name = if (device.family == Family.TOMOMIX) "your tomomix" else device.title
+    val name = if (device.family == Family.TOMOMIX) tr(R.string.your_tomomix_2) else device.title
     androidx.compose.material3.ModalBottomSheet(onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-            item { Text("Backups", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
-            item { Row2("Back Up Now", null, icon = Icons.Rounded.Backup) { Gallery.controller(device).backupNow(); refresh++ } }
-            item { Hint("Tomomix keeps a backup of $name automatically, about once an hour while you play, and before anything that replaces its save. The 3 most recent are kept, plus one per day for the last week.") }
-            if (backups.isEmpty()) item { Hint("No backups yet") }
-            else item { Section("Restore") }
+            item { Text(tr(R.string.backups), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
+            item { Row2(tr(R.string.back_up_now), null, icon = Icons.Rounded.Backup) { Gallery.controller(device).backupNow(); refresh++ } }
+            item { Hint(tr(R.string.tomomix_keeps_a_backup_of_x_automaticall, name)) }
+            if (backups.isEmpty()) item { Hint(tr(R.string.no_backups_yet)) }
+            else item { Section(tr(R.string.restore)) }
             items(backups, key = { it.folder.path }) { b -> BackupRow(b) { pending = b } }
         }
     }
@@ -522,10 +524,10 @@ private fun BackupsSheet(device: TamaDevice, onRestored: () -> Unit, onDismiss: 
         val ago = android.text.format.DateUtils.getRelativeTimeSpanString(b.createdAt).toString().lowercase()
         AlertDialog(
             onDismissRequest = { pending = null },
-            confirmButton = { TextButton({ Gallery.controller(device).restore(b); pending = null; onRestored() }) { Text("Restore") } },
-            dismissButton = { TextButton({ pending = null }) { Text("Cancel") } },
-            title = { Text("Restore this backup?") },
-            text = { Text("${device.title} goes back to exactly how it was $ago, including its clock. How it is right now is backed up first, so you can undo this.") },
+            confirmButton = { TextButton({ Gallery.controller(device).restore(b); pending = null; onRestored() }) { Text(tr(R.string.restore)) } },
+            dismissButton = { TextButton({ pending = null }) { Text(tr(R.string.cancel)) } },
+            title = { Text(tr(R.string.restore_this_backup)) },
+            text = { Text(tr(R.string.x_goes_back_to_exactly_how_it_was_x_incl, device.title, ago)) },
         )
     }
 }
@@ -640,7 +642,7 @@ private fun Row2(
         supporting = subtitle?.let { { Text(it) } },
         leading = icon?.let { { Icon(it, null, tint = if (it == Icons.Rounded.Star) MaterialTheme.colorScheme.primary else tint) } },
         trailing = when {
-            external -> { { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Opens in browser", tint = tint) } }
+            external -> { { Icon(Icons.AutoMirrored.Rounded.OpenInNew, tr(R.string.opens_in_browser), tint = tint) } }
             chevron -> { { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = tint) } }
             else -> null
         },
@@ -762,10 +764,10 @@ private fun Choice(
  * Tama, and what's free.
  */
 private fun themeHint(device: TamaDevice): String {
-    var text = "Theme is the backdrop behind ${device.title}. Each device keeps its own. " +
-        if (AppTheme.supportsAmbient(device)) "Ambient glows with ${device.title}'s own screen colors."
-        else "Ambient glows with a device's own screen colors, so it only works on color devices."
-    if (!Premium.isPremium) text += " Tomomix Purple is always free. Ambient and the other colors come with Premium."
+    var text = tr(R.string.theme_is_the_backdrop_behind_x_each_devi, device.title) +
+        if (AppTheme.supportsAmbient(device)) tr(R.string.ambient_glows_with_x_s_own_screen_colors, device.title)
+        else tr(R.string.ambient_glows_with_a_device_s_own_screen)
+    if (!Premium.isPremium) text += tr(R.string.tomomix_purple_is_always_free_ambient_an)
     return text
 }
 
@@ -816,7 +818,7 @@ private fun LogoPicker(theme: AppTheme?) {
                 }
             }
         }
-    }) { Text("Logo") }
+    }) { Text(tr(R.string.logo)) }
 }
 
 /**
@@ -843,7 +845,7 @@ private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
                         }
                         .semantics {
                             when {
-                                unavailable -> stateDescription = "Color devices only"
+                                unavailable -> stateDescription = tr(R.string.color_devices_only)
                                 locked -> stateDescription = "Premium"
                             }
                         }
@@ -866,7 +868,7 @@ private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
                         )
                         when {
                             unavailable -> Text(
-                                "Color devices only", style = MaterialTheme.typography.labelSmall,
+                                tr(R.string.color_devices_only), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 modifier = Modifier.padding(4.dp),
@@ -887,7 +889,7 @@ private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
                 }
             }
         }
-    }) { Text("Theme") }
+    }) { Text(tr(R.string.theme)) }
 }
 
 @Composable
@@ -913,7 +915,7 @@ private fun Confirm(title: String, text: String, action: String, danger: Boolean
     AlertDialog(
         onDismissRequest = { shown = false },
         confirmButton = { TextButton(onConfirm) { Text(action, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) } },
-        dismissButton = { TextButton({ shown = false }) { Text("Cancel") } },
+        dismissButton = { TextButton({ shown = false }) { Text(tr(R.string.cancel)) } },
         title = { Text(title) }, text = { Text(text) },
     )
     return Unit
@@ -928,8 +930,8 @@ private fun TextPrompt(
     var v by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ onDone(v) }, enabled = allowBlank || v.isNotBlank()) { Text("Set") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton({ onDone(v) }, enabled = allowBlank || v.isNotBlank()) { Text(tr(R.string.set)) } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
         title = { Text(title) },
         text = {
             OutlinedTextField(v, { v = it.take(maxLength) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type),
@@ -940,7 +942,7 @@ private fun TextPrompt(
 
 @Composable
 private fun OwnerNamePrompt(
-    device: TamaDevice, onDismiss: () -> Unit, title: String = "Your Name", initial: String? = null,
+    device: TamaDevice, onDismiss: () -> Unit, title: String = tr(R.string.your_name), initial: String? = null,
     onDone: (ByteArray) -> Unit,
 ) {
     val ownerName = initial == null
@@ -953,9 +955,9 @@ private fun OwnerNamePrompt(
                 com.fluorescente.tomomix.core.OwnerName.encode(v, com.fluorescente.tomomix.core.RomLayout.layoutID(device))
                     .onSuccess { if (ownerName) Settings.ownerName = v.trim(); onDone(it) }
                     .onFailure { error = it.message }
-            }) { Text("Set") }
+            }) { Text(tr(R.string.set)) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
         title = { Text(title) },
         text = {
             Column {

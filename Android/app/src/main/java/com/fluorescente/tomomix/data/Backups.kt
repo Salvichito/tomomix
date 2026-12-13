@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.data
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import java.io.File
 import java.util.Calendar
 import java.util.Properties
@@ -7,9 +9,9 @@ import java.util.Properties
 /** One snapshot of a device's save files (port of the iOS SaveBackup). */
 data class SaveBackup(val folder: File, val createdAt: Long, val reason: Reason) {
     enum class Reason(val label: String) {
-        AUTOMATIC("Automatic"), MANUAL("Saved by you"), BEFORE_IMPORT("Before importing a save"),
-        BEFORE_RESTART("Before a restart"), BEFORE_RESTORE("Before restoring a backup"),
-        BEFORE_NEW_STAR("Before a new shooting star"), BEFORE_DOWNLOADS("Before changing downloads"),
+        AUTOMATIC(tr(R.string.automatic)), MANUAL(tr(R.string.saved_by_you)), BEFORE_IMPORT(tr(R.string.before_importing_a_save)),
+        BEFORE_RESTART(tr(R.string.before_a_restart)), BEFORE_RESTORE(tr(R.string.before_restoring_a_backup)),
+        BEFORE_NEW_STAR(tr(R.string.before_a_new_shooting_star)), BEFORE_DOWNLOADS(tr(R.string.before_changing_downloads)),
     }
     val frame: File? get() = File(folder, FRAME).takeIf { it.exists() }
 
@@ -95,7 +97,7 @@ object Backups {
     /** Puts a backup back. The current save is backed up first. */
     fun restore(id: String, backup: SaveBackup) {
         val files = saveFiles(id)
-        require(files.any { File(backup.folder, it.name).exists() }) { "This backup is empty." }
+        require(files.any { File(backup.folder, it.name).exists() }) { tr(R.string.this_backup_is_empty) }
         make(id, SaveBackup.Reason.BEFORE_RESTORE)
         val staged = files.mapNotNull { live ->
             val saved = File(backup.folder, live.name)

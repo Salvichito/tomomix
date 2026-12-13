@@ -84,6 +84,32 @@ object TomomixAlbum {
         write(entries)
     }
 
+    // Forms still to collect (silhouettes)
+
+    private const val seenKey = "tomomixSeenForms"
+    private val prefs get() = com.fluorescente.tomomix.TomomixApp.instance.getSharedPreferences("tomomix", 0)
+
+    /** Remembers a child or teen form once the player has seen it: it counts as collected without having to leave at that stage. */
+    fun markSeen(character: TomoCharacter) {
+        if (character.stage != TomoCharacter.Stage.child && character.stage != TomoCharacter.Stage.teen) return
+        val seen = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
+        if (character.name in seen) return
+        prefs.edit().putStringSet(seenKey, seen + character.name).apply()
+    }
+
+    /** Forms not collected yet, shown as silhouettes after the album's tomomixis: a grown-up until one of that kind has left (it's in the album), a child or teen until the player has seen it. Not the baby. */
+    fun missing(entries: List<Entry>): List<TomoCharacter> {
+        val seen = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
+        val kept = entries.map { it.character }.toSet()
+        return TomoCharacter.entries.filter { c ->
+            when (c.stage) {
+                TomoCharacter.Stage.baby -> false
+                TomoCharacter.Stage.adult -> c !in kept
+                TomoCharacter.Stage.child, TomoCharacter.Stage.teen -> c !in kept && c.name !in seen
+            }
+        }
+    }
+
     fun merge(incoming: List<Entry>, alive: TomoBrain?) {
         val byId = load().associateBy { it.id }.toMutableMap()
         for (e in incoming) if (e.id !in byId) byId[e.id] = e

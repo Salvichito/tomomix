@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.view.InputDevice
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
@@ -112,8 +114,8 @@ fun ControllerScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Controller") },
-                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                title = { Text(tr(R.string.controller)) },
+                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr(R.string.back)) } },
                 scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -128,25 +130,25 @@ fun ControllerScreen(onBack: () -> Unit) {
                     ids.forEachIndexed { i, id ->
                         SegmentedButton(selected = id == deviceId, onClick = { chosen = id },
                             shape = SegmentedButtonDefaults.itemShape(i, ids.size)) {
-                            Text(GamepadInput.device(id)?.name ?: "Controller", maxLines = 1)
+                            Text(GamepadInput.device(id)?.name ?: tr(R.string.controller), maxLines = 1)
                         }
                     }
                 }
             }
-            group(null, "Each controller keeps its own buttons. Press any button to see what it does.") {
+            group(null, tr(R.string.each_controller_keeps_its_own_buttons_pr)) {
                 row {
-                    SettingRow(device.name, if (ControllerMapping.isBuiltIn(device)) "Built-in controls" else "Connected controller",
+                    SettingRow(device.name, if (ControllerMapping.isBuiltIn(device)) tr(R.string.built_in_controls) else tr(R.string.connected_controller),
                         leading = { Icon(Icons.Rounded.SportsEsports, null, tint = MaterialTheme.colorScheme.primary) })
                 }
                 row {
-                    SettingRow("Face buttons",
-                        if (profile.layout == FaceLayout.STANDARD) "Sent by position" else "Sent by printed letter",
+                    SettingRow(tr(R.string.face_buttons),
+                        if (profile.layout == FaceLayout.STANDARD) tr(R.string.sent_by_position) else tr(R.string.sent_by_printed_letter),
                         leading = { FaceDiamond(highlight = null) },
-                        trailing = { TextButton({ layoutCheck = true }) { Text("Check") } },
+                        trailing = { TextButton({ layoutCheck = true }) { Text(tr(R.string.check)) } },
                         onClick = { layoutCheck = true })
                 }
             }
-            group("Buttons", "Tap a button, then press the one you want. A button does one thing: giving it to a new action takes it off the old one.") {
+            group(tr(R.string.buttons), tr(R.string.tap_a_button_then_press_the_one_you_want)) {
                 ControllerAction.entries.forEach { action ->
                     row {
                         val keys = profile.bindings[action].orEmpty()
@@ -160,7 +162,7 @@ fun ControllerScreen(onBack: () -> Unit) {
                                         InputChip(
                                             selected = listening == action to slot,
                                             onClick = { listening = action to slot },
-                                            label = { Text(k?.let { ControllerMapping.label(it, device) } ?: "Add") },
+                                            label = { Text(k?.let { ControllerMapping.label(it, device) } ?: tr(R.string.add)) },
                                             leadingIcon = if (k == null) { { Icon(Icons.Rounded.Add, null, Modifier.size(InputChipDefaults.IconSize)) } } else null,
                                         )
                                     }
@@ -171,7 +173,7 @@ fun ControllerScreen(onBack: () -> Unit) {
             }
             group(null) {
                 row {
-                    SettingRow("Reset to defaults", null, danger = true,
+                    SettingRow(tr(R.string.reset_to_defaults), null, danger = true,
                         leading = { Icon(Icons.Rounded.RestartAlt, null, tint = MaterialTheme.colorScheme.error) },
                         onClick = { confirmReset = true })
                 }
@@ -181,11 +183,11 @@ fun ControllerScreen(onBack: () -> Unit) {
 
         if (confirmReset) AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Reset ${device.name}?") },
-            text = { Text("Every action goes back to its default button.") },
+            title = { Text(tr(R.string.reset_x, device.name)) },
+            text = { Text(tr(R.string.every_action_goes_back_to_its_default_bu)) },
             confirmButton = { TextButton({ ControllerMapping.reset(device); confirmReset = false }) {
-                Text("Reset", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton({ confirmReset = false }) { Text("Cancel") } },
+                Text(tr(R.string.reset), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ confirmReset = false }) { Text(tr(R.string.cancel)) } },
         )
     }
     // Over the whole screen, in the app's own window: a Dialog is a window
@@ -201,7 +203,7 @@ fun ControllerScreen(onBack: () -> Unit) {
                 listening = null
                 if (pressed.id != device.id) chosen = pressed.id
                 if (moved != null) scope.launch {
-                    snackbar.showSnackbar("${ControllerMapping.label(key, pressed)} moved from ${moved.title} to ${action.title}")
+                    snackbar.showSnackbar(tr(R.string.x_moved_from_x_to_x, ControllerMapping.label(key, pressed), moved.title, action.title))
                 }
             }
         }
@@ -231,12 +233,12 @@ private fun ListenDialog(
     CaptureCard(
         icon = { Icon(Icons.Rounded.TouchApp, null, tint = MaterialTheme.colorScheme.secondary) },
         title = action.title,
-        text = if (slot == 0) "Press the button you want to use." else "Press a second button for this, if you'd like one.",
-        note = "Stops waiting in $left s",
+        text = if (slot == 0) tr(R.string.press_the_button_you_want_to_use) else tr(R.string.press_a_second_button_for_this_if_you_d),
+        note = tr(R.string.stops_waiting_in_x_s, left),
         onBack = onDismiss,
         buttons = {
-            if (hasBinding) TextButton(onClear) { Text("Remove") }
-            TextButton(onDismiss) { Text("Cancel") }
+            if (hasBinding) TextButton(onClear) { Text(tr(R.string.remove)) }
+            TextButton(onDismiss) { Text(tr(R.string.cancel)) }
         },
     )
 }
@@ -259,12 +261,12 @@ fun LayoutCheckDialog(device: InputDevice, firstTime: Boolean, onDone: () -> Uni
     val skip = { if (firstTime) ControllerMapping.skipLayoutCheck(device); onDone() }
     CaptureCard(
         icon = { FaceDiamond(highlight = 2, size = 48) },
-        title = if (firstTime) "Set up your controls" else "Check face buttons",
-        text = "Press the bottom one of the four face buttons, the one nearest you. Controllers label it differently, so this tells Tomomix which is which.",
-        note = if (wrong) "That wasn't one of the four face buttons. Try the bottom one." else null,
+        title = if (firstTime) tr(R.string.set_up_your_controls) else tr(R.string.check_face_buttons),
+        text = tr(R.string.press_the_bottom_one_of_the_four_face_bu),
+        note = if (wrong) tr(R.string.that_wasn_t_one_of_the_four_face_buttons) else null,
         noteIsError = wrong,
         onBack = skip,
-        buttons = { TextButton(skip) { Text(if (firstTime) "Skip" else "Cancel") } },
+        buttons = { TextButton(skip) { Text(if (firstTime) tr(R.string.skip) else tr(R.string.cancel)) } },
     )
 }
 

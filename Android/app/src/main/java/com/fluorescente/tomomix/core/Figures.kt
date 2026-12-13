@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -33,9 +34,9 @@ object Figures {
     /** Checks it's a figure dump (AA 55 at byte 1, as the toy does) and copies it in. */
     fun import(ctx: Context, uri: Uri): TamaFigure {
         var data = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: error("The file couldn't be read.")
+            ?: error(tr(R.string.the_file_couldn_t_be_read))
         if (data.size < 3 || data.size > MAX_SIZE || data[1] != 0xAA.toByte() || data[2] != 0x55.toByte())
-            error("This isn't a Tama-Go figure dump.")
+            error(tr(R.string.this_isn_t_a_tama_go_figure_dump))
         // Some dumping tools add a text trailer ("DONE") past the 4 MB chip.
         val chip = 4 * 1024 * 1024
         if (data.size in (chip + 1)..(chip + 16)) data = data.copyOf(chip)

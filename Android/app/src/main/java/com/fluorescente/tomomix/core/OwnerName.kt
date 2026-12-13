@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.icu.text.Transliterator
 
 /**
@@ -37,20 +38,20 @@ object OwnerName {
     fun supports(id: String) = format(id) != null
 
     fun hint(id: String): String = when (val f = format(id)) {
-        is Format.Kana5 -> "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
-        is Format.Latin5 -> "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪"
-        is Format.Pairs8 -> "Up to 8 letters: A–Z, numbers, hiragana or katakana."
-        is Format.T18 -> if (f.latinOnly) "Up to 8 letters: A–Z and numbers." else "Up to 8 letters: A–Z, numbers, hiragana or katakana."
-        Format.TamaGo -> "Up to 8 letters: A–Z, numbers, and . ! ?"
-        Format.V3 -> "Up to 5 letters: A–Z, ! and ?"
+        is Format.Kana5 -> tr(R.string.up_to_5_letters_this_device_only_has_hir)
+        is Format.Latin5 -> tr(R.string.up_to_5_letters_a_z_numbers_and)
+        is Format.Pairs8 -> tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
+        is Format.T18 -> if (f.latinOnly) tr(R.string.up_to_8_letters_a_z_and_numbers) else tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
+        Format.TamaGo -> tr(R.string.up_to_8_letters_a_z_numbers_and)
+        Format.V3 -> tr(R.string.up_to_5_letters_a_z_and)
         null -> ""
     }
 
     /** The bytes to write, or an error message for the player. */
     fun encode(text: String, id: String): Result<ByteArray> {
-        val f = format(id) ?: return Result.failure(IllegalArgumentException("This device doesn't keep a name."))
+        val f = format(id) ?: return Result.failure(IllegalArgumentException(tr(R.string.this_device_doesn_t_keep_a_name)))
         val t = text.trim()
-        if (t.isEmpty()) return Result.failure(IllegalArgumentException("Type a name first."))
+        if (t.isEmpty()) return Result.failure(IllegalArgumentException(tr(R.string.type_a_name_first)))
         return when (f) {
             is Format.Kana5 -> {
                 var kana = t.lowercase().replace('v', 'b')
@@ -89,8 +90,8 @@ object OwnerName {
         val missing = LinkedHashSet<Char>()
         for (ch in text) table[ch]?.let { out += it } ?: missing.add(ch)
         if (missing.isNotEmpty()) return Result.failure(IllegalArgumentException(
-            "This device can't show: " + missing.joinToString(" ") { if (it == ' ') "spaces" else it.toString() }))
-        if (out.size > max) return Result.failure(IllegalArgumentException("That's too long: this device allows $max letters."))
+            tr(R.string.this_device_can_t_show) + missing.joinToString(" ") { if (it == ' ') tr(R.string.spaces) else it.toString() }))
+        if (out.size > max) return Result.failure(IllegalArgumentException(tr(R.string.that_s_too_long_this_device_allows_x_let, max)))
         return Result.success(out)
     }
 

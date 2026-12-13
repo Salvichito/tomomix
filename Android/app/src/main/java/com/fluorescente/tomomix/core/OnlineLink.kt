@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.content.Context
 import android.net.Uri
 import com.fluorescente.tomomix.BuildConfig
@@ -100,7 +101,7 @@ object OnlineLink {
     fun receivedInvite(invite: Invite) {
         // Busy with another friend: don't drop them for a second link.
         val p = _phase.value
-        if (p != Phase.Idle && p !is Phase.WaitingForFriend) { _notice.value = "Disconnect first to answer a new invite."; return }
+        if (p != Phase.Idle && p !is Phase.WaitingForFriend) { _notice.value = tr(R.string.disconnect_first_to_answer_a_new_invite); return }
         _pending.value = invite
     }
 
@@ -112,7 +113,7 @@ object OnlineLink {
         _pending.value = null
         if (invite.modelId != null && !NearbyLink.canLink(c.device.modelID, invite.modelId)) {
             stop()
-            _notice.value = "That invite is for a Tama that can't connect with your ${c.device.title}."
+            _notice.value = tr(R.string.that_invite_is_for_a_tama_that_can_t_con, c.device.title)
             return
         }
         join(invite.code, c)
@@ -206,13 +207,13 @@ object OnlineLink {
             sendHello(ws)
             val info = runCatching { JSONObject(String(body)) }.getOrNull()
             val theirs = info?.optString("dev").orEmpty()
-            val title = info?.optString("title")?.takeIf { it.isNotEmpty() } ?: "a different device"
+            val title = info?.optString("title")?.takeIf { it.isNotEmpty() } ?: tr(R.string.a_different_device)
             if (!NearbyLink.canLink(c.device.modelID, theirs)) {
                 stop()
-                _notice.value = "Your friend is on $title, which can't connect with your ${c.device.title}."
+                _notice.value = tr(R.string.your_friend_is_on_x_which_can_t_connect, title, c.device.title)
                 return
             }
-            val name = "your friend's $title"
+            val name = tr(R.string.your_friend_s_x, title)
             _phase.value = Phase.Connected(name, theirs)
             c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name)
         }
@@ -232,12 +233,12 @@ object OnlineLink {
             val was = _phase.value
             stop()
             _notice.value = when (code) {
-                4404 -> "That code didn't work. It may be mistyped, used already, or the invite was cancelled."
-                4408 -> "Your invite expired. Send a new one."
-                4409 -> "Someone already joined with that code."
-                4000 -> if (was is Phase.Connected || was == Phase.Connecting) "The connection to your friend ended." else "Your friend left."
-                else -> if (was is Phase.Connected) "The connection to your friend ended."
-                    else "Couldn't reach the Tomomix server. Check your internet connection and try again."
+                4404 -> tr(R.string.that_code_didn_t_work_it_may_be_mistyped)
+                4408 -> tr(R.string.your_invite_expired_send_a_new_one)
+                4409 -> tr(R.string.someone_already_joined_with_that_code)
+                4000 -> if (was is Phase.Connected || was == Phase.Connecting) tr(R.string.the_connection_to_your_friend_ended) else tr(R.string.your_friend_left)
+                else -> if (was is Phase.Connected) tr(R.string.the_connection_to_your_friend_ended)
+                    else tr(R.string.couldn_t_reach_the_tomomix_server_check)
             }
         }
     }

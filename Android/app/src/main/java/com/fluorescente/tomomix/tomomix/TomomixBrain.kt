@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.tomomix
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import com.fluorescente.tomomix.TomomixApp
 import kotlinx.serialization.Serializable
 import java.util.Calendar
@@ -9,7 +11,7 @@ import kotlin.random.Random
 object TomoCareSettings {
     private val prefs get() = TomomixApp.instance.getSharedPreferences("tomomix", 0)
 
-    enum class Difficulty(val label: String, val pace: Double) { easy("Easy", 1.5), classic("Classic", 1.0), hard("Hard", 0.75) }
+    enum class Difficulty(val label: String, val pace: Double) { easy(tr(R.string.easy), 1.5), classic(tr(R.string.classic), 1.0), hard(tr(R.string.hard), 0.75) }
 
     var noDeaths: Boolean
         get() = prefs.getBoolean("tomomix.noDeaths", false)
@@ -123,8 +125,28 @@ class TomoBrain(
             return (0 until 4).map { i -> if (i < n) (if (i < n - 4) 2 else 1) else 0 }
         }
 
-        fun new(now: Long, seed: ULong = Random.nextLong().toULong()) =
-            TomoBrain(TomoRandom(seed), now, now + (TomoRules.starPulseSeconds * 1000).toLong())
+        /** A new shooting star, landing at [now]. It's born [wait] seconds later (15 for the very first one, 30 after that). */
+        fun new(now: Long, wait: Double = TomoRules.starPulseSeconds, seed: ULong = Random.nextLong().toULong()) =
+            TomoBrain(TomoRandom(seed), now, now + (wait * 1000).toLong()).also { it.starSeconds = wait }
+    }
+
+    /** How long its star pulses from landing to birth (null in older saves: 30). */
+    private var starSeconds: Double? = null
+    /** Taps on the pulsing star, each a second off its wait (null: none). */
+    private var starTaps: Int? = null
+
+    val starWait get() = starSeconds ?: TomoRules.starPulseSeconds
+
+    /** Seconds since its star landed at [now] (taps don't move this). */
+    fun sinceLanding(now: Long) = starWait - (starTaps ?: 0) - (bornAt - now) / 1000.0
+
+    /** A tap on the pulsing star: it's born a second sooner. Not in its last moments (the hop and burst), and not before it has landed. */
+    fun hurryStar(now: Long): Boolean {
+        val left = (bornAt - now) / 1000.0
+        if (phase != Phase.star || left <= TomoRules.starHurryFloor || left > starWait) return false
+        bornAt -= 1000
+        starTaps = (starTaps ?: 0) + 1
+        return true
     }
 
     val birthTime get() = bornAt
@@ -222,9 +244,17 @@ class TomoBrain(
             happyInterval = maxOf(TomoRules.oldAgeIntervalFloor, happyInterval - happyInterval / 4)
         }
         ev += Event.WokeUp
+        // §11, §12: an evolution or old age that came due during sleep happens now.
+        if (lifetimeLeft <= 0) {
+            if (character.stage != TomoCharacter.Stage.adult) evolve(ev)
+            else if (!isOld) { isOld = true; ev += Event.BecameOld }
+        }
     }
 
     private fun sleepMinute(ev: MutableList<Event>) {
+        // §11, §12: sleep counts toward lifetime (classic P1/P2), but it
+        // never evolves or grows old in its sleep; that waits for wake-up.
+        if (lifetimeLeft > 0) lifetimeLeft -= 1
         napLeft?.let { left ->
             if (left <= 1) wakeUp(ev) else napLeft = left - 1
             return
@@ -374,6 +404,9 @@ class TomoBrain(
         happyInterval = p.happy
         weight = weight.coerceIn(p.weight.first, p.weight.last)
         discipline = TomoRules.startingDiscipline(next, disciplineMistakes)
+        // §11: mistakes count per stage; each new form starts clean.
+        careMistakes = 0
+        disciplineMistakes = 0
         lifetimeLeft = p.lifetime
         sicknessesThisForm = 0
         if (!sick) healthyLeft = p.healthy.toDouble()

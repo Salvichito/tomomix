@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.core.tr
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -47,7 +48,7 @@ object CaptureStyle {
     const val CLEAN = "clean"
     const val FRAMED = "framed"
     val ids = listOf(CLEAN, FRAMED)
-    val labels = listOf("Clean", "With Tomomix Frame")
+    val labels = listOf(tr(R.string.clean), tr(R.string.with_tomomix_frame))
 
     private val prefs get() = com.fluorescente.tomomix.TomomixApp.instance.getSharedPreferences("tomomix", Context.MODE_PRIVATE)
     var current: String

@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -14,7 +15,7 @@ import java.util.zip.ZipInputStream
  */
 object MyMeetsParts {
     /** Body, face, head, back: the core's part letters in its order. */
-    enum class Part(val letter: Char, val title: String) { BODY('B', "Body"), FACE('M', "Face"), HEAD('A', "Head"), BACK('K', "Back") }
+    enum class Part(val letter: Char, val title: String) { BODY('B', tr(R.string.body)), FACE('M', tr(R.string.face)), HEAD('A', tr(R.string.head)), BACK('K', tr(R.string.back)) }
 
     private val partFile = Regex("""^\d+c\d+_(Offset|Tbl|TBL|Char)_[BMAK](_en)?\.txt$""")
     fun isPartFile(name: String) = partFile.matches(name)
@@ -61,7 +62,7 @@ object MyMeetsParts {
             }
         }
         if (n == 0) { staging.deleteRecursively(); throw IllegalArgumentException(
-            "No MyMeets character files were found. Choose the MyMeets folder (or its assets/characters folder), or the MyMeets .zip.") }
+            tr(R.string.no_mymeets_character_files_were_found_ch)) }
         val dest = folder(ctx)
         dest.deleteRecursively()
         dest.parentFile?.mkdirs()

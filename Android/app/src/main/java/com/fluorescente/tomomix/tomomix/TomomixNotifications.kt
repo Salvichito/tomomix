@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.tomomix
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.content.Context
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -97,25 +99,25 @@ object TomomixNotifications {
 
     /** It grew up. Says which stage it reached, never which character. */
     fun growUpMessage(stage: TomoCharacter.Stage, pet: String?, player: String?): String {
-        val it = pet ?: "Your tomomix"
+        val it = pet ?: tr(R.string.your_tomomix)
         val you = player?.let { ", $it" } ?: ""
         return when (stage) {
-            TomoCharacter.Stage.baby -> "$it is here$you!"
-            TomoCharacter.Stage.child -> "$it isn't a baby anymore! Come see who they became$you."
-            TomoCharacter.Stage.teen -> "$it just became a teen! Come see who they became$you."
-            TomoCharacter.Stage.adult -> "$it is all grown up! Come meet the adult$you."
+            TomoCharacter.Stage.baby -> tr(R.string.x_is_here_x, it, you)
+            TomoCharacter.Stage.child -> tr(R.string.x_isn_t_a_baby_anymore_come_see_who_they, it, you)
+            TomoCharacter.Stage.teen -> tr(R.string.x_just_became_a_teen_come_see_who_they_b, it, you)
+            TomoCharacter.Stage.adult -> tr(R.string.x_is_all_grown_up_come_meet_the_adult_x, it, you)
         }
     }
 
     fun message(kind: TomoBrain.CallKind, turn: Int, pet: String?, player: String?): String {
-        val it = pet ?: "Your tomomix"
+        val it = pet ?: tr(R.string.your_tomomix)
         val you = player?.let { ", $it" } ?: ""
         val options = when (kind) {
-            TomoBrain.CallKind.hunger -> listOf("$it is hungry$you!", "A little tummy is rumbling.", "$it is calling: food, please!")
-            TomoBrain.CallKind.happiness -> listOf("$it wants some company$you.", "$it is feeling a bit lonely.", "$it misses you$you.")
-            TomoBrain.CallKind.bedtime -> listOf("$it fell asleep with the light on.", "Bedtime$you! $it needs the light off.")
-            TomoBrain.CallKind.misbehavior -> listOf("$it is calling for you$you.", "$it wants your attention.")
-            TomoBrain.CallKind.critical -> listOf("$it is very sick and needs you now$you.")
+            TomoBrain.CallKind.hunger -> listOf(tr(R.string.x_is_hungry_x, it, you), tr(R.string.a_little_tummy_is_rumbling), tr(R.string.x_is_calling_food_please, it))
+            TomoBrain.CallKind.happiness -> listOf(tr(R.string.x_wants_some_company_x, it, you), tr(R.string.x_is_feeling_a_bit_lonely, it), tr(R.string.x_misses_you_x, it, you))
+            TomoBrain.CallKind.bedtime -> listOf(tr(R.string.x_fell_asleep_with_the_light_on, it), tr(R.string.bedtime_x_x_needs_the_light_off, you, it))
+            TomoBrain.CallKind.misbehavior -> listOf(tr(R.string.x_is_calling_for_you_x, it, you), tr(R.string.x_wants_your_attention, it))
+            TomoBrain.CallKind.critical -> listOf(tr(R.string.x_is_very_sick_and_needs_you_now_x, it, you))
         }
         return options[turn % options.size]
     }

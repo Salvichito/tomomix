@@ -19,6 +19,9 @@ android {
     compileSdk = 37
     compileSdkMinor = 1
 
+    // English + Spanish: lists the app in Android 13+'s per-app language setting.
+    androidResources { generateLocaleConfig = true }
+
     defaultConfig {
         applicationId = "com.fluorescente.tomomix"
         minSdk = 29
@@ -88,6 +91,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // Half-open foldables: where the fold is (ui/Fold.kt).
+    implementation("androidx.window:window:1.5.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-process:2.11.1")

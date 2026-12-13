@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,27 +119,27 @@ fun MarriageSheet(c: TamaController, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Marriage", style = MaterialTheme.typography.titleLarge, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            Text(tr(R.string.marriage_2), style = MaterialTheme.typography.titleLarge, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             if (!installed || !loaded) {
                 Icon(Icons.Rounded.Favorite, null, tint = Pink, modifier = Modifier.size(56.dp).padding(top = 8.dp))
-                Text("Marry your ${c.device.title} to a partner you design", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                Text(tr(R.string.marry_your_x_to_a_partner_you_design, c.device.title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 12.dp))
-                Text("This uses the character parts from MyMeets. Choose your MyMeets folder (or its .zip). Only the character files are copied into the app.",
+                Text(tr(R.string.this_uses_the_character_parts_from_mymee),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-                Button({ folderPicker.launch(null) }, enabled = !busy) { Icon(Icons.Rounded.FolderOpen, null); Text("  Choose MyMeets Folder…") }
-                TextButton({ zipPicker.launch(arrayOf("application/zip", "*/*")) }, enabled = !busy) { Text("Choose a .zip instead") }
+                Button({ folderPicker.launch(null) }, enabled = !busy) { Icon(Icons.Rounded.FolderOpen, null); Text(tr(R.string.choose_mymeets_folder)) }
+                TextButton({ zipPicker.launch(arrayOf("application/zip", "*/*")) }, enabled = !busy) { Text(tr(R.string.choose_a_zip_instead)) }
             } else {
                 val preview = MyMeetsParts.partnerImage(ids.toList(), pals.toList())
                 Box(Modifier.size(200.dp).background(Pink.copy(alpha = 0.08f), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                    preview?.let { Image(it.asImageBitmap(), "Partner preview", Modifier.size(176.dp), filterQuality = FilterQuality.None) }
+                    preview?.let { Image(it.asImageBitmap(), tr(R.string.partner_preview), Modifier.size(176.dp), filterQuality = FilterQuality.None) }
                 }
                 OutlinedButton({
                     Part.entries.forEach { p ->
                         MyMeetsParts.choices(p).randomOrNull()?.let { ids[p.ordinal] = it }
                         pals[p.ordinal] = if (MyMeetsParts.colorable(ids[p.ordinal], p)) (0 until MyMeetsParts.paletteCount).random() else 0
                     }
-                }, Modifier.padding(top = 12.dp)) { Icon(Icons.Rounded.Casino, null); Text("  Surprise Me") }
+                }, Modifier.padding(top = 12.dp)) { Icon(Icons.Rounded.Casino, null); Text(tr(R.string.surprise_me)) }
 
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     Part.entries.forEachIndexed { i, p ->
@@ -173,61 +175,61 @@ fun MarriageSheet(c: TamaController, onDismiss: () -> Unit) {
                     }
                 }
 
-                Text("Genes", style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(top = 20.dp))
-                listOf("Like a normal marriage", "Baby grows into this partner", "Random").forEachIndexed { i, label ->
+                Text(tr(R.string.genes), style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(top = 20.dp))
+                listOf(tr(R.string.like_a_normal_marriage), tr(R.string.baby_grows_into_this_partner), tr(R.string.random)).forEachIndexed { i, label ->
                     Row(Modifier.fillMaxWidth().clickable { genes = i }, verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(genes == i, { genes = i }); Text(label)
                     }
                 }
-                Text("Baby", style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                Text(tr(R.string.baby), style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    listOf("Boy", "Girl").forEachIndexed { i, l -> SegmentedButton(babySex == i, { babySex = i }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } }
+                    listOf(tr(R.string.boy), tr(R.string.girl)).forEachIndexed { i, l -> SegmentedButton(babySex == i, { babySex = i }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } }
                 }
-                Text("Partner speaks", style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                Text(tr(R.string.partner_speaks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    listOf("English", "Japanese").forEachIndexed { i, l -> SegmentedButton(english == (i == 0), { english = i == 0 }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } }
+                    listOf(tr(R.string.english), tr(R.string.japanese)).forEachIndexed { i, l -> SegmentedButton(english == (i == 0), { english = i == 0 }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } }
                 }
                 val note = when {
-                    !c.canMarry -> "${c.device.title} is paused. Resume it to marry."
-                    adult == false -> "Your ${c.device.title} needs to be grown up to marry."
-                    else -> "Tap Marry, then follow the steps on your ${c.device.title}'s page."
+                    !c.canMarry -> tr(R.string.x_is_paused_resume_it_to_marry, c.device.title)
+                    adult == false -> tr(R.string.your_x_needs_to_be_grown_up_to_marry, c.device.title)
+                    else -> tr(R.string.tap_marry_then_follow_the_steps_on_your, c.device.title)
                 }
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 Button({
                     if (c.beginMarriage(ids.toList(), pals.toList(), babySex, english, genes)) onDismiss()
                 }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = c.canMarry && adult == true) {
-                    Icon(Icons.Rounded.Favorite, null); Text("  Marry")
+                    Icon(Icons.Rounded.Favorite, null); Text(tr(R.string.marry))
                 }
                 FilledTonalButton({ if (c.beginMarriage(ids.toList(), pals.toList(), babySex, english, genes, from = 2)) onDismiss() },
-                    Modifier.fillMaxWidth().padding(top = 8.dp), enabled = c.canMarry) { Text("Bring It Home") }
-                Text("If your ${c.device.title} is still out from an earlier try, bring it home here: then choose GO BACK? → YES on it.",
+                    Modifier.fillMaxWidth().padding(top = 8.dp), enabled = c.canMarry) { Text(tr(R.string.bring_it_home)) }
+                Text(tr(R.string.if_your_x_is_still_out_from_an_earlier_t, c.device.title),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton({ folderPicker.launch(null) }) { Text("Another MyMeets Folder…") }
-                    TextButton({ confirmRemove = true }) { Text("Remove Parts", color = MaterialTheme.colorScheme.error) }
+                    TextButton({ folderPicker.launch(null) }) { Text(tr(R.string.another_mymeets_folder)) }
+                    TextButton({ confirmRemove = true }) { Text(tr(R.string.remove_parts), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
     }
-    error?.let { AlertDialog({ error = null }, confirmButton = { TextButton({ error = null }) { Text("OK") } }, title = { Text("Couldn't Add the Parts") }, text = { Text(it) }) }
+    error?.let { AlertDialog({ error = null }, confirmButton = { TextButton({ error = null }) { Text(tr(R.string.ok)) } }, title = { Text(tr(R.string.couldn_t_add_the_parts)) }, text = { Text(it) }) }
     if (confirmRemove) AlertDialog({ confirmRemove = false },
-        confirmButton = { TextButton({ MyMeetsParts.remove(ctx); installed = false; loaded = false; confirmRemove = false }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton({ confirmRemove = false }) { Text("Cancel") } },
-        title = { Text("Remove the MyMeets parts?") },
-        text = { Text("They're deleted from this app. You can add them again from your MyMeets folder.") })
+        confirmButton = { TextButton({ MyMeetsParts.remove(ctx); installed = false; loaded = false; confirmRemove = false }) { Text(tr(R.string.remove), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ confirmRemove = false }) { Text(tr(R.string.cancel)) } },
+        title = { Text(tr(R.string.remove_the_mymeets_parts)) },
+        text = { Text(tr(R.string.they_re_deleted_from_this_app_you_can_ad)) })
 }
 
 /** What to do on the Tama while a marriage is going on (port of the iOS MarriageBanner). */
 @Composable
 fun MarriageBanner(c: TamaController, m: TamaController.Marriage) {
     val (title, detail) = when (m.state) {
-        1 -> "On your ${c.device.title}: CONNECTION → APP → VISIT" to "Your ${c.device.title} needs to be grown up. Keep this page open."
-        2 -> "Your ${c.device.title} is visiting…" to null
-        3, 4 -> "Press a button on your ${c.device.title}, then GO BACK? → YES" to (if (m.bringHomeOnly) "It comes home as soon as it connects." else "It comes home married.")
-        5 -> "Getting married…" to null
-        6 -> "Coming home…" to null
-        7 -> (if (m.bringHomeOnly) "Your ${c.device.title} is home" else "Married!") to (if (m.bringHomeOnly) null else "Your ${c.device.title} is on its way home with good news.")
-        else -> "The connection was lost" to "Your ${c.device.title} may still be out. On it, choose GO BACK? → YES again, then try again."
+        1 -> tr(R.string.on_your_x_connection_app_visit, c.device.title) to tr(R.string.your_x_needs_to_be_grown_up_keep_this_pa, c.device.title)
+        2 -> tr(R.string.your_x_is_visiting, c.device.title) to null
+        3, 4 -> tr(R.string.press_a_button_on_your_x_then_go_back_ye, c.device.title) to (if (m.bringHomeOnly) tr(R.string.it_comes_home_as_soon_as_it_connects) else tr(R.string.it_comes_home_married))
+        5 -> tr(R.string.getting_married) to null
+        6 -> tr(R.string.coming_home) to null
+        7 -> (if (m.bringHomeOnly) tr(R.string.your_x_is_home, c.device.title) else tr(R.string.married)) to (if (m.bringHomeOnly) null else tr(R.string.your_x_is_on_its_way_home_with_good_news, c.device.title))
+        else -> tr(R.string.the_connection_was_lost) to tr(R.string.your_x_may_still_be_out_on_it_choose_go, c.device.title)
     }
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp, modifier = Modifier.padding(horizontal = 24.dp).width(360.dp)) {
         Column(Modifier.padding(14.dp)) {
@@ -237,13 +239,13 @@ fun MarriageBanner(c: TamaController, m: TamaController.Marriage) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
                 when (m.state) {
                     8 -> {
-                        TextButton({ c.retryMarriage(m.bringHomeOnly) }) { Text("Try Again") }
-                        if (!m.bringHomeOnly) TextButton({ c.retryMarriage(true) }) { Text("Just Bring It Home") }
+                        TextButton({ c.retryMarriage(m.bringHomeOnly) }) { Text(tr(R.string.try_again)) }
+                        if (!m.bringHomeOnly) TextButton({ c.retryMarriage(true) }) { Text(tr(R.string.just_bring_it_home)) }
                         Spacer(Modifier.weight(1f))
-                        TextButton({ c.cancelMarriage() }) { Text("Close") }
+                        TextButton({ c.cancelMarriage() }) { Text(tr(R.string.close)) }
                     }
-                    7 -> TextButton({ c.dismissMarriage() }) { Text("OK") }
-                    1, 3, 4 -> TextButton({ c.cancelMarriage() }) { Text("Cancel") }
+                    7 -> TextButton({ c.dismissMarriage() }) { Text(tr(R.string.ok)) }
+                    1, 3, 4 -> TextButton({ c.cancelMarriage() }) { Text(tr(R.string.cancel)) }
                 }
             }
         }

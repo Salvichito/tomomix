@@ -1,5 +1,8 @@
 package com.fluorescente.tomomix.tomomix
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
+import com.fluorescente.tomomix.core.A11y
 import android.graphics.Bitmap
 import com.fluorescente.tomomix.core.Catalog
 import com.fluorescente.tomomix.core.PageController
@@ -102,8 +105,8 @@ class TomomixController : PageController {
         /** What a hint calls it. */
         val hintName: String
             get() = when (this) {
-                food -> "Food"; light -> "Light"; game -> "Play"; medicine -> "Medicine"; clean -> "Clean up"
-                status -> "How it's doing"; discipline -> "Scold"; attention -> "Needs you"; star -> "New star"; album -> "Album"
+                food -> tr(R.string.food); light -> tr(R.string.tomo_icon_light); game -> tr(R.string.play); medicine -> tr(R.string.medicine); clean -> tr(R.string.clean_up)
+                status -> tr(R.string.how_it_s_doing); discipline -> tr(R.string.scold); attention -> tr(R.string.needs_you); star -> tr(R.string.new_star); album -> tr(R.string.album)
             }
     }
 
@@ -163,6 +166,8 @@ class TomomixController : PageController {
     var parting: TomoCharacter? = null; private set
     var skyPanAt: Long? = null; private set
     var albumEntries: List<TomomixAlbum.Entry> = emptyList(); private set
+    /** Forms still to collect, shown as silhouettes in the album. */
+    var albumMissing: List<TomoCharacter> = emptyList(); private set
     var prompt: Prompt? = null; private set
     var endingHintUntil: Long? = null; private set
     var frozenAt: Long? = null; private set
@@ -187,6 +192,7 @@ class TomomixController : PageController {
     var snapshot: ((Int) -> Bitmap?)? = null
 
     companion object {
+        fun sideName(right: Boolean) = if (right) tr(R.string.a11y_right) else tr(R.string.a11y_left)
         const val skyPanSeconds = 2.8
         const val POOP_TIP = "tomomix.tip.poop"
         const val MEAL_TIP = "tomomix.tip.meal"
@@ -259,6 +265,8 @@ class TomomixController : PageController {
     fun catchPassingStar() {
         if (!waitingForStar || paused || prompt != null || caughtStar != null || isPanning) return
         val t = now / 1000.0
+        // TalkBack: no aiming at a moving star; a double-tap catches one.
+        if (A11y.on) { catchStar(TomoBirth.shootingStar(t)?.point ?: (0.5 to 0.3)); return }
         for (lag in listOf(0.0, 0.12, 0.24, 0.36)) {
             val passing = TomoBirth.shootingStar(t - lag) ?: continue
             val at = TomoBirth.shootingStar(t)?.point ?: passing.point
@@ -303,11 +311,36 @@ class TomomixController : PageController {
         outdoors = true
         val fall = TomoRules.birthIntroSeconds - TomoBirth.fallStart
         brain = TomoBrain.new(simNow + (fall * 1000).toLong())
+        starTapAt = null
         moment = TomoMoment(TomoMoment.Kind.BirthIntro, now - (TomoBirth.fallStart * 1000).toLong())
         caption = null
         skyPanAt = null
         if (parting != null) beepAfter(Sound.happy, fall + TomoBirth.partingJoyStart)
         save()
+    }
+
+    /** The last tap on the pulsing star: it glows brighter for a moment. */
+    var starTapAt: Long? = null; private set
+
+    /**
+     * A tap on the fallen star while it pulses: it glows brighter and its
+     * countdown loses a second. False when it can't be hurried (still
+     * falling, or in its last moments), so the tap does what it usually does.
+     */
+    fun tapStar(): Boolean {
+        lastInput = now
+        if (brain.phase != TomoBrain.Phase.star || waitingForStar || paused || prompt != null ||
+            activeMoment(now) != null || !brain.hurryStar(simNow)) return false
+        starTapAt = now
+        beep(Sound.click)
+        save(); changed()
+        return true
+    }
+
+    /** The whole seconds left on the pulsing star's countdown (15, 14, … 1), or null when none shows: before it lands and once it bursts. */
+    fun starCountdown(at: Long): Int? {
+        if (brain.phase != TomoBrain.Phase.star || waitingForStar || activeMoment(at)?.isBirthIntro == true) return null
+        return TomoBirth.countdown((brain.birthTime - simTime(at)) / 1000.0)
     }
 
     /** When the tune, hop and words of a heart from taps are done. */
@@ -342,7 +375,7 @@ class TomomixController : PageController {
             // Let the heart's celebration finish untouched, then just say so.
             if (now < heartCelebrationUntil) return true
             beep(Sound.click)
-            say("No more hearts for now", 2.0)
+            say(tr(R.string.no_more_hearts_for_now), 2.0)
             return true
         }
         val heart = brain.pet()
@@ -351,7 +384,7 @@ class TomomixController : PageController {
             heartCelebrationUntil = now + 3_000
             beep(Sound.happy)
             val level = brain.happiness
-            hint("$who is happy  " + "♥".repeat(level) + "♡".repeat(TomoRules.maxLevel - level), 3.0)
+            hint(tr(R.string.x_is_happy, who) + "♥".repeat(level) + "♡".repeat(TomoRules.maxLevel - level), 3.0)
             save()
         } else beep(Sound.click)
         return true
@@ -378,7 +411,7 @@ class TomomixController : PageController {
         if (brain.poop(outdoors) == 0 && activeMoment(t) == null && !brain.asleep) {
             play(TomoMoment.Kind.Happy)
             beep(Sound.happy)
-            hint("All clean!")
+            hint(tr(R.string.all_clean))
         }
         save()
         changed()
@@ -397,6 +430,7 @@ class TomomixController : PageController {
         moment = TomoMoment(kind)
         caption = null
         captionUntil = null
+        momentWords(kind)?.let { A11y.announce(it) }
         changed()
     }
 
@@ -440,7 +474,8 @@ class TomomixController : PageController {
         captionUntil?.let { if (t >= it) { caption = null; captionUntil = null } }
         if (screen is Screen.Game && !brain.canPlay) endGameEarly()
         if (!brain.canCare && screen != Screen.Main) { screen = Screen.Main; cursor = null }
-        if (moment == null && prompt == null && (t - lastInput) / 1000.0 >= idleClose) {
+        // (Not with TalkBack: panels stay until the player closes them.)
+        if (moment == null && prompt == null && !A11y.on && (t - lastInput) / 1000.0 >= idleClose) {
             when (screen) {
                 is Screen.Food, is Screen.Lights, Screen.Status -> { screen = Screen.Main; cursor = null }
                 Screen.Main -> if (cursor != null) cursor = null
@@ -487,8 +522,8 @@ class TomomixController : PageController {
                 if (events.any { it == TomoBrain.Event.Born }) beepAfter(Sound.call, 1.6) else beep(Sound.call)
             }
             TomoBrain.Event.BecameOld ->
-                if (hints) say("$who is getting old… a new star ★ lets $whom leave happy", 5.0) else say("Getting old")
-            TomoBrain.Event.CareMistake -> if (live) hint("$who waited too long… answer calls sooner", 4.0)
+                if (hints) say(tr(R.string.x_is_getting_old_a_new_star_lets_x_leave, who, whom), 5.0) else say(tr(R.string.getting_old))
+            TomoBrain.Event.CareMistake -> if (live) hint(tr(R.string.x_waited_too_long_answer_calls_sooner, who), 4.0)
             is TomoBrain.Event.Departed -> {
                 archive(TomomixAlbum.Entry.Farewell.ending)
                 foodChoiceAfterMoment = null
@@ -551,7 +586,7 @@ class TomomixController : PageController {
         if (brain.phase == TomoBrain.Phase.departed) newStar()
         else if (screen == Screen.Main) {
             muted = !muted
-            say(if (muted) "Sound off" else "Sound on")
+            say(if (muted) tr(R.string.sound_off) else tr(R.string.sound_on))
             save()
         }
     }
@@ -684,10 +719,10 @@ class TomomixController : PageController {
                 if (!canCatchNewStar) {
                     val why = if (hints) whyNot else null
                     say(when {
-                        brain.character.stage != TomoCharacter.Stage.adult -> "When it's grown up"
+                        brain.character.stage != TomoCharacter.Stage.adult -> tr(R.string.when_it_s_grown_up)
                         why != null -> why
-                        hints && !brain.lightsOn -> "Turn the light on first"
-                        else -> "Not right now"
+                        hints && !brain.lightsOn -> tr(R.string.turn_the_light_on_first)
+                        else -> tr(R.string.not_right_now)
                     })
                     return
                 }
@@ -695,20 +730,25 @@ class TomomixController : PageController {
                 screen = Screen.NewStar(0)
                 return
             }
-            Icon.album -> { albumEntries = TomomixAlbum.load(); screen = Screen.Album(0); return }
+            Icon.album -> {
+                TomomixAlbum.markSeen(brain.character)
+                albumEntries = TomomixAlbum.load()
+                albumMissing = TomomixAlbum.missing(albumEntries)
+                screen = Screen.Album(0); return
+            }
             Icon.food -> screen = Screen.Food(0)
             Icon.light -> screen = Screen.Lights(0)
             Icon.status -> screen = Screen.Status
             Icon.game -> if (brain.canPlay) startGame() else { play(TomoMoment.Kind.Refuse); hint(whyNot) }
             Icon.medicine -> when (brain.giveMedicine()) {
-                TomoBrain.MedicineResult.notSick -> { play(TomoMoment.Kind.Refuse); hint("$who isn't sick") }
+                TomoBrain.MedicineResult.notSick -> { play(TomoMoment.Kind.Refuse); hint(tr(R.string.x_isn_t_sick, who)) }
                 TomoBrain.MedicineResult.needsMore -> {
                     play(TomoMoment.Kind.Medicine(false)); beepAfter(Sound.toot, TomoFrogTiming.toot)
                     val left = brain.dosesLeft
-                    hint(if (left == 1) "One more dose…" else "$left more doses…", 4.0)
+                    hint(if (left == 1) tr(R.string.one_more_dose) else tr(R.string.x_more_doses, left), 4.0)
                 }
                 TomoBrain.MedicineResult.cured -> {
-                    hint("$who is all better!", 4.0)
+                    hint(tr(R.string.x_is_all_better, who), 4.0)
                     play(TomoMoment.Kind.Medicine(true))
                     beepAfter(Sound.toot, TomoFrogTiming.toot)
                     beepAfter(Sound.magic, TomoFrogTiming.toot + 0.5)
@@ -722,7 +762,7 @@ class TomomixController : PageController {
                 brain.clean(outdoors)
                 if (poop > 0 && hints) tips.edit().putBoolean(POOP_TIP, true).apply()
                 play(TomoMoment.Kind.Clean(piles))
-                if (poop > 0) { happyAfterMoment = true; hint("All clean!") }
+                if (poop > 0) { happyAfterMoment = true; hint(tr(R.string.all_clean)) }
                 else if (brain.poop(!outdoors) > 0) hint(otherPoopText)
             }
             Icon.discipline -> if (brain.scold() == TomoBrain.DisciplineResult.scolded) {
@@ -730,8 +770,8 @@ class TomomixController : PageController {
                 play(TomoMoment.Kind.Scold); beep(Sound.scary)
                 val first = !tips.getBoolean(SCOLD_TIP, false)
                 if (hints) tips.edit().putBoolean(SCOLD_TIP, true).apply()
-                hint(if (first) "Good lesson! Scolding fills the discipline meter" else "$who learned a lesson!", 4.0)
-            } else { play(TomoMoment.Kind.Confused); hint("$who didn't do anything wrong") }
+                hint(if (first) tr(R.string.good_lesson_scolding_fills_the_disciplin) else tr(R.string.x_learned_a_lesson, who), 4.0)
+            } else { play(TomoMoment.Kind.Confused); hint(tr(R.string.x_didn_t_do_anything_wrong, who)) }
             Icon.attention -> {}
         }
         save()
@@ -750,15 +790,15 @@ class TomomixController : PageController {
                 val first = !tips.getBoolean(key, false)
                 tips.edit().putBoolean(key, true).apply()
                 say(when {
-                    tooManySnacks -> "Too many snacks can make $whom sick!"
-                    first -> if (snack) "Snacks make $whom happy  $hearts" else "Meals fill $whose tummy  $hearts"
-                    !snack && level < TomoRules.maxLevel -> "$who is still hungry  $hearts"
-                    else -> if (snack) "$who is happy  $hearts" else "$who is full!  $hearts"
+                    tooManySnacks -> tr(R.string.too_many_snacks_can_make_x_sick, whom)
+                    first -> if (snack) tr(R.string.snacks_make_x_happy_x, whom, hearts) else tr(R.string.meals_fill_x_tummy_x, whose, hearts)
+                    !snack && level < TomoRules.maxLevel -> tr(R.string.x_is_still_hungry_x, who, hearts)
+                    else -> if (snack) tr(R.string.x_is_happy_x, who, hearts) else tr(R.string.x_is_full_x, who, hearts)
                 }, 4.0)
             }
         } else {
             play(TomoMoment.Kind.Refuse)
-            hint(if (!snack && !brain.sick && !brain.misbehaving) "$who is full!" else whyNot)
+            hint(if (!snack && !brain.sick && !brain.misbehaving) tr(R.string.x_is_full, who) else whyNot)
         }
         screen = Screen.Main
         foodChoiceAfterMoment = if (snack) 1 else 0
@@ -775,7 +815,7 @@ class TomomixController : PageController {
     private fun toggleOutdoors() {
         if (brain.phase != TomoBrain.Phase.alive || !(moment == null || activeMoment(now) == null)) return
         if (brain.asleep) { say(sleepingText); return }
-        if (!brain.lightsOn) { say("Lights are off"); return }
+        if (!brain.lightsOn) { say(tr(R.string.lights_are_off)); return }
         val smelled = brain.poop(!outdoors) > 0
         outdoors = !outdoors
         if (hints) tips.edit().putBoolean(OUTDOORS_TIP, true).apply()
@@ -823,7 +863,7 @@ class TomomixController : PageController {
 
     fun turnAlbum(page: Int) {
         lastInput = now
-        val pages = albumPages(albumEntries.size)
+        val pages = albumPages(albumEntries.size + albumMissing.size)
         screen = Screen.Album(((page % pages) + pages) % pages)
         changed()
     }
@@ -878,12 +918,15 @@ class TomomixController : PageController {
                 g = g.copy(step = GameState.Step.Showing(i), lit = g.sequence[i])
                 screen = Screen.Game(g); changed()
                 beep(if (g.sequence[i]) Sound.right else Sound.left)
-                delay(550)
+                // TalkBack: each direction spoken, with time to hear it.
+                if (A11y.on) A11y.announce(sideName(g.sequence[i]))
+                delay(if (A11y.on) 1100 else 550)
                 g = g.copy(lit = null)
                 screen = Screen.Game(g); changed()
                 delay(200)
             }
             screen = Screen.Game(g.copy(step = GameState.Step.Input(0))); changed()
+            A11y.announce(tr(R.string.a11y_game_your_turn))
             armIdleTimeout()
         }
     }
@@ -906,7 +949,7 @@ class TomomixController : PageController {
     private fun armIdleTimeout() {
         gameTask?.cancel()
         gameTask = scope.launch {
-            delay((TomoRules.gameIdleSeconds * 1000).toLong())
+            delay((TomoRules.gameIdleSeconds * 1000 * (if (A11y.on) 3 else 1)).toLong())
             gameOver()
         }
     }
@@ -951,9 +994,10 @@ class TomomixController : PageController {
         lastGameWeightLoss = weightBefore - brain.weight
         screen = Screen.Game(g.copy(step = GameState.Step.Result(score, reward), lit = null))
         beep(if (score == TomoRules.gameRounds) Sound.happy else if (reward > 0) Sound.okay else Sound.sad)
+        A11y.announce(tr(R.string.a11y_game_result, score, TomoRules.gameRounds))
         save(); changed()
         gameTask = scope.launch {
-            delay((TomoRules.gameResultSeconds * 1000).toLong())
+            delay((TomoRules.gameResultSeconds * 1000 * (if (A11y.on) 2 else 1)).toLong())
             val cur = (screen as? Screen.Game)?.g
             if (cur?.step is GameState.Step.Result) { screen = Screen.Main; changed() }
         }
@@ -983,7 +1027,68 @@ class TomomixController : PageController {
     private fun say(text: String, seconds: Double = 2.0) {
         caption = text
         captionUntil = now + (seconds * 1000).toLong()
+        A11y.announce(text)
         changed()
+    }
+
+    // TalkBack (the iOS VoiceOver support)
+
+    /** What an animation means, for players who can't see it. */
+    private fun momentWords(kind: TomoMoment.Kind): String? = when (kind) {
+        is TomoMoment.Kind.Eat -> if (kind.snack) tr(R.string.a11y_moment_snack, who, brain.happiness, TomoRules.maxLevel)
+            else tr(R.string.a11y_moment_meal, who, brain.hunger, TomoRules.maxLevel)
+        TomoMoment.Kind.Refuse -> tr(R.string.a11y_moment_refuse, who)
+        TomoMoment.Kind.Happy -> tr(R.string.a11y_moment_happy, who)
+        TomoMoment.Kind.Sad -> tr(R.string.a11y_moment_sad, who)
+        is TomoMoment.Kind.Medicine -> if (kind.cured) tr(R.string.a11y_moment_cured, who) else tr(R.string.a11y_moment_medicine)
+        is TomoMoment.Kind.Clean -> tr(R.string.a11y_moment_clean)
+        is TomoMoment.Kind.Poop -> tr(R.string.a11y_moment_poop, who)
+        TomoMoment.Kind.Scold -> tr(R.string.a11y_moment_scold, who)
+        TomoMoment.Kind.Confused -> tr(R.string.a11y_moment_confused, who)
+        TomoMoment.Kind.Poke -> tr(R.string.a11y_moment_poke, who)
+        is TomoMoment.Kind.Huff -> tr(R.string.a11y_moment_huff, who)
+        is TomoMoment.Kind.Evolve, TomoMoment.Kind.BirthIntro, TomoMoment.Kind.Burst, is TomoMoment.Kind.Depart -> null   // their own words come with them
+    }
+
+    /** The pet, in words: who it is, what it's doing and what it needs. */
+    val accessibilityDescription: String get() {
+        if (waitingForStar) return tr(R.string.a11y_desc_waiting_star)
+        when (brain.phase) {
+            TomoBrain.Phase.star -> return tr(R.string.a11y_desc_star)
+            TomoBrain.Phase.departed -> return tr(R.string.a11y_desc_departed, who)
+            TomoBrain.Phase.alive -> {}
+        }
+        val parts = mutableListOf<String>()
+        val stage = when (brain.character.stage) {
+            TomoCharacter.Stage.baby -> tr(R.string.a11y_stage_baby)
+            TomoCharacter.Stage.child -> tr(R.string.a11y_stage_child)
+            TomoCharacter.Stage.teen -> tr(R.string.a11y_stage_teen)
+            TomoCharacter.Stage.adult -> tr(R.string.a11y_stage_adult)
+        }
+        val age = if (brain.ageYears == 1) tr(R.string.n_1_year_old) else tr(R.string.x_years_old, brain.ageYears)
+        parts += tr(R.string.a11y_desc_who, who, stage, age, "${brain.weight} kg")
+        parts += if (outdoors) tr(R.string.a11y_desc_outdoors) else tr(R.string.a11y_desc_indoors)
+        if (brain.asleep) parts += tr(R.string.a11y_desc_asleep)
+        if (!brain.lightsOn) parts += tr(R.string.a11y_desc_lights_off)
+        if (brain.wantsLightOff) parts += tr(R.string.a11y_desc_sleepy)
+        if (brain.sick) parts += tr(R.string.a11y_desc_sick)
+        if (brain.misbehaving) parts += tr(R.string.a11y_desc_naughty)
+        if (grumpyStep != 0) parts += tr(R.string.a11y_desc_grumpy)
+        parts += tr(R.string.a11y_desc_levels, brain.hunger, TomoRules.maxLevel, brain.happiness, TomoRules.maxLevel)
+        val here = brain.poop(outdoors); val there = brain.poop(!outdoors)
+        if (here > 0) parts += tr(R.string.a11y_desc_poop, here)
+        if (there > 0) parts += "$otherPoopText."
+        if (brain.attention) parts += tr(R.string.a11y_desc_attention)
+        caption?.let { parts += it }
+        return parts.joinToString(" ")
+    }
+
+    /** The words TalkBack adds to an icon: calling, not available yet, or needed now. */
+    fun iconValue(icon: Icon): String {
+        if (icon == Icon.attention) return if (brain.attention) tr(R.string.a11y_attention_on) else ""
+        if (icon == Icon.star && !canCatchNewStar) return tr(R.string.a11y_unavailable)
+        if (icon == suggestedIcon) return tr(R.string.a11y_suggested)
+        return ""
     }
 
     // Hints (Tomomix Settings → Hints)
@@ -991,12 +1096,12 @@ class TomomixController : PageController {
     private val tips get() = com.fluorescente.tomomix.TomomixApp.instance.getSharedPreferences("tomomix", 0)
 
     /** Poop in the room it isn't in. */
-    private val otherPoopText get() = if (outdoors) "Smell that? There's poop at home" else "Smell that? There's poop outside"
+    private val otherPoopText get() = if (outdoors) tr(R.string.smell_that_there_s_poop_at_home) else tr(R.string.smell_that_there_s_poop_outside)
     private val hints get() = TomoCareSettings.hints
 
     /** Its name in a hint, or "It" / "it" / "its" when it has none. */
     private val named get() = petName?.ifEmpty { null }
-    private val who get() = named ?: "It"
+    private val who get() = named ?: tr(R.string.it)
 
     /**
      * A panel covers the middle of the screen (a menu, status, the album, a
@@ -1006,9 +1111,9 @@ class TomomixController : PageController {
     val panelUp get() = prompt != null || welcomePage != null || (screen != Screen.Main && screen !is Screen.Game)
 
     /** Under "Catch a new star?": what saying yes does. */
-    val newStarText get() = "$who will go off happily, and a new baby arrives"
-    private val whom get() = named ?: "it"
-    private val whose get() = named?.let { "$it's" } ?: "its"
+    val newStarText get() = tr(R.string.x_will_go_off_happily_and_a_new_baby_arr, who)
+    private val whom get() = named ?: tr(R.string.pet_it)
+    private val whose get() = named?.let { tr(R.string.pet_possessive, it) } ?: tr(R.string.pet_its)
 
     /** The welcome after naming a first tomomix (3 pages); null when not shown. */
     var welcomePage: Int? = null; private set
@@ -1027,7 +1132,7 @@ class TomomixController : PageController {
     }
 
     /** The name the welcome uses. */
-    val welcomeName get() = named ?: "your tomomix"
+    val welcomeName get() = named ?: tr(R.string.your_tomomix_2)
 
     /** Stuck on a call (no input for a while, Hints on): the icon that fixes it. */
     val suggestedIcon: Icon?
@@ -1046,15 +1151,15 @@ class TomomixController : PageController {
 
     /** A growing-up moment, in words. */
     private fun grewUpText(to: TomoCharacter) = when (to.stage) {
-        TomoCharacter.Stage.baby -> "$who is born!"
-        TomoCharacter.Stage.child -> "$who grew into a child!"
-        TomoCharacter.Stage.teen -> "$who grew into a teen!"
-        TomoCharacter.Stage.adult -> "$who is all grown up!"
+        TomoCharacter.Stage.baby -> tr(R.string.x_is_born, who)
+        TomoCharacter.Stage.child -> tr(R.string.x_grew_into_a_child, who)
+        TomoCharacter.Stage.teen -> tr(R.string.x_grew_into_a_teen, who)
+        TomoCharacter.Stage.adult -> tr(R.string.x_is_all_grown_up, who)
     }
 
     /** The light just changed: a goodnight when it's asleep in the dark. */
     private fun lightsHint() {
-        if (brain.asleep && !brain.lightsOn) hint("Good night, ${named ?: "little one"}")
+        if (brain.asleep && !brain.lightsOn) hint(tr(R.string.good_night_x, named ?: tr(R.string.little_one)))
     }
 
     /** Weight the last Follow Me game took off (shown with its result). */
@@ -1063,31 +1168,31 @@ class TomomixController : PageController {
     /** Tapping while it sleeps: when it'll be up again. */
     private val sleepingText: String
         get() {
-            if (!hints) return "Shh… sleeping"
-            if (brain.napLeft != null) return "$who is napping… back soon"
-            val wake = brain.character.params.wake ?: return "$who is sleeping"
+            if (!hints) return tr(R.string.shh_sleeping)
+            if (brain.napLeft != null) return tr(R.string.x_is_napping_back_soon, who)
+            val wake = brain.character.params.wake ?: return tr(R.string.x_is_sleeping, who)
             val cal = java.util.Calendar.getInstance().apply {
                 set(java.util.Calendar.HOUR_OF_DAY, wake); set(java.util.Calendar.MINUTE, 0)
             }
             val time = android.text.format.DateFormat.getTimeFormat(com.fluorescente.tomomix.TomomixApp.instance).format(cal.time)
-            return "$who is sleeping until $time"
+            return tr(R.string.x_is_sleeping_until_x, who, time)
         }
 
     /** Follow Me, in words: watch, copy, and what the result was worth. */
     private fun gameHint(g: GameState): String {
-        if (g.intro) return "Follow Me! Copy the arrows"
-        if (g.cheerAt != null) return "Well done! Now round ${g.round}…"
+        if (g.intro) return tr(R.string.follow_me_copy_the_arrows)
+        if (g.cheerAt != null) return tr(R.string.well_done_now_round_x, g.round)
         return when (val st = g.step) {
-            is GameState.Step.Showing -> "Watch… round ${g.round} of ${TomoRules.gameRounds}"
-            is GameState.Step.Input -> "Your turn! Tap left or right (A / B)"
+            is GameState.Step.Showing -> tr(R.string.watch_round_x_of_x, g.round, TomoRules.gameRounds)
+            is GameState.Step.Input -> tr(R.string.your_turn_tap_left_or_right_a_b)
             is GameState.Step.Result -> {
-                val of = "${st.score} of ${TomoRules.gameRounds}"
+                val of = tr(R.string.x_of_x, st.score, TomoRules.gameRounds)
                 val hearts = "♥".repeat(st.reward)
-                val lighter = if (lastGameWeightLoss > 0) " · $lastGameWeightLoss kg lighter" else ""
+                val lighter = if (lastGameWeightLoss > 0) tr(R.string.x_kg_lighter, lastGameWeightLoss) else ""
                 when {
-                    st.score == TomoRules.gameRounds -> "Perfect! $of  +$hearts$lighter"
+                    st.score == TomoRules.gameRounds -> tr(R.string.perfect_x_x_x, of, hearts, lighter)
                     st.reward > 0 -> "$of  +$hearts$lighter"
-                    else -> "$of… no hearts this time"
+                    else -> tr(R.string.x_no_hearts_this_time, of)
                 }
             }
         }
@@ -1101,8 +1206,8 @@ class TomomixController : PageController {
     /** Why it says no to food, games or a new star, when that's the reason. */
     private val whyNot: String?
         get() = when {
-            brain.sick -> "$who is sick… give medicine first"
-            brain.misbehaving -> "$who is being naughty… scold first"
+            brain.sick -> tr(R.string.x_is_sick_give_medicine_first, who)
+            brain.misbehaving -> tr(R.string.x_is_being_naughty_scold_first, who)
             else -> null
         }
 
@@ -1112,23 +1217,23 @@ class TomomixController : PageController {
             if (!hints || brain.phase != TomoBrain.Phase.alive || !brain.canCare || paused || prompt != null) return null
             (screen as? Screen.Game)?.let { return gameHint(it.g) }
             if (screen != Screen.Main || activeMoment(now) != null) return null
-            if (brain.wantsLightOff) return "$who is sleepy… turn off the light"
+            if (brain.wantsLightOff) return tr(R.string.x_is_sleepy_turn_off_the_light, who)
             if (brain.asleep) return null
             if (brain.sick) {
                 val left = brain.dosesLeft
-                return if (left < brain.character.params.doses) (if (left == 1) "One more dose…" else "$left more doses…")
-                else "$who is sick! Give medicine"
+                return if (left < brain.character.params.doses) (if (left == 1) tr(R.string.one_more_dose) else tr(R.string.x_more_doses, left))
+                else tr(R.string.x_is_sick_give_medicine, who)
             }
-            if (brain.misbehaving) return "$who is being naughty! Scold $whom"
-            if (brain.hunger == 0 && brain.happiness == 0) return "$who is hungry and bored!"
-            if (brain.hunger == 0) return "$who is hungry! Give a meal"
-            if (brain.happiness == 0) return "$who is bored! Play or give a snack"
-            if (brain.poop(outdoors) > 0 && !tips.getBoolean(POOP_TIP, false)) return "Poop can make $whom sick. Clean it up!"
+            if (brain.misbehaving) return tr(R.string.x_is_being_naughty_scold_x, who, whom)
+            if (brain.hunger == 0 && brain.happiness == 0) return tr(R.string.x_is_hungry_and_bored, who)
+            if (brain.hunger == 0) return tr(R.string.x_is_hungry_give_a_meal, who)
+            if (brain.happiness == 0) return tr(R.string.x_is_bored_play_or_give_a_snack, who)
+            if (brain.poop(outdoors) > 0 && !tips.getBoolean(POOP_TIP, false)) return tr(R.string.poop_can_make_x_sick_clean_it_up, whom)
             // Poop in the other room: its smell lines drift in (TomoSceneRenderer).
             if (brain.poop(!outdoors) > 0 && !tips.getBoolean(OTHER_POOP_TIP, false)) return otherPoopText
             // How to play, until the player has done it once.
-            if (!tips.getBoolean(CONTROLS_TIP, false)) return "Tap an icon, or A to pick and B to choose"
-            if (!tips.getBoolean(OUTDOORS_TIP, false)) return if (outdoors) "Tap the grass to go back inside" else "Tap the room to go outside"
+            if (!tips.getBoolean(CONTROLS_TIP, false)) return tr(R.string.tap_an_icon_or_a_to_pick_and_b_to_choose)
+            if (!tips.getBoolean(OUTDOORS_TIP, false)) return if (outdoors) tr(R.string.tap_the_grass_to_go_back_inside) else tr(R.string.tap_the_room_to_go_outside)
             return null
         }
 
@@ -1137,6 +1242,7 @@ class TomomixController : PageController {
 
     fun save() {
         lastSave = now
+        TomomixAlbum.markSeen(brain.character)   // child/teen forms count once seen
         TomomixStore.write(saveFile())
     }
 
@@ -1163,7 +1269,7 @@ class TomomixController : PageController {
     override fun backupNow() {
         save()
         Backups.make(device.id, SaveBackup.Reason.MANUAL)
-        _state.update { it.copy(message = "Backup saved.") }
+        _state.update { it.copy(message = tr(R.string.backup_saved)) }
     }
 
     override fun restore(backup: SaveBackup) {
@@ -1191,7 +1297,7 @@ class TomomixController : PageController {
 
     fun importJson(text: String) {
         val export = runCatching { TomomixStore.json.decodeFromString(TomomixExport.serializer(), TomomixTransfer.fromAny(text)) }.getOrNull()
-        require(export != null && export.format == TomomixExport.FORMAT) { "This isn't a Tomomix save file." }
+        require(export != null && export.format == TomomixExport.FORMAT) { tr(R.string.this_isn_t_a_tomomix_save_file) }
         val wasRunning = isRunning
         if (wasRunning) disappear() else save()
         Backups.make(device.id, SaveBackup.Reason.BEFORE_IMPORT)

@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.graphics.Bitmap
 import com.fluorescente.tomomix.data.Backups
 import com.fluorescente.tomomix.data.Paths
@@ -163,7 +164,7 @@ class TamaController(device: TamaDevice) : PageController {
             if (!e.boot()) {
                 e.destroy()
                 withContext(Dispatchers.Main) {
-                    _state.update { it.copy(loading = false, error = "Couldn't start this device. Its firmware may be missing or damaged.") }
+                    _state.update { it.copy(loading = false, error = tr(R.string.couldn_t_start_this_device_its_firmware)) }
                 }
                 return@launch
             }
@@ -205,7 +206,7 @@ class TamaController(device: TamaDevice) : PageController {
             attachLink(e)
             if (!e.start()) {
                 e.releaseCore(); e.destroy()
-                withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, error = "Couldn't start this device's emulator.") } }
+                withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, error = tr(R.string.couldn_t_start_this_device_s_emulator)) } }
                 return@launch
             }
             engine = e
@@ -298,7 +299,7 @@ class TamaController(device: TamaDevice) : PageController {
         scope.launch(worker) {
             stopAndSave()
             runCatching(body).onFailure { err ->
-                withContext(Dispatchers.Main) { _state.update { it.copy(message = err.message ?: "Something went wrong.") } }
+                withContext(Dispatchers.Main) { _state.update { it.copy(message = err.message ?: tr(R.string.something_went_wrong)) } }
             }
             withContext(Dispatchers.Main) {
                 if (wasRunning || !_state.value.paused) {
@@ -311,7 +312,7 @@ class TamaController(device: TamaDevice) : PageController {
 
     override fun backupNow() = withStopped {
         Backups.make(device.id, SaveBackup.Reason.MANUAL)
-        postMessage("Backup saved.")
+        postMessage(tr(R.string.backup_saved))
     }
 
     override fun restore(backup: SaveBackup) = withStopped { Backups.restore(device.id, backup) }

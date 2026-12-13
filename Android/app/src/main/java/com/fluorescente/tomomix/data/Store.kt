@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.data
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -201,18 +203,18 @@ object Settings {
 
 /** The per-Tama backdrop. Same set and colours as the iOS AppTheme. */
 enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Long>?, val dark: Pair<Long, Long>?) {
-    AMBIENT("ambient", "Ambient", null, null),
-    TOMOMIX("tomomix", "Tomomix Purple", 0xD9D1FAL to 0x9F90E2L, 0x2E2658L to 0x16132CL),
-    GAMEBOY("gameboy", "Handheld Grey", 0xDEDBD5L to 0xB3AEA6L, 0x3B3A3FL to 0x1F1E22L),
-    COTTON_CANDY("cottonCandy", "Cotton Candy", 0xF6C3E8L to 0xA9D2F6L, 0x4C2549L to 0x1B2F4CL),
-    SUNSHINE("sunshine", "Sunshine", 0xFFEA9EL to 0xFFBE6AL, 0x4A3812L to 0x281A07L),
-    PEACH("peach", "Peach", 0xFFD6B3L to 0xFFA175L, 0x4E2C1CL to 0x28150CL),
-    BUBBLEGUM("bubblegum", "Bubblegum", 0xFBB8D6L to 0xEA78AAL, 0x521A36L to 0x2A0B1CL),
-    CLEAR_BLUE("clearBlue", "Clear Blue", 0xB4D0FFL to 0x5E8FEFL, 0x13295AL to 0x07122CL),
-    SUNRISE("sunrise", "Sunrise", 0xA6D1FFL to 0xFFE3A1L, 0x15315CL to 0x3D2F12L),
-    MINT("mint", "Mint", 0xCDF2DDL to 0x8DD3B0L, 0x173E30L to 0x0A1F17L),
-    LAGOON("lagoon", "Lagoon", 0xC2EEF2L to 0x5FC2CEL, 0x103C44L to 0x06191DL),
-    CREAM("cream", "Cream", 0xFAF6ECL to 0xE2D9C5L, 0x302D27L to 0x1A1815L);
+    AMBIENT("ambient", tr(R.string.ambient), null, null),
+    TOMOMIX("tomomix", tr(R.string.tomomix_purple), 0xD9D1FAL to 0x9F90E2L, 0x2E2658L to 0x16132CL),
+    GAMEBOY("gameboy", tr(R.string.handheld_grey), 0xDEDBD5L to 0xB3AEA6L, 0x3B3A3FL to 0x1F1E22L),
+    COTTON_CANDY("cottonCandy", tr(R.string.cotton_candy), 0xF6C3E8L to 0xA9D2F6L, 0x4C2549L to 0x1B2F4CL),
+    SUNSHINE("sunshine", tr(R.string.sunshine), 0xFFEA9EL to 0xFFBE6AL, 0x4A3812L to 0x281A07L),
+    PEACH("peach", tr(R.string.peach), 0xFFD6B3L to 0xFFA175L, 0x4E2C1CL to 0x28150CL),
+    BUBBLEGUM("bubblegum", tr(R.string.bubblegum), 0xFBB8D6L to 0xEA78AAL, 0x521A36L to 0x2A0B1CL),
+    CLEAR_BLUE("clearBlue", tr(R.string.clear_blue), 0xB4D0FFL to 0x5E8FEFL, 0x13295AL to 0x07122CL),
+    SUNRISE("sunrise", tr(R.string.sunrise), 0xA6D1FFL to 0xFFE3A1L, 0x15315CL to 0x3D2F12L),
+    MINT("mint", tr(R.string.mint), 0xCDF2DDL to 0x8DD3B0L, 0x173E30L to 0x0A1F17L),
+    LAGOON("lagoon", tr(R.string.lagoon), 0xC2EEF2L to 0x5FC2CEL, 0x103C44L to 0x06191DL),
+    CREAM("cream", tr(R.string.cream), 0xFAF6ECL to 0xE2D9C5L, 0x302D27L to 0x1A1815L);
 
     val isPremium get() = this != TOMOMIX
 

@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -18,14 +19,14 @@ import org.json.JSONObject
  * the Controller screen lists them in.
  */
 enum class ControllerAction(val id: String, val title: String, val detail: String?) {
-    A("a", "Left button (A)", null),
-    B("b", "Middle button (B)", null),
-    C("c", "Right button (C)", null),
-    SPECIAL("special", "Tap / left soft key", "Taps the shell on devices with a tap sensor; left soft key on Tamagotchi Monster"),
-    MENU("menu", "Right soft key", "Tamagotchi Monster"),
-    PREVIOUS("previous", "Previous device", null),
-    NEXT("next", "Next device", null),
-    FAST_FORWARD("fastForward", "Fast-forward (hold)", "Premium"),
+    A("a", tr(R.string.left_button_a), null),
+    B("b", tr(R.string.middle_button_b), null),
+    C("c", tr(R.string.right_button_c), null),
+    SPECIAL("special", tr(R.string.tap_left_soft_key), tr(R.string.taps_the_shell_on_devices_with_a_tap_sen)),
+    MENU("menu", tr(R.string.right_soft_key), "Tamagotchi Monster"),
+    PREVIOUS("previous", tr(R.string.previous_device), null),
+    NEXT("next", tr(R.string.next_device), null),
+    FAST_FORWARD("fastForward", tr(R.string.fast_forward_hold), "Premium"),
 }
 
 /** Where a face button sits, whatever is printed on it. */
@@ -273,17 +274,17 @@ object ControllerMapping {
         val ps = style == ControllerStyle.PLAYSTATION
         val nin = style == ControllerStyle.NINTENDO
         return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> "D-pad ←"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "D-pad →"
-            KeyEvent.KEYCODE_DPAD_UP -> "D-pad ↑"
-            KeyEvent.KEYCODE_DPAD_DOWN -> "D-pad ↓"
-            KeyEvent.KEYCODE_DPAD_CENTER -> "D-pad center"
+            KeyEvent.KEYCODE_DPAD_LEFT -> tr(R.string.d_pad_4)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> tr(R.string.d_pad_3)
+            KeyEvent.KEYCODE_DPAD_UP -> tr(R.string.d_pad_2)
+            KeyEvent.KEYCODE_DPAD_DOWN -> tr(R.string.d_pad)
+            KeyEvent.KEYCODE_DPAD_CENTER -> tr(R.string.d_pad_center)
             KeyEvent.KEYCODE_BUTTON_L1 -> if (ps) "L1" else if (nin) "L" else "LB"
             KeyEvent.KEYCODE_BUTTON_R1 -> if (ps) "R1" else if (nin) "R" else "RB"
             KeyEvent.KEYCODE_BUTTON_L2 -> if (ps) "L2" else if (nin) "ZL" else "LT"
             KeyEvent.KEYCODE_BUTTON_R2 -> if (ps) "R2" else if (nin) "ZR" else "RT"
-            KeyEvent.KEYCODE_BUTTON_THUMBL -> if (ps) "L3" else "Left stick press"
-            KeyEvent.KEYCODE_BUTTON_THUMBR -> if (ps) "R3" else "Right stick press"
+            KeyEvent.KEYCODE_BUTTON_THUMBL -> if (ps) "L3" else tr(R.string.left_stick_press)
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> if (ps) "R3" else tr(R.string.right_stick_press)
             KeyEvent.KEYCODE_BUTTON_START -> if (ps) "Options" else if (nin) "+" else "Menu"
             KeyEvent.KEYCODE_BUTTON_SELECT -> if (ps) "Create" else if (nin) "−" else "View"
             KeyEvent.KEYCODE_BUTTON_MODE -> "Home"

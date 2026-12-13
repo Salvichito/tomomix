@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -77,7 +79,7 @@ internal fun AppIconSheet(onPremium: () -> Unit, onDismiss: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("App Icon", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+                Text(tr(R.string.app_icon), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
             }
             items(AppIcons.all, key = { it.id }) { c ->
                 val selected = c == current
@@ -122,7 +124,7 @@ internal fun AppIconSheet(onPremium: () -> Unit, onDismiss: () -> Unit) {
             }
             if (!Premium.isPremium) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "The Classic icon is always free. The other colors come with Premium.",
+                    tr(R.string.the_classic_icon_is_always_free_the_othe),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp),
                 )
@@ -133,8 +135,8 @@ internal fun AppIconSheet(onPremium: () -> Unit, onDismiss: () -> Unit) {
     confirm?.let { c ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text("Change App Icon?") },
-            text = { Text("The new icon shows up once you leave Tomomix. Some home screens remove the old icon when it changes; if Tomomix goes missing from yours, add it again from the app list.") },
+            title = { Text(tr(R.string.change_app_icon)) },
+            text = { Text(tr(R.string.the_new_icon_shows_up_once_you_leave_tom)) },
             confirmButton = {
                 TextButton({
                     confirm = null
@@ -143,16 +145,16 @@ internal fun AppIconSheet(onPremium: () -> Unit, onDismiss: () -> Unit) {
                     val activity = w as? android.app.Activity
                     runCatching { if (activity != null) AppIcons.choose(activity, c) else AppIcons.set(ctx, c) }
                         .onSuccess { current = c }
-                        .onFailure { error = it.message ?: "Please try again." }
-                }) { Text("Change") }
+                        .onFailure { error = it.message ?: tr(R.string.please_try_again) }
+                }) { Text(tr(R.string.change)) }
             },
-            dismissButton = { TextButton({ confirm = null }) { Text("Cancel") } },
+            dismissButton = { TextButton({ confirm = null }) { Text(tr(R.string.cancel)) } },
         )
     }
     error?.let { msg ->
         AlertDialog(
             onDismissRequest = { error = null },
-            title = { Text("Couldn't change the icon") },
+            title = { Text(tr(R.string.couldn_t_change_the_icon)) },
             text = { Text(msg) },
             confirmButton = { TextButton({ error = null }) { Text("OK") } },
         )

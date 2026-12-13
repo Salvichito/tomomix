@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -42,13 +44,13 @@ object Importer {
     suspend fun read(ctx: Context, uri: Uri): ImportStep = withContext(Dispatchers.IO) {
         val bytes = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrNull()
             ?.let(Catalog::padShortDump)
-            ?: return@withContext ImportStep.Failed("Could not read the selected file.")
+            ?: return@withContext ImportStep.Failed(tr(R.string.could_not_read_the_selected_file))
         val d = if (bytes.size > 9 * 1024 * 1024) Catalog.Detection(emptyList(), false) else Catalog.detect(bytes)
         when {
             d.candidates.isEmpty() -> {
                 val sizes = Catalog.all().map { it.romSize }.filter { it > 0 }.distinct().sorted()
-                    .joinToString(", ") { "${it / (1024 * 1024)} MB" }
-                ImportStep.Failed("This file is ${bytes.size} bytes, which doesn't match any supported device (expected one of: $sizes). Make sure this is the right ROM dump.")
+                    .joinToString(", ") { tr(R.string.x_mb, it / (1024 * 1024)) }
+                ImportStep.Failed(tr(R.string.this_file_is_x_bytes_which_doesn_t_match, bytes.size, sizes))
             }
             d.certain -> confirmOrBlock(bytes, d.candidates.first())
             else -> ImportStep.Choose(bytes, d.candidates)
@@ -96,20 +98,20 @@ fun ImportDialogs(
 ) {
     when (step) {
         null -> {}
-        is ImportStep.Failed -> AlertDialog(onDismiss, confirmButton = { TextButton(onDismiss) { Text("OK") } },
+        is ImportStep.Failed -> AlertDialog(onDismiss, confirmButton = { TextButton(onDismiss) { Text(tr(R.string.ok)) } },
             text = { Text(step.message) })
         is ImportStep.Blocked -> {
             // The activity shows Premium until the pending import can continue.
             LaunchedEffect(step) { if (step.adding) onAddAnother(step.device, step.rom) else onPick(step.device, step.rom) }
         }
         // Several devices share this ROM size (iOS: the "Device" picker).
-        is ImportStep.Choose -> AlertDialog(onDismiss, confirmButton = {}, dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-            title = { Text("Which device is it?") },
+        is ImportStep.Choose -> AlertDialog(onDismiss, confirmButton = {}, dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
+            title = { Text(tr(R.string.which_device_is_it)) },
             text = {
                 Column {
                     Text(if (step.candidates.first().family == Family.CTAMA)
-                        "This looks like a ${step.candidates.first().title}, but this version isn't one the app knows for sure. Please check it's right."
-                    else "This file's size matches more than one device. Which one is it?")
+                        tr(R.string.this_looks_like_a_x_but_this_version_isn, step.candidates.first().title)
+                    else tr(R.string.this_file_s_size_matches_more_than_one_d))
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                         items(step.candidates) { d ->
                             ListItem(headlineContent = { Text(d.title) }, supportingContent = { Text(familyLabel(d.family)) },
@@ -125,28 +127,28 @@ fun ImportDialogs(
         else AlertDialog(onDismiss,
             confirmButton = {
                 Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-                    TextButton({ onAddAnother(step.device, step.rom) }) { Text("Add Another") }
+                    TextButton({ onAddAnother(step.device, step.rom) }) { Text(tr(R.string.add_another)) }
                     step.owned.forEach { d ->
                         TextButton({ onInstall(d, step.rom) }) {
-                            Text(if (step.owned.size == 1) "Replace It" else "Replace ${d.title}",
+                            Text(if (step.owned.size == 1) tr(R.string.replace_it) else tr(R.string.replace_x, d.title),
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.error)
                         }
                     }
-                    TextButton(onDismiss) { Text("Cancel") }
+                    TextButton(onDismiss) { Text(tr(R.string.cancel)) }
                 }
             },
-            title = { Text("You already have a ${step.device.modelTitle}") },
+            title = { Text(tr(R.string.you_already_have_a_x, step.device.modelTitle)) },
             // Android keeps a backup of the save it replaces (iOS doesn't).
-            text = { Text("Add another one to raise side by side, or replace the one you have. Replacing erases its current save data; a backup of it is kept in Backups.") })
+            text = { Text(tr(R.string.add_another_one_to_raise_side_by_side_or)) })
     }
 }
 
 fun familyLabel(f: Family) = when (f) {
-    Family.CTAMA -> "Colour"
-    Family.V1 -> "First generation"
-    Family.T7 -> "Tama-Go / Friends"
-    Family.T18 -> "Meets / On"
-    Family.V3 -> "Connection"
-    Family.J2ME -> "Phone game"
-    Family.TOMOMIX -> "Built in"
+    Family.CTAMA -> tr(R.string.colour)
+    Family.V1 -> tr(R.string.first_generation)
+    Family.T7 -> tr(R.string.tama_go_friends)
+    Family.T18 -> tr(R.string.meets_on)
+    Family.V3 -> tr(R.string.connection_2)
+    Family.J2ME -> tr(R.string.phone_game)
+    Family.TOMOMIX -> tr(R.string.built_in)
 }

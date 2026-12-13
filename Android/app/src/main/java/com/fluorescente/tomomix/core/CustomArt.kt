@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -41,13 +42,13 @@ object CustomArt {
         if (id in icons) icons[id] else sheetFile(id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path)?.let(::slice) }.also { icons[id] = it }
 
     private fun decode(ctx: Context, uri: Uri): Bitmap {
-        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("That image couldn't be opened.")
+        val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error(tr(R.string.that_image_couldn_t_be_opened))
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= MAX && bounds.outHeight / (sample * 2) >= MAX / 2) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: error("That image couldn't be opened.")
+            ?: error(tr(R.string.that_image_couldn_t_be_opened))
     }
 
     /** Centre-cropped to a square, since the screen is square. */
@@ -66,13 +67,13 @@ object CustomArt {
     fun setIconSheet(ctx: Context, id: String, uri: Uri) {
         val img = decode(ctx, uri)
         if (abs(img.width.toFloat() / img.height - 2f) >= 0.1f)
-            error("An icon sheet needs to be twice as wide as it is tall: 8 equal slots, 4 across and 2 down.")
+            error(tr(R.string.an_icon_sheet_needs_to_be_twice_as_wide))
         // A multiple of 8 so every slot is a whole number of pixels.
         val width = min(img.width, MAX) / 8 * 8
         var sheet = Bitmap.createBitmap(width, width / 2, Bitmap.Config.ARGB_8888)
         Canvas(sheet).drawBitmap(img, null, Rect(0, 0, sheet.width, sheet.height), Paint(Paint.FILTER_BITMAP_FLAG))
         if (!img.hasAlpha()) sheet = inkOnly(sheet)
-        val sliced = slice(sheet) ?: error("That image couldn't be opened.")
+        val sliced = slice(sheet) ?: error(tr(R.string.that_image_couldn_t_be_opened))
         write(sheet, sheetFile(id))
         icons[id] = sliced
         _version.value++

@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.tomomix
 
+import com.fluorescente.tomomix.core.tr
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
@@ -15,6 +16,7 @@ import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
@@ -36,6 +38,11 @@ object TomoBirth {
      *  slowly, so the two overlap without a jolt. */
     const val panFadeEnd = 0.35
     const val panTiltStart = 0.2
+    /** It bursts (and all goes white) this long before it's born. */
+    const val burstSeconds = 0.9
+    /** The whole seconds the pulsing star's countdown shows with [left] seconds to go: 15, 14, … 1, reaching 0 just as it bursts (null from then). */
+    fun countdown(left: Double): Int? =
+        if (left <= burstSeconds) null else max(1, ceil(left - burstSeconds).toInt())
     /** 0…1 eased in and out (smootherstep), clamped. */
     fun smooth(x: Double): Double { val t = min(1.0, max(0.0, x)); return t * t * t * (t * (t * 6 - 15) + 10) }
 
@@ -781,6 +788,7 @@ class TomoSceneRenderer {
                 // Same rule as birthScene: once the tilt up to the sky is done, until a star is caught.
                 val panning = m.skyPanAt?.let { (now - it) / 1000.0 / TomomixController.skyPanSeconds < 1 } ?: false
                 if (m.waitingForStar && m.caughtStar == null && !panning) catchText(c, side, m, now)
+                else m.starCountdown(now)?.let { countdownText(c, side, it) }
             }
             TomoBrain.Phase.departed -> endingWords(c, side, m, now, m.activeMoment(now)?.progress(now))
         }
@@ -1065,7 +1073,7 @@ class TomoSceneRenderer {
         textPaint.typeface = font; textPaint.textSize = 13 * k
         val shown = m.skyPanAt?.let { TomoBirth.smooth(((nowMs - it) / 1000.0 - TomomixController.skyPanSeconds) / 0.6) } ?: 1.0
         textPaint.color = -0x1; textPaint.alpha = ((0.55 + 0.2 * sin(nowMs / 1000.0 * 1.5)) * shown * 255).roundToInt()
-        c.drawText("Catch a shooting star", side / 2, side * 0.88f + textPaint.textSize * 0.35f, textPaint)
+        c.drawText(tr(R.string.catch_a_shooting_star), side / 2, side * 0.88f + textPaint.textSize * 0.35f, textPaint)
     }
 
     private fun birthScene(c: Canvas, side: Float, m: TomomixController, nowMs: Long, intro: TomoMoment?, paper: Boolean) {
@@ -1125,17 +1133,21 @@ class TomoSceneRenderer {
             }
         } else {
             val left = (m.brain.birthTime - m.simTime(nowMs)) / 1000.0
-            val total = TomoRules.starPulseSeconds
+            val total = m.brain.starWait
             val skyAlpha = min(1.0, max(0.0, (total - left) / total))
             c.saveLayerAlpha(0f, 0f, w, h, (skyAlpha * 255).roundToInt())
             sky(c, side, m.simTime(nowMs), w, h)
             c.restore()
             meadow(c, side, paper)
             val hop = min(1.0, max(0.0, (1.3 - left) / 0.3))
-            val burst = min(1.0, max(0.0, (0.9 - left) / 0.9))
-            pulsingStar(c, left, (w * TomoBirth.landing.first).toFloat(),
+            val burst = min(1.0, max(0.0, (TomoBirth.burstSeconds - left) / TomoBirth.burstSeconds))
+            // A tap flares it up, fading over half a second.
+            val flare = m.starTapAt?.let { max(0.0, 1 - (nowMs - it) / 500.0) } ?: 0.0
+            pulsingStar(c, left, total, flare.toFloat(), (w * TomoBirth.landing.first).toFloat(),
                 (h * TomoBirth.landing.second - h * 0.08 * (1 - (1 - hop) * (1 - hop))).toFloat(), k, paper)
-            m.parting?.let { partingScene(c, it, total - left, w, h, paper) }
+            m.parting?.let { partingScene(c, it, m.brain.sinceLanding(m.simTime(nowMs)), w, h, paper) }
+            // (With Retro Screen on, the screen draws it on top instead, sharp.)
+            if (!retro) TomoBirth.countdown(left)?.let { countdownText(c, side, it) }
             if (burst > 0) {
                 explosion(c, burst, w * 0.5f, (w * TomoBirth.landing.first).toFloat(), (h * (TomoBirth.landing.second - 0.08)).toFloat())
                 fill.shader = null; fill.color = -0x1; fill.alpha = (burst * 255).roundToInt()
@@ -1158,8 +1170,20 @@ class TomoSceneRenderer {
         }
     }
 
-    private fun pulsingStar(c: Canvas, timeLeft: Double, cx: Float, bottomY: Float, k: Float, paper: Boolean) {
-        val total = TomoRules.starPulseSeconds
+    /** "A new tomomix will be born in" and the seconds left, under the star. */
+    private fun countdownText(c: Canvas, side: Float, seconds: Int) {
+        val k = side / 300f
+        textPaint.typeface = font; textPaint.color = -0x1; textPaint.alpha = 255
+        textPaint.setShadowLayer(2 * k, 0f, k, 0x73000000)
+        textPaint.textSize = 13 * k
+        c.drawText(tr(R.string.a_new_tomomix_will_be_born_in), side / 2, side * 0.705f + textPaint.textSize * 0.35f, textPaint)
+        textPaint.textSize = 28 * k
+        c.drawText("$seconds", side / 2, side * 0.775f + textPaint.textSize * 0.35f, textPaint)
+        textPaint.clearShadowLayer()
+    }
+
+    /** [flare]: 0…1 just after a tap, brighter and a little bigger. */
+    private fun pulsingStar(c: Canvas, timeLeft: Double, total: Double, flare: Float, cx: Float, bottomY: Float, k: Float, paper: Boolean) {
         val elapsed = max(0.0, total - max(0.0, timeLeft))
         val f0 = 0.5; val f1 = 4.0
         val phase = 2 * PI * (f0 * elapsed + (f1 - f0) * elapsed * elapsed / (2 * total))
@@ -1170,8 +1194,16 @@ class TomoSceneRenderer {
         fill.shader = null; fill.color = 0xFFFFE14D.toInt(); fill.alpha = (110 * glow).roundToInt()
         fill.maskFilter = BlurMaskFilter((4 + 14 * glow) * k, BlurMaskFilter.Blur.NORMAL)
         c.drawCircle(cx, bottomY, s * 0.3f, fill)
+        if (flare > 0) {
+            fill.alpha = (230 * flare).roundToInt()
+            fill.maskFilter = BlurMaskFilter((10 + 22 * flare) * k, BlurMaskFilter.Blur.NORMAL)
+            c.drawCircle(cx, bottomY - s * 0.3f, s * 0.45f, fill)
+            fill.color = -0x1; fill.alpha = (150 * flare).roundToInt()
+            fill.maskFilter = BlurMaskFilter(10 * flare * k, BlurMaskFilter.Blur.NORMAL)
+            c.drawCircle(cx, bottomY - s * 0.3f, s * 0.3f, fill)
+        }
         fill.maskFilter = null
-        val sc = 0.85f + 0.25f * glow
+        val sc = 0.85f + 0.25f * glow + 0.12f * flare
         c.drawSprite(TomoArt.sprite(art, s.roundToInt(), s.roundToInt(), if (paper) 2 * k else 0f), cx, bottomY, s, s, sc, sc, 0.5f, 1f)
     }
 
@@ -1226,13 +1258,13 @@ class TomoSceneRenderer {
             }
             val age = m.brain.ageYears
             textPaint.textSize = 17 * k; textPaint.alpha = (255 * 0.75f * shown).roundToInt()
-            c.drawText(if (age == 1) "1 year old" else "$age years old", w / 2, h * 0.79f + textPaint.textSize * 0.35f, textPaint)
+            c.drawText(if (age == 1) tr(R.string.n_1_year_old) else tr(R.string.x_years_old, age), w / 2, h * 0.79f + textPaint.textSize * 0.35f, textPaint)
         }
         m.endingHintUntil?.let { until ->
             if (nowMs < until) {
                 textPaint.typeface = font; textPaint.color = -0x1; textPaint.textSize = 13 * k
                 textPaint.alpha = (255 * 0.9 * min(1.0, (until - nowMs) / 500.0)).roundToInt()
-                c.drawText("tap again to shoot a new star", w / 2, h * 0.72f + textPaint.textSize * 0.35f, textPaint)
+                c.drawText(tr(R.string.tap_again_to_shoot_a_new_star), w / 2, h * 0.72f + textPaint.textSize * 0.35f, textPaint)
             }
         }
     }

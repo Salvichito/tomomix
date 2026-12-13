@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.tomomix
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import kotlinx.serialization.Serializable
 
 /** Port of TomomixRules.swift (the rulebook's numbers; see Docs/Tomomix/Rulebook.md). */
@@ -24,12 +26,12 @@ enum class TomoCharacter {
 
     val label: String
         get() = when (this) {
-            baby -> "Baby"
-            childGood -> "Good Child"
-            childBad -> "Bad Child"
-            teenExcellent -> "Excellent Teen"
-            teenGood -> "Good Teen"
-            teenBad -> "Bad Teen"
+            baby -> tr(R.string.baby)
+            childGood -> tr(R.string.good_child)
+            childBad -> tr(R.string.bad_child)
+            teenExcellent -> tr(R.string.excellent_teen)
+            teenGood -> tr(R.string.good_teen)
+            teenBad -> tr(R.string.bad_teen)
             else -> name.removePrefix("adult")
         }
 
@@ -40,16 +42,16 @@ enum class TomoCharacter {
             teenExcellent -> TomoParams(9, 21, 75, 85, 20..99, 2, 1656, 2220, 2)
             teenGood -> TomoParams(9, 21, 75, 85, 20..99, 2, 1158, 1800, 2)
             teenBad -> TomoParams(9, 21, 75, 85, 20..99, 2, 660, 1380, 4)
-            adult1A -> TomoParams(9, 22, 81, 91, 30..99, 1, 3900, 4095, 2)
-            adult1B -> TomoParams(9, 22, 81, 91, 30..99, 1, 2808, 3120, 2)
-            adult1C, adult1D -> TomoParams(11, 23, 55, 65, 30..99, 1, 2592, 2880, 2)
-            adult2A -> TomoParams(9, 22, 70, 80, 25..99, 2, 2535, 2828, 2)
-            adult2B -> TomoParams(9, 22, 70, 80, 25..99, 2, 1989, 2340, 2)
-            adult2C -> TomoParams(10, 22, 57, 67, 20..99, 2, 1476, 1830, 2)
-            adult2D -> TomoParams(10, 22, 50, 57, 25..99, 2, 1626, 2160, 2)
-            adult3A, adult3B -> TomoParams(9, 22, 60, 70, 20..99, 2, 1170, 1560, 2)
-            adult3C -> TomoParams(9, 22, 60, 70, 10..99, 3, 360, 780, 4)
-            adult3D -> TomoParams(10, 22, 45, 50, 20..99, 2, 660, 1440, 2)
+            adult1A -> TomoParams(9, 22, 81, 91, 30..99, 1, 3900, 7560, 2)
+            adult1B -> TomoParams(9, 22, 81, 91, 30..99, 1, 2808, 5760, 2)
+            adult1C, adult1D -> TomoParams(11, 23, 55, 65, 30..99, 1, 2592, 5760, 2)
+            adult2A -> TomoParams(9, 22, 70, 80, 25..99, 2, 2535, 5220, 2)
+            adult2B -> TomoParams(9, 22, 70, 80, 25..99, 2, 1989, 4320, 2)
+            adult2C -> TomoParams(10, 22, 57, 67, 20..99, 2, 1476, 3660, 2)
+            adult2D -> TomoParams(10, 22, 50, 57, 25..99, 2, 1626, 4320, 2)
+            adult3A, adult3B -> TomoParams(9, 22, 60, 70, 20..99, 2, 1170, 2880, 2)
+            adult3C -> TomoParams(9, 22, 60, 70, 10..99, 3, 360, 1440, 4)
+            adult3D -> TomoParams(10, 22, 45, 50, 20..99, 2, 660, 2880, 2)
         }
 }
 
@@ -59,16 +61,18 @@ data class TomoParams(
 )
 
 object TomoRules {
-    const val starPulseSeconds = 30.0
+    const val starPulseSeconds = 15.0
+    /** A tap takes a second off the star's wait, but never once it has less than this left (its hop and burst play out as usual). */
+    const val starHurryFloor = 2.9
     const val birthIntroSeconds = 5.0
     const val maxLevel = 4
     const val disciplineStep = 10
     const val timerWobble = 0.2
     const val babyNapAfter = 40
     const val babyNapLength = 5
-    const val careDeadline = 14
+    const val careDeadline = 30
     const val bedtimeDeadline = 60
-    const val disciplineDeadline = 14
+    const val disciplineDeadline = 30
     val childTeenMisbehavior = 5..7
     val adultMisbehavior = 6..8
     const val firstPoop = 15

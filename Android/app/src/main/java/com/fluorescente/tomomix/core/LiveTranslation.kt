@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Base64
@@ -92,14 +93,14 @@ object LiveTranslation {
     private class Failure(message: String) : Exception(message)
 
     private const val NAME = "Gemini"
-    private const val NO_KEY = "Add a free $NAME API key in Settings → Live Translation to translate the screen."
-    private const val UNEXPECTED = "Couldn't get a translation from $NAME. Try again."
-    private const val TIMED_OUT = "$NAME took too long. Try again."
-    private const val OFFLINE = "No internet connection."
-    private const val RATE_LIMITED = "Too many requests to $NAME. Wait a moment and try again."
-    private const val BUSY = "$NAME is busy right now. Try again."
-    private const val BAD_KEY = "$NAME didn't accept your API key. Check it in Settings."
-    private const val NOTHING = "No text found on screen."
+    private val NO_KEY get() = tr(R.string.add_a_free_x_api_key_in_settings_live_tr, NAME)
+    private val UNEXPECTED get() = tr(R.string.couldn_t_get_a_translation_from_x_try_ag, NAME)
+    private val TIMED_OUT get() = tr(R.string.x_took_too_long_try_again, NAME)
+    private val OFFLINE get() = tr(R.string.no_internet_connection)
+    private val RATE_LIMITED get() = tr(R.string.too_many_requests_to_x_wait_a_moment_and, NAME)
+    private val BUSY get() = tr(R.string.x_is_busy_right_now_try_again, NAME)
+    private val BAD_KEY get() = tr(R.string.x_didn_t_accept_your_api_key_check_it_in, NAME)
+    private val NOTHING get() = tr(R.string.no_text_found_on_screen)
 
     private const val PROMPT = "This is a cropped close-up of the text display area, in the middle of " +
         "a Tamagotchi virtual pet toy's tiny LCD screen — the decorative " +

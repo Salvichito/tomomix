@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.core
 
+import com.fluorescente.tomomix.R
 import android.Manifest
 import android.content.Context
 import android.os.Build
@@ -100,7 +101,7 @@ object NearbyLink {
         android.util.Log.w("NearbyLink", "start failed", e)
         if (_phase.value is Phase.Failed) return
         runCatching { client().stopAdvertising(); client().stopDiscovery() }
-        _phase.value = Phase.Failed("Couldn't look for phones nearby. Check that Bluetooth and Wi-Fi are on, or invite a friend over the internet below.")
+        _phase.value = Phase.Failed(tr(R.string.couldn_t_look_for_phones_nearby_check_th))
     }
 
     /** The other phone's device, for the "What to do now" steps. */
@@ -111,7 +112,7 @@ object NearbyLink {
         _phase.value = Phase.Connecting(p.name)
         pendingPeerDevice = p.deviceId
         client().requestConnection("${Build.MODEL}|${controller?.device?.modelID}", p.endpointId, lifecycle)
-            .addOnFailureListener { _phase.value = Phase.Failed("Couldn't connect to ${p.name}.") }
+            .addOnFailureListener { _phase.value = Phase.Failed(tr(R.string.couldn_t_connect_to_x, p.name)) }
     }
 
     /** Closing the sheet while still searching stops looking; a live link stays. */
@@ -135,7 +136,7 @@ object NearbyLink {
 
     private val discovery = object : EndpointDiscoveryCallback() {
         override fun onEndpointFound(id: String, info: DiscoveredEndpointInfo) {
-            val (name, dev) = info.endpointName.split('|').let { (it.getOrNull(0) ?: "Phone") to (it.getOrNull(1) ?: "") }
+            val (name, dev) = info.endpointName.split('|').let { (it.getOrNull(0) ?: tr(R.string.phone)) to (it.getOrNull(1) ?: "") }
             val mine = controller?.device?.modelID ?: return
             _peers.value = _peers.value.filter { it.endpointId != id } + Peer(id, name, dev, canLink(mine, dev))
         }
@@ -152,10 +153,10 @@ object NearbyLink {
             client().acceptConnection(id, payloads)
         }
         override fun onConnectionResult(id: String, result: ConnectionResolution) {
-            if (!result.status.isSuccess) { _phase.value = Phase.Failed("The other phone didn't connect."); return }
+            if (!result.status.isSuccess) { _phase.value = Phase.Failed(tr(R.string.the_other_phone_didn_t_connect)); return }
             endpoint = id
             runCatching { client().stopAdvertising(); client().stopDiscovery() }
-            val name = (_phase.value as? Phase.Connecting)?.name ?: "a friend"
+            val name = (_phase.value as? Phase.Connecting)?.name ?: tr(R.string.a_friend)
             _phase.value = Phase.Connected(name, pendingPeerDevice)
             controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
         }

@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.core.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +31,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -43,7 +48,37 @@ private val V1_BG = listOf(Color(0xFFDBE3CC), Color(0xFFBDC9B0))
 private val T7_BG = listOf(Color(0xFFCCCCC7), Color(0xFFB0B0AB))
 
 /** One icon slot around a dot-matrix screen (iOS V1IconProfile.Slot). */
-data class IconSlot(val light: Int, val label: String, val icon: Int, val x: Float, val y: Float, val lamp: Int = 0, val button: Int? = null)
+data class IconSlot(val light: Int, val label: String, val icon: Int, val x: Float, val y: Float, val lamp: Int = 0, val button: Int? = null) {
+    /** The label in the app's language (the English label is the lookup key). */
+    val displayLabel: String get() = ICON_LABELS[label]?.let { tr(it) } ?: label
+}
+
+private val ICON_LABELS = mapOf(
+    "food" to R.string.icon_food,
+    "light" to R.string.icon_light,
+    "game" to R.string.icon_game,
+    "medicine" to R.string.icon_medicine,
+    "bathroom" to R.string.icon_bathroom,
+    "status" to R.string.icon_status,
+    "training" to R.string.icon_training,
+    "attention" to R.string.icon_attention,
+    "praise" to R.string.icon_praise,
+    "calling box" to R.string.icon_calling_box,
+    "toilet" to R.string.icon_toilet,
+    "? box" to R.string.icon_question_box,
+    "first aid" to R.string.icon_first_aid,
+    "lights" to R.string.icon_lights,
+    "discipline" to R.string.icon_discipline,
+    "treatment" to R.string.icon_treatment,
+    "rest break" to R.string.icon_rest_break,
+    "slots" to R.string.icon_slots,
+    "rehearsal" to R.string.icon_rehearsal,
+    "battle" to R.string.icon_battle,
+    "call" to R.string.icon_call,
+    "meal" to R.string.icon_meal,
+    "happiness" to R.string.icon_happiness,
+    "affection" to R.string.icon_affection
+)
 
 object IconProfiles {
     private fun grid(icons: List<Pair<String, Int>>) = icons.mapIndexed { i, (label, res) ->
@@ -196,9 +231,20 @@ private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: 
     val artVersion by com.fluorescente.tomomix.core.CustomArt.version.collectAsState()
     val bg = remember(device.modelID, artVersion) { com.fluorescente.tomomix.core.CustomArt.background(device.modelID)?.asImageBitmap() }
     val custom = remember(device.modelID, artVersion) { com.fluorescente.tomomix.core.CustomArt.icons(device.modelID)?.map { it.asImageBitmap() } }
+    // TalkBack: what the icons say (the pixels themselves can't be read
+    // yet); the A/B/C buttons below do the rest.
+    val calling = (frame?.icons?.getOrNull(7) ?: 0) > 0
+    LaunchedEffect(calling) { if (calling) com.fluorescente.tomomix.core.A11y.announce(tr(R.string.a11y_p1_calling)) }
+    val lit = slots.filter { it.label != "attention" && it.button == null && (frame?.icons?.getOrNull(it.light) ?: 0) > 0 }
+    val summary = listOfNotNull(
+        if (lit.isEmpty()) tr(R.string.a11y_p1_no_icon) else tr(R.string.a11y_p1_selected, lit.joinToString(", ") { it.displayLabel }),
+        if (calling) tr(R.string.a11y_p1_calling) else null,
+    ).joinToString(". ")
     Box(Modifier.size(side).background(Brush.verticalGradient(V1_BG))) {
         if (bg != null) Image(bg, null, Modifier.size(side), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        DotGrid(frame, Modifier.size(side, side / 2).offset(y = side / 4))
+        DotGrid(frame, Modifier.size(side, side / 2).offset(y = side / 4).semantics {
+            contentDescription = tr(R.string.a11y_p1_screen); stateDescription = summary
+        })
         slots.forEachIndexed { i, slot ->
             val art = custom?.getOrNull(i)
             if (slot.button != null) {
@@ -207,8 +253,8 @@ private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: 
             } else {
                 val lit = (frame?.icons?.getOrNull(slot.light) ?: 0) > 0
                 val tappable = onIcon != null && count != null && IconProfiles.isTappable(slot.light, device.modelID)
-                IconAt(slot.icon, slot.label, side * slot.x, side * slot.y, side * 0.12f, if (lit) 1f else 0.35f,
-                    if (tappable) ({ onIcon!!(slot.light, count!!) }) else null, art)
+                IconAt(slot.icon, slot.displayLabel, side * slot.x, side * slot.y, side * 0.12f, if (lit) 1f else 0.35f,
+                    if (tappable) ({ onIcon!!(slot.light, count!!) }) else null, art, selected = lit)
             }
         }
     }
@@ -223,7 +269,7 @@ private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, 
             .size(s)
             .background(if (lit) Color(0xFFFFD159) else Color.White.copy(alpha = 0.35f), CircleShape)
             .border(1.dp, ONCOLOR.copy(alpha = 0.3f), CircleShape)
-            .semantics { contentDescription = slot.label }
+            .semantics { contentDescription = slot.displayLabel }
             .pointerInput(onButton) {
                 val b = slot.button ?: return@pointerInput
                 awaitEachGesture {
@@ -242,13 +288,17 @@ private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, 
 }
 
 @Composable
-private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, onTap: (() -> Unit)?, art: androidx.compose.ui.graphics.ImageBitmap? = null) {
+private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, onTap: (() -> Unit)?, art: androidx.compose.ui.graphics.ImageBitmap? = null, selected: Boolean = false) {
     val hit = s * 1.5f
     Box(
         Modifier
             .offset(x - hit / 2, y - hit / 2)
             .size(hit)
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                if (selected) this.selected = true
+                if (onTap != null) role = androidx.compose.ui.semantics.Role.Button
+            }
             .then(if (onTap != null) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = onTap) else Modifier),
     ) {
         if (art != null) {
@@ -277,7 +327,7 @@ private fun RingScreen(
             val v = frame?.icons?.getOrNull(i) ?: 0
             val alpha = if (levels) (if (v > 0) v / 3f * 0.65f + 0.35f else 0.12f) else (if (v > 0) 1f else 0.12f)
             val tappable = onIcon != null && i < menuCount && i !in skip
-            IconAt(res, "icon ${i + 1}", x, y, iconSize, alpha, if (tappable) ({ onIcon!!(i, menuCount) }) else null)
+            IconAt(res, tr(R.string.icon_x, i + 1), x, y, iconSize, alpha, if (tappable) ({ onIcon!!(i, menuCount) }) else null)
         }
     }
 }
