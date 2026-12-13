@@ -245,6 +245,14 @@ struct TomoBrain: Codable, Sendable {
             clock = bornAt
             beBorn(events: &events)
         }
+        // A Clock setting just changed its hours: sleep or wake now rather
+        // than at the next whole minute. (Otherwise this matches what the
+        // last minute already decided, so nothing happens.)
+        if phase == .alive, criticalLeft == nil, character.stage != .baby {
+            let night = isSleepTime(clock, calendar: calendar)
+            if night && !asleep { fallAsleep(events: &events) }
+            if !night && asleep && napLeft == nil { wakeUp(events: &events) }
+        }
         while phase == .alive, target.timeIntervalSince(clock) >= 60 {
             clock.addTimeInterval(60)
             stepMinute(calendar: calendar, events: &events)

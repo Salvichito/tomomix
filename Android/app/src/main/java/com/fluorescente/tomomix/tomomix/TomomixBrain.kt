@@ -196,6 +196,15 @@ class TomoBrain(
         }
         // Its hours are Global Clock's (Tomomix has no clock of its own).
         val cal = com.fluorescente.tomomix.data.GlobalClock.tomomixCalendar()
+        // A Clock setting just changed its hours: sleep or wake now rather
+        // than at the next whole minute. (Otherwise this matches what the
+        // last minute already decided, so nothing happens.)
+        if (phase == Phase.alive && criticalLeft == null && character.stage != TomoCharacter.Stage.baby) {
+            cal.timeInMillis = clock
+            val night = isSleepTime(clock, cal)
+            if (night && !asleep) fallAsleep(ev)
+            if (!night && asleep && napLeft == null) wakeUp(ev)
+        }
         while (phase == Phase.alive && target - clock >= 60_000) {
             clock += 60_000
             stepMinute(cal, ev)
