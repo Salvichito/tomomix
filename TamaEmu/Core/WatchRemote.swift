@@ -36,7 +36,9 @@ protocol WatchMirrorable: AnyObject {
 /// this go on is up to iOS; it has not been measured on a real phone.
 ///
 /// Messages (plain property-list dictionaries, both ways):
-///   watch → phone  ["t": "hello" | "ping"]          reply: status
+///   watch → phone  ["t": "hello" | "ping", "d": id?]  reply: status
+///                  (d: a Tama whose notification was tapped on the watch;
+///                  the phone switches to it first)
 ///                  ["t": "bye"]
 ///                  ["t": "down" | "up", "b": 0-2]
 ///   phone → watch  ["live": Bool, "loading": Bool, "name": String, "img": PNG Data?]
@@ -216,6 +218,9 @@ final class WatchRemote: NSObject {
             watchLeft()
             return nil
         }
+        // A notification tapped on the watch: put its Tama on screen first,
+        // so the one that wakes (below) and gets mirrored is that one.
+        if let id = message["d"] as? String { GalleryViewModel.shared.showForWatch(id) }
         watchSpoke()
         switch kind {
         case "hello":

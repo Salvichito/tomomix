@@ -30,8 +30,22 @@ final class WatchLink: NSObject {
     @ObservationIgnored private var wantsLink = false
     @ObservationIgnored private let session: WCSession? = WCSession.isSupported() ? .default : nil
 
+    /// A tapped notification's Tama, to ask the phone for with the next
+    /// hello/ping until the phone answers. Static: the tap can arrive
+    /// before the app's WatchLink exists (it may be what launched the app).
+    @ObservationIgnored private static var wantedDevice: String?
+    @ObservationIgnored private static weak var instance: WatchLink?
+
+    /// A notification about this Tama was tapped on the watch.
+    static func requestDevice(_ id: String) {
+        wantedDevice = id
+        // Already open and talking to the phone: ask right away.
+        if let instance, instance.heartbeat != nil { instance.ask("hello") }
+    }
+
     override init() {
         super.init()
+        WatchLink.instance = self
         session?.delegate = self
         session?.activate()
     }
@@ -65,9 +79,14 @@ final class WatchLink: NSObject {
     private func ask(_ kind: String) {
         guard let session, session.activationState == .activated else { return }
         guard session.isReachable else { unreachable = true; live = false; return }
-        session.sendMessage(["t": kind], replyHandler: { reply in
+        var message: [String: Any] = ["t": kind]
+        let wanted = Self.wantedDevice
+        if let wanted { message["d"] = wanted }
+        session.sendMessage(message, replyHandler: { reply in
             let copy = reply as NSDictionary
             Task { @MainActor in
+                // The phone has it: stop asking (unless another tap came since).
+                if wanted != nil, Self.wantedDevice == wanted { Self.wantedDevice = nil }
                 self.unreachable = false
                 self.apply(copy as! [String: Any])
             }

@@ -206,6 +206,18 @@ final class GalleryViewModel {
         pageDidAppear(device)
     }
 
+    /// A notification was tapped on the watch: show that Tama, on the
+    /// phone and so on the watch. Swaps the pages here rather than leaving
+    /// it to the gallery view, which may not update while the phone is
+    /// locked. Only stops the old page: with nothing mirrored, the watch's
+    /// message wakes the new selectedPage right after (WatchRemote.watchSpoke).
+    /// If the view also reacts, its steps are harmless repeats.
+    func showForWatch(_ id: TamaDevice.ID) {
+        guard selectedPage != id, device(withID: id) != nil else { return }
+        if let old = selectedPage, let oldDevice = device(withID: old) { pageDidDisappear(oldDevice) }
+        selectedPage = id
+    }
+
     /// The watch closed and the phone app is still in the background.
     func sleepAfterWatch() {
         guard let id = selectedPage, let device = device(withID: id) else { return }
