@@ -83,6 +83,33 @@ private struct TomoScreen: View {
     @AppStorage(TomoRetroScreen.settingKey) private var retro = false
     @AppStorage(TomoPaperCut.settingKey) private var paper = true
 
+    /// Where VoiceOver goes when a panel opens or closes.
+    enum Focus: Hashable { case scene, panel, icon(TomomixViewModel.Icon) }
+    @AccessibilityFocusState private var focus: Focus?
+    /// The icon that opened the panel up now, to go back to.
+    @State private var opener: TomomixViewModel.Icon?
+
+    /// Which panel is up (ignoring the choice inside it).
+    private static func panelKind(_ screen: TomomixViewModel.Screen) -> TomomixViewModel.Icon? {
+        switch screen {
+        case .main: nil
+        case .food: .food
+        case .lights: .light
+        case .status: .status
+        case .game: .game
+        case .newStar: .star
+        case .album: .album
+        }
+    }
+
+    /// A VoiceOver double-tap on the room: catch the star, help it hatch,
+    /// or what a plain tap does (skip, close, a new star at the end).
+    private func voiceOverTap() {
+        if model.waitingForStar { model.catchPassingStar(); return }
+        if model.brain.phase == .star, !model.paused, model.tapStar() { return }
+        model.tapScreen()
+    }
+
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
@@ -91,6 +118,23 @@ private struct TomoScreen: View {
             TomoCaptureHost(model: model, content: screen(side: side))
                 .frame(width: side, height: side)
                 .clipShape(RoundedRectangle(cornerRadius: side * LCDView.cornerRadiusRatio, style: .continuous))
+        }
+        .onChange(of: Self.panelKind(model.screen)) { old, new in
+            if let new {
+                opener = new
+                if new != .game { focus = .panel }
+            } else if model.foodMenuReturning {
+                // Eating: the food menu comes back by itself; stay put.
+            } else if let back = opener ?? old {
+                focus = .icon(back)
+                opener = nil
+            }
+        }
+        .onChange(of: model.waitingForStar) { _, waiting in
+            if waiting {
+                model.announce(String(localized: "a11y.star.cue", defaultValue: "Shooting stars are flying by. Double-tap the screen to catch one."))
+                focus = .scene
+            }
         }
     }
 
@@ -107,6 +151,17 @@ private struct TomoScreen: View {
                 .onTapGesture(coordinateSpace: .local) { tap(at: $0, side: side) }
                 .environment(\.tomoPaper, paper)
                 .modifier(TomoRetroScreen(enabled: retro, side: side))
+                // VoiceOver: the room is one element that describes the
+                // tomomix; a double-tap does what a tap on the screen does.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(model.displayName)
+                .accessibilityValue(model.accessibilityDescription)
+                .accessibilityAction { voiceOverTap() }
+                .accessibilityAction(named: String(localized: "a11y.action.pet", defaultValue: "Pet")) {
+                    if model.brain.phase == .alive, model.tapPet() { return }
+                    model.tapScreen()
+                }
+                .accessibilityFocused($focus, equals: .scene)
             // Retro Screen: the sky's and the farewell's words stay sharp on
             // top of the big pixels (the scene leaves them out there).
             if retro {
@@ -139,6 +194,7 @@ private struct TomoScreen: View {
                 }
             }
             .opacity(model.waitingForStar ? 0 : 1)
+            .accessibilityHidden(model.waitingForStar)
             // Fade the icons out as the view tilts up to the sky, and back in.
             .animation(.easeInOut(duration: 0.5), value: model.waitingForStar)
             .allowsHitTesting(!model.waitingForStar)
@@ -146,7 +202,7 @@ private struct TomoScreen: View {
                 TomoGameArrows(game: game, side: side, onSide: { model.tapGameSide(right: $0) })
                     .environment(\.tomoPaper, paper)
             } else if case .album(let page) = model.screen {
-                TomoAlbumView(entries: model.albumEntries, page: page, onPage: { model.turnAlbum(to: $0) })
+                TomoAlbumView(entries: model.albumEntries, missing: model.albumMissing, page: page, onPage: { model.turnAlbum(to: $0) })
                     .environment(\.tomoPaper, paper)
                     .frame(width: side * 0.92, height: side * 0.66)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
@@ -157,6 +213,9 @@ private struct TomoScreen: View {
                     .frame(width: side * 0.8, height: side * 0.56)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityFocused($focus, equals: .panel)
+                    .accessibilityAction(.escape) { model.closePanel() }
             }
             if let prompt = model.prompt {
                 TomoNamePrompt(prompt: prompt) { name in
@@ -196,6 +255,9 @@ private struct TomoScreen: View {
             model.catchPassingStar()
             return
         }
+        // The fallen star pulsing: a tap makes it glow and takes a second
+        // off its countdown (anywhere on the screen, like catching it).
+        if model.brain.phase == .star, model.tapStar() { return }
         // A poop pile first (it's drawn in front of the tomomix), then the tomomix.
         if model.brain.phase == .alive,
            let spot = PoopPile.pile(at: location, piles: model.brain.piles(outdoors: model.outdoors), screen: side),
@@ -226,10 +288,26 @@ private struct TomoScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { model.tapIcon(icon) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(icon.hintName)
+                    .accessibilityAddTraits(icon == .attention ? [] : .isButton)
+                    .accessibilityAddTraits(isLit(icon) ? .isSelected : [])
+                    .accessibilityValue(iconValue(icon))
+                    .accessibilityAction { if icon != .attention { model.tapIcon(icon) } }
+                    .accessibilityFocused($focus, equals: .icon(icon))
             }
         }
         .frame(height: side * 0.16)
         .padding(.horizontal, side * 0.04)
+    }
+
+    private func iconValue(_ icon: TomomixViewModel.Icon) -> String {
+        if icon == .attention {
+            return model.brain.attention ? String(localized: "a11y.attention.on", defaultValue: "Calling for you") : ""
+        }
+        if icon == .star && !model.canCatchNewStar { return String(localized: "a11y.unavailable", defaultValue: "Not available yet") }
+        if icon == model.suggestedIcon { return String(localized: "a11y.suggested", defaultValue: "Needed now") }
+        return ""
     }
 
     private func isLit(_ icon: TomomixViewModel.Icon) -> Bool {
@@ -243,13 +321,13 @@ private struct TomoScreen: View {
             EmptyView()
         case .food(let choice):
             TomoChoiceMenu(
-                options: [("fork.knife", "Meal", "tomo-meal-1"), ("birthday.cake", "Snack", "tomo-snack-1")],
+                options: [("fork.knife", String(localized: "Meal"), "tomo-meal-1"), ("birthday.cake", String(localized: "Snack"), "tomo-snack-1")],
                 selected: choice,
                 onTap: { model.tapFood(snack: $0 == 1) }
             )
         case .lights(let choice):
             TomoChoiceMenu(
-                options: [("lightbulb.fill", "On", "tomo-light-on"), ("lightbulb", "Off", "tomo-light-off")],
+                options: [("lightbulb.fill", String(localized: "tomomix.light.on", defaultValue: "On"), "tomo-light-on"), ("lightbulb", String(localized: "tomomix.light.off", defaultValue: "Off"), "tomo-light-off")],
                 selected: choice,
                 onTap: { model.tapLights(on: $0 == 0) }
             )
@@ -269,7 +347,7 @@ private struct TomoScreen: View {
                     .minimumScaleFactor(0.7)
                     .padding(.horizontal, 14)
                 TomoChoiceMenu(
-                    options: [("checkmark", "Yes", nil), ("xmark", "No", nil)],
+                    options: [("checkmark", String(localized: "Yes"), nil), ("xmark", String(localized: "No"), nil)],
                     selected: choice,
                     onTap: { model.tapNewStarAnswer(yes: $0 == 0) },
                     tints: [TomoColors.green, TomoColors.red]
@@ -290,9 +368,9 @@ private struct TomoWelcomeCard: View {
 
     var body: some View {
         let (icons, text): ([TomomixViewModel.Icon], String) = switch page {
-        case 0: ([.food, .game], "Feed \(name) and play together to fill the hearts.")
-        case 1: ([.clean, .medicine], "Clean up the poop, and give medicine when \(name) is sick.")
-        default: ([.light, .attention], "Turn off the light at bedtime. When this icon lights up, \(name) needs you.")
+        case 0: ([.food, .game], String(localized: "Feed \(name) and play together to fill the hearts."))
+        case 1: ([.clean, .medicine], String(localized: "Clean up the poop, and give medicine when \(name) is sick."))
+        default: ([.light, .attention], String(localized: "Turn off the light at bedtime. When this icon lights up, \(name) needs you."))
         }
         VStack(spacing: 12) {
             HStack(spacing: 22) {
@@ -307,7 +385,7 @@ private struct TomoWelcomeCard: View {
                     Circle().fill(Self.ink.opacity(i == page ? 0.8 : 0.2)).frame(width: 6, height: 6)
                 }
             }
-            Text(page + 1 < TomomixViewModel.welcomePages ? "Tap to continue" : "Tap to start")
+            Text(page + 1 < TomomixViewModel.welcomePages ? String(localized: "Tap to continue") : String(localized: "Tap to start"))
                 .font(.tomo(.caption))
                 .opacity(0.6)
         }
@@ -388,7 +466,8 @@ private struct TomoSceneWords: View {
                 switch brain.phase {
                 case .star:
                     TomoBirthScene.words(now: now, waiting: model.waitingForStar,
-                                         caught: model.caughtStar, panStart: model.skyPanAt)
+                                         caught: model.caughtStar, panStart: model.skyPanAt,
+                                         countdown: model.starCountdown(at: now))
                 case .departed:
                     TomoEndingScene.words(name: model.petName ?? "", ageYears: brain.ageYears, now: now,
                                           hintUntil: model.endingHintUntil,
@@ -445,7 +524,10 @@ private struct TomoScene: View {
                         caught: model.caughtStar,
                         caughtAt: model.caughtAt,
                         parting: model.parting,
-                        panStart: model.skyPanAt
+                        panStart: model.skyPanAt,
+                        tapAt: model.starTapAt,
+                        sinceLanding: brain.sinceLanding(at: model.simTime(at: now)),
+                        wait: brain.starWait
                     )
                 case .departed:
                     TomoEndingScene(
@@ -521,9 +603,9 @@ private struct TomoNamePrompt: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text(prompt == .playerName ? "Your name?" : "Name your baby")
+            Text(prompt == .playerName ? String(localized: "Your name?") : String(localized: "Name your baby"))
                 .font(.tomo(.headline))
-            TextField(prompt == .playerName ? "Your name" : "Its name", text: $text)
+            TextField(prompt == .playerName ? String(localized: "Your name") : String(localized: "Its name"), text: $text)
                 .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.center)
                 .textInputAutocapitalization(.words)
@@ -612,6 +694,8 @@ private struct TomoChoiceMenu: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(options[i].label)
+                .accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { onTap(i) }
                 .frame(width: 96)
                 .contentShape(Rectangle())
                 .onTapGesture { onTap(i) }
@@ -647,16 +731,16 @@ private struct TomoStatusView: View {
                 }
                 Spacer(minLength: 0)
                 VStack(spacing: side * 0.022) {
-                    meter("tomo-meter-hunger", "fork.knife", "Hunger", brain.hunger, of: TomoRules.maxLevel,
+                    meter("tomo-meter-hunger", "fork.knife", String(localized: "Hunger"), brain.hunger, of: TomoRules.maxLevel,
                           color: Self.stepColor, side: side)
-                    meter("tomo-meter-happy", "heart.fill", "Happiness", brain.happiness, of: TomoRules.maxLevel,
+                    meter("tomo-meter-happy", "heart.fill", String(localized: "Happiness"), brain.happiness, of: TomoRules.maxLevel,
                           color: Self.stepColor, side: side)
-                    meter("tomo-meter-discipline", "brain.head.profile", "Discipline", brain.discipline / TomoRules.disciplineStep,
+                    meter("tomo-meter-discipline", "brain.head.profile", String(localized: "Discipline"), brain.discipline / TomoRules.disciplineStep,
                           of: 100 / TomoRules.disciplineStep, color: { _ in Self.blue }, side: side)
                 }
                 .padding(.horizontal, side * 0.06)
                 Spacer(minLength: 0)
-                Text("\(weightText), \(brain.ageYears == 1 ? "1 year old" : "\(brain.ageYears) years old")")
+                Text("\(weightText), \(brain.ageYears == 1 ? String(localized: "1 year old") : String(localized: "\(brain.ageYears) years old"))")
                     .font(.tomo(.callout))
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
@@ -697,7 +781,6 @@ private struct TomoStatusView: View {
             .frame(width: side * 0.07, height: side * 0.07)
             // Drawn bigger than the space it takes, so nothing else moves.
             .scaleEffect(1.6)
-            .accessibilityLabel(name)
             HStack(spacing: segments > 5 ? side * 0.008 : side * 0.013) {
                 ForEach(0..<segments, id: \.self) { i in
                     RoundedRectangle(cornerRadius: side * 0.01)
@@ -706,6 +789,9 @@ private struct TomoStatusView: View {
                 }
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(String(localized: "a11y.meter.value", defaultValue: "\(level) of \(segments)"))
     }
 }
 
@@ -727,6 +813,7 @@ private struct TomoGameArrows: View {
             }
         }
         .frame(width: side, height: side)
+        .accessibilityElement(children: .contain)
     }
 
     private func half(right: Bool) -> some View {
@@ -753,6 +840,10 @@ private struct TomoGameArrows: View {
         .frame(height: side * 0.66)
         .contentShape(Rectangle())
         .onTapGesture { onSide(right) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(TomomixViewModel.sideName(right: right))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onSide(right) }
     }
 }
 

@@ -86,17 +86,17 @@ enum SettingsTarget {
     var restartMessage: String {
         switch self {
         case .color, .tomomix:
-            "Same save data, but the CPU and clock reset — like taking the battery out and back in."
+            String(localized: "Same save data, but the CPU and clock reset — like taking the battery out and back in.")
         case .firstGen:
-            "Like taking the battery out and back in: this model keeps everything in memory, so the game starts over from the beginning. What's there now is kept in Backups, so you can undo this."
+            String(localized: "Like taking the battery out and back in: this model keeps everything in memory, so the game starts over from the beginning. What's there now is kept in Backups, so you can undo this.")
         case .t7:
-            "Like pressing the toy's reset button. What's there now is kept in Backups, so you can undo this."
+            String(localized: "Like pressing the toy's reset button. What's there now is kept in Backups, so you can undo this.")
         case .j2me:
-            "Closes the game and opens it again, like restarting it on the phone. Its own save is kept."
+            String(localized: "Closes the game and opens it again, like restarting it on the phone. Its own save is kept.")
         case .v3:
-            "Like taking the battery out and back in: the game's own save is kept, and it starts again from it. What's there now is kept in Backups, so you can undo this."
+            String(localized: "Like taking the battery out and back in: the game's own save is kept, and it starts again from it. What's there now is kept in Backups, so you can undo this.")
         case .t18:
-            "Like taking the battery out and back in: the game's own save is kept, and it starts at CONTINUE / RESET ALL. What's there now is kept in Backups, so you can undo this."
+            String(localized: "Like taking the battery out and back in: the game's own save is kept, and it starts at CONTINUE / RESET ALL. What's there now is kept in Backups, so you can undo this.")
         }
     }
 }
@@ -237,7 +237,7 @@ struct SettingsView: View {
                 case .success(let url):
                     do {
                         try target.importSave(from: url)
-                        toast = "Save imported. The save it replaced is in Backups."
+                        toast = String(localized: "Save imported. The save it replaced is in Backups.")
                     } catch {
                         toast = error.localizedDescription
                     }
@@ -255,7 +255,7 @@ struct SettingsView: View {
                 }
             )
             .confirmationDialog(
-                target.isTomomix ? "Delete your tomomix?" : "Delete \(device.title)?",
+                target.isTomomix ? String(localized: "Delete your tomomix?") : String(localized: "Delete \(device.title)?"),
                 isPresented: $showingRemoveConfirm,
                 titleVisibility: .visible
             ) {
@@ -346,7 +346,7 @@ struct SettingsView: View {
         Section {
             if let tomomix {
                 if tomomix.brain.phase == .alive {
-                    nameField("Your tomomix", text: $petName)
+                    nameField(String(localized: "Your tomomix"), text: $petName)
                 }
                 Toggle("Sound", isOn: Binding(get: { !tomomix.muted }, set: { tomomix.setMuted(!$0) }))
                 Toggle("Retro Screen", isOn: $tomoRetro)
@@ -438,7 +438,7 @@ struct SettingsView: View {
             case .v3(let vm): vm.setOwnerName(bytes)
             case .firstGen, .tomomix, .j2me: break
             }
-            showToastAfterPrompt("Name set. \(device.title) will use it from now on.")
+            showToastAfterPrompt(String(localized: "Name set. \(device.title) will use it from now on."))
         }
     }
 
@@ -451,7 +451,7 @@ struct SettingsView: View {
             showToastAfterPrompt(error.message)
         case .success(let codes):
             vm.setPetName(codes)
-            showToastAfterPrompt("Pet's name set. Friends will see it when you connect.")
+            showToastAfterPrompt(String(localized: "Pet's name set. Friends will see it when you connect."))
         }
     }
 
@@ -469,9 +469,9 @@ struct SettingsView: View {
             ))
             // On, but blocked by iOS: nothing would ever arrive.
             if tomoNotifications && notificationsDenied {
-                allowNotificationsButton("Notifications are off for Tomomix in iOS Settings, so your tomomix can't call you.")
+                allowNotificationsButton(String(localized: "Notifications are off for Tomomix in iOS Settings, so your tomomix can't call you."))
             }
-            segmentedRow("Difficulty", selection: $tomoDifficulty) {
+            segmentedRow(String(localized: "Difficulty"), selection: $tomoDifficulty) {
                 ForEach(TomoCareSettings.Difficulty.allCases) { d in
                     Text(d.label).tag(d.rawValue)
                 }
@@ -514,7 +514,7 @@ struct SettingsView: View {
                     if exportURL != nil {
                         showingSaveExporter = true
                     } else {
-                        toast = "There's no save to export yet."
+                        toast = String(localized: "There's no save to export yet.")
                     }
                 }
                 Button("Import Save…") { showingSaveImporter = true }
@@ -525,7 +525,7 @@ struct SettingsView: View {
             if target.supportsRestart {
                 Button("Restart (soft reset)…") { showingRestartConfirm = true }
             }
-            Button(target.isTomomix ? "Delete Tomomix…" : "Delete \(device.title)…", role: .destructive) {
+            Button(target.isTomomix ? String(localized: "Delete Tomomix…") : String(localized: "Delete \(device.title)…"), role: .destructive) {
                 showingRemoveConfirm = true
             }
         } header: {
@@ -582,7 +582,7 @@ struct SettingsView: View {
                 get: { !ignoreSilentSwitch },
                 set: { ignoreSilentSwitch = !$0; AudioOutput.applySessionCategory() }
             ))
-            segmentedRow("Other Audio", selection: Binding(
+            segmentedRow(String(localized: "Other Audio"), selection: Binding(
                 get: { pauseOtherAudio },
                 set: { pauseOtherAudio = $0; AudioOutput.applySessionCategory() }
             )) {
@@ -742,7 +742,7 @@ struct SettingsView: View {
                 }
             ))
             if reminderNotificationsEnabled && notificationsDenied {
-                allowNotificationsButton("Notifications are off for Tomomix in iOS Settings, so reminders can't reach you.")
+                allowNotificationsButton(String(localized: "Notifications are off for Tomomix in iOS Settings, so reminders can't reach you."))
             }
             if reminderNotificationsEnabled {
                 Picker("Remind me after", selection: $reminderIntervalHours) {
@@ -770,7 +770,7 @@ struct SettingsView: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(controllerMapping.controllers.count > 1
-                             ? "\(controllerMapping.controllers.count) controllers"
+                             ? String(localized: "\(controllerMapping.controllers.count) controllers")
                              : controllerMapping.name(controllerMapping.controllers[0]))
                         Text("Buttons and remapping").font(.caption).foregroundStyle(.secondary)
                     }
@@ -785,7 +785,7 @@ struct SettingsView: View {
 
     private var displaySection: some View {
         Section {
-            segmentedRow("Appearance", selection: $appearanceModeRaw) {
+            segmentedRow(String(localized: "Appearance"), selection: $appearanceModeRaw) {
                 ForEach(AppSettings.AppearanceMode.allCases) { mode in
                     Text(mode.label).tag(mode.rawValue)
                 }
@@ -937,7 +937,7 @@ struct BackupListView: View {
                     reload()
                 }
             } footer: {
-                Text("Tomomix keeps a backup of \(device.family == .tomomix ? "your tomomix" : device.title) automatically, about once an hour while you play, and before anything that replaces its save. The 3 most recent are kept, plus one per day for the last week.")
+                Text("Tomomix keeps a backup of \(device.family == .tomomix ? String(localized: "your tomomix") : device.title) automatically, about once an hour while you play, and before anything that replaces its save. The 3 most recent are kept, plus one per day for the last week.")
             }
 
             Section {
@@ -985,7 +985,7 @@ struct BackupListView: View {
             try host.restoreBackup(backup)
             onRestored()
         } catch {
-            errorMessage = "Couldn't restore this backup. \(error.localizedDescription)"
+            errorMessage = String(localized: "Couldn't restore this backup. \(error.localizedDescription)")
             reload()
         }
     }
@@ -1057,7 +1057,7 @@ struct FigureListView: View {
                     do { try viewModel.importFigure(from: url) } catch { failed.append(url.lastPathComponent) }
                 }
                 if !failed.isEmpty {
-                    toast = "These aren't Tama-Go figure dumps: \(failed.joined(separator: ", "))"
+                    toast = String(localized: "These aren't Tama-Go figure dumps: \(failed.joined(separator: ", "))")
                 }
             case .failure(let error):
                 toast = error.localizedDescription

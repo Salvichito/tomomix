@@ -28,8 +28,8 @@ struct WelcomeView: View {
                 .padding(.bottom, 18)
 
                 WelcomeChoice(
-                    title: "Adopt a Tomomix",
-                    detail: "An original little pet inspired by the classics.",
+                    title: String(localized: "Adopt a Tomomix"),
+                    detail: String(localized: "An original little pet inspired by the classics."),
                     tint: Color(red: 1.0, green: 0.78, blue: 0.25),
                     art: { TwinklingStar() },
                     action: onStartTomomix
@@ -38,8 +38,8 @@ struct WelcomeView: View {
                 .opacity(appeared ? 1 : 0)
 
                 WelcomeChoice(
-                    title: "Import a ROM",
-                    detail: "Play a toy you own, from its own ROM file.",
+                    title: String(localized: "Import a ROM"),
+                    detail: String(localized: "Play a toy you own, from its own ROM file."),
                     tint: Color(red: 0.55, green: 0.75, blue: 1.0),
                     art: {
                         Image(systemName: "memorychip.fill")

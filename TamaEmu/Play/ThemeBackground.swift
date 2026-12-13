@@ -66,18 +66,18 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .ambient: "Ambient"
-        case .tomomix: "Tomomix Purple"
-        case .gameboy: "Handheld Grey"
-        case .cottonCandy: "Cotton Candy"
-        case .sunshine: "Sunshine"
-        case .peach: "Peach"
-        case .bubblegum: "Bubblegum"
-        case .clearBlue: "Clear Blue"
-        case .sunrise: "Sunrise"
-        case .mint: "Mint"
-        case .lagoon: "Lagoon"
-        case .cream: "Cream"
+        case .ambient: String(localized: "Ambient")
+        case .tomomix: String(localized: "Tomomix Purple")
+        case .gameboy: String(localized: "Handheld Grey")
+        case .cottonCandy: String(localized: "Cotton Candy")
+        case .sunshine: String(localized: "Sunshine")
+        case .peach: String(localized: "Peach")
+        case .bubblegum: String(localized: "Bubblegum")
+        case .clearBlue: String(localized: "Clear Blue")
+        case .sunrise: String(localized: "Sunrise")
+        case .mint: String(localized: "Mint")
+        case .lagoon: String(localized: "Lagoon")
+        case .cream: String(localized: "Cream")
         }
     }
 
@@ -247,10 +247,10 @@ struct ThemePickerView: View {
 
     private var footer: String {
         var text = AppTheme.supportsAmbient(device)
-            ? "Ambient glows with \(device.title)'s own screen colors."
-            : "Ambient glows with a device's own screen colors, so it only works on color devices."
+            ? String(localized: "Ambient glows with \(device.title)'s own screen colors.")
+            : String(localized: "Ambient glows with a device's own screen colors, so it only works on color devices.")
         if !purchases.isPremium {
-            text += " Tomomix Purple is always free. Ambient and the other colors come with Premium."
+            text += String(localized: " Tomomix Purple is always free. Ambient and the other colors come with Premium.")
         }
         return text
     }
@@ -311,7 +311,7 @@ struct ThemePickerView: View {
         .buttonStyle(.plain)
         .disabled(unavailable)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityHint(unavailable ? "Color devices only" : locked ? "Premium" : "")
+        .accessibilityHint(unavailable ? String(localized: "Color devices only") : locked ? String(localized: "Premium") : "")
     }
 }
 

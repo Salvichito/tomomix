@@ -194,7 +194,7 @@ final class J2MEEngine {
         guard ok else {
             let why = String(cString: j2me_error())
             j2me_stop()
-            return why.isEmpty ? "This game couldn't start." : why
+            return why.isEmpty ? String(localized: "This game couldn't start.") : why
         }
         j2me_sound_config(Int32(audioOutput.outputFormat.sampleRate.rounded()), 1)
         stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()

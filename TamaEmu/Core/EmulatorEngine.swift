@@ -10,9 +10,9 @@ enum EmulatorError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unknownDevice(let id):
-            return "Unknown device '\(id)'."
+            return String(localized: "Unknown device '\(id)'.")
         case .romTooLarge(let got, let max):
-            return "Firmware is \(got) bytes, larger than this device's \(max)-byte ROM."
+            return String(localized: "Firmware is \(got) bytes, larger than this device's \(max)-byte ROM.")
         }
     }
 }

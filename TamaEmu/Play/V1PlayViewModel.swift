@@ -245,8 +245,8 @@ final class V1PlayViewModel: SaveBackupHost {
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let save = try V1SaveFile.decode(try Data(contentsOf: url))
         guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
-            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
-            throw V1SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? String(localized: "another device")
+            throw V1SaveFile.Failure(String(localized: "This save is from \(from), not \(selectedDevice.title)."))
         }
         stopEngine()
         if isPaused {
@@ -371,7 +371,7 @@ final class V1PlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this device's firmware."
+            errorMessage = String(localized: "Couldn't read this device's firmware.")
             return
         }
         startGeneration += 1
@@ -455,7 +455,7 @@ final class V1PlayViewModel: SaveBackupHost {
                 guard newEngine.start(romData: romData, savedState: stateToLoad,
                                       setClockTo: syncClock ? Date() : nil) else {
                     releaseGate()
-                    self.errorMessage = "Couldn't start this device's emulator core."
+                    self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
                     self.isLoading = false
                     return
                 }
@@ -530,10 +530,10 @@ enum V1SaveFile {
 
     static func decode(_ data: Data) throws -> Contents {
         let bytes = [UInt8](data)
-        let notASave = Failure("This isn't a save file for this kind of device.")
+        let notASave = Failure(String(localized: "This isn't a save file for this kind of device."))
         guard bytes.count > magic.count + 2, Array(bytes[0..<magic.count]) == magic else { throw notASave }
         guard bytes[magic.count] == version else {
-            throw Failure("This save was made by a newer version of the app.")
+            throw Failure(String(localized: "This save was made by a newer version of the app."))
         }
         let idLength = Int(bytes[magic.count + 1])
         let idStart = magic.count + 2

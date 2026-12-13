@@ -20,7 +20,7 @@ enum TomoCareSettings {
     enum Difficulty: String, CaseIterable, Identifiable {
         case easy, classic, hard
         var id: String { rawValue }
-        var label: String { switch self { case .easy: "Easy"; case .classic: "Classic"; case .hard: "Hard" } }
+        var label: String { switch self { case .easy: String(localized: "Easy"); case .classic: String(localized: "Classic"); case .hard: String(localized: "Hard") } }
         /// How much longer (or shorter) its timers run: meters, deadlines, health.
         var pace: Double { switch self { case .easy: 1.5; case .classic: 1; case .hard: 0.75 } }
     }
@@ -149,11 +149,35 @@ struct TomoBrain: Codable, Sendable {
 
     // MARK: - Starting a life
 
-    /// A new shooting star, landing at `now`. It's born 30 seconds later.
-    init(now: Date, seed: UInt64 = UInt64.random(in: .min ... .max)) {
+    /// A new shooting star, landing at `now`. It's born `wait` seconds later.
+    init(now: Date, wait: TimeInterval = TomoRules.starPulseSeconds,
+         seed: UInt64 = UInt64.random(in: .min ... .max)) {
         rng = TomoRandom(state: seed)
         clock = now
-        bornAt = now.addingTimeInterval(TomoRules.starPulseSeconds)
+        bornAt = now.addingTimeInterval(wait)
+        starSeconds = wait
+    }
+
+    /// How long its star pulses from landing to birth (nil in older saves).
+    private var starSeconds: Double?
+    /// Taps on the pulsing star, each a second off its wait (nil: none).
+    private var starTaps: Int?
+
+    var starWait: TimeInterval { starSeconds ?? TomoRules.starPulseSeconds }
+
+    /// Seconds since its star landed at `now` (taps don't move this).
+    func sinceLanding(at now: Date) -> TimeInterval {
+        starWait - Double(starTaps ?? 0) - bornAt.timeIntervalSince(now)
+    }
+
+    /// A tap on the pulsing star: it's born a second sooner. Not in its
+    /// last moments (the hop and burst), and not before it has landed.
+    mutating func hurryStar(at now: Date) -> Bool {
+        let left = bornAt.timeIntervalSince(now)
+        guard phase == .star, left > TomoRules.starHurryFloor, left <= starWait else { return false }
+        bornAt = bornAt.addingTimeInterval(-1)
+        starTaps = (starTaps ?? 0) + 1
+        return true
     }
 
     /// When the fallen star becomes the Baby.
@@ -276,9 +300,17 @@ struct TomoBrain: Codable, Sendable {
             happyInterval = max(TomoRules.oldAgeIntervalFloor, happyInterval - happyInterval / 4)
         }
         events.append(.wokeUp)
+        // §11, §12: an evolution or old age that came due during sleep happens now.
+        if lifetimeLeft <= 0 {
+            if character.stage != .adult { evolve(events: &events) }
+            else if !isOld { isOld = true; events.append(.becameOld) }
+        }
     }
 
     private mutating func sleepMinute(events: inout [Event]) {
+        // §11, §12: sleep counts toward lifetime (classic P1/P2), but it
+        // never evolves or grows old in its sleep; that waits for wake-up.
+        if lifetimeLeft > 0 { lifetimeLeft -= 1 }
         if let left = napLeft {
             // The Baby's nap (§3). No bedtime rules for a 5-minute nap.
             if left <= 1 { wakeUp(events: &events) } else { napLeft = left - 1 }
@@ -472,6 +504,9 @@ struct TomoBrain: Codable, Sendable {
         happyInterval = p.happy
         weight = min(max(weight, p.weight.lowerBound), p.weight.upperBound)
         discipline = TomoRules.startingDiscipline(for: next, disciplineMistakes: disciplineMistakes)
+        // §11: mistakes count per stage; each new form starts clean.
+        careMistakes = 0
+        disciplineMistakes = 0
         lifetimeLeft = p.lifetime
         sicknessesThisForm = 0                              // §10
         if !sick { healthyLeft = Double(p.healthy) }
@@ -510,7 +545,7 @@ struct TomoBrain: Codable, Sendable {
     // MARK: - What the screen shows
 
     /// The attention icon (§2, §7, §8). Unlike the classic toy, it stays
-    /// lit while a meter is empty, even after the 14 minutes run out (§7).
+    /// lit while a meter is empty, even after the 30 minutes run out (§7).
     /// A real need: everything that lights the attention icon except
     /// misbehaving (which, as on the classic toy, only lights the icon).
     var needsCare: Bool {

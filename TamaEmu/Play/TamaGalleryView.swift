@@ -213,7 +213,7 @@ struct TamaGalleryView: View {
             gallery.selectedPage = other.id
             showingNearbyLink = true
         } else {
-            onlineLink.dropPendingInvite(because: "You got an invite to connect, but none of your Tamas can connect with your friend's.")
+            onlineLink.dropPendingInvite(because: String(localized: "You got an invite to connect, but none of your Tamas can connect with your friend's."))
             if let current = selectedDevice, NearbyLinkSession.supports(current) { showingNearbyLink = true }
         }
     }
@@ -273,20 +273,20 @@ struct TamaGalleryView: View {
 
     private func saveScreenshot(_ captured: CGImage?) {
         guard let captured, let cgImage = framedIfChosen(captured) else {
-            toast = "Couldn't capture the screen."
+            toast = String(localized: "Couldn't capture the screen.")
             return
         }
         let uiImage = UIImage(cgImage: cgImage)
         requestPhotoAddAccess { granted in
             guard granted else {
-                toast = "Tomomix needs permission to add photos. Enable it in Settings."
+                toast = String(localized: "Tomomix needs permission to add photos. Enable it in Settings.")
                 return
             }
             PHPhotoLibrary.shared().performChanges({
                 PHAssetChangeRequest.creationRequestForAsset(from: uiImage)
             }) { success, error in
                 DispatchQueue.main.async {
-                    toast = success ? "Saved to Photos." : (error?.localizedDescription ?? "Couldn't save the screenshot.")
+                    toast = success ? String(localized: "Saved to Photos.") : (error?.localizedDescription ?? String(localized: "Couldn't save the screenshot."))
                 }
             }
         }
@@ -325,7 +325,7 @@ struct TamaGalleryView: View {
             isRecording = true
             recordingStartDate = Date()
         } catch {
-            toast = "Couldn't start recording."
+            toast = String(localized: "Couldn't start recording.")
         }
     }
 
@@ -336,7 +336,7 @@ struct TamaGalleryView: View {
         recordingStartDate = nil
         recorder.stop(discard: false) { url in
             guard let url else {
-                toast = "Couldn't save the recording."
+                toast = String(localized: "Couldn't save the recording.")
                 return
             }
             saveVideo(at: url)
@@ -346,7 +346,7 @@ struct TamaGalleryView: View {
     private func saveVideo(at url: URL) {
         requestPhotoAddAccess { granted in
             guard granted else {
-                toast = "Tomomix needs permission to add photos. Enable it in Settings."
+                toast = String(localized: "Tomomix needs permission to add photos. Enable it in Settings.")
                 try? FileManager.default.removeItem(at: url)
                 return
             }
@@ -354,7 +354,7 @@ struct TamaGalleryView: View {
                 PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
             }) { success, error in
                 DispatchQueue.main.async {
-                    toast = success ? "Saved to Photos." : (error?.localizedDescription ?? "Couldn't save the recording.")
+                    toast = success ? String(localized: "Saved to Photos.") : (error?.localizedDescription ?? String(localized: "Couldn't save the recording."))
                 }
                 try? FileManager.default.removeItem(at: url)
             }
@@ -418,7 +418,7 @@ struct TamaGalleryView: View {
 
     private func pauseButton(isPaused: Bool, toggle: @escaping () -> Void) -> some View {
         Button(action: toggle) {
-            Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
+            Label(isPaused ? String(localized: "Resume") : String(localized: "Pause"), systemImage: isPaused ? "play.fill" : "pause.fill")
         }
     }
 
@@ -485,7 +485,7 @@ struct TamaGalleryView: View {
                 showingNearbyLink = true
             } label: {
                 Label(
-                    peerName == nil ? "Connect…" : "Connection…",
+                    peerName == nil ? String(localized: "Connect…") : String(localized: "Connection…"),
                     systemImage: "antenna.radiowaves.left.and.right"
                 )
             }
@@ -604,7 +604,7 @@ struct TamaGalleryView: View {
                 }
             } label: {
                 Label("Figure", systemImage: "figure.stand")
-                Text(viewModel.pluggedFigure?.name ?? "None")
+                Text(viewModel.pluggedFigure?.name ?? String(localized: "None"))
             }
             .pickerStyle(.menu)
         }
@@ -652,7 +652,7 @@ struct TamaGalleryView: View {
             }
         } label: {
             Label(
-                purchases.isPremium ? "Get Gotchi Points…" : "Get Gotchi Points… (Premium)",
+                purchases.isPremium ? String(localized: "Get Gotchi Points…") : String(localized: "Get Gotchi Points… (Premium)"),
                 systemImage: purchases.isPremium ? "dollarsign.circle" : "star.fill"
             )
         }
@@ -718,7 +718,7 @@ struct TamaGalleryView: View {
                             var imported: [TamaFigure] = []
                             for url in urls { if let f = try? vm.importFigure(from: url) { imported.append(f) } }
                             if imported.count < urls.count {
-                                figureImportError = "Some files weren't Tama-Go figure dumps."
+                                figureImportError = String(localized: "Some files weren't Tama-Go figure dumps.")
                             }
                             // One figure picked from ⋯: plug it straight in.
                             if urls.count == 1, let first = imported.first { vm.plugIn(first) }
@@ -792,8 +792,8 @@ struct TamaGalleryView: View {
                 } message: {
                     // The Connection V3 keeps four digits.
                     Text(selectedV3ViewModel != nil
-                        ? "Up to 4 digits (max 9999). This replaces the current total."
-                        : "Up to 5 digits (max 99999). This replaces the current total.")
+                        ? String(localized: "Up to 4 digits (max 9999). This replaces the current total.")
+                        : String(localized: "Up to 5 digits (max 99999). This replaces the current total."))
                 }
                 .sheet(isPresented: $showingMarriage) {
                     if let device = selectedDevice, device.family == .t18 {

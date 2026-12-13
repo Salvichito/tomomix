@@ -80,6 +80,35 @@ private struct ButtonView: View {
                         onRelease(button)
                     }
             )
+            // VoiceOver: one labeled button that presses and releases once
+            // per double-tap (the drag gesture above can't be relied on to
+            // fire exactly once from VoiceOver's synthesized touch).
+            .accessibilityElement()
+            .accessibilityLabel(Self.name(button))
+            .accessibilityHint(Self.hint(button))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                guard isEnabled else { return }
+                onPress(button)
+                onRelease(button)
+            }
+    }
+
+    static func name(_ button: InputController.Button) -> String {
+        switch button {
+        case .a: String(localized: "a11y.button.a", defaultValue: "A")
+        case .b: String(localized: "a11y.button.b", defaultValue: "B")
+        default: String(localized: "a11y.button.c", defaultValue: "C")
+        }
+    }
+
+    /// The universal three-button convention: A cycles, B confirms, C goes back.
+    static func hint(_ button: InputController.Button) -> String {
+        switch button {
+        case .a: String(localized: "a11y.button.a.hint", defaultValue: "Moves to the next choice")
+        case .b: String(localized: "a11y.button.b.hint", defaultValue: "Confirms")
+        default: String(localized: "a11y.button.c.hint", defaultValue: "Cancels or goes back")
+        }
     }
 
     // Three looks, by OS:

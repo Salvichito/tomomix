@@ -19,7 +19,7 @@ final class MyMeetsParts {
         case body = 0, face, head, back
         var id: Int { rawValue }
         var letter: CChar { CChar(UInt8(ascii: ["B", "M", "A", "K"][rawValue])) }
-        var title: String { ["Body", "Face", "Head", "Back"][rawValue] }
+        var title: String { [String(localized: "Body"), String(localized: "Face"), String(localized: "Head"), String(localized: "Back")][rawValue] }
     }
 
     private(set) var ids: [Int] = []
@@ -44,7 +44,7 @@ final class MyMeetsParts {
     enum ImportError: LocalizedError {
         case nothingFound
         var errorDescription: String? {
-            "No MyMeets character files were found. Choose the MyMeets folder (or its assets/characters folder), or the MyMeets .zip."
+            String(localized: "No MyMeets character files were found. Choose the MyMeets folder (or its assets/characters folder), or the MyMeets .zip.")
         }
     }
 

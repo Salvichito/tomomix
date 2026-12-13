@@ -28,7 +28,7 @@ public struct DownloadSlot: Identifiable, Hashable, Sendable {
         if let englishName, !englishName.isEmpty { return englishName }
         if !name.isEmpty { return name }
         if !itemID.isEmpty { return itemID }
-        return "Unnamed download"
+        return String(localized: "Unnamed download")
     }
 }
 
@@ -102,7 +102,7 @@ public enum DownloadStore {
             guard !slots.isEmpty else { continue }
             result.append(DownloadCategory(
                 kind: Int(k.pointee.kind),
-                label: String(cString: k.pointee.label),
+                label: kindLabel(k.pointee.label),
                 slots: slots
             ))
         }
@@ -123,17 +123,17 @@ public enum DownloadStore {
             }
         }
         guard isSupported(deviceID: deviceID) else {
-            return refuseAll("This Tama doesn't take downloads.")
+            return refuseAll(String(localized: "This Tama doesn't take downloads."))
         }
         // A save that carries another device's signature means something
         // is already badly wrong; don't make it worse.
         if let other = dlc_ios_mismatch_title(deviceID, image.baseAddress, image.count) {
-            return refuseAll("This Tama's save looks like a \(String(cString: other)). Nothing was changed.")
+            return refuseAll(String(localized: "This Tama's save looks like a \(String(cString: other)). Nothing was changed."))
         }
         return files.map { url in
             var r = DlcResult()
             let rc = url.path.withCString { dlc_ios_install(deviceID, image.baseAddress, image.count, $0, &r) }
-            let label = r.kind >= 0 ? dlc_ios_kind(deviceID, r.kind).map { String(cString: $0.pointee.label) } : nil
+            let label = r.kind >= 0 ? dlc_ios_kind(deviceID, r.kind).map { kindLabel($0.pointee.label) } : nil
             return DownloadInstallResult(
                 fileName: url.lastPathComponent,
                 itemName: englishName(string(r.id)) ?? string(r.name),
@@ -153,6 +153,12 @@ public enum DownloadStore {
         dlc_ios_free(deviceID, image.baseAddress, image.count, Int32(kind), Int32(index)) == 0
     }
 
+    /// The C tables name each kind in English; that name is the key into
+    /// the app's String Catalog, so it shows in the phone's language.
+    private static func kindLabel(_ label: UnsafePointer<CChar>) -> String {
+        String(localized: String.LocalizationValue(String(cString: label)))
+    }
+
     private static func englishName(_ itemID: String) -> String? {
         guard !itemID.isEmpty, let name = dlc_4u_name_en(itemID) else { return nil }
         return String(cString: name)
@@ -163,18 +169,18 @@ public enum DownloadStore {
     private static func friendly(_ error: String, category: String?) -> String {
         if error.contains("store full") {
             if let category {
-                return "No free \(category) slot. Remove one first, then try again."
+                return String(localized: "No free \(category) slot. Remove one first, then try again.")
             }
-            return "No free slot for this. Remove a download first, then try again."
+            return String(localized: "No free slot for this. Remove a download first, then try again.")
         }
-        if error.contains("already installed") { return "Already installed." }
+        if error.contains("already installed") { return String(localized: "Already installed.") }
         if error.contains("no TAMAGO payload") || error.contains("empty file") {
-            return "This isn't a Tamagotchi download file."
+            return String(localized: "This isn't a Tamagotchi download file.")
         }
-        if error.contains("MAC mismatch") { return "This download file is damaged." }
-        if error.contains("no route") { return "This download isn't made for this Tama." }
+        if error.contains("MAC mismatch") { return String(localized: "This download file is damaged.") }
+        if error.contains("no route") { return String(localized: "This download isn't made for this Tama.") }
         if error.contains("cannot open") || error.contains("short read") {
-            return "The file couldn't be read."
+            return String(localized: "The file couldn't be read.")
         }
         return error.prefix(1).uppercased() + error.dropFirst()
     }

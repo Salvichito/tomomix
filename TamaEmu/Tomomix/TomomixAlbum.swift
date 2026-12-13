@@ -60,6 +60,35 @@ enum TomomixAlbum {
         if let alive, alive.phase != .departed { byID[alive.birthTime] = nil }
         write(byID.values.sorted { $0.to > $1.to })
     }
+
+    // MARK: Forms still to collect (silhouettes)
+
+    private static let seenKey = "tomomixSeenForms"
+
+    /// Remembers a child or teen form once the player has seen it: it
+    /// counts as collected without having to leave at that stage.
+    static func markSeen(_ character: TomoCharacter) {
+        guard character.stage == .child || character.stage == .teen else { return }
+        var seen = UserDefaults.standard.stringArray(forKey: seenKey) ?? []
+        guard !seen.contains(character.rawValue) else { return }
+        seen.append(character.rawValue)
+        UserDefaults.standard.set(seen, forKey: seenKey)
+    }
+
+    /// Forms not collected yet, shown as silhouettes after the album's
+    /// tomomixis: a grown-up until one of that kind has left (it's in the
+    /// album), a child or teen until the player has seen it. Not the baby.
+    static func missing(_ entries: [Entry]) -> [TomoCharacter] {
+        let seen = Set(UserDefaults.standard.stringArray(forKey: seenKey) ?? [])
+        let kept = Set(entries.map(\.character))
+        return TomoCharacter.allCases.filter { c in
+            switch c.stage {
+            case .baby: false
+            case .adult: !kept.contains(c)
+            case .child, .teen: !kept.contains(c) && !seen.contains(c.rawValue)
+            }
+        }
+    }
 }
 
 /// The album on top of the game screen: four tomomixis a page (2 × 2),
@@ -67,6 +96,8 @@ enum TomomixAlbum {
 /// or A / B, to turn the page; C or the book icon closes it.
 struct TomoAlbumView: View {
     let entries: [TomomixAlbum.Entry]
+    /// Forms still to collect, shown as silhouettes after the entries.
+    var missing: [TomoCharacter] = []
     let page: Int
     let onPage: (Int) -> Void
 
@@ -78,9 +109,10 @@ struct TomoAlbumView: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let pages = Self.pages(entries.count)
+            let total = entries.count + missing.count
+            let pages = Self.pages(total)
             VStack(spacing: 0) {
-                if entries.isEmpty {
+                if total == 0 {
                     Spacer()
                     Text("No one here yet")
                         .font(.tomo(.headline))
@@ -92,12 +124,16 @@ struct TomoAlbumView: View {
                         .padding(.top, 6)
                     Spacer()
                 } else {
-                    let shown = Array(entries.dropFirst(page * Self.perPage).prefix(Self.perPage))
+                    let shown = Array((page * Self.perPage)..<min(total, (page + 1) * Self.perPage))
                     // Two rows filling the card (less room for the page dots).
                     let cellH = (h - (pages > 1 ? 30 : 12)) / 2
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
-                        ForEach(shown) { entry in
-                            cell(entry, width: w / 2, height: cellH)
+                        ForEach(shown, id: \.self) { i in
+                            if i < entries.count {
+                                cell(entries[i], width: w / 2, height: cellH)
+                            } else {
+                                silhouette(missing[i - entries.count], width: w / 2, height: cellH)
+                            }
                         }
                     }
                     .padding(.top, 6)
@@ -169,6 +205,28 @@ struct TomoAlbumView: View {
                     .lineLimit(2).minimumScaleFactor(0.6)
                     .opacity(0.55)
             }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 10)
+        .frame(width: width, height: height)
+    }
+
+    /// A form not collected yet: its drawing as a dark shape, no name.
+    private func silhouette(_ c: TomoCharacter, width: CGFloat, height: CGFloat) -> some View {
+        let picture = min(height * 0.8, width * 0.44)
+        let box = TomoArt.imageName(c, .idle, 1).flatMap { TomoArt.inkBounds($0) }
+            ?? CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
+        let zoomed = picture / max(box.width, box.height, 0.1)
+        return HStack(spacing: 8) {
+            TomoSprite(character: c, pose: .idle)
+                .colorMultiply(.black)
+                .opacity(0.18)
+                .frame(width: zoomed, height: zoomed)
+                .offset(x: zoomed * (0.5 - box.midX), y: zoomed * (0.5 - box.midY))
+                .frame(width: picture, height: picture)
+            Text(verbatim: "???")
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .opacity(0.3)
             Spacer(minLength: 0)
         }
         .padding(.leading, 10)

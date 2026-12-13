@@ -161,7 +161,7 @@ struct NearbyLinkView: View {
                 .controlSize(.large)
                 .padding(.bottom, 8)
         } description: {
-            Text(online.phase == .opening ? "Making an invite…" : "Connecting over the internet…")
+            Text(online.phase == .opening ? String(localized: "Making an invite…") : String(localized: "Connecting over the internet…"))
         } actions: {
             Button("Cancel", role: .cancel) { online.end() }
         }
@@ -250,7 +250,7 @@ struct NearbyLinkView: View {
                                         .foregroundStyle(.primary)
                                     Text(peer.isCompatible
                                          ? peer.deviceTitle
-                                         : "\(peer.deviceTitle) · can't connect with this device")
+                                         : String(localized: "\(peer.deviceTitle) · can't connect with this device"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -295,7 +295,7 @@ struct NearbyLinkView: View {
             Section {
                 Button("Look Nearby Again") { search() }
             } footer: {
-                Text(session.notice ?? "Look for another Tomomix player nearby.")
+                Text(session.notice ?? String(localized: "Look for another Tomomix player nearby."))
             }
             onlineSection
         }
@@ -343,62 +343,62 @@ struct NearbyLinkView: View {
     /// ones ask who the partner is; these follow the menus as they
     /// actually appear on each firmware.
     static func steps(for deviceID: String, with peerDeviceID: String?) -> [String] {
-        let open = "Close this sheet. On both devices, press A until the heart icon lights up, then press B."
-        let start = "When both screens show two hearts, one of you presses B."
+        let open = String(localized: "Close this sheet. On both devices, press A until the heart icon lights up, then press B.")
+        let start = String(localized: "When both screens show two hearts, one of you presses B.")
         switch deviceID {
         case "tamago":
             return [
-                "Close this sheet. On both Tama-Gos, press A until the connection icon (heart with waves) is lit, then press B.",
-                "Choose TAMA-GO with B, then GAME or VISIT (press A to move to VISIT) with B. Both of you pick the same one.",
-                "When both screens show STAND BY, one of you presses B. For a visit, that device is the one who goes.",
+                String(localized: "Close this sheet. On both Tama-Gos, press A until the connection icon (heart with waves) is lit, then press B."),
+                String(localized: "Choose TAMA-GO with B, then GAME or VISIT (press A to move to VISIT) with B. Both of you pick the same one."),
+                String(localized: "When both screens show STAND BY, one of you presses B. For a visit, that device is the one who goes."),
             ]
         case "connection-v3":
             return [
-                "Close this sheet. On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B.",
-                "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one.",
-                "When both screens show STANDBY, one of you presses B.",
+                String(localized: "Close this sheet. On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B."),
+                String(localized: "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one."),
+                String(localized: "When both screens show STANDBY, one of you presses B."),
             ]
         case "digimon-v1", "digimon-v2", "digimon-v3":
             return [
-                "Close this sheet. On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle.",
-                "When both screens show the battle screen, one of you presses A to start.",
-                "Watch the battle. Both screens show who won.",
+                String(localized: "Close this sheet. On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle."),
+                String(localized: "When both screens show the battle screen, one of you presses A to start."),
+                String(localized: "Watch the battle. Both screens show who won."),
             ]
         case _ where NearbyLinkSession.isMeetsOn(deviceID):
             return [
-                "Close this sheet. On both devices, press A until CONNECTION (the heart with waves) is lit, then press B.",
-                "Choose TAMAGOTCHI with B, then PLAYDATE, GIFT or MARRY (A moves down) with B. Both of you pick the same one.",
-                "When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both devices slow down until it's done.",
+                String(localized: "Close this sheet. On both devices, press A until CONNECTION (the heart with waves) is lit, then press B."),
+                String(localized: "Choose TAMAGOTCHI with B, then PLAYDATE, GIFT or MARRY (A moves down) with B. Both of you pick the same one."),
+                String(localized: "When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both devices slow down until it's done."),
             ]
         case "id", "id-melody":
-            return [open, "Choose たまごっちiD, the first option, with B.", start]
+            return [open, String(localized: "Choose たまごっちiD, the first option, with B."), start]
         case "idl":
             if peerDeviceID == "id" || peerDeviceID == "id-melody" {
-                return [open, "Press A once to move to たまごっちiD, then press B.", start]
+                return [open, String(localized: "Press A once to move to たまごっちiD, then press B."), start]
             }
             return [
                 open,
-                "Choose たまごっちiDL, the first option, with B.",
-                "Choose あそぶ (Play), the first option, with B.",
+                String(localized: "Choose たまごっちiDL, the first option, with B."),
+                String(localized: "Choose あそぶ (Play), the first option, with B."),
                 start,
             ]
         case "ps":
             if peerDeviceID == "idl" {
                 return [
                     open,
-                    "Press A once to move to たまごっちiDL, then press B.",
-                    "Choose あそぶ (Play), the first option, with B.",
+                    String(localized: "Press A once to move to たまごっちiDL, then press B."),
+                    String(localized: "Choose あそぶ (Play), the first option, with B."),
                     start,
                 ]
             }
             return [
                 open,
-                "Choose たまごっちP's, then あそぶ (Play): the first option both times.",
-                "One of you chooses あそびにいく (Go visit). The other chooses ともだちをよぶ (Invite), then ふたりであそぶ (Two players), then a game.",
-                "Whoever invited presses B when their screen asks for it.",
+                String(localized: "Choose たまごっちP's, then あそぶ (Play): the first option both times."),
+                String(localized: "One of you chooses あそびにいく (Go visit). The other chooses ともだちをよぶ (Invite), then ふたりであそぶ (Two players), then a game."),
+                String(localized: "Whoever invited presses B when their screen asks for it."),
             ]
         default:
-            return [open, "Both choose the first option in the list with B.", start]
+            return [open, String(localized: "Both choose the first option in the list with B."), start]
         }
     }
 

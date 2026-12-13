@@ -15,7 +15,7 @@ Every rule carries one tag:
 | **Change** | Deliberately different from the classic rules. |
 | **Phone** | Something a toy never had to deal with, such as the app being closed. |
 
-**Time unit:** unless stated otherwise, "minutes" means **awake minutes**: minutes when the tomomix is alive, born and not asleep. A tomomix that sleeps 11 hours a night takes much longer than 23 wall-clock hours to use up "23 hours" of growth.
+**Time unit:** unless stated otherwise, "minutes" means **awake minutes**: minutes when the tomomix is alive, born and not asleep. **Exception: lifetime.** The "grows / ages after" timer (§14) counts sleep too, at every stage, like the classic P1/P2. But a tomomix never evolves or grows old while asleep: if the time runs out during sleep, it happens when it wakes up (Salvador, 2026-12-10).
 
 ---
 
@@ -64,7 +64,7 @@ The buttons are the classic way to play. Tapping is a quicker, modern way to do 
 
 **Menus close by themselves.** Left alone for **3 seconds**, an open menu (food, light, status) closes, and a highlighted icon goes back to none. Games, animations, the new-star question and the album don't. Change
 
-**Tap the screen to skip.** Tapping the screen itself (not an icon or a choice) skips the animation that's playing, or closes whatever can be closed: status, a menu, a game result. It never skips a real wait, like the fallen star's 30 seconds, or the game's sequence. Change
+**Tap the screen to skip.** Tapping the screen itself (not an icon or a choice) skips the animation that's playing, or closes whatever can be closed: status, a menu, a game result. It never skips a real wait, like the fallen star's countdown (a tap on the star only takes a second off it), or the game's sequence. Change
 
 Tapping follows the same rules as the buttons. Anything that's blocked (while asleep, during the birth, during an animation) is blocked for taps too.
 
@@ -77,7 +77,7 @@ Tapping follows the same rules as the buttons. Anything that's blocked (while as
 | 1 | A starry night sky, with **shooting stars passing every few seconds**. Nothing happens until the player catches one: **a tap anywhere on the screen, or any button (A, B or C), while a star is flying** catches it (just after it leaves still counts). | Change |
 | 2 | The caught star glides to the top and waits while **"Your name?"** fades in (first time only; Skip is fine, and the name can be set later in Settings). | Change |
 | 3 | Close-up: the star falls onto the meadow (the outdoors, in stronger night colors). | Change |
-| 4 | The fallen star **pulses for 30 seconds**. It starts slow and pulses faster and faster as the birth gets closer, while the starry night slowly fades into the real sky of the time of day. No care is possible. | Change (classic egg: 5 min) |
+| 4 | The fallen star **pulses for 15 seconds**. Under it, "A new tomomix will be born in" counts down in whole seconds (15, 14, 13…). Each tap makes the star flare brighter and takes one second off the countdown (not in its last two seconds). It starts slow and pulses faster and faster as the birth gets closer, while the starry night slowly fades into the real sky of the time of day. No care is possible. | Change (classic egg: 5 min) |
 | 5 | The star **hops up and bursts** (`tomo-evolution`) as the screen fades to white; from the white the Baby appears **in the room**. It's born with empty meters, so it **calls right away**. | Change |
 | 6 | **"Name your baby"** appears above it (Skip is fine). The name stays through every stage, and shows on the status screen, the ending and notifications. Up to 10 letters. | Change |
 
@@ -89,7 +89,7 @@ The player's name is shared by every tomomix they raise. Notifications use both 
 | The Baby is born with **empty hunger and happiness meters**, so feed it straight away. | Classic `LS04` |
 | The Baby weighs **5** and never gains or loses weight. | Classic `FD04` |
 | The Baby naps after **40 awake minutes** and sleeps **5 minutes**. Waking from the nap is its first birthday (§9). | Classic `LS06` |
-| The Baby becomes a Child after **60 awake minutes** (about 65 minutes total, nap included). | Classic `GR03` |
+| The Baby becomes a Child after **60 minutes**, nap included. If they run out during the nap, it evolves when it wakes. | Classic `GR03` |
 | Once a life has ended, **A + C** brings back the starry night, ready to catch a new shooting star. The same option is also in the menus (§17). | Classic `LS05` + Phone |
 
 ## 4. Hunger and happiness
@@ -156,12 +156,12 @@ A **call** is the tomomix asking for something. The attention icon lights up and
 | Rule | Tag |
 |---|---|
 | It calls when hunger empties, when happiness empties, and when it falls asleep with the light on. | Classic `CR01` |
-| A hunger or happiness call that goes unanswered for **14 minutes** counts as **1 care mistake**. | Classic `CR02` `CR03` |
+| A hunger or happiness call that goes unanswered for **30 minutes** counts as **1 care mistake**. | Classic `CR02` `CR03` |
 | Leaving the light on for **about 60 minutes** after bedtime counts as **1 care mistake**, only once per night. | Classic `CR04` |
 | One step of food or happiness is enough to answer a call. If both meters are empty, both need at least one step. | Classic `CR05` |
-| Hunger and happiness share **one** 14-minute deadline. If both are empty, it's still only 1 mistake when time runs out. | Choice `CR06` `U05` |
+| Hunger and happiness share **one** 30-minute deadline. If both are empty, it's still only 1 mistake when time runs out. | Choice `CR06` `U05` |
 | Care mistakes (**C**) add up from Baby onward and are never erased. | Classic `CR07` |
-| The attention icon **stays lit while hunger or happiness is empty**, until the need is met. When the 14 minutes run out, the care mistake still counts, but the icon doesn't go out. | Change (classic: it goes out on its own) |
+| The attention icon **stays lit while hunger or happiness is empty**, until the need is met. When the 30 minutes run out, the care mistake still counts, but the icon doesn't go out. | Change (classic: it goes out on its own) |
 
 ## 8. Discipline
 
@@ -170,7 +170,7 @@ Sometimes the tomomix calls even though it doesn't need anything, or refuses foo
 | Rule | Tag |
 |---|---|
 | Choosing **Discipline** during misbehavior raises the discipline meter by **10%**. It takes **10 scolds** to reach 100%. | Change (classic: 4 steps of 25%) |
-| Misbehavior that goes undisciplined for **14 minutes** counts as **1 discipline mistake (D)**. | Classic `DS03` |
+| Misbehavior that goes undisciplined for **30 minutes** counts as **1 discipline mistake (D)**. | Classic `DS03` |
 | **D** is counted separately from the meter. Filling the meter later doesn't erase it. | Classic `ST01` |
 | Misbehavior happens after a number of meter drops, not on a clock. Each time, the number is picked at random: **5–7** for Children and Teens, **6–8** for adults. (Classic: exactly 6 and 7.) | Classic `DS04` + Change |
 | At 100% discipline the tomomix stops misbehaving. | Classic `DS05` |
@@ -222,7 +222,7 @@ Sometimes the tomomix calls even though it doesn't need anything, or refuses foo
 
 ## 11. Growing up
 
-Growth depends only on two hidden counts: **C** (care mistakes, §7) and **D** (discipline mistakes, §8). Both start at 0 at birth, only ever go up, and stop at 15. Growth is never random (Classic `GR02`).
+Growth depends only on two hidden counts: **C** (care mistakes, §7) and **D** (discipline mistakes, §8). Both count **per stage**: they start at 0 at birth, go back to 0 at every evolution, and stop at 15. So each stage's result depends only on how that stage was raised (Salvador, 2026-12-09). Growth is never random (Classic `GR02`).
 
 **Baby → Child** (after 60 min)
 
@@ -231,7 +231,7 @@ Growth depends only on two hidden counts: **C** (care mistakes, §7) and **D** (
 | No care mistakes as a Baby (C = 0) | Good Child |
 | Any care mistake as a Baby (C ≥ 1) | Bad Child |
 
-**Child → Teen** (after 1,380 min ≈ 23 awake h, either Child)
+**Child → Teen** (after 1,380 min ≈ 23 h, sleep included, either Child)
 
 | When | Becomes |
 |---|---|
@@ -239,11 +239,11 @@ Growth depends only on two hidden counts: **C** (care mistakes, §7) and **D** (
 | C 3–5 | Good Teen |
 | C 6+ | Bad Teen |
 
-A Bad Child can still become the Excellent Teen if it gets no more than 2 mistakes in total. The child stage is a first impression, not a final verdict.
+A Bad Child can still become the Excellent Teen if it gets no more than 2 mistakes as a Child. The child stage is a first impression, not a final verdict.
 
 **Teen → Adult** (after the teen's growth time, §14)
 
-The adult's **tier** comes from C, using the same bands as the teens. Because C never goes down, a tomomix can only stay in its teen's tier or drop to a lower one.
+The adult's **tier** comes from C, using the same bands as the teens. C counts only the teen stage, so any teen can still reach any tier.
 
 | C | Tier |
 |---|---|
@@ -304,6 +304,8 @@ The **Album** icon (a book) opens every tomomix that has left, newest first, on 
 
 Turn pages by **swiping**, by **tapping** the right half (next) or the left half (previous) of the album, or with **A / B** (next page, back to the first after the last). **C**, the Album icon or a tap outside the album closes it. Every tomomix that leaves goes in: sent off with a new star, reached its ending, or a grown-up replaced with "Send a New Shooting Star" from the ⋯ menu. A baby, child or teen replaced from the ⋯ menu doesn't.
 
+**Forms still to collect.** After the tomomixis that left, the album shows a dark **silhouette** with "???" for every form not collected yet, a goal for completionists. A **grown-up** form (1A–3D) is collected once a tomomix of that kind has **left and is in the album**. A **child or teen** form is collected as soon as the player has **seen** it (it doesn't need to leave at that stage); seen forms are remembered for good on the phone. The baby has no silhouette. A collected form's silhouette is gone. Change
+
 ## 13. Our choices for the unknowns
 
 | Unknown | Decision | Research ID |
@@ -318,7 +320,7 @@ Turn pages by **swiping**, by **tapping** the right half (next) or the left half
 
 ## 14. Character numbers
 
-Minutes are awake minutes. *Classic* rows copy a classic character. *Blend* rows sit halfway between the Excellent and Bad versions. Starting discipline follows §8.
+Minutes are awake minutes, except "Grows / ages after", which counts sleep too (see "Time unit" at the top). *Classic* rows copy a classic character. *Blend* rows sit halfway between the Excellent and Bad versions. Starting discipline follows §8.
 
 | Character | Source | Awake | Hunger / happiness drop every | Weight | Doses | Healthy timer | Grows / ages after |
 |---|---|---|---|---|---|---|---|
@@ -327,20 +329,22 @@ Minutes are awake minutes. *Classic* rows copy a classic character. *Blend* rows
 | Excellent Teen | Classic good-care teen | 9:00–21:00 | 75 / 85 | 20–99 | 2 | 1,656 | 2,220 |
 | Good Teen | Blend | 9:00–21:00 | 75 / 85 | 20–99 | 2 | 1,158 | 1,800 |
 | Bad Teen | Classic poor-care teen | 9:00–21:00 | 75 / 85 | 20–99 | 2 | 660 | 1,380 |
-| **1A** | Classic best adult | 9:00–22:00 | 81 / 91 | 30–99 | 1 | 3,900 | 4,095 |
-| **1B** | Classic 2nd adult | 9:00–22:00 | 81 / 91 | 30–99 | 1 | 2,808 | 3,120 |
-| **1C** | Classic moody adult | 11:00–23:00 | 55 / 65 | 30–99 | 1 | 2,592 | 2,880 |
-| **1D** | Classic moody adult | 11:00–23:00 | 55 / 65 | 30–99 | 1 | 2,592 | 2,880 |
-| **2A** | Blend 1A + 3A | 9:00–22:00 | 70 / 80 | 25–99 | 2 | 2,535 | 2,828 |
-| **2B** | Blend 1B + 3B | 9:00–22:00 | 70 / 80 | 25–99 | 2 | 1,989 | 2,340 |
-| **2C** | Blend 1C + 3C | 10:00–22:00 | 57 / 67 | 20–99 | 2 | 1,476 | 1,830 |
-| **2D** | Blend 1D + 3D | 10:00–22:00 | 50 / 57 | 25–99 | 2 | 1,626 | 2,160 |
-| **3A** | Classic spoiled adult | 9:00–22:00 | 60 / 70 | 20–99 | 2 | 1,170 | 1,560 |
-| **3B** | Classic spoiled adult | 9:00–22:00 | 60 / 70 | 20–99 | 2 | 1,170 | 1,560 |
-| **3C** | Classic scruffy adult | 9:00–22:00 | 60 / 70 | 10–99 | 3 | 360 | 780 |
-| **3D** | Classic wild adult | 10:00–22:00 | 45 / 50 | 20–99 | 2 | 660 | 1,440 |
+| **1A** | Classic best adult | 9:00–22:00 | 81 / 91 | 30–99 | 1 | 3,900 | 7,560 (5¼ d) |
+| **1B** | Classic 2nd adult | 9:00–22:00 | 81 / 91 | 30–99 | 1 | 2,808 | 5,760 (4 d) |
+| **1C** | Classic moody adult | 11:00–23:00 | 55 / 65 | 30–99 | 1 | 2,592 | 5,760 (4 d) |
+| **1D** | Classic moody adult | 11:00–23:00 | 55 / 65 | 30–99 | 1 | 2,592 | 5,760 (4 d) |
+| **2A** | Blend 1A + 3A | 9:00–22:00 | 70 / 80 | 25–99 | 2 | 2,535 | 5,220 (3⅝ d) |
+| **2B** | Blend 1B + 3B | 9:00–22:00 | 70 / 80 | 25–99 | 2 | 1,989 | 4,320 (3 d) |
+| **2C** | Blend 1C + 3C | 10:00–22:00 | 57 / 67 | 20–99 | 2 | 1,476 | 3,660 (2½ d) |
+| **2D** | Blend 1D + 3D | 10:00–22:00 | 50 / 57 | 25–99 | 2 | 1,626 | 4,320 (3 d) |
+| **3A** | Classic spoiled adult | 9:00–22:00 | 60 / 70 | 20–99 | 2 | 1,170 | 2,880 (2 d) |
+| **3B** | Classic spoiled adult | 9:00–22:00 | 60 / 70 | 20–99 | 2 | 1,170 | 2,880 (2 d) |
+| **3C** | Classic scruffy adult | 9:00–22:00 | 60 / 70 | 10–99 | 3 | 360 | 1,440 (1 d) |
+| **3D** | Classic wild adult | 10:00–22:00 | 45 / 50 | 20–99 | 2 | 660 | 2,880 (2 d) |
 
 The classic chart only has three outcomes per care level, so two pairs share numbers (1C/1D, 3A/3B). We can tell them apart once your characters have personalities.
+
+Adult times were raised when sleep started counting (2026-12-10) so each adult keeps the same real-time span as before; no adult gets old in under 1 day.
 
 Eating animation: Baby, both Children, Bad Teen and 3C take 4 bites. Everyone else takes 2. (Classic `CH03`)
 
@@ -378,7 +382,7 @@ Hunger and happiness have 4 steps; discipline has 10, so it fills more slowly.
 |---|---|
 | Random rolls (wobbly timers §4, misbehavior §8) come from a seed saved with each tomomix. Catching up after the app was closed gives exactly the same result as if the app had stayed open, and the app can still schedule notifications ahead. Only the player can't predict them. | Phone |
 | **Notifications vary:** each kind of call (hungry, unhappy, bedtime, sick, poop, misbehaving) has several messages, and they can differ by character. The same message never appears twice in a row. | Change |
-| **Never random:** the 14-minute and 60-minute deadlines (§7) and the growth chart (§11). A care mistake should always feel fair, and good care should always pay off. | Choice |
+| **Never random:** the 30-minute and 60-minute deadlines (§7) and the growth chart (§11). A care mistake should always feel fair, and good care should always pay off. | Choice |
 
 ## 17. Settings and ⋯ menu
 

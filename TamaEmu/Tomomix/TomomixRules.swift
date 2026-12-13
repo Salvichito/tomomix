@@ -28,12 +28,12 @@ enum TomoCharacter: String, Codable, CaseIterable, Sendable {
     /// Short label for placeholder art and the debug panel.
     var label: String {
         switch self {
-        case .baby: return "Baby"
-        case .childGood: return "Good Child"
-        case .childBad: return "Bad Child"
-        case .teenExcellent: return "Excellent Teen"
-        case .teenGood: return "Good Teen"
-        case .teenBad: return "Bad Teen"
+        case .baby: return String(localized: "Baby")
+        case .childGood: return String(localized: "Good Child")
+        case .childBad: return String(localized: "Bad Child")
+        case .teenExcellent: return String(localized: "Excellent Teen")
+        case .teenGood: return String(localized: "Good Teen")
+        case .teenBad: return String(localized: "Bad Teen")
         case .adult1A: return "1A"
         case .adult1B: return "1B"
         case .adult1C: return "1C"
@@ -63,25 +63,25 @@ enum TomoCharacter: String, Codable, CaseIterable, Sendable {
         case .teenBad:
             return TomoParams(wake: 9, sleep: 21, hunger: 75, happy: 85, weight: 20...99, doses: 2, healthy: 660, lifetime: 1380, bites: 4)
         case .adult1A:
-            return TomoParams(wake: 9, sleep: 22, hunger: 81, happy: 91, weight: 30...99, doses: 1, healthy: 3900, lifetime: 4095, bites: 2)
+            return TomoParams(wake: 9, sleep: 22, hunger: 81, happy: 91, weight: 30...99, doses: 1, healthy: 3900, lifetime: 7560, bites: 2)
         case .adult1B:
-            return TomoParams(wake: 9, sleep: 22, hunger: 81, happy: 91, weight: 30...99, doses: 1, healthy: 2808, lifetime: 3120, bites: 2)
+            return TomoParams(wake: 9, sleep: 22, hunger: 81, happy: 91, weight: 30...99, doses: 1, healthy: 2808, lifetime: 5760, bites: 2)
         case .adult1C, .adult1D:
-            return TomoParams(wake: 11, sleep: 23, hunger: 55, happy: 65, weight: 30...99, doses: 1, healthy: 2592, lifetime: 2880, bites: 2)
+            return TomoParams(wake: 11, sleep: 23, hunger: 55, happy: 65, weight: 30...99, doses: 1, healthy: 2592, lifetime: 5760, bites: 2)
         case .adult2A:
-            return TomoParams(wake: 9, sleep: 22, hunger: 70, happy: 80, weight: 25...99, doses: 2, healthy: 2535, lifetime: 2828, bites: 2)
+            return TomoParams(wake: 9, sleep: 22, hunger: 70, happy: 80, weight: 25...99, doses: 2, healthy: 2535, lifetime: 5220, bites: 2)
         case .adult2B:
-            return TomoParams(wake: 9, sleep: 22, hunger: 70, happy: 80, weight: 25...99, doses: 2, healthy: 1989, lifetime: 2340, bites: 2)
+            return TomoParams(wake: 9, sleep: 22, hunger: 70, happy: 80, weight: 25...99, doses: 2, healthy: 1989, lifetime: 4320, bites: 2)
         case .adult2C:
-            return TomoParams(wake: 10, sleep: 22, hunger: 57, happy: 67, weight: 20...99, doses: 2, healthy: 1476, lifetime: 1830, bites: 2)
+            return TomoParams(wake: 10, sleep: 22, hunger: 57, happy: 67, weight: 20...99, doses: 2, healthy: 1476, lifetime: 3660, bites: 2)
         case .adult2D:
-            return TomoParams(wake: 10, sleep: 22, hunger: 50, happy: 57, weight: 25...99, doses: 2, healthy: 1626, lifetime: 2160, bites: 2)
+            return TomoParams(wake: 10, sleep: 22, hunger: 50, happy: 57, weight: 25...99, doses: 2, healthy: 1626, lifetime: 4320, bites: 2)
         case .adult3A, .adult3B:
-            return TomoParams(wake: 9, sleep: 22, hunger: 60, happy: 70, weight: 20...99, doses: 2, healthy: 1170, lifetime: 1560, bites: 2)
+            return TomoParams(wake: 9, sleep: 22, hunger: 60, happy: 70, weight: 20...99, doses: 2, healthy: 1170, lifetime: 2880, bites: 2)
         case .adult3C:
-            return TomoParams(wake: 9, sleep: 22, hunger: 60, happy: 70, weight: 10...99, doses: 3, healthy: 360, lifetime: 780, bites: 4)
+            return TomoParams(wake: 9, sleep: 22, hunger: 60, happy: 70, weight: 10...99, doses: 3, healthy: 360, lifetime: 1440, bites: 4)
         case .adult3D:
-            return TomoParams(wake: 10, sleep: 22, hunger: 45, happy: 50, weight: 20...99, doses: 2, healthy: 660, lifetime: 1440, bites: 2)
+            return TomoParams(wake: 10, sleep: 22, hunger: 45, happy: 50, weight: 20...99, doses: 2, healthy: 660, lifetime: 2880, bites: 2)
         }
     }
 }
@@ -106,7 +106,10 @@ struct TomoParams: Sendable {
 
 /// Fixed numbers from the rulebook that aren't per character.
 enum TomoRules {
-    static let starPulseSeconds: TimeInterval = 30            // §3
+    static let starPulseSeconds: TimeInterval = 15            // §3
+    /// A tap takes a second off the star's wait, but never once it has
+    /// less than this left (its hop and burst play out as usual).
+    static let starHurryFloor: TimeInterval = 2.9
     /// Sky + shooting star + close-up before the pulse (Animations.md §5).
     static let birthIntroSeconds: TimeInterval = 5
     static let maxLevel = 4                                    // §4: empty + 4 steps
@@ -114,9 +117,9 @@ enum TomoRules {
     static let timerWobble = 0.2                               // §4
     static let babyNapAfter = 40                               // §3
     static let babyNapLength = 5                               // §3
-    static let careDeadline = 14                               // §7
+    static let careDeadline = 30                               // §7
     static let bedtimeDeadline = 60                            // §7
-    static let disciplineDeadline = 14                         // §8
+    static let disciplineDeadline = 30                         // §8
     static let childTeenMisbehavior = 5...7                    // §8
     static let adultMisbehavior = 6...8                        // §8
     static let firstPoop = 15                                  // §10

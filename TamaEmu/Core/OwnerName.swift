@@ -74,17 +74,17 @@ enum OwnerName {
     static func hint(for deviceID: String) -> String {
         switch format(for: deviceID) {
         case .kana5:
-            "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)."
+            String(localized: "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび).")
         case .latin5:
-            "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪"
+            String(localized: "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪")
         case .pairs8, .t18(_, false):
-            "Up to 8 letters: A–Z, numbers, hiragana or katakana."
+            String(localized: "Up to 8 letters: A–Z, numbers, hiragana or katakana.")
         case .t18(_, true):
-            "Up to 8 letters: A–Z and numbers."
+            String(localized: "Up to 8 letters: A–Z and numbers.")
         case .tamaGo:
-            "Up to 8 letters: A–Z, numbers, and . ! ?"
+            String(localized: "Up to 8 letters: A–Z, numbers, and . ! ?")
         case .v3:
-            "Up to 5 letters: A–Z, ! and ?"
+            String(localized: "Up to 5 letters: A–Z, ! and ?")
         case nil:
             ""
         }
@@ -97,10 +97,10 @@ enum OwnerName {
 
         var message: String {
             switch self {
-            case .empty: "Type a name first."
-            case .tooLong(let max): "That's too long: this device allows \(max) letters."
+            case .empty: String(localized: "Type a name first.")
+            case .tooLong(let max): String(localized: "That's too long: this device allows \(max) letters.")
             case .unsupported(let chars):
-                "This device can't show: " + chars.map { $0 == " " ? "spaces" : String($0) }.joined(separator: " ")
+                String(localized: "This device can't show: ") + chars.map { $0 == " " ? String(localized: "spaces") : String($0) }.joined(separator: " ")
             }
         }
     }
@@ -164,7 +164,7 @@ enum OwnerName {
 
     /// Connection V3 pet's name (Settings → Pet's Name): 5 letters, same
     /// codes as its owner name. Shown on Status → NAME and sent in links.
-    static let v3PetNameHint = "Up to 5 letters: A–Z, ! and ?"
+    static let v3PetNameHint = String(localized: "Up to 5 letters: A–Z, ! and ?")
 
     static func encodeV3PetName(_ text: String) -> Result<[UInt8], EncodeError> {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

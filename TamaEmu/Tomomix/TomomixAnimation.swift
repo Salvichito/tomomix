@@ -1771,6 +1771,12 @@ struct TomoBirthScene: View {
     var parting: TomoCharacter? = nil
     /// The view tilting up from the grass to the sky (new star for a grown-up).
     var panStart: Date? = nil
+    /// The last tap on the pulsing star: it glows brighter for a moment.
+    var tapAt: Date? = nil
+    /// Seconds since the star landed (taps don't move it), and how long it
+    /// pulses in all (15 s).
+    var sinceLanding: TimeInterval = 0
+    var wait: TimeInterval = TomoRules.starPulseSeconds
 
     /// Seconds after the star lands: it watches, hops for joy, then leaves.
     static let partingJoy: ClosedRange<TimeInterval> = 1.2...3.6
@@ -1805,13 +1811,42 @@ struct TomoBirthScene: View {
     /// The scene's words alone, for Retro Screen to draw sharp above its
     /// big pixels: shown exactly when the scene itself would show them.
     @ViewBuilder
-    static func words(now: Date, waiting: Bool, caught: CGPoint?, panStart: Date?) -> some View {
+    static func words(now: Date, waiting: Bool, caught: CGPoint?, panStart: Date?, countdown: Int? = nil) -> some View {
         let panning = panStart.map { now.timeIntervalSince($0) / TomomixViewModel.skyPanSeconds < 1 } ?? false
         if waiting, caught == nil, !panning {
             GeometryReader { geo in
                 catchText(now: now, panStart: panStart, width: geo.size.width, height: geo.size.height)
             }
+        } else if let countdown {
+            GeometryReader { geo in
+                countdownText(countdown, width: geo.size.width, height: geo.size.height)
+            }
         }
+    }
+
+    /// The whole seconds the pulsing star's countdown shows with `left`
+    /// seconds to go: 15, 14, … 1, reaching 0 just as it bursts (nil from then).
+    static func countdown(left: TimeInterval) -> Int? {
+        guard left > Self.burstSeconds else { return nil }
+        return max(1, Int((left - Self.burstSeconds).rounded(.up)))
+    }
+
+    /// It bursts (and all goes white) this long before it's born.
+    static let burstSeconds: TimeInterval = 0.9
+
+    /// "A new tomomix will be born in" and the seconds left, up in the sky.
+    static func countdownText(_ seconds: Int, width w: CGFloat, height h: CGFloat) -> some View {
+        ZStack {
+            Text("A new tomomix will be born in")
+                .font(.tomo(.footnote))
+                .position(x: w / 2, y: h * 0.30)
+            Text("\(seconds)")
+                .font(.tomo(.title))
+                .monospacedDigit()
+                .position(x: w / 2, y: h * 0.37)
+        }
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
     }
 
     /// A caught star glides up here and waits, above the name card.
@@ -1904,7 +1939,7 @@ struct TomoBirthScene: View {
                     }
                 } else {
                     let left = bornAt.timeIntervalSince(simNow)
-                    let total = TomoRules.starPulseSeconds
+                    let total = wait
                     // While it pulses, the starry night gives way to the
                     // real sky of this time of day.
                     TomoSky(simNow: simNow)
@@ -1912,12 +1947,18 @@ struct TomoBirthScene: View {
                     Meadow()
                     // The last moments: it hops up, bursts, and all goes white.
                     let hop = min(1, max(0, (1.3 - left) / 0.3))
-                    let burst = min(1, max(0, (0.9 - left) / 0.9))
-                    PulsingStar(timeLeft: left)
+                    let burst = min(1, max(0, (Self.burstSeconds - left) / Self.burstSeconds))
+                    // A tap flares it up, fading over half a second.
+                    let flare = tapAt.map { max(0, 1 - now.timeIntervalSince($0) / 0.5) } ?? 0
+                    PulsingStar(timeLeft: left, total: total, flare: flare)
                         .position(x: w * Self.landing.x,
                                   y: h * Self.landing.y - h * 0.08 * CGFloat(1 - (1 - hop) * (1 - hop)))
                     if let parting {
-                        partingScene(parting, sinceLanding: total - left, width: w, height: h)
+                        partingScene(parting, sinceLanding: sinceLanding, width: w, height: h)
+                    }
+                    // Retro Screen draws it on top instead, sharp (words(…)).
+                    if !retro, intro == nil, let n = Self.countdown(left: left) {
+                        Self.countdownText(n, width: w, height: h)
                     }
                     if burst > 0 {
                         TomoExplosion(q: burst, side: w * 0.5)
@@ -2063,9 +2104,12 @@ private struct StarTrail: View {
 /// The fallen star: pulses slowly at first, faster as birth nears.
 private struct PulsingStar: View {
     let timeLeft: TimeInterval
+    /// Its whole pulse, landing to birth.
+    var total: TimeInterval = TomoRules.starPulseSeconds
+    /// 0…1 just after a tap: brighter and a little bigger.
+    var flare: Double = 0
 
     var body: some View {
-        let total = TomoRules.starPulseSeconds
         let elapsed = max(0, total - max(0, timeLeft))
         // Pulse rate rises from 0.5 to 4 per second; integrate for phase.
         let f0 = 0.5, f1 = 4.0
@@ -2081,7 +2125,10 @@ private struct PulsingStar: View {
             }
         }
         .shadow(color: .yellow, radius: 4 + 14 * glow)
-        .scaleEffect(0.85 + 0.25 * glow, anchor: .bottom)
+        .shadow(color: .yellow, radius: 22 * flare)
+        .shadow(color: .white.opacity(flare), radius: 10 * flare)
+        .brightness(0.25 * flare)
+        .scaleEffect(0.85 + 0.25 * glow + 0.12 * flare, anchor: .bottom)
         // Centered on its landing spot; it swells upward from its base.
     }
 }
@@ -2118,7 +2165,7 @@ struct TomoEndingScene: View {
                     .position(x: size.width / 2, y: h * 0.23)
                     .opacity(shown)
             }
-            Text(ageYears == 1 ? "1 year old" : "\(ageYears) years old")
+            Text(ageYears == 1 ? String(localized: "1 year old") : String(localized: "\(ageYears) years old"))
                 .font(.tomo(.headline))
                 .foregroundStyle(.white.opacity(0.75))
                 .position(x: size.width / 2, y: h * 0.79)

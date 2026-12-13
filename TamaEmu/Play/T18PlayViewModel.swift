@@ -270,8 +270,8 @@ final class T18PlayViewModel: SaveBackupHost {
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let save = try T18SaveFile.decode(try Data(contentsOf: url))
         guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
-            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
-            throw T18SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? String(localized: "another device")
+            throw T18SaveFile.Failure(String(localized: "This save is from \(from), not \(selectedDevice.title)."))
         }
         stopEngine()
         unpauseQuietly()
@@ -350,7 +350,7 @@ final class T18PlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this device's firmware."
+            errorMessage = String(localized: "Couldn't read this device's firmware.")
             return
         }
         startGeneration += 1
@@ -427,7 +427,7 @@ final class T18PlayViewModel: SaveBackupHost {
                     setClockTo: syncClock ? Date() : nil
                 ) else {
                     releaseGate()
-                    self.errorMessage = "Couldn't start this device's emulator core."
+                    self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
                     self.isLoading = false
                     return
                 }
@@ -494,7 +494,7 @@ enum T18SaveFile {
 
     static func decode(_ data: Data) throws -> Contents {
         let bytes = [UInt8](data)
-        let notASave = Failure("This isn't a Tamagotchi Meets or On save file.")
+        let notASave = Failure(String(localized: "This isn't a Tamagotchi Meets or On save file."))
         var i = 0
         func take(_ n: Int) throws -> ArraySlice<UInt8> {
             guard n >= 0, i + n <= bytes.count else { throw notASave }
@@ -507,7 +507,7 @@ enum T18SaveFile {
         }
         guard Array(try take(magic.count)) == magic else { throw notASave }
         guard try take(1).first == version else {
-            throw Failure("This save was made by a newer version of the app.")
+            throw Failure(String(localized: "This save was made by a newer version of the app."))
         }
         let idLength = Int(try take(1).first!)
         guard let deviceID = String(bytes: try take(idLength), encoding: .utf8) else { throw notASave }
@@ -548,17 +548,17 @@ extension T18PlayViewModel: ScreenRecordable {
 /// its saved files changed.
 extension T18PlayViewModel: DownloadsHost {
     private static let downloadKinds: [(kind: Int32, label: String)] = [
-        (Int32(IOS_T18_DL_FOOD), "Meals & Snacks"),
-        (Int32(IOS_T18_DL_ITEM), "Items"),
-        (Int32(IOS_T18_DL_ACCESSORY), "Accessories"),
-        (Int32(IOS_T18_DL_ROOM), "Room"),
-        (Int32(IOS_T18_DL_TRAVEL), "Games & Places"),
+        (Int32(IOS_T18_DL_FOOD), String(localized: "Meals & Snacks")),
+        (Int32(IOS_T18_DL_ITEM), String(localized: "Items")),
+        (Int32(IOS_T18_DL_ACCESSORY), String(localized: "Accessories")),
+        (Int32(IOS_T18_DL_ROOM), String(localized: "Room")),
+        (Int32(IOS_T18_DL_TRAVEL), String(localized: "Games & Places")),
     ]
 
     var canChangeDownloads: Bool { !isLoading }
 
     var downloadFilesHint: String {
-        "Choose MyMeets item files (.txt, or a .zip of them) for the Meets or On. Each goes into the first free slot of its kind. \(selectedDevice.title) is backed up first."
+        String(localized: "Choose MyMeets item files (.txt, or a .zip of them) for the Meets or On. Each goes into the first free slot of its kind. \(selectedDevice.title) is backed up first.")
     }
 
     func downloadCategories() -> [DownloadCategory] {
@@ -589,7 +589,7 @@ extension T18PlayViewModel: DownloadsHost {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url) else {
-                results.append(.init(fileName: url.lastPathComponent, itemName: "", categoryLabel: nil, failure: "The file couldn't be read."))
+                results.append(.init(fileName: url.lastPathComponent, itemName: "", categoryLabel: nil, failure: String(localized: "The file couldn't be read.")))
                 continue
             }
             let parts = ZipReader.isZip(data) ? ZipReader.files(in: data) : [(url.lastPathComponent, data)]
@@ -601,7 +601,7 @@ extension T18PlayViewModel: DownloadsHost {
                 }
             }
             if found == 0 {
-                results.append(.init(fileName: url.lastPathComponent, itemName: "", categoryLabel: nil, failure: "No Meets/On item found in this file."))
+                results.append(.init(fileName: url.lastPathComponent, itemName: "", categoryLabel: nil, failure: String(localized: "No Meets/On item found in this file.")))
             }
         }
         guard !records.isEmpty else { return results }
@@ -616,15 +616,15 @@ extension T18PlayViewModel: DownloadsHost {
                 let label = Self.downloadKinds.first { $0.kind == kind }?.label
                 let failure: String? = switch kind {
                 case _ where kind > 0: nil
-                case Int32(IOS_T18_DL_ERR_FULL): "No free slot of this kind. Remove one first."
-                case Int32(IOS_T18_DL_ERR_NO_SAVE): "Set up \(title) first (name, birthday), then add items."
-                default: "This item couldn't be read."
+                case Int32(IOS_T18_DL_ERR_FULL): String(localized: "No free slot of this kind. Remove one first.")
+                case Int32(IOS_T18_DL_ERR_NO_SAVE): String(localized: "Set up \(title) first (name, birthday), then add items.")
+                default: String(localized: "This item couldn't be read.")
                 }
                 return DownloadInstallResult(fileName: record.file, itemName: Self.recordName(record.bytes), categoryLabel: label, failure: failure)
             }
         }
         return results + (added ?? records.map {
-            DownloadInstallResult(fileName: $0.file, itemName: "", categoryLabel: nil, failure: "\(selectedDevice.title) couldn't be opened.")
+            DownloadInstallResult(fileName: $0.file, itemName: "", categoryLabel: nil, failure: String(localized: "\(selectedDevice.title) couldn't be opened."))
         })
     }
 

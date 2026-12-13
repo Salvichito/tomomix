@@ -83,8 +83,8 @@ enum NotificationScheduler {
 
     private static func post(deviceID: TamaDevice.ID, deviceTitle: String) {
         let content = UNMutableNotificationContent()
-        content.title = "Your \(deviceTitle) is calling"
-        content.body = "It needs your attention."
+        content.title = String(localized: "Your \(deviceTitle) is calling")
+        content.body = String(localized: "It needs your attention.")
         content.sound = .default
         content.userInfo = [deviceIDKey: deviceID]
 

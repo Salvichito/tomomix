@@ -240,12 +240,22 @@ extension EnvironmentValues {
 /// when the window is short (iPhone landscape), and the logo gives up its
 /// room in very short windows. One layout switching between stack
 /// directions (AnyLayout), so turning the device keeps every view's state.
+///
+/// Half open (a foldable partly folded, iOS 27.1+): the page splits at the
+/// fold, as Salvador asked: the screen centered in one half, the logo,
+/// name and buttons in the other. Fold across (tabletop, propped on a
+/// table): screen in the upper half, buttons on the lower one. Fold down
+/// the middle (held like a book): screen left, buttons right. The fold is
+/// read from the system's division region (active only while the device
+/// is partly open), so flat or closed the page is laid out as above.
 struct PlayPageStack<Screen: View, Controls: View>: View {
     @Environment(\.playLayout) private var info
     @ViewBuilder let screen: Screen
     @ViewBuilder let controls: Controls
     /// The framed screen's own size, before any scaling.
     @State private var natural: CGSize = .zero
+    /// The fold, while the device is half open (nil otherwise).
+    @State private var fold: FoldSplit?
 
     init(@ViewBuilder screen: () -> Screen, @ViewBuilder controls: () -> Controls) {
         self.screen = screen()
@@ -253,13 +263,18 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
     }
 
     var body: some View {
-        let wide = info.sideBySide
+        // Split at the fold: the screen and the column (logo, name,
+        // buttons) as in the side-by-side layout, each in its own half.
+        let split = fold
+        let wide = info.sideBySide || split != nil
         let gap: CGFloat = info.area.width < 700 ? 28 : 48
         // The right column: logo, name, three buttons (~250 pt wide).
         let column: CGFloat = 250
         // The column is ~240 pt tall with the logo; below this it hides.
-        let showLogo = info.area.height >= 280
-        let limit = CGSize(
+        let showLogo = split.map { $0.second.height >= 280 } ?? (info.area.height >= 280)
+        let limit = split.map {
+            CGSize(width: max(120, $0.first.width - 32), height: max(120, $0.first.height - 32))
+        } ?? CGSize(
             width: max(120, info.area.width - column - gap - 32),
             height: max(120, info.area.height - 24)
         )
@@ -272,7 +287,8 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // usable height, then +6 pt per 100 pt, at most 28 pt. The screen
         // keeps its size; only the space around it moves.
         let stackGap = min(28, max(16, 16 + (info.area.height - 640) * 0.06))
-        let layout = wide ? AnyLayout(HStackLayout(spacing: gap)) : AnyLayout(VStackLayout(spacing: stackGap))
+        let layout = split.map { AnyLayout(FoldSplitLayout(fold: $0.fold)) }
+            ?? (wide ? AnyLayout(HStackLayout(spacing: gap)) : AnyLayout(VStackLayout(spacing: stackGap)))
         layout {
             if !wide {
                 Spacer(minLength: 0)
@@ -300,5 +316,79 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // Stacked: keep the group clear of the page dots' band, so the
         // space under the buttons matches the space over the logo.
         .padding(.bottom, wide ? 0 : 20)
+        // The whole page (the group stays centered in it, as before), so
+        // the fold, read in this same space, lines up with the halves and
+        // reads the same whichever layout is showing.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            // Re-read whenever the fold opens or closes (the region turns
+            // active or inactive) and whenever the page's size changes.
+            GeometryReader { proxy in
+                Color.clear.onChange(of: FoldSplit(proxy), initial: true) { _, new in
+                    if fold != new { fold = new }
+                }
+            }
+        }
+    }
+}
+
+/// Where a half-open fold crosses a page, in the page's own space, and the
+/// two halves either side of it (first = top or left, for the screen;
+/// second = bottom or right, for the buttons).
+struct FoldSplit: Equatable {
+    var fold: CGRect
+    var first: CGSize
+    var second: CGSize
+
+    /// The active fold, if the device is half open and the fold runs right
+    /// across the page (not near an edge, where splitting would leave one
+    /// half too small to use). Always nil before iOS 27.1.
+    init?(_ proxy: GeometryProxy) {
+        let size = proxy.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        var found: CGRect?
+        if #available(iOS 27.1, *) {
+            found = proxy.reservedRegions(kind: .division).first(where: { $0.isActive })?.frame
+        }
+        guard let r = found?.intersection(CGRect(origin: .zero, size: size)), !r.isNull else { return nil }
+        if r.width >= r.height {
+            // Across: top and bottom halves.
+            guard r.midY > size.height * 0.25, r.midY < size.height * 0.75 else { return nil }
+            fold = CGRect(x: 0, y: r.minY, width: size.width, height: r.height)
+            first = CGSize(width: size.width, height: r.minY)
+            second = CGSize(width: size.width, height: size.height - r.maxY)
+        } else {
+            // Down the middle: left and right halves.
+            guard r.midX > size.width * 0.25, r.midX < size.width * 0.75 else { return nil }
+            fold = CGRect(x: r.minX, y: 0, width: r.width, height: size.height)
+            first = CGSize(width: r.minX, height: size.height)
+            second = CGSize(width: size.width - r.maxX, height: size.height)
+        }
+    }
+}
+
+/// The half-open layout: the first view centered in the half before the
+/// fold (top or left), the second in the half after it. Any other views
+/// (none today) go with the second.
+struct FoldSplitLayout: Layout {
+    var fold: CGRect
+
+    private var across: Bool { fold.width >= fold.height }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let halves: (CGRect, CGRect) = across
+            ? (CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: fold.minY),
+               CGRect(x: bounds.minX, y: bounds.minY + fold.maxY, width: bounds.width, height: max(0, bounds.height - fold.maxY)))
+            : (CGRect(x: bounds.minX, y: bounds.minY, width: fold.minX, height: bounds.height),
+               CGRect(x: bounds.minX + fold.maxX, y: bounds.minY, width: max(0, bounds.width - fold.maxX), height: bounds.height))
+        for (i, view) in subviews.enumerated() {
+            let half = i == 0 ? halves.0 : halves.1
+            view.place(at: CGPoint(x: half.midX, y: half.midY), anchor: .center,
+                       proposal: ProposedViewSize(half.size))
+        }
     }
 }

@@ -13,13 +13,13 @@ enum CloudTranslationError: Error {
     var message: String {
         let name = "Gemini"
         switch self {
-        case .timedOut: return "\(name) took too long. Try again."
-        case .offline: return "No internet connection."
-        case .rateLimited: return "Too many requests to \(name). Wait a moment and try again."
-        case .busy: return "\(name) is busy right now. Try again."
-        case .badKey: return "\(name) didn't accept your API key. Check it in Settings."
-        case .nothingLegible: return "No text found on screen."
-        case .unexpectedReply: return "Couldn't get a translation from \(name). Try again."
+        case .timedOut: return String(localized: "\(name) took too long. Try again.")
+        case .offline: return String(localized: "No internet connection.")
+        case .rateLimited: return String(localized: "Too many requests to \(name). Wait a moment and try again.")
+        case .busy: return String(localized: "\(name) is busy right now. Try again.")
+        case .badKey: return String(localized: "\(name) didn't accept your API key. Check it in Settings.")
+        case .nothingLegible: return String(localized: "No text found on screen.")
+        case .unexpectedReply: return String(localized: "Couldn't get a translation from \(name). Try again.")
         }
     }
 }

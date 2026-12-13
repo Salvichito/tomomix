@@ -220,8 +220,8 @@ final class V3PlayViewModel: SaveBackupHost {
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let save = try V3SaveFile.decode(try Data(contentsOf: url))
         guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
-            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
-            throw V3SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? String(localized: "another device")
+            throw V3SaveFile.Failure(String(localized: "This save is from \(from), not \(selectedDevice.title)."))
         }
         stopEngine()
         unpauseQuietly()
@@ -313,7 +313,7 @@ final class V3PlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this device's firmware."
+            errorMessage = String(localized: "Couldn't read this device's firmware.")
             return
         }
         startGeneration += 1
@@ -393,7 +393,7 @@ final class V3PlayViewModel: SaveBackupHost {
                     setClockTo: syncClock ? Date() : nil, setClockWhenItStarts: true
                 ) else {
                     releaseGate()
-                    self.errorMessage = "Couldn't start this device's emulator core."
+                    self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
                     self.isLoading = false
                     return
                 }
@@ -463,7 +463,7 @@ enum V3SaveFile {
 
     static func decode(_ data: Data) throws -> Contents {
         let bytes = [UInt8](data)
-        let notASave = Failure("This isn't a Tamagotchi Connection V3 save file.")
+        let notASave = Failure(String(localized: "This isn't a Tamagotchi Connection V3 save file."))
         var i = 0
         func take(_ n: Int) throws -> ArraySlice<UInt8> {
             guard n >= 0, i + n <= bytes.count else { throw notASave }
@@ -476,7 +476,7 @@ enum V3SaveFile {
         }
         guard Array(try take(magic.count)) == magic else { throw notASave }
         guard try take(1).first == version else {
-            throw Failure("This save was made by a newer version of the app.")
+            throw Failure(String(localized: "This save was made by a newer version of the app."))
         }
         let idLength = Int(try take(1).first!)
         guard let deviceID = String(bytes: try take(idLength), encoding: .utf8) else { throw notASave }

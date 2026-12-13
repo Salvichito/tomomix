@@ -25,19 +25,52 @@ struct PaywallView: View {
                 }
 
                 Section {
-                    Label("More than one device", systemImage: "square.grid.2x2.fill")
-                    Label("Ambient Background", systemImage: "sparkles")
-                    Label("Live Translation", systemImage: "character.bubble.fill")
-                    Label("Fast-Forward", systemImage: "forward.fill")
-                    Label("Photos & Videos", systemImage: "camera.fill")
-                    Label("Points Hacks", systemImage: "plus.circle.fill")
-                    Label("Widgets", systemImage: "square.text.square.fill")
+                    featureRow(
+                        "More than one device",
+                        subtitle: "Raise multiple classic pets at once.",
+                        systemImage: "square.grid.2x2.fill"
+                    )
+                    featureRow(
+                        "Ambient Background",
+                        subtitle: "Use your pet’s screen colors as a backdrop.",
+                        systemImage: "sparkles"
+                    )
+                    featureRow(
+                        "Live Translation",
+                        subtitle: "Translate Japanese text on supported pet screens.",
+                        systemImage: "character.bubble.fill"
+                    )
+                    featureRow(
+                        "Fast-Forward",
+                        subtitle: "Speed up time for your classic pets.",
+                        systemImage: "forward.fill"
+                    )
+                    featureRow(
+                        "Photos & Videos",
+                        subtitle: "Take screenshots and record videos of classic pets.",
+                        systemImage: "camera.fill"
+                    )
+                    featureRow(
+                        "Points Hacks",
+                        subtitle: "Set your Gotchi Points on supported models.",
+                        systemImage: "plus.circle.fill"
+                    )
+                    featureRow(
+                        "Widgets",
+                        subtitle: "Home Screen snapshot of your classic pet. Lock Screen timer since you left the app.",
+                        systemImage: "square.text.square.fill"
+                    )
                 } header: {
                     Text("Unlocks")
                 }
 
                 Section {
-                    purchaseButton
+                    VStack(alignment: .leading, spacing: 4) {
+                        purchaseButton
+                        Text("No subscription")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     Button("Restore Purchase") {
                         Task { await purchases.restore() }
                     }
@@ -45,8 +78,6 @@ struct PaywallView: View {
                 } footer: {
                     if let errorMessage = purchases.errorMessage {
                         Text(errorMessage).foregroundStyle(.red)
-                    } else {
-                        Text("One-time payment. No subscription, no ads.")
                     }
                 }
             }
@@ -66,6 +97,25 @@ struct PaywallView: View {
         }
     }
 
+    private func featureRow(
+        _ title: LocalizedStringKey,
+        subtitle: LocalizedStringKey,
+        systemImage: String
+    ) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } icon: {
+            Image(systemName: systemImage)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private var purchaseButton: some View {
         if let product = purchases.product {
@@ -73,7 +123,7 @@ struct PaywallView: View {
                 Task { await purchases.purchase() }
             } label: {
                 HStack {
-                    Text("Unlock for \(product.displayPrice)")
+                    Text("Pay \(product.displayPrice) once")
                     if purchases.isWorking {
                         Spacer()
                         ProgressView()

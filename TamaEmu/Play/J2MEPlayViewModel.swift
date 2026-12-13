@@ -111,7 +111,7 @@ final class J2MEPlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let jar = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this game's file."
+            errorMessage = String(localized: "Couldn't read this game's file.")
             return
         }
         startGeneration += 1
@@ -231,7 +231,7 @@ final class J2MEPlayViewModel: SaveBackupHost {
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
         guard data.count >= 8, data.prefix(4) == Data("RMS1".utf8) else {
-            throw NSError(domain: "J2ME", code: 1, userInfo: [NSLocalizedDescriptionKey: "This isn't a save from this game."])
+            throw NSError(domain: "J2ME", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "This isn't a save from this game.")])
         }
         stopEngine()
         unpauseQuietly()

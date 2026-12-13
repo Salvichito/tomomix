@@ -10,22 +10,22 @@ enum ControllerAction: String, CaseIterable, Codable, Identifiable {
 
     var title: String {
         switch self {
-        case .a: "Left button (A)"
-        case .b: "Middle button (B)"
-        case .c: "Right button (C)"
-        case .special: "Tap / left soft key"
-        case .menu: "Right soft key"
-        case .previous: "Previous device"
-        case .next: "Next device"
-        case .fastForward: "Fast-forward (hold)"
+        case .a: String(localized: "Left button (A)")
+        case .b: String(localized: "Middle button (B)")
+        case .c: String(localized: "Right button (C)")
+        case .special: String(localized: "Tap / left soft key")
+        case .menu: String(localized: "Right soft key")
+        case .previous: String(localized: "Previous device")
+        case .next: String(localized: "Next device")
+        case .fastForward: String(localized: "Fast-forward (hold)")
         }
     }
 
     var detail: String? {
         switch self {
-        case .special: "Taps the shell on devices with a tap sensor; left soft key on Tamagotchi Monster"
+        case .special: String(localized: "Taps the shell on devices with a tap sensor; left soft key on Tamagotchi Monster")
         case .menu: "Tamagotchi Monster"
-        case .fastForward: "Premium"
+        case .fastForward: String(localized: "Premium")
         default: nil
         }
     }
@@ -179,7 +179,7 @@ final class ControllerMapping: ObservableObject {
         let parts = id.split(separator: "/")
         if parts.count == 2 {
             let arrow = ["up": "↑", "down": "↓", "left": "←", "right": "→"][String(parts[1])] ?? ""
-            return parts[0] == Substring(GCInputDirectionPad) ? "D-pad \(arrow)" : "\(parts[0]) \(arrow)"
+            return parts[0] == Substring(GCInputDirectionPad) ? String(localized: "D-pad \(arrow)") : "\(parts[0]) \(arrow)"
         }
         return id
     }

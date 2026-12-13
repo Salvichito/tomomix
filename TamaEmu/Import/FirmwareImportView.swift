@@ -51,8 +51,8 @@ struct FirmwareImportView: View {
 
             if let pending = pendingImport {
                 Text(pending.hasGuess
-                     ? "This looks like a \(pending.candidates[0].title), but this version isn't one the app knows for sure. Please check it's right."
-                     : "This file's size matches more than one device. Which one is it?")
+                     ? String(localized: "This looks like a \(pending.candidates[0].title), but this version isn't one the app knows for sure. Please check it's right.")
+                     : String(localized: "This file's size matches more than one device. Which one is it?"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -98,7 +98,7 @@ struct FirmwareImportView: View {
             Button("Add Another") { confirmAddAnother() }
             if let owned = pendingOverwrite?.owned {
                 ForEach(owned) { device in
-                    Button(owned.count == 1 ? "Replace It" : "Replace \(device.title)", role: .destructive) {
+                    Button(owned.count == 1 ? String(localized: "Replace It") : String(localized: "Replace \(device.title)"), role: .destructive) {
                         confirmOverwrite(device)
                     }
                 }
@@ -111,12 +111,12 @@ struct FirmwareImportView: View {
 
     private func handlePicked(_ url: URL) {
         guard url.startAccessingSecurityScopedResource() else {
-            errorMessage = "Could not access the selected file."
+            errorMessage = String(localized: "Could not access the selected file.")
             return
         }
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
             url.stopAccessingSecurityScopedResource()
-            errorMessage = "Could not read the selected file."
+            errorMessage = String(localized: "Could not read the selected file.")
             return
         }
         // Size narrows it down; the file's contents usually settle it (see
@@ -137,9 +137,9 @@ struct FirmwareImportView: View {
         case 0:
             url.stopAccessingSecurityScopedResource()
             let supportedSizes = Set(devices.map(\.romSize)).sorted()
-                .map { "\($0 / (1024 * 1024)) MB" }
+                .map { String(localized: "\($0 / (1024 * 1024)) MB") }
                 .joined(separator: ", ")
-            errorMessage = "This file is \(size) bytes, which doesn't match any supported device (expected one of: \(supportedSizes)). Make sure this is the right ROM dump."
+            errorMessage = String(localized: "This file is \(size) bytes, which doesn't match any supported device (expected one of: \(supportedSizes.map(String.init).joined(separator: ", "))). Make sure this is the right ROM dump.")
         case 1:
             // Access stays open — importFile(url:device:) closes it.
             importFile(url: url, device: candidates[0])

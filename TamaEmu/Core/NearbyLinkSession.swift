@@ -263,10 +263,10 @@ final class NearbyLinkSession: NSObject {
         switch phase {
         case .connected:
             teardown()
-            notice = "The connection to \(peerID.displayName) ended."
+            notice = String(localized: "The connection to \(peerID.displayName) ended.")
         case .inviting(let name) where name == peerID.displayName:
             phase = .searching
-            notice = "\(name) didn't connect. You can try again."
+            notice = String(localized: "\(name) didn't connect. You can try again.")
         default:
             break
         }
@@ -280,7 +280,7 @@ final class NearbyLinkSession: NSObject {
         let peer = Peer(
             id: peerID,
             name: peerID.displayName,
-            deviceTitle: info?["title"] ?? "Unknown device",
+            deviceTitle: info?["title"] ?? String(localized: "Unknown device"),
             isCompatible: compatible
         )
         peers.removeAll { $0.id == peerID }
@@ -357,7 +357,7 @@ extension NearbyLinkSession: MCNearbyServiceBrowserDelegate {
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
         Task { @MainActor in
             guard browser === self.browser else { return }
-            self.didFail("Couldn't look for nearby phones. Check that Local Network access is allowed for Tomomix in Settings.")
+            self.didFail(String(localized: "Couldn't look for nearby phones. Check that Local Network access is allowed for Tomomix in Settings."))
         }
     }
 }
@@ -376,7 +376,7 @@ extension NearbyLinkSession: MCNearbyServiceAdvertiserDelegate {
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
         Task { @MainActor in
             guard advertiser === self.advertiser else { return }
-            self.didFail("Couldn't make this phone visible to others nearby. Check that Local Network access is allowed for Tomomix in Settings.")
+            self.didFail(String(localized: "Couldn't make this phone visible to others nearby. Check that Local Network access is allowed for Tomomix in Settings."))
         }
     }
 }

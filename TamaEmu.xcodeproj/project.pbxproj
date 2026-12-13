@@ -122,6 +122,10 @@
 		FB5B0A06E5D69F074513239A /* TomomixSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5716255715B6041550C3112 /* TomomixSettingsView.swift */; };
 		FB6FBCE67D668B8188555827 /* TomomixRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C63D64753E1BC27372B9076 /* TomomixRules.swift */; };
 		FD8D53DAC89A2A2C705E2113 /* J2MECore in Frameworks */ = {isa = PBXBuildFile; productRef = D7E2250A279BDF4CB00D8161 /* J2MECore */; };
+		A1B2C3D4E5F6071829304A03 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A01 /* Localizable.xcstrings */; };
+		A1B2C3D4E5F6071829304A04 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A01 /* Localizable.xcstrings */; };
+		A1B2C3D4E5F6071829304A05 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A01 /* Localizable.xcstrings */; };
+		A1B2C3D4E5F6071829304A06 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A02 /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -280,6 +284,8 @@
 		FDF68407DC4F46E7A7C9C951 /* WidgetSharedState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSharedState.swift; sourceTree = "<group>"; };
 		FE3C508BA776F1D9C0AE5148 /* OnlineLinkSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnlineLinkSession.swift; sourceTree = "<group>"; };
 		FFC5F609D25D6404A0CD9D9E /* MyMeetsParts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MyMeetsParts.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304A01 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304A02 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -388,6 +394,8 @@
 				BAAD6E2F6F86D7774DB3176E /* TamaEmu-pastelpurple.icon */,
 				C217387A859B666798D1B1C2 /* TamaEmu-white.icon */,
 				C5598B7FD9C023D32CEBEABF /* TamaEmu-yellow.icon */,
+				A1B2C3D4E5F6071829304A01 /* Localizable.xcstrings */,
+				A1B2C3D4E5F6071829304A02 /* InfoPlist.xcstrings */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -622,6 +630,12 @@
 			knownRegions = (
 				Base,
 				en,
+				es,
+				fr,
+				de,
+				it,
+				pt,
+				ja,
 			);
 			mainGroup = C3C94697C2E99148C09374B1;
 			minimizedProjectReferenceProxies = 1;
@@ -652,6 +666,7 @@
 			files = (
 				E313A904940FD4FD31FC386B /* Assets.xcassets in Resources */,
 				E1D0B3CB439B1328942674E8 /* PrivacyInfo.xcprivacy in Resources */,
+				A1B2C3D4E5F6071829304A04 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -669,6 +684,8 @@
 				DDA7D043FAAD314E0E05842A /* TamaEmu-pastelpurple.icon in Resources */,
 				5901CA1C2BD15F55F2A97D41 /* TamaEmu-white.icon in Resources */,
 				2C728D8AE876178196E74A20 /* TamaEmu-yellow.icon in Resources */,
+				A1B2C3D4E5F6071829304A03 /* Localizable.xcstrings in Resources */,
+				A1B2C3D4E5F6071829304A06 /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -677,6 +694,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BD9C07A65DD524CC2CBD26FC /* TamaEmu.icon in Resources */,
+				A1B2C3D4E5F6071829304A05 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1021,12 +1039,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 26;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.6;
+				MARKETING_VERSION = 1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;
@@ -1044,12 +1062,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 26;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.6;
+				MARKETING_VERSION = 1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;

@@ -347,18 +347,18 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         let firmware = DeviceDetector.padded(
             try Data(contentsOf: SavePaths(device: selectedDevice).importedROMPath), to: size)
         guard firmware.count == size else {
-            throw ColorSaveFile.Failure("This Tama's firmware is missing or damaged.")
+            throw ColorSaveFile.Failure(String(localized: "This Tama's firmware is missing or damaged."))
         }
         let flash: Data
         let state: Data?
         if ColorSaveFile.isColorSave(imported) {
             let save = try ColorSaveFile.decode(imported)
             guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
-                let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
-                throw ColorSaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+                let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? String(localized: "another device")
+                throw ColorSaveFile.Failure(String(localized: "This save is from \(from), not \(selectedDevice.title)."))
             }
             guard save.romSize == size else {
-                throw ColorSaveFile.Failure("This isn't a save file for the \(selectedDevice.title).")
+                throw ColorSaveFile.Failure(String(localized: "This isn't a save file for the \(selectedDevice.title)."))
             }
             flash = save.applied(to: firmware)
             state = save.state
@@ -366,7 +366,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
             // A bare flash image from earlier versions (the whole chip,
             // firmware included). Boots fresh from the game's own save.
             guard !imported.isEmpty, imported.count <= size else {
-                throw ColorSaveFile.Failure("This isn't a save file for the \(selectedDevice.title).")
+                throw ColorSaveFile.Failure(String(localized: "This isn't a save file for the \(selectedDevice.title)."))
             }
             flash = ColorSaveFile.legacyFlash(DeviceDetector.padded(imported, to: size),
                                               firmware: firmware, modelID: selectedDevice.modelID)
@@ -407,7 +407,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     var canChangeDownloads: Bool { engine != nil }
 
     var downloadFilesHint: String {
-        "Choose download files (.jpg or .bin) made for the \(selectedDevice.title). For a set that comes in several parts, select all the parts together. \(selectedDevice.title) is backed up first."
+        String(localized: "Choose download files (.jpg or .bin) made for the \(selectedDevice.title). For a set that comes in several parts, select all the parts together. \(selectedDevice.title) is backed up first.")
     }
 
     /// Every download slot on this Tama and what's in it.
@@ -455,7 +455,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
             } catch {
                 unreadable.append(DownloadInstallResult(
                     fileName: url.lastPathComponent, itemName: "", categoryLabel: nil,
-                    failure: "The file couldn't be read."
+                    failure: String(localized: "The file couldn't be read.")
                 ))
             }
         }
@@ -805,7 +805,7 @@ enum ColorSaveFile {
 
     static func decode(_ data: Data) throws -> Contents {
         let bytes = [UInt8](data)
-        let notASave = Failure("This isn't a Tamagotchi save file.")
+        let notASave = Failure(String(localized: "This isn't a Tamagotchi save file."))
         var i = 0
         func take(_ n: Int) throws -> ArraySlice<UInt8> {
             guard n >= 0, i + n <= bytes.count else { throw notASave }
@@ -818,7 +818,7 @@ enum ColorSaveFile {
         }
         guard Array(try take(magic.count)) == magic else { throw notASave }
         guard try take(1).first == version else {
-            throw Failure("This save was made by a newer version of the app.")
+            throw Failure(String(localized: "This save was made by a newer version of the app."))
         }
         let idLength = Int(try take(1).first!)
         guard let deviceID = String(bytes: try take(idLength), encoding: .utf8) else { throw notASave }

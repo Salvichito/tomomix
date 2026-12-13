@@ -28,14 +28,14 @@ struct AppIconChoice: Identifiable, Hashable {
     }
 
     static let all: [AppIconChoice] = [
-        .init(id: "default", label: "Classic"),
-        .init(id: "yellow", label: "Yellow"),
-        .init(id: "pastelorange", label: "Pastel Orange"),
-        .init(id: "fuchsia", label: "Fuchsia"),
-        .init(id: "pastelpurple", label: "Pastel Purple"),
-        .init(id: "blueyellow", label: "Blue Yellow"),
-        .init(id: "clearblue", label: "Clear Blue"),
-        .init(id: "white", label: "White"),
+        .init(id: "default", label: String(localized: "Classic")),
+        .init(id: "yellow", label: String(localized: "Yellow")),
+        .init(id: "pastelorange", label: String(localized: "Pastel Orange")),
+        .init(id: "fuchsia", label: String(localized: "Fuchsia")),
+        .init(id: "pastelpurple", label: String(localized: "Pastel Purple")),
+        .init(id: "blueyellow", label: String(localized: "Blue Yellow")),
+        .init(id: "clearblue", label: String(localized: "Clear Blue")),
+        .init(id: "white", label: String(localized: "White")),
     ]
 }
 
@@ -116,7 +116,7 @@ struct AppIconPickerView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(choice.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(locked ? "Premium" : "")
+        .accessibilityHint(locked ? String(localized: "Premium") : "")
     }
 
     private func select(_ choice: AppIconChoice, locked: Bool) {

@@ -66,11 +66,16 @@ struct P1ScreenView: View {
                 )
             }
 
+            let profile = V1IconProfile.forDevice(deviceID)
             pixelGrid
                 .aspectRatio(32.0 / 16.0, contentMode: .fit)
                 .frame(width: side)
+                // VoiceOver: what the icons say (the pixels themselves can't
+                // be read yet); the A/B/C buttons below do the rest.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(localized: "a11y.p1.screen", defaultValue: "Screen"))
+                .accessibilityValue(Self.accessibilitySummary(state: state, profile: profile))
 
-            let profile = V1IconProfile.forDevice(deviceID)
             ForEach(profile.slots.indices, id: \.self) { i in
                 let slot = profile.slots[i]
                 if let button = slot.button {
@@ -87,12 +92,53 @@ struct P1ScreenView: View {
                         icon(sheetSlot: i, asset: slot.asset)
                             .opacity(state.icons[slot.light] ? 1.0 : 0.35)
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Self.spokenName(slot.label))
+                    .accessibilityAddTraits(state.icons[slot.light] ? .isSelected : [])
+                    .accessibilityAddTraits(tappable ? .isButton : [])
+                    .accessibilityAction { if tappable { onIconTap?(slot.light) } }
                     .position(x: slot.x * side, y: slot.y * side)
                 }
             }
         }
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: rounded ? Self.cornerRadius : 0, style: .continuous))
+        .onChange(of: state.icons[7]) { _, calling in
+            if calling, UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification: .announcement,
+                                     argument: String(localized: "a11y.p1.calling", defaultValue: "Calling for attention"))
+            }
+        }
+    }
+
+    /// The lit menu icon(s) and the attention light, in words.
+    static func accessibilitySummary(state: P1ScreenState, profile: V1IconProfile) -> String {
+        var parts: [String] = []
+        let lit = profile.slots.filter { $0.label != "attention" && $0.button == nil && state.icons[$0.light] }
+        if lit.isEmpty {
+            parts.append(String(localized: "a11y.p1.noIcon", defaultValue: "No icon selected"))
+        } else {
+            let names = lit.map { spokenName($0.label) }.joined(separator: ", ")
+            parts.append(String(localized: "a11y.p1.selected", defaultValue: "Selected: \(names)"))
+        }
+        if state.icons[7] { parts.append(String(localized: "a11y.p1.calling", defaultValue: "Calling for attention")) }
+        return parts.joined(separator: ". ")
+    }
+
+    /// An icon's meaning, spoken. The P1/P2 set is translated; other
+    /// models' rarer icons fall back to their English label.
+    static func spokenName(_ label: String) -> String {
+        switch label {
+        case "food", "meal": String(localized: "Food")
+        case "light", "lights": String(localized: "tomomix.icon.light", defaultValue: "Light")
+        case "game": String(localized: "a11y.p1.game", defaultValue: "Game")
+        case "medicine": String(localized: "Medicine")
+        case "bathroom", "toilet": String(localized: "a11y.p1.bathroom", defaultValue: "Bathroom")
+        case "status": String(localized: "a11y.p1.status", defaultValue: "Status")
+        case "training", "discipline": String(localized: "a11y.p1.discipline", defaultValue: "Discipline")
+        case "attention": String(localized: "a11y.p1.attention", defaultValue: "Attention")
+        default: label.capitalized
+        }
     }
 
     @ViewBuilder
@@ -540,10 +586,13 @@ struct V1IconProfile {
     /// "food, light, game, medicine, then bathroom, ..." for Screen Style.
     var sheetOrderDescription: String {
         // Top row, then bottom row: 4 + 4 on most models, 3 + 3 on the Yasashii.
-        let labels = slots.map(\.label)
+        // Labels are English keys; each is translated through the String Catalog.
+        let labels = slots.map { String(localized: String.LocalizationValue($0.label)) }
         let perRow = (labels.count + 1) / 2
         guard labels.count > 4 else { return labels.joined(separator: ", ") }
-        return labels.prefix(perRow).joined(separator: ", ") + ", then " + labels.dropFirst(perRow).joined(separator: ", ")
+        let first = labels.prefix(perRow).joined(separator: ", ")
+        let rest = labels.dropFirst(perRow).joined(separator: ", ")
+        return String(localized: "\(first), then \(rest)")
     }
 }
 
@@ -581,9 +630,9 @@ final class P1CustomArt {
         var errorDescription: String? {
             switch self {
             case .unreadable:
-                return "That image couldn't be opened."
+                return String(localized: "That image couldn't be opened.")
             case .wrongSheetShape:
-                return "An icon sheet needs to be twice as wide as it is tall: 8 equal slots, 4 across and 2 down."
+                return String(localized: "An icon sheet needs to be twice as wide as it is tall: 8 equal slots, 4 across and 2 down.")
             }
         }
     }

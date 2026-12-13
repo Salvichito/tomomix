@@ -292,11 +292,11 @@ enum LogoStyle: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .holoSparkly: "Holo Sparkly"
-        case .holo: "Holo"
-        case .silverSparkly: "Silver Sparkly"
-        case .silver: "Silver"
-        case .classic: "Classic"
+        case .holoSparkly: String(localized: "Holo Sparkly")
+        case .holo: String(localized: "Holo")
+        case .silverSparkly: String(localized: "Silver Sparkly")
+        case .silver: String(localized: "Silver")
+        case .classic: String(localized: "Classic")
         }
     }
 

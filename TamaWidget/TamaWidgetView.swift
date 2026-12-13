@@ -54,7 +54,7 @@ struct TamaWidgetView: View {
                             .widgetAccentedRenderingMode(.fullColor)
                             .aspectRatio(contentMode: .fit)
                             .frame(height: min(geo.size.height * 0.35, 56))
-                        Text(entry.isConfigured ? "Open Tomomix" : "Long-press to choose a device")
+                        Text(entry.isConfigured ? String(localized: "Open Tomomix") : String(localized: "Long-press to choose a device"))
                             .font(.caption2)
                             .multilineTextAlignment(.center)
                     }

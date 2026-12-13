@@ -134,7 +134,7 @@ struct ControllerSettingsView: View {
             .background(Color.secondary.opacity(0.15), in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(id.map { ControllerMapping.label($0, on: c) } ?? "Add a button")
+        .accessibilityLabel(id.map { ControllerMapping.label($0, on: c) } ?? String(localized: "Add a button"))
     }
 
     private func listenSheet(_ l: Listening, _ c: GCController) -> some View {
@@ -144,7 +144,7 @@ struct ControllerSettingsView: View {
                 .font(.system(size: 44))
                 .foregroundStyle(.tint)
             Text(l.action.title).font(.headline)
-            Text(l.slot == 0 ? "Press the button you want to use." : "Press a second button for this, if you'd like one.")
+            Text(l.slot == 0 ? String(localized: "Press the button you want to use.") : String(localized: "Press a second button for this, if you'd like one."))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Text("Every button counts, B included. Stops waiting after 10 seconds.")
@@ -169,7 +169,7 @@ struct ControllerSettingsView: View {
                 if pressed !== c { chosen = ObjectIdentifier(pressed) }
                 listening = nil
                 if let moved {
-                    withAnimation { toast = "\(ControllerMapping.label(id, on: pressed)) moved from \(moved.title) to \(l.action.title)" }
+                    withAnimation { toast = String(localized: "\(ControllerMapping.label(id, on: pressed)) moved from \(moved.title) to \(l.action.title)") }
                 }
             }
         }

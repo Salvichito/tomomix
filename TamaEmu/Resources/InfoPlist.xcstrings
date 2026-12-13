@@ -1,0 +1,126 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Bundle display name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomomix"
+          }
+        }
+      }
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "TamaEmu"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Privacy - Local Network Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix nutzt dies, um ein anderes Handy in der Nähe zu finden, damit sich dein Gerät mit dem eines Freundes verbinden kann."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomomix uses this to find another phone nearby so your device can connect with a friend's."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix lo usa para encontrar otro teléfono cerca y conectar tu dispositivo con el de un amigo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix l'utilise pour trouver un autre téléphone à proximité afin que ton appareil se connecte à celui d'un ami."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix lo usa per trovare un altro telefono nelle vicinanze, così il tuo dispositivo può connettersi con quello di un amico."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomixは、近くの別のスマホを見つけて、あなたのデバイスを友だちのデバイスとつなぐためにこれを使います。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Tomomix usa isto para encontrar outro telefone por perto e conectar o seu dispositivo ao de um amigo."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "comment" : "Privacy - Photo Library Additions Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix nutzt dies, um Bildschirmfotos deines Geräts in deiner Fotomediathek zu speichern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomomix uses this to save screenshots of your device's screen to your photo library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix lo usa para guardar capturas de la pantalla de tu dispositivo en tu fototeca."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix l'utilise pour enregistrer des captures de l'écran de ton appareil dans ta photothèque."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomix lo usa per salvare gli screenshot dello schermo del tuo dispositivo nella tua libreria foto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomomixは、デバイスの画面のスクリーンショットを写真ライブラリに保存するためにこれを使います。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Tomomix usa isto para salvar capturas da tela do seu dispositivo na sua fototeca."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

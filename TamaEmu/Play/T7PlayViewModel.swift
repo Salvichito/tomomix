@@ -287,8 +287,8 @@ final class T7PlayViewModel: SaveBackupHost {
         // Read and check the whole file before touching anything.
         let save = try T7SaveFile.decode(try Data(contentsOf: url))
         guard DeviceCatalog.parse(save.deviceID).modelID == selectedDevice.modelID else {
-            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? "another device"
-            throw T7SaveFile.Failure("This save is from \(from), not \(selectedDevice.title).")
+            let from = DeviceCatalog.find(name: save.deviceID)?.modelTitle ?? String(localized: "another device")
+            throw T7SaveFile.Failure(String(localized: "This save is from \(from), not \(selectedDevice.title)."))
         }
         // Stopped before writing: stopping saves, and that save would
         // otherwise land on top of the imported files.
@@ -395,7 +395,7 @@ final class T7PlayViewModel: SaveBackupHost {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
-            errorMessage = "Couldn't read this device's firmware."
+            errorMessage = String(localized: "Couldn't read this device's firmware.")
             return
         }
         startGeneration += 1
@@ -478,7 +478,7 @@ final class T7PlayViewModel: SaveBackupHost {
                     figure: figureData, setClockTo: syncClock ? Date() : nil
                 ) else {
                     releaseGate()
-                    self.errorMessage = "Couldn't start this device's emulator core."
+                    self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
                     self.isLoading = false
                     return
                 }
@@ -546,7 +546,7 @@ enum T7SaveFile {
 
     static func decode(_ data: Data) throws -> Contents {
         let bytes = [UInt8](data)
-        let notASave = Failure("This isn't a Tama-Go or Tamagotchi Friends save file.")
+        let notASave = Failure(String(localized: "This isn't a Tama-Go or Tamagotchi Friends save file."))
         var i = 0
         func take(_ n: Int) throws -> ArraySlice<UInt8> {
             guard n >= 0, i + n <= bytes.count else { throw notASave }
@@ -559,7 +559,7 @@ enum T7SaveFile {
         }
         guard Array(try take(magic.count)) == magic else { throw notASave }
         guard try take(1).first == version else {
-            throw Failure("This save was made by a newer version of the app.")
+            throw Failure(String(localized: "This save was made by a newer version of the app."))
         }
         let idLength = Int(try take(1).first!)
         guard let deviceID = String(bytes: try take(idLength), encoding: .utf8) else { throw notASave }
@@ -640,7 +640,7 @@ enum FigureLibrary {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         var data = try Data(contentsOf: url)
-        let notAFigure = Failure(message: "This isn't a Tama-Go figure dump.")
+        let notAFigure = Failure(message: String(localized: "This isn't a Tama-Go figure dump."))
         guard data.count >= 3, data.count <= maxSize,
               data[data.startIndex + 1] == 0xAA, data[data.startIndex + 2] == 0x55 else { throw notAFigure }
         // Some dumping tools add a text trailer ("DONE") past the 4 MB chip.

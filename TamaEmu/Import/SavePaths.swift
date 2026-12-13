@@ -370,13 +370,13 @@ struct SaveBackup: Identifiable, Hashable {
 
         var label: String {
             switch self {
-            case .automatic: return "Automatic"
-            case .manual: return "Saved by you"
-            case .beforeImport: return "Before importing a save"
-            case .beforeRestart: return "Before a restart"
-            case .beforeRestore: return "Before restoring a backup"
-            case .beforeDownloads: return "Before changing downloads"
-            case .beforeNewStar: return "Before a new shooting star"
+            case .automatic: return String(localized: "Automatic")
+            case .manual: return String(localized: "Saved by you")
+            case .beforeImport: return String(localized: "Before importing a save")
+            case .beforeRestart: return String(localized: "Before a restart")
+            case .beforeRestore: return String(localized: "Before restoring a backup")
+            case .beforeDownloads: return String(localized: "Before changing downloads")
+            case .beforeNewStar: return String(localized: "Before a new shooting star")
             }
         }
     }

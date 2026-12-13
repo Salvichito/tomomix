@@ -142,7 +142,7 @@ final class OnlineLinkSession: NSObject {
     func receivedInvite(_ invite: Invite) {
         // Busy with another friend: don't drop them for a second link.
         if isActive, !isWaitingForFriend {
-            notice = "Disconnect first to answer a new invite."
+            notice = String(localized: "Disconnect first to answer a new invite.")
             return
         }
         pendingInvite = invite
@@ -176,7 +176,7 @@ final class OnlineLinkSession: NSObject {
         pendingInvite = nil
         if let model = invite.modelID, !NearbyLinkSession.canLink(device.modelID, model) {
             teardown()
-            notice = "That invite is for a Tama that can't connect with your \(device.title)."
+            notice = String(localized: "That invite is for a Tama that can't connect with your \(device.title).")
             return
         }
         join(code: invite.code, for: device, onLinkChange: onLinkChange)
@@ -283,14 +283,14 @@ final class OnlineLinkSession: NSObject {
         guard phase == .connecting, let socket, let device else { return }
         let info = (try? JSONSerialization.jsonObject(with: body)) as? [String: String] ?? [:]
         let theirDevice = info["dev"] ?? ""
-        let title = info["title"] ?? "a different device"
+        let title = info["title"] ?? String(localized: "a different device")
         guard NearbyLinkSession.canLink(device.modelID, theirDevice) else {
             teardown()
-            notice = "Your friend is on \(title), which can't connect with your \(device.title)."
+            notice = String(localized: "Your friend is on \(title), which can't connect with your \(device.title).")
             return
         }
         peerDeviceID = theirDevice
-        let name = "your friend's \(title)"
+        let name = String(localized: "your friend's \(title)")
 
         let port = LinkPort(window: LinkPort.window(for: device.modelID),
                             bursts: LinkPort.burstsOnly(for: device.modelID))
@@ -312,14 +312,14 @@ final class OnlineLinkSession: NSObject {
         let was = phase
         teardown()
         switch code {
-        case 4404: notice = "That code didn't work. It may be mistyped, used already, or the invite was cancelled."
-        case 4408: notice = "Your invite expired. Send a new one."
-        case 4409: notice = "Someone already joined with that code."
-        case 4000: notice = was == .connecting || isConnectedPhase(was) ? "The connection to your friend ended." : "Your friend left."
+        case 4404: notice = String(localized: "That code didn't work. It may be mistyped, used already, or the invite was cancelled.")
+        case 4408: notice = String(localized: "Your invite expired. Send a new one.")
+        case 4409: notice = String(localized: "Someone already joined with that code.")
+        case 4000: notice = was == .connecting || isConnectedPhase(was) ? String(localized: "The connection to your friend ended.") : String(localized: "Your friend left.")
         default:
             notice = isConnectedPhase(was)
-                ? "The connection to your friend ended."
-                : "Couldn't reach the Tomomix server. Check your internet connection and try again."
+                ? String(localized: "The connection to your friend ended.")
+                : String(localized: "Couldn't reach the Tomomix server. Check your internet connection and try again.")
         }
     }
 

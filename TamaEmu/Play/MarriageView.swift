@@ -177,9 +177,9 @@ struct MarriageView: View {
     }
 
     private var statusNote: String {
-        if !viewModel.canMarry { return "\(viewModel.selectedDevice.title) is paused. Resume it to marry." }
-        if isAdult == false { return "Your \(viewModel.selectedDevice.title) needs to be grown up to marry." }
-        return "Tap Marry, then follow the steps on your \(viewModel.selectedDevice.title)'s page."
+        if !viewModel.canMarry { return String(localized: "\(viewModel.selectedDevice.title) is paused. Resume it to marry.") }
+        if isAdult == false { return String(localized: "Your \(viewModel.selectedDevice.title) needs to be grown up to marry.") }
+        return String(localized: "Tap Marry, then follow the steps on your \(viewModel.selectedDevice.title)'s page.")
     }
 
     private var preview: some View {
@@ -247,7 +247,7 @@ struct MarriageView: View {
                             .overlay(Circle().stroke(selected ? Color.pink : Color.secondary.opacity(0.4), lineWidth: selected ? 3 : 1))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(i == 0 ? "Original colour" : "Colour \(i)")
+                    .accessibilityLabel(i == 0 ? String(localized: "Original colour") : String(localized: "Colour \(i)"))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -327,22 +327,22 @@ struct MarriageBanner: View {
 
     private var title: String {
         switch status.step {
-        case .waitVisit: "On your \(viewModel.selectedDevice.title): CONNECTION → APP → VISIT"
-        case .visiting: "Your \(viewModel.selectedDevice.title) is visiting…"
-        case .away, .waitReturn: "Press a button on your \(viewModel.selectedDevice.title), then GO BACK? → YES"
-        case .marrying: "Getting married…"
-        case .bringingBack: "Coming home…"
-        case .done: status.bringingHomeOnly ? "Your \(viewModel.selectedDevice.title) is home" : "Married!"
-        case .failed: "The connection was lost"
+        case .waitVisit: String(localized: "On your \(viewModel.selectedDevice.title): CONNECTION → APP → VISIT")
+        case .visiting: String(localized: "Your \(viewModel.selectedDevice.title) is visiting…")
+        case .away, .waitReturn: String(localized: "Press a button on your \(viewModel.selectedDevice.title), then GO BACK? → YES")
+        case .marrying: String(localized: "Getting married…")
+        case .bringingBack: String(localized: "Coming home…")
+        case .done: status.bringingHomeOnly ? String(localized: "Your \(viewModel.selectedDevice.title) is home") : String(localized: "Married!")
+        case .failed: String(localized: "The connection was lost")
         }
     }
 
     private var detail: String? {
         switch status.step {
-        case .waitVisit: "Your \(viewModel.selectedDevice.title) needs to be grown up. Keep this page open."
-        case .away, .waitReturn: status.bringingHomeOnly ? "It comes home as soon as it connects." : "It comes home married."
-        case .done: status.bringingHomeOnly ? nil : "Your \(viewModel.selectedDevice.title) is on its way home with good news."
-        case .failed: "Your \(viewModel.selectedDevice.title) may still be out. On it, choose GO BACK? → YES again, then try again."
+        case .waitVisit: String(localized: "Your \(viewModel.selectedDevice.title) needs to be grown up. Keep this page open.")
+        case .away, .waitReturn: status.bringingHomeOnly ? String(localized: "It comes home as soon as it connects.") : String(localized: "It comes home married.")
+        case .done: status.bringingHomeOnly ? nil : String(localized: "Your \(viewModel.selectedDevice.title) is on its way home with good news.")
+        case .failed: String(localized: "Your \(viewModel.selectedDevice.title) may still be out. On it, choose GO BACK? → YES again, then try again.")
         default: nil
         }
     }

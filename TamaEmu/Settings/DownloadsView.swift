@@ -92,7 +92,7 @@ struct DownloadsView: View {
             DownloadResultsView(results: results ?? []) { results = nil }
         }
         .confirmationDialog(
-            "Remove \(pendingRemoval?.displayName ?? "this download")?",
+            "Remove \(pendingRemoval?.displayName ?? String(localized: "this download"))?",
             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
             titleVisibility: .visible,
             presenting: pendingRemoval
@@ -114,9 +114,9 @@ struct DownloadsView: View {
     private func freeSlotsText(_ category: DownloadCategory) -> String {
         let free = category.slots.count - category.usedCount
         switch free {
-        case 0: return "Full — remove one to add another"
-        case 1: return "1 free slot"
-        default: return "\(free) free slots"
+        case 0: return String(localized: "Full — remove one to add another")
+        case 1: return String(localized: "1 free slot")
+        default: return String(localized: "\(free) free slots")
         }
     }
 }
@@ -188,8 +188,8 @@ private struct DownloadResultsView: View {
     }
 
     private var title: String {
-        if failed.isEmpty { return installed.count == 1 ? "Download Added" : "\(installed.count) Downloads Added" }
-        if installed.isEmpty { return "Nothing Added" }
-        return "\(installed.count) of \(results.count) Added"
+        if failed.isEmpty { return installed.count == 1 ? String(localized: "Download Added") : String(localized: "\(installed.count) Downloads Added") }
+        if installed.isEmpty { return String(localized: "Nothing Added") }
+        return String(localized: "\(installed.count) of \(results.count) Added")
     }
 }

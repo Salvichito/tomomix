@@ -39,10 +39,10 @@ struct WatchScreenView: View {
     }
 
     private var message: String? {
-        if link.live { return link.loading ? (link.name.isEmpty ? "Waking your device…" : "Waking your \(link.name)…") : nil }
-        if link.unreachable { return "Can't reach your iPhone" }
-        if link.phoneHasNoTama { return "Add a device in Tomomix on your iPhone" }
-        return "Waking your iPhone…"
+        if link.live { return link.loading ? (link.name.isEmpty ? String(localized: "Waking your device…") : String(localized: "Waking your \(link.name)…")) : nil }
+        if link.unreachable { return String(localized: "Can't reach your iPhone") }
+        if link.phoneHasNoTama { return String(localized: "Add a device in Tomomix on your iPhone") }
+        return String(localized: "Waking your iPhone…")
     }
 
     private var screen: some View {

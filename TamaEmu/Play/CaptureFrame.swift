@@ -18,8 +18,8 @@ enum CaptureStyle: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .clean: "Clean"
-        case .framed: "With Tomomix Frame"
+        case .clean: String(localized: "Clean")
+        case .framed: String(localized: "With Tomomix Frame")
         }
     }
 
