@@ -245,26 +245,37 @@ enum AppSettings {
     }
 }
 
-/// Global Clock: one time for every device, Tomomix included. Automatic
-/// (the default) is the phone's own time; Shifted runs every device's
-/// clock that many minutes ahead of or behind it, for people whose day
-/// starts later or earlier than the toys' (they wake and sleep by their
-/// own clock, at times that differ by device and character).
+/// Global Clock: the time the devices keep, Tomomix included.
+///
+/// App-wide it's Real Time (the phone's own, the default) or Shifted: every
+/// device runs a whole number of hours ahead of or behind the phone, for
+/// people whose day starts later or earlier than the toys'. Each device can
+/// instead keep its Own Offset (0 = the phone's real time), set in that
+/// device's own Settings.
 ///
 /// Stored as a shift rather than a fixed time, so the clock keeps moving
 /// and daylight-saving changes carry over on their own.
 ///
 /// An emulated device keeps its own clock once set, as the real toy does,
 /// so a new shift reaches it when its clock is next set: "Sync Clock to
-/// Now", a new toy's first boot, or a sync asked for here
+/// Now", a new toy's first boot, or a sync asked for in Settings
 /// (`requestSyncForAll`), which each device takes the next time its
 /// engine starts. Tomomix has no clock of its own and follows at once.
 enum GlobalClock {
     enum Keys {
         static let shifted = "settings.globalClock.shifted"
-        static let offsetMinutes = "settings.globalClock.offsetMinutes"
+        static let offsetHours = "settings.globalClock.offsetHours"
+        /// Before hours: any number of minutes (read once, to migrate).
+        static let legacyOffsetMinutes = "settings.globalClock.offsetMinutes"
         static let syncGeneration = "settings.globalClock.syncGeneration"
-        static func usesRealTime(for device: TamaDevice) -> String {
+        static func ownOffset(for device: TamaDevice) -> String {
+            "settings.globalClock.ownOffset.\(device.id)"
+        }
+        static func ownOffsetHours(for device: TamaDevice) -> String {
+            "settings.globalClock.ownOffsetHours.\(device.id)"
+        }
+        /// Before Own Offset: "Use Real Time" (read once, to migrate).
+        static func legacyUsesRealTime(for device: TamaDevice) -> String {
             "settings.globalClock.usesRealTime.\(device.id)"
         }
         static func syncedGeneration(for device: TamaDevice) -> String {
@@ -273,46 +284,59 @@ enum GlobalClock {
     }
 
     /// Half a day either way reaches every time of day.
-    static let maxOffsetMinutes = 12 * 60
+    static let hourRange = -12...12
 
-    /// Off (Automatic) by default.
+    /// Settings written by the first version (minutes, Use Real Time) as
+    /// hours and Own Offset. Call before reading the settings (app start).
+    static func migrate() {
+        let d = UserDefaults.standard
+        if d.object(forKey: Keys.offsetHours) == nil, d.object(forKey: Keys.legacyOffsetMinutes) != nil {
+            let minutes = d.integer(forKey: Keys.legacyOffsetMinutes)
+            d.set(clampedHours(Int((Double(minutes) / 60).rounded())), forKey: Keys.offsetHours)
+            d.removeObject(forKey: Keys.legacyOffsetMinutes)
+        }
+        for key in d.dictionaryRepresentation().keys where key.hasPrefix("settings.globalClock.usesRealTime.") {
+            let id = String(key.dropFirst("settings.globalClock.usesRealTime.".count))
+            if d.bool(forKey: key) {
+                d.set(true, forKey: "settings.globalClock.ownOffset.\(id)")
+                d.set(0, forKey: "settings.globalClock.ownOffsetHours.\(id)")
+            }
+            d.removeObject(forKey: key)
+        }
+    }
+
+    static func clampedHours(_ h: Int) -> Int { min(max(h, hourRange.lowerBound), hourRange.upperBound) }
+
+    /// Off (Real Time) by default.
     static var isShifted: Bool {
         get { UserDefaults.standard.bool(forKey: Keys.shifted) }
         set { UserDefaults.standard.set(newValue, forKey: Keys.shifted) }
     }
 
-    /// The chosen shift, kept while Automatic is on so switching back
+    /// The app-wide shift, kept while Real Time is on so switching back
     /// finds it again. Positive: devices run ahead of the phone.
-    static var offsetMinutes: Int {
-        get { normalized(UserDefaults.standard.integer(forKey: Keys.offsetMinutes)) }
-        set { UserDefaults.standard.set(normalized(newValue), forKey: Keys.offsetMinutes) }
+    static var offsetHours: Int {
+        get { clampedHours(UserDefaults.standard.integer(forKey: Keys.offsetHours)) }
+        set { UserDefaults.standard.set(clampedHours(newValue), forKey: Keys.offsetHours) }
     }
 
-    /// Any number of minutes, as the same time of day within ±12 hours.
-    static func normalized(_ minutes: Int) -> Int {
-        let day = 24 * 60
-        var m = ((minutes % day) + day) % day
-        if m > maxOffsetMinutes { m -= day }
-        return m
+    /// Whether `device` keeps its own offset instead of the app-wide one.
+    static func hasOwnOffset(_ device: TamaDevice) -> Bool {
+        UserDefaults.standard.bool(forKey: Keys.ownOffset(for: device))
     }
 
-    /// A device can opt out and keep the phone's real time.
-    static func usesRealTime(_ device: TamaDevice) -> Bool {
-        UserDefaults.standard.bool(forKey: Keys.usesRealTime(for: device))
+    static func ownOffsetHours(_ device: TamaDevice) -> Int {
+        clampedHours(UserDefaults.standard.integer(forKey: Keys.ownOffsetHours(for: device)))
     }
 
-    static func setUsesRealTime(_ value: Bool, for device: TamaDevice) {
-        UserDefaults.standard.set(value, forKey: Keys.usesRealTime(for: device))
-    }
-
-    /// The shift in effect app-wide, in seconds (0 while Automatic).
+    /// The shift in effect app-wide, in seconds (0 while Real Time).
     static var appOffset: TimeInterval {
-        isShifted ? TimeInterval(offsetMinutes * 60) : 0
+        isShifted ? TimeInterval(offsetHours * 3600) : 0
     }
 
     /// The shift `device` follows, in seconds.
     static func offset(for device: TamaDevice) -> TimeInterval {
-        usesRealTime(device) ? 0 : appOffset
+        hasOwnOffset(device) ? TimeInterval(ownOffsetHours(device) * 3600) : appOffset
     }
 
     /// What time it is for `device`: what its clock is set to.
@@ -350,7 +374,7 @@ enum GlobalClock {
         defaults.set(defaults.integer(forKey: Keys.syncGeneration) + 1, forKey: Keys.syncGeneration)
     }
 
-    /// Just this device (its "Use Real Time" switch changed).
+    /// Just this device (its own offset changed).
     static func requestSync(for device: TamaDevice) {
         UserDefaults.standard.set(-1, forKey: Keys.syncedGeneration(for: device))
     }
@@ -377,13 +401,15 @@ enum GlobalClock {
         return now(for: device)
     }
 
-    /// "2 h 15 min behind", "1 h ahead", "Same as your phone".
-    static func describe(minutes: Int) -> String {
-        guard minutes != 0 else { return String(localized: "Same as your phone") }
-        let m = abs(minutes), h = m / 60, min = m % 60
-        let amount = h > 0 && min > 0 ? String(localized: "\(h) h \(min) min")
-            : h > 0 ? String(localized: "\(h) h") : String(localized: "\(min) min")
-        return minutes > 0 ? String(localized: "\(amount) ahead") : String(localized: "\(amount) behind")
+    /// "+3 h", "−2 h", "Real time".
+    static func describe(hours: Int) -> String {
+        guard hours != 0 else { return String(localized: "Real time") }
+        return hours > 0 ? String(localized: "+\(hours) h") : String(localized: "−\(-hours) h")
+    }
+
+    /// The phone's time now moved by `hours`, as the phone shows times.
+    static func preview(hours: Int, at date: Date = Date()) -> String {
+        date.addingTimeInterval(TimeInterval(hours * 3600)).formatted(date: .omitted, time: .shortened)
     }
 }
 

@@ -135,8 +135,9 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.reminderIntervalHours) private var reminderIntervalHours = 8.0
     @AppStorage(AppSettings.Keys.liveTranslationUsesCloud) private var liveTranslationUsesCloud = false
     @AppStorage(GlobalClock.Keys.shifted) private var clockShifted = false
-    @AppStorage(GlobalClock.Keys.offsetMinutes) private var clockOffsetMinutes = 0
-    @AppStorage private var usesRealTime: Bool
+    @AppStorage(GlobalClock.Keys.offsetHours) private var clockOffsetHours = 0
+    @AppStorage private var ownClockOffset: Bool
+    @AppStorage private var ownClockOffsetHours: Int
     /// Global Clock changed while Settings is open: offer to set every
     /// device's clock to the new time.
     @State private var clockChanged = false
@@ -192,7 +193,8 @@ struct SettingsView: View {
         _speedMultiplier = AppStorage(wrappedValue: 1, AppSettings.Keys.speedMultiplier(for: device))
         _stayAwake = AppStorage(wrappedValue: true, AppSettings.Keys.stayAwake(for: device))
         _themeRaw = AppStorage(AppSettings.Keys.theme(for: device))
-        _usesRealTime = AppStorage(wrappedValue: false, GlobalClock.Keys.usesRealTime(for: device))
+        _ownClockOffset = AppStorage(wrappedValue: false, GlobalClock.Keys.ownOffset(for: device))
+        _ownClockOffsetHours = AppStorage(wrappedValue: 0, GlobalClock.Keys.ownOffsetHours(for: device))
     }
 
     private var colorViewModel: PlayViewModel? {
@@ -218,6 +220,7 @@ struct SettingsView: View {
                 if let colorViewModel { gameplaySection(colorViewModel) }
                 if case .t18 = target { t18GameplaySection }
                 if target.hasWholeDeviceSpeed { wholeDeviceSpeedSection }
+                if supportsGlobalClock { deviceClockSection }
                 saveSection
                 // Every Tama
                 soundSection
@@ -302,7 +305,7 @@ struct SettingsView: View {
                 Button("Set Clocks") { setAllDeviceClocks() }
                 Button("Not Now", role: .cancel) {}
             } message: {
-                Text("Each clock jumps straight to the new time, as when you set the time on the real toy. The device on screen changes now, the others the next time you open them. Devices set to Use Real Time keep your phone's time.")
+                Text("Each clock jumps straight to the new time, as when you set the time on the real toy. The device on screen changes now, the others the next time you open them. Devices with their own offset keep it.")
             }
             .alert("Your Name", isPresented: $showingOwnerNamePrompt) {
                 TextField("Name", text: $ownerNameDraft)
@@ -702,53 +705,88 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Global Clock
+    // MARK: - Clock
 
-    /// One time for every device: Automatic (the phone's) or Custom, a
-    /// set amount ahead of or behind it. See GlobalClock.
+    /// A whole number of hours ahead of (+) or behind (−) the phone, with
+    /// the time it gives, kept moving each minute.
+    private func offsetStepper(_ title: LocalizedStringKey, hours: Binding<Int>) -> some View {
+        Stepper(value: hours, in: GlobalClock.hourRange) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                TimelineView(.everyMinute) { context in
+                    Text("\(GlobalClock.describe(hours: hours.wrappedValue)) · \(GlobalClock.preview(hours: hours.wrappedValue, at: context.date))")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
+
+    /// This device: Same as All Devices (the app-wide Clock below) or its
+    /// Own Offset (0 = the phone's real time).
+    private var deviceClockSection: some View {
+        Section {
+            segmentedRow(String(localized: "Time"), selection: Binding(
+                get: { ownClockOffset },
+                set: { ownClockOffset = $0; deviceClockChanged() }
+            )) {
+                Text("Same as All Devices").tag(false)
+                Text("Own Offset").tag(true)
+            }
+            if ownClockOffset {
+                offsetStepper("Offset", hours: Binding(
+                    get: { GlobalClock.clampedHours(ownClockOffsetHours) },
+                    set: { ownClockOffsetHours = $0; deviceClockChanged() }
+                ))
+            }
+        } header: {
+            Text("Clock")
+        } footer: {
+            Text(ownClockOffset
+                 ? String(localized: "\(deviceName) keeps its own time, ahead of or behind your phone. 0 h is your phone's real time.")
+                 : String(localized: "\(deviceName) follows the Clock setting for all devices, further down."))
+        }
+    }
+
+    /// Every device: Real Time (the phone's) or Shifted, a number of hours
+    /// ahead of or behind it. See GlobalClock.
     private var clockSection: some View {
         Section {
-            segmentedRow(String(localized: "Global Clock"), selection: Binding(
+            segmentedRow(String(localized: "Time"), selection: Binding(
                 get: { clockShifted },
                 set: { clockShifted = $0; clockChanged = true }
             )) {
-                Text("Automatic").tag(false)
-                Text("Custom").tag(true)
+                Text("Real Time").tag(false)
+                Text("Shifted").tag(true)
             }
             if clockShifted {
-                // Redrawn each minute so the time shown keeps moving.
-                TimelineView(.everyMinute) { _ in
-                    DatePicker("Device Time", selection: Binding(
-                        get: { Date().addingTimeInterval(TimeInterval(GlobalClock.normalized(clockOffsetMinutes) * 60)) },
-                        set: { setDeviceTime($0) }
-                    ), displayedComponents: .hourAndMinute)
-                }
-                LabeledContent("Difference", value: GlobalClock.describe(minutes: GlobalClock.normalized(clockOffsetMinutes)))
-                if supportsGlobalClock {
-                    Toggle("Use Real Time", isOn: Binding(
-                        get: { usesRealTime },
-                        set: { setUsesRealTime($0) }
-                    ))
-                }
+                offsetStepper("Offset", hours: Binding(
+                    get: { GlobalClock.clampedHours(clockOffsetHours) },
+                    set: { clockOffsetHours = $0; clockChanged = true }
+                ))
             }
-            // Also any time Custom is on: devices added since, or a
+            ForEach(devicesWithOwnOffset, id: \.id) { other in
+                LabeledContent(other.id == DeviceCatalog.tomomix.id ? DeviceCatalog.tomomix.title : (TamaNames.name(for: other.id) ?? other.defaultTitle),
+                               value: String(localized: "Own offset: \(GlobalClock.describe(hours: GlobalClock.ownOffsetHours(other)))"))
+            }
+            // Also any time Shifted is on: devices added since, or a
             // shift set in an earlier visit, can take it from here.
             if clockChanged || clockShifted {
                 Button("Set All Device Clocks Now…") { showingSetClocksConfirm = true }
             }
         } header: {
-            Text("Clock")
+            Text("Clock (All Devices)")
         } footer: {
-            Text(clockFooter)
+            Text("Real Time follows your phone. Shifted moves every device the same number of hours ahead or behind, so their days line up with yours. A device can keep its own offset in its Clock setting above. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away.")
         }
     }
 
-    private var clockFooter: String {
-        var text = String(localized: "Automatic follows your phone's time. Custom gives every device the same time, ahead of or behind your phone, so their days line up with yours. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away.")
-        if clockShifted && supportsGlobalClock {
-            text += " " + String(localized: "Use Real Time keeps \(deviceName) on your phone's time.")
-        }
-        return text
+    /// Owned devices that keep their own offset, listed under the
+    /// app-wide setting so none is hidden. Re-read when the section draws.
+    private var devicesWithOwnOffset: [TamaDevice] {
+        _ = ownClockOffset; _ = ownClockOffsetHours
+        return ActiveDeviceLookup.allImported().filter(GlobalClock.hasOwnOffset)
     }
 
     /// Every model whose clock the app can set, and Tomomix. Not the
@@ -762,22 +800,8 @@ struct SettingsView: View {
         }
     }
 
-    /// The time picked becomes the shift from the phone's time, to the
-    /// minute (the seconds stay the phone's).
-    private func setDeviceTime(_ picked: Date) {
-        let calendar = Calendar.current
-        let p = calendar.dateComponents([.hour, .minute], from: picked)
-        let n = calendar.dateComponents([.hour, .minute], from: Date())
-        let pickedMinutes = (p.hour ?? 0) * 60 + (p.minute ?? 0)
-        let nowMinutes = (n.hour ?? 0) * 60 + (n.minute ?? 0)
-        let offset = GlobalClock.normalized(pickedMinutes - nowMinutes)
-        guard offset != GlobalClock.normalized(clockOffsetMinutes) else { return }
-        clockOffsetMinutes = offset
-        clockChanged = true
-    }
-
-    private func setUsesRealTime(_ value: Bool) {
-        usesRealTime = value
+    /// This device's own offset changed: its clock takes it now.
+    private func deviceClockChanged() {
         GlobalClock.requestSync(for: device)
         syncThisDeviceClock()
     }

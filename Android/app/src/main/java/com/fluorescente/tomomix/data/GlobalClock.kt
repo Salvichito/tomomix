@@ -13,9 +13,10 @@ import java.util.TimeZone
 import kotlin.math.abs
 
 /**
- * Global Clock (iOS GlobalClock): one time for every device, Tomomix
- * included. Automatic (the default) is the phone's own time; Custom runs
- * every device's clock that many minutes ahead of or behind it.
+ * Global Clock (iOS GlobalClock): the time the devices keep, Tomomix
+ * included. App-wide it's Real Time (the default) or Shifted, a whole
+ * number of hours ahead of or behind the phone; each device can instead
+ * keep its Own Offset (0 = the phone's real time).
  *
  * Stored as a shift rather than a fixed time, so the clock keeps moving
  * and daylight-saving changes carry over on their own.
@@ -31,9 +32,12 @@ object GlobalClock {
         TomomixApp.instance.getSharedPreferences("tomomix", Context.MODE_PRIVATE)
     }
     private const val SHIFTED = "globalClock.shifted"
-    private const val OFFSET = "globalClock.offsetMinutes"
+    private const val OFFSET_HOURS = "globalClock.offsetHours"
+    private const val LEGACY_OFFSET_MINUTES = "globalClock.offsetMinutes"
     private const val GENERATION = "globalClock.syncGeneration"
-    private fun realTimeKey(d: TamaDevice) = "globalClock.usesRealTime.${d.id}"
+    private const val LEGACY_REAL_TIME = "globalClock.usesRealTime."
+    private fun ownKey(id: String) = "globalClock.ownOffset.$id"
+    private fun ownHoursKey(id: String) = "globalClock.ownOffsetHours.$id"
     private fun syncedKey(d: TamaDevice) = "globalClock.syncedGeneration.${d.id}"
 
     /** Compose state, so Settings redraws when the clock changes. */
@@ -42,35 +46,45 @@ object GlobalClock {
     private fun bump() { version.intValue++ }
 
     /** Half a day either way reaches every time of day. */
-    const val MAX_OFFSET_MINUTES = 12 * 60
+    val hourRange = -12..12
+    fun clampedHours(h: Int) = h.coerceIn(hourRange)
 
-    /** Off (Automatic) by default. */
+    /** Settings written by the first version (minutes, Use Real Time) as hours and Own Offset. */
+    fun migrate() {
+        prefs.edit {
+            if (!prefs.contains(OFFSET_HOURS) && prefs.contains(LEGACY_OFFSET_MINUTES)) {
+                putInt(OFFSET_HOURS, clampedHours(Math.round(prefs.getInt(LEGACY_OFFSET_MINUTES, 0) / 60.0).toInt()))
+                remove(LEGACY_OFFSET_MINUTES)
+            }
+            for ((key, value) in prefs.all) if (key.startsWith(LEGACY_REAL_TIME)) {
+                val id = key.removePrefix(LEGACY_REAL_TIME)
+                if (value == true) { putBoolean(ownKey(id), true); putInt(ownHoursKey(id), 0) }
+                remove(key)
+            }
+        }
+    }
+
+    /** Off (Real Time) by default. */
     var isShifted: Boolean
         get() = tracked { prefs.getBoolean(SHIFTED, false) }
         set(v) { prefs.edit { putBoolean(SHIFTED, v) }; bump() }
 
-    /** The chosen shift, kept while Automatic is on. Positive: devices run ahead. */
-    var offsetMinutes: Int
-        get() = tracked { normalized(prefs.getInt(OFFSET, 0)) }
-        set(v) { prefs.edit { putInt(OFFSET, normalized(v)) }; bump() }
+    /** The app-wide shift, kept while Real Time is on. Positive: devices run ahead. */
+    var offsetHours: Int
+        get() = tracked { clampedHours(prefs.getInt(OFFSET_HOURS, 0)) }
+        set(v) { prefs.edit { putInt(OFFSET_HOURS, clampedHours(v)) }; bump() }
 
-    /** Any number of minutes, as the same time of day within ±12 hours. */
-    fun normalized(minutes: Int): Int {
-        val day = 24 * 60
-        var m = ((minutes % day) + day) % day
-        if (m > MAX_OFFSET_MINUTES) m -= day
-        return m
-    }
+    /** Whether [d] keeps its own offset instead of the app-wide one (0 = the phone's real time). */
+    fun hasOwnOffset(d: TamaDevice): Boolean = tracked { prefs.getBoolean(ownKey(d.id), false) }
+    fun setOwnOffset(d: TamaDevice, v: Boolean) { prefs.edit { putBoolean(ownKey(d.id), v) }; bump() }
+    fun ownOffsetHours(d: TamaDevice): Int = tracked { clampedHours(prefs.getInt(ownHoursKey(d.id), 0)) }
+    fun setOwnOffsetHours(d: TamaDevice, h: Int) { prefs.edit { putInt(ownHoursKey(d.id), clampedHours(h)) }; bump() }
 
-    /** A device can opt out and keep the phone's real time. */
-    fun usesRealTime(d: TamaDevice): Boolean = tracked { prefs.getBoolean(realTimeKey(d), false) }
-    fun setUsesRealTime(d: TamaDevice, v: Boolean) { prefs.edit { putBoolean(realTimeKey(d), v) }; bump() }
-
-    /** The shift in effect app-wide, in ms (0 while Automatic). */
-    val appOffsetMs: Long get() = if (isShifted) offsetMinutes * 60_000L else 0L
+    /** The shift in effect app-wide, in ms (0 while Real Time). */
+    val appOffsetMs: Long get() = if (isShifted) offsetHours * 3_600_000L else 0L
 
     /** The shift [d] follows, in ms. */
-    fun offsetMs(d: TamaDevice): Long = if (usesRealTime(d)) 0L else appOffsetMs
+    fun offsetMs(d: TamaDevice): Long = if (hasOwnOffset(d)) ownOffsetHours(d) * 3_600_000L else appOffsetMs
 
     /** What time it is for [d]: what its clock is set to. */
     fun now(d: TamaDevice): Long = System.currentTimeMillis() + offsetMs(d)
@@ -102,7 +116,7 @@ object GlobalClock {
     /** "Set every device's clock now": each device takes it the next time its engine starts. */
     fun requestSyncForAll() { prefs.edit { putInt(GENERATION, prefs.getInt(GENERATION, 0) + 1) } }
 
-    /** Just this device (its Use Real Time switch changed). */
+    /** Just this device (its own offset changed). */
     fun requestSync(d: TamaDevice) { prefs.edit { putInt(syncedKey(d), -1) } }
 
     fun needsSync(d: TamaDevice): Boolean = prefs.getInt(syncedKey(d), 0) < prefs.getInt(GENERATION, 0)
@@ -120,15 +134,14 @@ object GlobalClock {
         return now(d)
     }
 
-    /** "2 h 15 min behind", "1 h ahead", "Same as your phone". */
-    fun describe(minutes: Int): String {
-        if (minutes == 0) return tr(R.string.same_as_your_phone)
-        val m = abs(minutes)
-        val amount = when {
-            m / 60 > 0 && m % 60 > 0 -> tr(R.string.x_h_x_min, m / 60, m % 60)
-            m / 60 > 0 -> tr(R.string.x_h, m / 60)
-            else -> tr(R.string.x_min, m % 60)
-        }
-        return tr(if (minutes > 0) R.string.x_ahead else R.string.x_behind, amount)
+    /** "+3 h", "−2 h", "Real time". */
+    fun describe(hours: Int): String = when {
+        hours == 0 -> tr(R.string.real_time_lower)
+        hours > 0 -> tr(R.string.plus_x_h, hours)
+        else -> tr(R.string.minus_x_h, -hours)
     }
+
+    /** The phone's time now moved by [hours], as the phone shows times. */
+    fun preview(hours: Int, at: Long = System.currentTimeMillis()): String =
+        android.text.format.DateFormat.getTimeFormat(TomomixApp.instance).format(java.util.Date(at + hours * 3_600_000L))
 }

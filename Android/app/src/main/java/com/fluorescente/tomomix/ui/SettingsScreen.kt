@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.DarkMode
@@ -134,7 +136,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
     /** Global Clock changed while Settings is open: offer to set every device's clock. */
     var clockChanged by remember { mutableStateOf(false) }
     // Read here so any Global Clock change redraws the list.
-    @Suppress("UNUSED_VARIABLE") val clockTick = GlobalClock.isShifted
+    @Suppress("UNUSED_VARIABLE") val clockTick = GlobalClock.offsetHours
     val ctxT = LocalContext.current
     var transferMsg by remember { mutableStateOf<String?>(null) }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -294,6 +296,26 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     }
                 }
 
+                // Clock, this device: Same as All Devices (the app-wide Clock below)
+                // or its own offset (0 = the phone's real time). iOS deviceClockSection.
+                if (tomomix != null || tc?.supportsGlobalClock == true) {
+                    val own = GlobalClock.hasOwnOffset(device)
+                    group(tr(R.string.clock), if (own) tr(R.string.x_keeps_its_own_time, device.title) else tr(R.string.x_follows_the_clock_setting_for_all, device.title)) {
+                        row {
+                            Choice(tr(R.string.time), listOf(tr(R.string.same_as_all_devices), tr(R.string.own_offset)), if (own) 1 else 0) {
+                                GlobalClock.setOwnOffset(device, it == 1)
+                                GlobalClock.requestSync(device); tc?.syncClockToNow()
+                            }
+                        }
+                        if (own) row {
+                            OffsetStepper(tr(R.string.offset), GlobalClock.ownOffsetHours(device)) {
+                                GlobalClock.setOwnOffsetHours(device, it)
+                                GlobalClock.requestSync(device); tc?.syncClockToNow()
+                            }
+                        }
+                    }
+                }
+
                 // Save
                 group(tr(R.string.save), tr(R.string.a_backup_is_kept_automatically_about_onc)) {
                     row {
@@ -366,35 +388,25 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 }
             }
 
-            // Clock (iOS clockSection): one time for every device, Automatic
-            // (the phone's) or Custom, a set amount ahead of or behind it.
-            run {
-                val gcTc = device?.let { Gallery.controller(it) } as? TamaController
-                val supportsGC = device != null && (device.family == Family.TOMOMIX || gcTc?.supportsGlobalClock == true)
-                var hint = tr(R.string.global_clock_hint)
-                if (GlobalClock.isShifted && supportsGC) hint += " " + tr(R.string.use_real_time_keeps_x, device!!.title)
-                group(tr(R.string.clock), hint) {
-                    row {
-                        Choice(tr(R.string.global_clock), listOf(tr(R.string.automatic), tr(R.string.custom)), if (GlobalClock.isShifted) 1 else 0) {
-                            GlobalClock.isShifted = it == 1; clockChanged = true
-                        }
+            // Clock, every device (iOS clockSection): Real Time (the phone's) or
+            // Shifted, a number of hours ahead or behind. Devices keeping their
+            // own offset are listed, so none is hidden.
+            group(tr(R.string.clock_all_devices), tr(R.string.global_clock_hint_v2)) {
+                row {
+                    Choice(tr(R.string.time), listOf(tr(R.string.real_time), tr(R.string.shifted)), if (GlobalClock.isShifted) 1 else 0) {
+                        GlobalClock.isShifted = it == 1; clockChanged = true
                     }
-                    if (GlobalClock.isShifted) {
-                        row { DeviceTimeRow { GlobalClock.offsetMinutes = it; clockChanged = true } }
-                        row { Row2(tr(R.string.difference), GlobalClock.describe(GlobalClock.offsetMinutes), onClick = null) }
-                        if (supportsGC && device != null) row {
-                            Toggle(tr(R.string.use_real_time), null, GlobalClock.usesRealTime(device)) {
-                                GlobalClock.setUsesRealTime(device, it)
-                                GlobalClock.requestSync(device)
-                                gcTc?.syncClockToNow()
-                            }
-                        }
-                    }
-                    // Also any time Custom is on: devices added since, or a shift
-                    // set in an earlier visit, can take it from here.
-                    if (clockChanged || GlobalClock.isShifted) row {
-                        Row2(tr(R.string.set_all_device_clocks_now), null) { dialog = "setClocks" }
-                    }
+                }
+                if (GlobalClock.isShifted) row {
+                    OffsetStepper(tr(R.string.offset), GlobalClock.offsetHours) { GlobalClock.offsetHours = it; clockChanged = true }
+                }
+                owned.filter { GlobalClock.hasOwnOffset(it) }.forEach { other ->
+                    row { Row2(other.title, tr(R.string.own_offset_x, GlobalClock.describe(GlobalClock.ownOffsetHours(other))), onClick = null) }
+                }
+                // Also any time Shifted is on: devices added since, or a shift
+                // set in an earlier visit, can take it from here.
+                if (clockChanged || GlobalClock.isShifted) row {
+                    Row2(tr(R.string.set_all_device_clocks_now), null) { dialog = "setClocks" }
                 }
             }
 
@@ -776,27 +788,28 @@ private fun Picker(title: String, options: List<String>, selected: Int, onSelect
 }
 
 /**
- * Global Clock's "Device Time": the phone's time moved by the shift, kept
- * moving each minute. A tap opens the system time picker; the time picked
- * becomes the shift from the phone's time, to the minute (iOS setDeviceTime).
+ * A whole number of hours ahead of (+) or behind (−) the phone, with the
+ * time it gives, kept moving each minute (iOS offsetStepper).
  */
 @Composable
-private fun DeviceTimeRow(onOffset: (Int) -> Unit) {
-    val ctx = LocalContext.current
+private fun OffsetStepper(title: String, hours: Int, onChange: (Int) -> Unit) {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) { kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000); now = System.currentTimeMillis() }
     }
-    val shown = now + GlobalClock.offsetMinutes * 60_000L
-    val label = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(shown))
-    Row2(tr(R.string.device_time), label) {
-        val c = java.util.Calendar.getInstance().apply { timeInMillis = System.currentTimeMillis() + GlobalClock.offsetMinutes * 60_000L }
-        android.app.TimePickerDialog(ctx, { _, h, m ->
-            val n = java.util.Calendar.getInstance()
-            val offset = GlobalClock.normalized(h * 60 + m - (n.get(java.util.Calendar.HOUR_OF_DAY) * 60 + n.get(java.util.Calendar.MINUTE)))
-            if (offset != GlobalClock.offsetMinutes) onOffset(offset)
-        }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(ctx)).show()
-    }
+    Item(
+        supporting = { Text("${GlobalClock.describe(hours)} · ${GlobalClock.preview(hours, now)}") },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ onChange(hours - 1) }, enabled = hours > GlobalClock.hourRange.first) {
+                    Icon(Icons.Rounded.Remove, tr(R.string.an_hour_earlier))
+                }
+                IconButton({ onChange(hours + 1) }, enabled = hours < GlobalClock.hourRange.last) {
+                    Icon(Icons.Rounded.Add, tr(R.string.an_hour_later))
+                }
+            }
+        },
+    ) { Text(title) }
 }
 
 /** A choice from 2–3 short options: a Material 3 segmented button row. */

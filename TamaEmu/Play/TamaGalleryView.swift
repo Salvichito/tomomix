@@ -755,7 +755,7 @@ struct TamaGalleryView: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     if let device = selectedDevice, GlobalClock.offset(for: device) != 0 {
-                        Text("This jumps straight to the Global Clock time (\(GlobalClock.describe(minutes: Int(GlobalClock.offset(for: device) / 60)))), unlike normal catch-up which ages through every second in between.")
+                        Text("This jumps straight to this device's time (\(GlobalClock.describe(hours: Int(GlobalClock.offset(for: device) / 3600)))), unlike normal catch-up which ages through every second in between.")
                     } else {
                         Text("This jumps straight to the current time, unlike normal catch-up which ages through every second in between.")
                     }

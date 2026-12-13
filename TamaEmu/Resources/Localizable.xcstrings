@@ -7329,7 +7329,6 @@
       }
     },
     "Automatic" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9774,6 +9773,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Azul transparente"
+          }
+        }
+      }
+    },
+    "Clock" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uhr"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reloj"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horloge"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orologio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時計"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relógio"
           }
         }
       }
@@ -18837,6 +18876,47 @@
         }
       }
     },
+    "Not Now" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht jetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tard"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はしない"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora não"
+          }
+        }
+      }
+    },
     "Not right now" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -22798,6 +22878,47 @@
         }
       }
     },
+    "Set All Device Clocks Now…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Geräteuhren jetzt stellen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustar ahora todos los relojes…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler toutes les horloges maintenant…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imposta ora tutti gli orologi…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのデバイスの時計を今すぐ合わせる…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acertar agora todos os relógios…"
+          }
+        }
+      }
+    },
     "Set clock" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -22835,6 +22956,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Acertar relógio"
+          }
+        }
+      }
+    },
+    "Set Clocks" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uhren stellen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustar relojes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler les horloges"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imposta orologi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時計を合わせる"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acertar relógios"
+          }
+        }
+      }
+    },
+    "Set every device's clock to the new time?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Geräteuhren auf die neue Uhrzeit stellen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ajustar el reloj de todos los dispositivos a la nueva hora?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler l’horloge de tous les appareils sur la nouvelle heure ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impostare l’orologio di tutti i dispositivi sulla nuova ora?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのデバイスの時計を新しい時刻に合わせますか？"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acertar o relógio de todos os dispositivos para a nova hora?"
           }
         }
       }
@@ -30373,150 +30576,150 @@
         }
       }
     },
-    "Global Clock" : {
+    "Time" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Globale Uhr"
+            "value" : "Zeit"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reloj global"
+            "value" : "Hora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Horloge globale"
+            "value" : "Heure"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Orologio globale"
+            "value" : "Ora"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "共通の時計"
+            "value" : "時刻"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relógio global"
+            "value" : "Hora"
           }
         }
       }
     },
-    "Custom" : {
+    "Same as All Devices" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eigene"
+            "value" : "Wie alle Geräte"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personalizado"
+            "value" : "Igual que todos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personnalisée"
+            "value" : "Comme les autres"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personalizzato"
+            "value" : "Come tutti"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カスタム"
+            "value" : "全デバイスと同じ"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personalizado"
+            "value" : "Igual a todos"
           }
         }
       }
     },
-    "Device Time" : {
+    "Own Offset" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gerätezeit"
+            "value" : "Eigene Abweichung"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hora de los dispositivos"
+            "value" : "Desfase propio"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Heure des appareils"
+            "value" : "Décalage propre"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ora dei dispositivi"
+            "value" : "Scarto proprio"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "デバイスの時刻"
+            "value" : "個別の時差"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hora dos dispositivos"
+            "value" : "Diferença própria"
           }
         }
       }
     },
-    "Difference" : {
+    "Offset" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unterschied"
+            "value" : "Abweichung"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diferencia"
+            "value" : "Desfase"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Écart"
+            "value" : "Décalage"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Differenza"
+            "value" : "Scarto"
           }
         },
         "ja" : {
@@ -30533,642 +30736,482 @@
         }
       }
     },
-    "Use Real Time" : {
+    "%@ keeps its own time, ahead of or behind your phone. 0 h is your phone's real time." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echte Uhrzeit verwenden"
+            "value" : "%1$@ hat eine eigene Uhrzeit, vor oder hinter deinem Handy. 0 Std. ist die echte Uhrzeit deines Handys."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar la hora real"
+            "value" : "%1$@ tiene su propia hora, adelantada o atrasada respecto a tu teléfono. 0 h es la hora real de tu teléfono."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utiliser l’heure réelle"
+            "value" : "%1$@ garde sa propre heure, en avance ou en retard sur ton téléphone. 0 h correspond à l’heure réelle de ton téléphone."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa l’ora reale"
+            "value" : "%1$@ ha la sua ora, avanti o indietro rispetto al telefono. 0 h è l’ora reale del telefono."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本当の時刻を使う"
+            "value" : "%1$@はスマホより進んだり遅れたりした自分の時刻を使います。0時間はスマホの本当の時刻です。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar a hora real"
+            "value" : "%1$@ tem a própria hora, adiantada ou atrasada em relação ao telefone. 0 h é a hora real do seu telefone."
           }
         }
       }
     },
-    "Set All Device Clocks Now…" : {
+    "%@ follows the Clock setting for all devices, further down." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle Geräteuhren jetzt stellen…"
+            "value" : "%1$@ folgt der Uhr-Einstellung für alle Geräte weiter unten."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajustar ahora todos los relojes…"
+            "value" : "%1$@ sigue el ajuste de Reloj para todos los dispositivos, más abajo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Régler toutes les horloges maintenant…"
+            "value" : "%1$@ suit le réglage Horloge de tous les appareils, plus bas."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imposta ora tutti gli orologi…"
+            "value" : "%1$@ segue l’impostazione Orologio per tutti i dispositivi, più in basso."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すべてのデバイスの時計を今すぐ合わせる…"
+            "value" : "%1$@は下にある全デバイス共通の時計設定に従います。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acertar agora todos os relógios…"
+            "value" : "%1$@ segue o ajuste de Relógio para todos os dispositivos, mais abaixo."
           }
         }
       }
     },
-    "Clock" : {
+    "Real Time" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uhr"
+            "value" : "Echte Zeit"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reloj"
+            "value" : "Hora real"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Horloge"
+            "value" : "Heure réelle"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Orologio"
+            "value" : "Ora reale"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "時計"
+            "value" : "本当の時刻"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relógio"
+            "value" : "Hora real"
           }
         }
       }
     },
-    "Automatic follows your phone's time. Custom gives every device the same time, ahead of or behind your phone, so their days line up with yours. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away." : {
+    "Shifted" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatisch folgt der Uhrzeit deines Handys. Eigene gibt allen Geräten dieselbe Uhrzeit, vor oder hinter deinem Handy, damit ihr Tag zu deinem passt. Wie bei den echten Spielzeugen hat jedes Gerät seine eigene Uhr, also erreicht eine neue Uhrzeit es, wenn seine Uhr gestellt wird: mit „Alle Geräteuhren stellen“, „Uhr jetzt synchronisieren“ oder wenn ein neues Gerät startet. Dein Tomomix folgt sofort."
+            "value" : "Verschoben"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automático sigue la hora de tu teléfono. Personalizado da a todos los dispositivos la misma hora, adelantada o atrasada respecto a tu teléfono, para que sus días coincidan con los tuyos. Como en los juguetes reales, cada dispositivo tiene su propio reloj, así que la nueva hora le llega cuando se ajusta su reloj: con Ajustar todos los relojes, Sincronizar el reloj ahora o cuando empieza un dispositivo nuevo. Tu tomomix la sigue al instante."
+            "value" : "Desplazada"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatique suit l’heure de ton téléphone. Personnalisée donne la même heure à tous les appareils, en avance ou en retard sur ton téléphone, pour que leurs journées suivent la tienne. Comme les vrais jouets, chaque appareil garde sa propre horloge : une nouvelle heure l’atteint quand son horloge est réglée, avec Régler toutes les horloges, Synchroniser l’horloge ou au démarrage d’un nouvel appareil. Ton tomomix suit tout de suite."
+            "value" : "Décalée"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatico segue l’ora del telefono. Personalizzato dà a tutti i dispositivi la stessa ora, avanti o indietro rispetto al telefono, così le loro giornate seguono le tue. Come i giocattoli veri, ogni dispositivo ha il suo orologio, quindi la nuova ora gli arriva quando il suo orologio viene impostato: con Imposta tutti gli orologi, Sincronizza orologio o all’avvio di un nuovo dispositivo. Il tuo tomomix la segue subito."
+            "value" : "Spostata"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「自動」はスマホの時刻に合わせます。「カスタム」はすべてのデバイスを、スマホより進めたり遅らせたりした同じ時刻にして、あなたの一日に合わせます。本物のおもちゃと同じく各デバイスは自分の時計を持つので、新しい時刻は時計を合わせたときに反映されます（「すべての時計を合わせる」「時計を今に合わせる」、または新しいデバイスの起動時）。tomomixはすぐに合わせます。"
+            "value" : "ずらす"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automático segue a hora do seu telefone. Personalizado dá a todos os dispositivos a mesma hora, adiantada ou atrasada em relação ao telefone, para que os dias deles combinem com os seus. Como nos brinquedos reais, cada dispositivo tem o próprio relógio, então a nova hora chega a ele quando o relógio é acertado: com Acertar todos os relógios, Sincronizar relógio ou quando um novo dispositivo começa. Seu tomomix acompanha na hora."
+            "value" : "Deslocada"
           }
         }
       }
     },
-    "Use Real Time keeps %@ on your phone's time." : {
+    "Own offset: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Echte Uhrzeit verwenden“ lässt %1$@ auf der Uhrzeit deines Handys."
+            "value" : "Eigene Abweichung: %1$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar la hora real mantiene %1$@ con la hora de tu teléfono."
+            "value" : "Desfase propio: %1$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utiliser l’heure réelle garde %1$@ à l’heure de ton téléphone."
+            "value" : "Décalage propre : %1$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa l’ora reale tiene %1$@ sull’ora del telefono."
+            "value" : "Scarto proprio: %1$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「本当の時刻を使う」をオンにすると、%1$@はスマホの時刻のままです。"
+            "value" : "個別の時差：%1$@"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar a hora real mantém %1$@ na hora do seu telefone."
+            "value" : "Diferença própria: %1$@"
           }
         }
       }
     },
-    "Set every device's clock to the new time?" : {
+    "Clock (All Devices)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle Geräteuhren auf die neue Uhrzeit stellen?"
+            "value" : "Uhr (alle Geräte)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Ajustar el reloj de todos los dispositivos a la nueva hora?"
+            "value" : "Reloj (todos los dispositivos)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Régler l’horloge de tous les appareils sur la nouvelle heure ?"
+            "value" : "Horloge (tous les appareils)"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impostare l’orologio di tutti i dispositivi sulla nuova ora?"
+            "value" : "Orologio (tutti i dispositivi)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すべてのデバイスの時計を新しい時刻に合わせますか？"
+            "value" : "時計（全デバイス）"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acertar o relógio de todos os dispositivos para a nova hora?"
+            "value" : "Relógio (todos os dispositivos)"
           }
         }
       }
     },
-    "Set Clocks" : {
+    "Real Time follows your phone. Shifted moves every device the same number of hours ahead or behind, so their days line up with yours. A device can keep its own offset in its Clock setting above. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uhren stellen"
+            "value" : "Echte Zeit folgt deinem Handy. Verschoben stellt alle Geräte gleich viele Stunden vor oder zurück, damit ihr Tag zu deinem passt. Ein Gerät kann oben in seiner Uhr-Einstellung eine eigene Abweichung behalten. Wie bei den echten Spielzeugen hat jedes Gerät seine eigene Uhr, also erreicht eine neue Uhrzeit es, wenn seine Uhr gestellt wird: mit „Alle Geräteuhren stellen“, „Uhr jetzt synchronisieren“ oder wenn ein neues Gerät startet. Dein Tomomix folgt sofort."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajustar relojes"
+            "value" : "Hora real sigue a tu teléfono. Desplazada adelanta o atrasa todos los dispositivos las mismas horas, para que sus días coincidan con los tuyos. Un dispositivo puede tener su propio desfase en su ajuste de Reloj, más arriba. Como en los juguetes reales, cada dispositivo tiene su propio reloj, así que la nueva hora le llega cuando se ajusta su reloj: con Ajustar todos los relojes, Sincronizar el reloj ahora o cuando empieza un dispositivo nuevo. Tu tomomix la sigue al instante."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Régler les horloges"
+            "value" : "Heure réelle suit ton téléphone. Décalée avance ou retarde tous les appareils du même nombre d’heures, pour que leurs journées suivent la tienne. Un appareil peut garder son propre décalage dans son réglage Horloge, plus haut. Comme les vrais jouets, chaque appareil garde sa propre horloge : une nouvelle heure l’atteint quand son horloge est réglée, avec Régler toutes les horloges, Synchroniser l’horloge ou au démarrage d’un nouvel appareil. Ton tomomix suit tout de suite."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imposta orologi"
+            "value" : "Ora reale segue il telefono. Spostata porta tutti i dispositivi avanti o indietro dello stesso numero di ore, così le loro giornate seguono le tue. Un dispositivo può avere il suo scarto nell’impostazione Orologio, più in alto. Come i giocattoli veri, ogni dispositivo ha il suo orologio, quindi la nuova ora gli arriva quando il suo orologio viene impostato: con Imposta tutti gli orologi, Sincronizza orologio o all’avvio di un nuovo dispositivo. Il tuo tomomix la segue subito."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "時計を合わせる"
+            "value" : "「本当の時刻」はスマホに合わせます。「ずらす」はすべてのデバイスを同じ時間だけ進めたり遅らせたりして、あなたの一日に合わせます。各デバイスは上にある自分の時計設定で個別の時差も使えます。本物のおもちゃと同じく各デバイスは自分の時計を持つので、新しい時刻は時計を合わせたときに反映されます（「すべての時計を合わせる」「時計を今に合わせる」、または新しいデバイスの起動時）。tomomixはすぐに合わせます。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acertar relógios"
+            "value" : "Hora real segue o seu telefone. Deslocada adianta ou atrasa todos os dispositivos o mesmo número de horas, para que os dias deles combinem com os seus. Um dispositivo pode ter a própria diferença no ajuste de Relógio dele, mais acima. Como nos brinquedos reais, cada dispositivo tem o próprio relógio, então a nova hora chega a ele quando o relógio é acertado: com Acertar todos os relógios, Sincronizar relógio ou quando um novo dispositivo começa. Seu tomomix acompanha na hora."
           }
         }
       }
     },
-    "Not Now" : {
+    "Real time" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht jetzt"
+            "value" : "Echte Zeit"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ahora no"
+            "value" : "Hora real"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plus tard"
+            "value" : "Heure réelle"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non ora"
+            "value" : "Ora reale"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "今はしない"
+            "value" : "本当の時刻"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agora não"
+            "value" : "Hora real"
           }
         }
       }
     },
-    "Each clock jumps straight to the new time, as when you set the time on the real toy. The device on screen changes now, the others the next time you open them. Devices set to Use Real Time keep your phone's time." : {
+    "+%lld h" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jede Uhr springt direkt auf die neue Uhrzeit, wie wenn du am echten Spielzeug die Uhr stellst. Das Gerät auf dem Bildschirm ändert sich sofort, die anderen beim nächsten Öffnen. Geräte mit „Echte Uhrzeit verwenden“ behalten die Uhrzeit deines Handys."
+            "value" : "+%1$lld Std."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada reloj salta directamente a la nueva hora, como cuando ajustas la hora en el juguete real. El dispositivo en pantalla cambia ahora; los demás, la próxima vez que los abras. Los dispositivos con Usar la hora real mantienen la hora de tu teléfono."
+            "value" : "+%1$lld h"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chaque horloge passe directement à la nouvelle heure, comme quand tu règles l’heure sur le vrai jouet. L’appareil à l’écran change tout de suite, les autres la prochaine fois que tu les ouvres. Les appareils réglés sur Utiliser l’heure réelle gardent l’heure de ton téléphone."
+            "value" : "+%1$lld h"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ogni orologio salta subito alla nuova ora, come quando imposti l’ora sul giocattolo vero. Il dispositivo sullo schermo cambia ora, gli altri la prossima volta che li apri. I dispositivi con Usa l’ora reale mantengono l’ora del telefono."
+            "value" : "+%1$lld h"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本物のおもちゃで時刻を合わせたときのように、各時計は新しい時刻まで一気に進みます。画面のデバイスはすぐに、ほかのデバイスは次に開いたときに変わります。「本当の時刻を使う」のデバイスはスマホの時刻のままです。"
+            "value" : "+%1$lld時間"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada relógio pula direto para a nova hora, como quando você acerta a hora no brinquedo real. O dispositivo na tela muda agora; os outros, da próxima vez que você os abrir. Dispositivos com Usar a hora real mantêm a hora do telefone."
+            "value" : "+%1$lld h"
           }
         }
       }
     },
-    "This jumps straight to the Global Clock time (%@), unlike normal catch-up which ages through every second in between." : {
+    "−%lld h" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Springt direkt auf die Uhrzeit der globalen Uhr (%1$@), anders als das normale Aufholen, das jede Sekunde dazwischen durchlebt."
+            "value" : "−%1$lld Std."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Salta directamente a la hora del reloj global (%1$@), en lugar de avanzar segundo a segundo como al ponerse al día normalmente."
+            "value" : "−%1$lld h"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passe directement à l’heure de l’horloge globale (%1$@), au lieu de rattraper chaque seconde comme d’habitude."
+            "value" : "−%1$lld h"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Salta subito all’ora dell’orologio globale (%1$@), invece di recuperare ogni secondo come di solito."
+            "value" : "−%1$lld h"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通常の進行のように1秒ずつ時間を進めるのではなく、共通の時計の時刻（%1$@）まで一気に進めます。"
+            "value" : "−%1$lld時間"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pula direto para a hora do relógio global (%1$@), em vez de avançar segundo a segundo como no recuperar normal."
+            "value" : "−%1$lld h"
           }
         }
       }
     },
-    "Same as your phone" : {
+    "Each clock jumps straight to the new time, as when you set the time on the real toy. The device on screen changes now, the others the next time you open them. Devices with their own offset keep it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie dein Handy"
+            "value" : "Jede Uhr springt direkt auf die neue Uhrzeit, wie wenn du am echten Spielzeug die Uhr stellst. Das Gerät auf dem Bildschirm ändert sich sofort, die anderen beim nächsten Öffnen. Geräte mit eigener Abweichung behalten sie."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Igual que tu teléfono"
+            "value" : "Cada reloj salta directamente a la nueva hora, como cuando ajustas la hora en el juguete real. El dispositivo en pantalla cambia ahora; los demás, la próxima vez que los abras. Los dispositivos con desfase propio lo mantienen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comme ton téléphone"
+            "value" : "Chaque horloge passe directement à la nouvelle heure, comme quand tu règles l’heure sur le vrai jouet. L’appareil à l’écran change tout de suite, les autres la prochaine fois que tu les ouvres. Les appareils avec leur propre décalage le gardent."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Come il telefono"
+            "value" : "Ogni orologio salta subito alla nuova ora, come quando imposti l’ora sul giocattolo vero. Il dispositivo sullo schermo cambia ora, gli altri la prossima volta che li apri. I dispositivi con uno scarto proprio lo mantengono."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "スマホと同じ"
+            "value" : "本物のおもちゃで時刻を合わせたときのように、各時計は新しい時刻まで一気に進みます。画面のデバイスはすぐに、ほかのデバイスは次に開いたときに変わります。個別の時差を使うデバイスはそのままです。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Igual ao seu telefone"
+            "value" : "Cada relógio pula direto para a nova hora, como quando você acerta a hora no brinquedo real. O dispositivo na tela muda agora; os outros, da próxima vez que você os abrir. Dispositivos com diferença própria a mantêm."
           }
         }
       }
     },
-    "%lld h %lld min" : {
+    "This jumps straight to this device's time (%@), unlike normal catch-up which ages through every second in between." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld Std. %2$lld Min."
+            "value" : "Springt direkt auf die Uhrzeit dieses Geräts (%1$@), anders als das normale Aufholen, das jede Sekunde dazwischen durchlebt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld h %2$lld min"
+            "value" : "Salta directamente a la hora de este dispositivo (%1$@), en lugar de avanzar segundo a segundo como al ponerse al día normalmente."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld h %2$lld min"
+            "value" : "Passe directement à l’heure de cet appareil (%1$@), au lieu de rattraper chaque seconde comme d’habitude."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld h %2$lld min"
+            "value" : "Salta subito all’ora di questo dispositivo (%1$@), invece di recuperare ogni secondo come di solito."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld時間%2$lld分"
+            "value" : "通常の進行のように1秒ずつ時間を進めるのではなく、このデバイスの時刻（%1$@）まで一気に進めます。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld h %2$lld min"
-          }
-        }
-      }
-    },
-    "%lld h" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Std."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld h"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld h"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld h"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld時間"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld h"
-          }
-        }
-      }
-    },
-    "%lld min" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Min."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld min"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld min"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld min"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld分"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld min"
-          }
-        }
-      }
-    },
-    "%@ ahead" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ vor"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ adelantado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ d’avance"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ avanti"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@進んでいる"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ adiantado"
-          }
-        }
-      }
-    },
-    "%@ behind" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ nach"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ atrasado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ de retard"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ indietro"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@遅れている"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ atrasado"
+            "value" : "Pula direto para a hora deste dispositivo (%1$@), em vez de avançar segundo a segundo como no recuperar normal."
           }
         }
       }
