@@ -29,9 +29,10 @@ enum CaptureStyle: String, CaseIterable, Identifiable {
 }
 
 /// The shareable card around a captured screen. Always drawn off-screen at
-/// one fixed layout (4:5, 1080 × 1350, the shape social feeds show
-/// largest), never a screenshot of the live page, so it looks the same on
-/// every phone, iPad and orientation.
+/// one fixed layout (1080 × 1566, about 0.7, cropped tight around the
+/// logo, screen, name and buttons like a trimmed phone screenshot), never
+/// a screenshot of the live page, so it looks the same on every phone,
+/// iPad and orientation.
 ///
 /// Everything but the screen is rendered once, when the photo is taken or
 /// the recording starts: a backdrop picture (background, logo, rim, name,
@@ -40,9 +41,9 @@ enum CaptureStyle: String, CaseIterable, Identifiable {
 /// costs about the same as before.
 @MainActor
 struct CaptureFrame {
-    /// The layout, in points; `scale` turns it into the 1080 × 1350 output.
-    nonisolated static let canvas = CGSize(width: 480, height: 600)
-    nonisolated static let scale: CGFloat = 2.25
+    /// The layout, in points; `scale` turns it into the 1080 × 1566 output.
+    nonisolated static let canvas = CGSize(width: 400, height: 580)
+    nonisolated static let scale: CGFloat = 2.7
 
     /// The output size, in pixels.
     let pixelSize: CGSize

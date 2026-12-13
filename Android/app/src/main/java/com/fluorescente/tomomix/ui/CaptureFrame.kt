@@ -60,7 +60,7 @@ object CaptureStyle {
  * The shareable card around a captured screen (iOS CaptureFrame): the
  * logo, the screen in its rim, the Tama's name and its buttons, on that
  * Tama's own background. Always drawn off-screen at one fixed layout
- * (4:5, 1080 × 1350), never a screenshot of the live page, so it looks the
+ * (1080 × 1566, about 0.7, cropped tight), never a screenshot of the live page, so it looks the
  * same on every phone and orientation.
  *
  * Everything but the screen is drawn once ([backdrop], [overlay]); each
@@ -103,9 +103,9 @@ class CaptureFrame private constructor(
 
     companion object {
         const val W = 1080
-        const val H = 1350
-        /** Pixels per layout unit (the page's dp): the layout is 480 × 600. */
-        private const val U = 2.25f
+        const val H = 1566
+        /** Pixels per layout unit (the page's dp): the layout is 400 × 580. */
+        private const val U = 2.7f
 
         /** The frame for [c]'s page when Settings asks for one, else null. */
         fun forCurrentStyle(ctx: Context, c: PageController, sample: Bitmap?): CaptureFrame? =
