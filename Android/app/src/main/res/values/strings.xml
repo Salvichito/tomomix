@@ -772,4 +772,5 @@
     <string name="this_jumps_straight_to_this_device_s_time">This jumps straight to this device\'s time (%1$s), unlike normal catch-up which ages through every second in between.</string>
     <string name="an_hour_earlier">An hour earlier</string>
     <string name="an_hour_later">An hour later</string>
+    <string name="clock_x">Clock (%1$s)</string>
 </resources>

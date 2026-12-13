@@ -741,7 +741,7 @@ struct SettingsView: View {
                 ))
             }
         } header: {
-            Text("Clock")
+            Text("Clock (\(deviceName))")
         } footer: {
             Text(ownClockOffset
                  ? String(localized: "\(deviceName) keeps its own time, ahead of or behind your phone. 0 h is your phone's real time.")

@@ -300,7 +300,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 // or its own offset (0 = the phone's real time). iOS deviceClockSection.
                 if (tomomix != null || tc?.supportsGlobalClock == true) {
                     val own = GlobalClock.hasOwnOffset(device)
-                    group(tr(R.string.clock), if (own) tr(R.string.x_keeps_its_own_time, device.title) else tr(R.string.x_follows_the_clock_setting_for_all, device.title)) {
+                    group(tr(R.string.clock_x, device.title), if (own) tr(R.string.x_keeps_its_own_time, device.title) else tr(R.string.x_follows_the_clock_setting_for_all, device.title)) {
                         row {
                             Choice(tr(R.string.time), listOf(tr(R.string.same_as_all_devices), tr(R.string.own_offset)), if (own) 1 else 0) {
                                 GlobalClock.setOwnOffset(device, it == 1)

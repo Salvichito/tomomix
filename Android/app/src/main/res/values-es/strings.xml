@@ -772,4 +772,5 @@
     <string name="this_jumps_straight_to_this_device_s_time">Salta directamente a la hora de este dispositivo (%1$s), en lugar de avanzar segundo a segundo como al ponerse al día normalmente.</string>
     <string name="an_hour_earlier">Una hora antes</string>
     <string name="an_hour_later">Una hora después</string>
+    <string name="clock_x">Reloj (%1$s)</string>
 </resources>

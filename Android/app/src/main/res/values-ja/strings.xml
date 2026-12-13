@@ -772,4 +772,5 @@
     <string name="this_jumps_straight_to_this_device_s_time">通常の進行のように1秒ずつ時間を進めるのではなく、このデバイスの時刻（%1$s）まで一気に進めます。</string>
     <string name="an_hour_earlier">1時間早く</string>
     <string name="an_hour_later">1時間遅く</string>
+    <string name="clock_x">時計（%1$s）</string>
 </resources>

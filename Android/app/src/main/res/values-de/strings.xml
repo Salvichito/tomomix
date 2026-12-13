@@ -772,4 +772,5 @@
     <string name="this_jumps_straight_to_this_device_s_time">Springt direkt auf die Uhrzeit dieses Geräts (%1$s), anders als das normale Aufholen, das jede Sekunde dazwischen durchlebt.</string>
     <string name="an_hour_earlier">Eine Stunde früher</string>
     <string name="an_hour_later">Eine Stunde später</string>
+    <string name="clock_x">Uhr (%1$s)</string>
 </resources>
