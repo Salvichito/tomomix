@@ -210,8 +210,7 @@ final class GalleryViewModel {
     /// publishes the new picture for the widget. Never changes which page
     /// the app opens on.
     func pressFromWidget(_ id: TamaDevice.ID, button raw: Int) async {
-        guard WidgetSharedState.widgetButtonsEnabled,
-              let device = device(withID: id),
+        guard let device = device(withID: id),
               let button = InputController.Button(rawValue: raw),
               [.a, .b, .c].contains(button) else { return }
         let page = self.page(for: device)

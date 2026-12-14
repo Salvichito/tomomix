@@ -382,7 +382,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // Display. Only the color screens read the last two; the black-and-white
             // screens and Tomomix draw their own look and ignore them.
             val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) +
-                tr(R.string.photos_videos_clean_saves_just_the_scree) + " " + tr(R.string.widget_buttons_hint)
+                tr(R.string.photos_videos_clean_saves_just_the_scree)
             group(tr(R.string.display), if ((device?.family == Family.CTAMA || device?.family == Family.T18)) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
                 row {
                     Choice(tr(R.string.appearance), listOf(tr(R.string.auto), tr(R.string.light), tr(R.string.dark)), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
@@ -401,12 +401,6 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 if ((device?.family == Family.CTAMA || device?.family == Family.T18)) {
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
                     row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) { Settings.lcdEffect = it } }
-                }
-                row {
-                    Toggle(tr(R.string.widget_buttons), null, Settings.widgetButtons) {
-                        Settings.widgetButtons = it
-                        com.fluorescente.tomomix.widget.TamaWidget.refresh()
-                    }
                 }
                 row {
                     val iconName = androidx.compose.runtime.remember(dialog) { com.fluorescente.tomomix.core.AppIcons.current(ctxT).label }

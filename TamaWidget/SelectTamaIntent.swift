@@ -48,6 +48,10 @@ struct SelectTamaIntent: WidgetConfigurationIntent {
     @Parameter(title: "Device")
     var tama: TamaEntity?
 
+    /// Buttons laid over the screen: tap one to press it on the device.
+    @Parameter(title: "Buttons", default: false)
+    var showButtons: Bool?
+
     /// Only matters with tinted or clear Home Screen icons.
     @Parameter(title: "Tinted Look", default: .tinted)
     var tintedLook: TintedLook?

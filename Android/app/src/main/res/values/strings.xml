@@ -778,6 +778,5 @@
     <string name="this_device_only_hint">These settings are for this device only.</string>
     <string name="catch_up_hint_all">Catch-up sets how much time the color devices age through the next time they\'re opened or refreshed in the background.</string>
     <string name="more_info">More Info</string>
-    <string name="widget_buttons">Widget Buttons</string>
-    <string name="widget_buttons_hint">Widget Buttons puts A, B and C on your home-screen widgets. Each tap plays about a second and shows the new screen; nothing runs in between, so it barely uses battery.</string>
+    <string name="widget_buttons">Buttons</string>
 </resources>

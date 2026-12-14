@@ -131,8 +131,6 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.sharpPixels) private var sharpPixels = true
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
-    @AppStorage(WidgetSharedState.widgetButtonsKey, store: WidgetSharedState.sharedDefaultsOrStandard)
-    private var widgetButtons = false
     @AppStorage(AppSettings.Keys.reminderNotificationsEnabled) private var reminderNotificationsEnabled = false
     @AppStorage(AppSettings.Keys.reminderIntervalHours) private var reminderIntervalHours = 8.0
     @AppStorage(AppSettings.Keys.liveTranslationUsesCloud) private var liveTranslationUsesCloud = false
@@ -1055,14 +1053,9 @@ struct SettingsView: View {
                     appIconLabel = AppIconChoice.all.first { $0.alternateName == name }?.label ?? ""
                 }
             }
-            Toggle("Widget Buttons", isOn: Binding(
-                get: { widgetButtons },
-                set: { widgetButtons = $0; WidgetSharedState.requestWidgetRefresh() }
-            ))
         } header: {
             InfoHeader("Display") {
                 Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
-                Text("Widget Buttons puts A, B and C on your Home Screen widgets. Each tap plays about a second and shows the new screen; nothing runs in between, so it barely uses battery.")
                 if target.usesLCDView {
                     Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
                 }

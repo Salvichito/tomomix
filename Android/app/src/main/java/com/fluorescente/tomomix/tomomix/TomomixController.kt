@@ -208,7 +208,7 @@ class TomomixController : PageController {
         const val welcomePages = 3
         /** Seconds without input before the needed icon starts blinking. */
         const val stuckAfter = 20.0
-        const val idleClose = 3.0
+        const val idleClose = 30.0
         const val maxNameLength = 10
         const val widgetFrameInterval = 120_000L
         const val missedEvolutionReplay = 2 * 60 * 60 * 1000L

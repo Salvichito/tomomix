@@ -30,7 +30,6 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.width
-import androidx.glance.text.TextAlign
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
@@ -66,6 +65,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 internal val widgetPetId = stringPreferencesKey("petId")
+/** This widget's "Buttons" choice (its settings screen). */
+internal val widgetButtons = androidx.datastore.preferences.core.booleanPreferencesKey("buttons")
 
 internal fun widgetPets() = Settings.ownedOrder().mapNotNull(Catalog::find)
 
@@ -93,7 +94,7 @@ class TamaWidget : GlanceAppWidget() {
                 // Read again on every refresh, so the timer moves on.
                 val now = androidx.compose.runtime.remember(revision) { System.currentTimeMillis() }
                 val closedAt = androidx.compose.runtime.remember(revision) { Settings.appClosedAt }
-                val buttons = androidx.compose.runtime.remember(revision) { Settings.widgetButtons }
+                val buttons = currentState<Preferences>()[widgetButtons] ?: false
                 GlanceTheme { Content(context, device?.id, device?.title, frame, unlocked, closedAt?.let { now - it }, buttons) }
             }
         }
@@ -161,14 +162,14 @@ class TamaWidget : GlanceAppWidget() {
     }
 
     /**
-     * A, B and C over the bottom of the picture: small smoky see-through
-     * pebbles (iOS WidgetButtonRow). Each runs [WidgetPressAction]; the rest
+     * Three unlabeled buttons over the bottom of the picture: small smoky
+     * see-through pebbles (iOS WidgetButtonRow). Each runs [WidgetPressAction]; the rest
      * of the widget still opens the app.
      */
     @Composable
     private fun ButtonRow(deviceId: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            listOf("A", "B", "C").forEachIndexed { index, label ->
+            (0..2).forEach { index ->
                 if (index > 0) Spacer(GlanceModifier.width(14.dp))
                 Box(
                     GlanceModifier.size(26.dp)
@@ -177,10 +178,7 @@ class TamaWidget : GlanceAppWidget() {
                         .clickable(actionRunCallback<WidgetPressAction>(actionParametersOf(
                             WidgetPressAction.device to deviceId, WidgetPressAction.button to index))),
                     contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                        color = ColorProvider(Color(0xE6FFFFFF)), textAlign = TextAlign.Center))
-                }
+                ) {}
             }
         }
     }
@@ -231,7 +229,7 @@ class TamaWidget : GlanceAppWidget() {
 }
 
 /**
- * A, B or C tapped on the widget (Settings → Widget Buttons). With the app
+ * A, B or C tapped on the widget (its settings screen → Buttons). With the app
  * open on that Tama it is just a press. With the app closed, the Tama is
  * started silently, pressed, given about a second, then saved and stopped,
  * which refreshes the widget. Nothing runs between taps.
@@ -240,7 +238,7 @@ class WidgetPressAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[device] ?: return
         val b = parameters[button] ?: return
-        if (!Settings.widgetButtons || b !in 0..2) return
+        if (b !in 0..2) return
         withContext(Dispatchers.Main) {
             val gallery = com.fluorescente.tomomix.core.Gallery
             if (gallery.owned.value.isEmpty()) gallery.load()

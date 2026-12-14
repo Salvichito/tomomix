@@ -137,16 +137,6 @@ enum WidgetSharedState {
         set { sharedDefaults?.set(newValue, forKey: lcdEffectEnabledKey) }
     }
 
-    /// Settings' "Widget Buttons" switch: A/B/C buttons laid over the
-    /// home-screen widget's picture. In the App Group suite so the widget
-    /// reads the same value the app writes. Off by default.
-    static let widgetButtonsKey = "widgetButtons"
-
-    static var widgetButtonsEnabled: Bool {
-        get { sharedDefaults?.bool(forKey: widgetButtonsKey) ?? false }
-        set { sharedDefaults?.set(newValue, forKey: widgetButtonsKey) }
-    }
-
     private static let isPremiumKey = "isPremium"
 
     /// Mirrors PurchaseManager.isPremium into the App Group suite — the

@@ -778,6 +778,5 @@
     <string name="this_device_only_hint">Diese Einstellungen gelten nur für dieses Gerät.</string>
     <string name="catch_up_hint_all">Nachholen legt fest, wie viel Zeit die Farbgeräte beim nächsten Öffnen oder Aktualisieren im Hintergrund durchleben.</string>
     <string name="more_info">Weitere Infos</string>
-    <string name="widget_buttons">Widget-Tasten</string>
-    <string name="widget_buttons_hint">Widget-Tasten legt A, B und C auf deine Startbildschirm-Widgets. Jeder Tipp spielt etwa eine Sekunde und zeigt den neuen Bildschirm; dazwischen läuft nichts, daher kostet es kaum Akku.</string>
+    <string name="widget_buttons">Tasten</string>
 </resources>

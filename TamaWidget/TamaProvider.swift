@@ -30,7 +30,7 @@ struct TamaEntry: TimelineEntry {
     /// This Tama's own id (not its model: two iD Ls are two ids), so a
     /// tap on the widget opens the app on this Tama's page.
     var deviceID: String? = nil
-    /// Settings' "Widget Buttons": A/B/C laid over the picture.
+    /// Edit Widget → Buttons: three buttons laid over the picture.
     var showButtons: Bool = false
 }
 
@@ -91,7 +91,7 @@ struct TamaProvider: AppIntentTimelineProvider {
             tintedLook: configuration.tintedLook ?? .tinted,
             screenEffect: WidgetSharedState.lcdEffectEnabled && [.ctama, .t18].contains(device.family),
             deviceID: device.id,
-            showButtons: WidgetSharedState.widgetButtonsEnabled && isPremium && image != nil
+            showButtons: (configuration.showButtons ?? false) && isPremium && image != nil
         )
     }
 }

@@ -72,14 +72,20 @@ class TamaWidgetConfigurationActivity : ComponentActivity() {
             } catch (_: IOException) {
                 null
             }
+            val savedButtons = try {
+                getAppWidgetState(this@TamaWidgetConfigurationActivity, PreferencesGlanceStateDefinition, glanceId)[widgetButtons] ?: false
+            } catch (_: IOException) {
+                false
+            }
             val pets = widgetPets()
             val initialPet = pets.firstOrNull { it.id == savedPet } ?: pets.firstOrNull()
             setContent {
                 TomomixTheme {
-                    PetPicker(pets, initialPet?.id, onCancel = ::finish) { petId ->
+                    PetPicker(pets, initialPet?.id, savedButtons, onCancel = ::finish) { petId, buttons ->
                         val context = applicationContext
                         updateAppWidgetState(context, glanceId) { prefs ->
                             if (petId != null) prefs[widgetPetId] = petId else prefs.remove(widgetPetId)
+                            prefs[widgetButtons] = buttons
                         }
                         TamaWidget().update(context, glanceId)
                         setResult(RESULT_OK, result)
@@ -95,10 +101,12 @@ class TamaWidgetConfigurationActivity : ComponentActivity() {
 private fun PetPicker(
     pets: List<TamaDevice>,
     initialPetId: String?,
+    initialButtons: Boolean,
     onCancel: () -> Unit,
-    onSave: suspend (String?) -> Unit,
+    onSave: suspend (String?, Boolean) -> Unit,
 ) {
     var selectedId by rememberSaveable { mutableStateOf(initialPetId) }
+    var buttons by rememberSaveable { mutableStateOf(initialButtons) }
     var saving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -124,6 +132,12 @@ private fun PetPicker(
                     )
                 }
             }
+            // Buttons over the screen: a tap presses it on the device.
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.widget_buttons)) },
+                trailingContent = { androidx.compose.material3.Switch(checked = buttons, onCheckedChange = null) },
+                modifier = Modifier.selectable(selected = buttons, enabled = !saving, role = Role.Switch, onClick = { buttons = !buttons }),
+            )
             if (saveFailed) {
                 Text(stringResource(R.string.widget_save_error), color = MaterialTheme.colorScheme.error)
             }
@@ -139,7 +153,7 @@ private fun PetPicker(
                         saveFailed = false
                         scope.launch {
                             try {
-                                onSave(selectedId)
+                                onSave(selectedId, buttons)
                             } catch (_: IOException) {
                                 saveFailed = true
                             } finally {
