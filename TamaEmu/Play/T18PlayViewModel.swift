@@ -424,6 +424,11 @@ final class T18PlayViewModel: SaveBackupHost {
                 newEngine.onMarriage = { [weak self] state, progress, error in
                     self?.marriageChanged(state: state, progress: progress, error: error)
                 }
+                #if DEBUG
+                newEngine.onWebBLE = { event in
+                    MainActor.assumeIsolated { MixingMeetsBrowser.shared.handle(event) }
+                }
+                #endif
                 guard newEngine.start(
                     romData: romData, flashData: flashToLoad, stateData: stateToLoad,
                     // A cold boot starts at Global Clock's time too.
@@ -812,5 +817,26 @@ extension T18PlayViewModel {
         }
         current.progress = Int(progress)
         marriage = current
+    }
+}
+
+// MARK: - Mixing Meets (MixingMeetsBrowser)
+
+extension T18PlayViewModel {
+    /// False if this Tama isn't running.
+    func webBLEWaitForReady(id: Int) -> Bool {
+        guard let engine, !isPaused else { return false }
+        engine.webBLEWaitForReady(id: id)
+        return true
+    }
+
+    func webBLEWrite(id: Int, bytes: [UInt8]) -> Bool {
+        guard let engine else { return false }
+        engine.webBLEWrite(id: id, bytes: bytes)
+        return true
+    }
+
+    func webBLEDisconnect() {
+        engine?.webBLEDisconnect()
     }
 }

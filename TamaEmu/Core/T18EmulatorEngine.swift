@@ -127,6 +127,108 @@ final class T18EmulatorEngine {
         DispatchQueue.main.async { callback?(now.0, now.1, error) }
     }
 
+    // MARK: - Mixing Meets (the fan site, in the app's browser)
+
+    /// What came of the site's Bluetooth requests (MixingMeetsBrowser).
+    /// Delivered on the main thread.
+    enum WebBLEEvent {
+        case ready(id: Int)
+        case written(id: Int)
+        case failed(id: Int, message: String)
+        case notify([UInt8])
+        case lost
+    }
+    var onWebBLE: ((WebBLEEvent) -> Void)?
+
+    /// Requests from the main thread, picked up once per frame.
+    private let webLock = NSLock()
+    private var webConnectRequest: Bool?
+    private var webReadyRequests: [Int] = []
+    private var webWriteRequests: [(id: Int, bytes: [UInt8])] = []
+    /// Stepping thread only (and after stop()).
+    private var webOn = false
+    private var webWaitingReady: [Int] = []
+    private var webWrites: [(id: Int, bytes: [UInt8])] = []
+
+    /// The site looks for the toy: the phone side comes up (as MyMeets'
+    /// Connect does) and `id` is answered once the toy's module is up
+    /// (CONNECTION > APP > VISIT, or GO BACK? YES).
+    func webBLEWaitForReady(id: Int) {
+        webLock.lock(); webConnectRequest = true; webReadyRequests.append(id); webLock.unlock()
+    }
+
+    /// One GATT write from the site (1-60 bytes), answered once the module took it.
+    func webBLEWrite(id: Int, bytes: [UInt8]) {
+        webLock.lock(); webWriteRequests.append((id, bytes)); webLock.unlock()
+    }
+
+    func webBLEDisconnect() {
+        webLock.lock()
+        webConnectRequest = false
+        webReadyRequests.removeAll()
+        webWriteRequests.removeAll()
+        webLock.unlock()
+    }
+
+    /// After the frame's stepping: hands the site's writes to the module (a
+    /// write it can't take yet waits for the next frame, in order) and the
+    /// module's notifications to the site.
+    private func serviceWebBLE() {
+        webLock.lock()
+        let connect = webConnectRequest; webConnectRequest = nil
+        let readies = webReadyRequests; webReadyRequests.removeAll()
+        let writes = webWriteRequests; webWriteRequests.removeAll()
+        webLock.unlock()
+        guard connect != nil || webOn || !readies.isEmpty || !writes.isEmpty else { return }
+
+        var events: [WebBLEEvent] = []
+        func failAll(_ message: String) {
+            events += webWaitingReady.map { .failed(id: $0, message: message) }
+            events += webWrites.map { .failed(id: $0.id, message: message) }
+            webWaitingReady.removeAll(); webWrites.removeAll()
+        }
+        if connect == false, webOn {
+            webOn = false
+            ios_t18_ble_connect(false)
+            failAll("Disconnected.")
+        } else if connect == true, !webOn {
+            if ios_t18_mm_active() {
+                events += readies.map { .failed(id: $0, message: "A MyMeets marriage is in progress on this Tama.") }
+            } else {
+                webOn = true
+                ios_t18_ble_connect(true)
+            }
+        }
+        if webOn {
+            webWaitingReady += readies
+            webWrites += writes
+        } else {
+            if connect != true || !ios_t18_mm_active() {
+                events += readies.map { .failed(id: $0, message: "Not connected to the Tama.") }
+            }
+            events += writes.map { .failed(id: $0.id, message: "Not connected to the Tama.") }
+        }
+        if webOn {
+            if !webWaitingReady.isEmpty, ios_t18_ble_ready() {
+                events += webWaitingReady.map { .ready(id: $0) }
+                webWaitingReady.removeAll()
+            }
+            while let first = webWrites.first {
+                let taken = first.bytes.withUnsafeBufferPointer { ios_t18_ble_write($0.baseAddress, UInt32($0.count)) }
+                guard taken else { break }
+                webWrites.removeFirst()
+                events.append(.written(id: first.id))
+            }
+            var buffer = [UInt8](repeating: 0, count: 64)
+            while case let n = Int(ios_t18_ble_take(&buffer, 64)), n > 0 {
+                events.append(.notify(Array(buffer[0..<n])))
+            }
+        }
+        guard !events.isEmpty else { return }
+        let callback = onWebBLE
+        DispatchQueue.main.async { for event in events { callback?(event) } }
+    }
+
     // MARK: - Connecting to another Meets/On
 
     /// Set from the main thread (T18PlayViewModel), read once per frame by
@@ -348,6 +450,11 @@ final class T18EmulatorEngine {
         thread = nil
         stoppedSemaphore.wait()
         audioOutput.stop()
+        if webOn {
+            webOn = false
+            let callback = onWebBLE
+            DispatchQueue.main.async { callback?(.lost) }
+        }
         // Not shut down here: saving still needs the core. Call release().
     }
 
@@ -429,6 +536,7 @@ final class T18EmulatorEngine {
                 fastForwardExtraFrames += 1
             }
             collectLinkOutput()
+            serviceWebBLE()
             reportMarriage()
             audioOutput.tick(buttonsDown: mask != 0)
             // Fast-forward keeps its sound: two frames of game per frame

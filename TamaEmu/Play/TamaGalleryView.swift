@@ -28,6 +28,7 @@ struct TamaGalleryView: View {
     @State private var onlineLink = OnlineLinkSession()
     @State private var showingNearbyLink = false
     @State private var showingMarriage = false
+    @State private var showingMixingMeets = false
     @State private var showingNewStarConfirm = false
     /// The "Devices" grid (5+ devices), and whether closing it should
     /// open Rearrange next (one sheet at a time).
@@ -508,6 +509,13 @@ struct TamaGalleryView: View {
             } label: {
                 Label("Marriage…", systemImage: "heart")
             }
+            #if DEBUG
+            Button {
+                showingMixingMeets = true
+            } label: {
+                Label("Mixing Meets (test)", systemImage: "globe")
+            }
+            #endif
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
@@ -795,6 +803,15 @@ struct TamaGalleryView: View {
                         MarriageView(viewModel: gallery.t18ViewModel(for: device))
                     }
                 }
+                #if DEBUG
+                .sheet(isPresented: $showingMixingMeets) {
+                    if let device = selectedDevice, device.family == .t18 {
+                        MixingMeetsView(viewModel: gallery.t18ViewModel(for: device))
+                            .presentationDetents([.medium, .large])
+                            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                    }
+                }
+                #endif
                 .sheet(isPresented: $showingNearbyLink) {
                     if let device = selectedDevice {
                         NearbyLinkView(session: nearbyLink, online: onlineLink, device: device) { linkedDevice, port, peerName in
