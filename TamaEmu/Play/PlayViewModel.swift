@@ -60,6 +60,8 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     private var linkPort: LinkPort?
 
     private var engine: EmulatorEngine?
+    /// Running right now (GalleryViewModel.pressFromWidget).
+    var engineIsLive: Bool { engine != nil }
     private var displayTimer: Timer?
     /// Bumped by stopEngine() and every startEngine() call — a load that
     /// finishes after being superseded (stopped, paused, restarted again)

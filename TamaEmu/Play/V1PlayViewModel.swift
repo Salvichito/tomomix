@@ -52,6 +52,8 @@ final class V1PlayViewModel: SaveBackupHost {
     /// When the widget's picture was last refreshed (see publishWidgetFrame).
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: V1EmulatorEngine?
+    /// Running right now (GalleryViewModel.pressFromWidget).
+    var engineIsLive: Bool { engine != nil }
     /// Bumped by stopEngine() and every startEngine() call -- a catch-up
     /// pass that finishes after being superseded (page swiped away,
     /// stopped, started again) checks this before applying its result,

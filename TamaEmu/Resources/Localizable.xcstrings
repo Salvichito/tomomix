@@ -2853,46 +2853,6 @@
         }
       }
     },
-    "More Info" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weitere Infos"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Más información"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plus d'infos"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Altre info"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "詳しい情報"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mais informações"
-          }
-        }
-      }
-    },
     "−%lld h" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8880,6 +8840,7 @@
       }
     },
     "Care" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10063,6 +10024,7 @@
       }
     },
     "Clock" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12557,6 +12519,7 @@
       }
     },
     "Display" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17245,6 +17208,7 @@
       }
     },
     "Live Translation (beta)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18341,6 +18305,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mistura"
+          }
+        }
+      }
+    },
+    "More Info" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere Infos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más información"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus d'infos"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altre info"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳しい情報"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais informações"
           }
         }
       }
@@ -21852,6 +21857,7 @@
       }
     },
     "Reminders" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24633,6 +24639,7 @@
       }
     },
     "Sound & Haptics" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24878,6 +24885,7 @@
       }
     },
     "Speed applies to %@ only." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26226,6 +26234,7 @@
       }
     },
     "Theme is the backdrop behind %@. Each device keeps its own." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30324,6 +30333,87 @@
         }
       }
     },
+    "Widget Buttons" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget-Tasten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botones en el widget"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boutons du widget"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsanti del widget"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウィジェットのボタン"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botões no widget"
+          }
+        }
+      }
+    },
+    "Widget Buttons puts A, B and C on your Home Screen widgets. Each tap plays about a second and shows the new screen; nothing runs in between, so it barely uses battery." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget-Tasten legt A, B und C auf deine Home-Bildschirm-Widgets. Jeder Tipp spielt etwa eine Sekunde und zeigt den neuen Bildschirm; dazwischen läuft nichts, daher kostet es kaum Akku."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botones en el widget añade A, B y C a tus widgets de la pantalla de inicio. Cada toque juega un segundo y muestra la nueva pantalla; entre toques no se ejecuta nada, así que apenas gasta batería."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boutons du widget ajoute A, B et C à vos widgets de l'écran d'accueil. Chaque toucher joue environ une seconde et affiche le nouvel écran ; rien ne tourne entre deux, donc la batterie est à peine sollicitée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsanti del widget aggiunge A, B e C ai widget della schermata Home. Ogni tocco gioca circa un secondo e mostra la nuova schermata; nel frattempo non gira nulla, quindi consuma pochissima batteria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウィジェットのボタンをオンにすると、ホーム画面のウィジェットにA・B・Cが表示されます。タップするたびに約1秒動いて新しい画面を表示します。その間は何も動かないので、バッテリーはほとんど使いません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botões no widget coloca A, B e C nos seus widgets da tela de início. Cada toque joga cerca de um segundo e mostra a nova tela; nada roda entre os toques, então quase não gasta bateria."
+          }
+        }
+      }
+    },
     "Widgets" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -31464,86 +31554,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Z"
-          }
-        }
-      }
-    },
-    "Widget Buttons" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Widget-Tasten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botones en el widget"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Boutons du widget"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pulsanti del widget"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ウィジェットのボタン"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botões no widget"
-          }
-        }
-      }
-    },
-    "Widget Buttons puts A, B and C on your Home Screen widgets. Each tap plays about a second and shows the new screen; nothing runs in between, so it barely uses battery." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Widget-Tasten legt A, B und C auf deine Home-Bildschirm-Widgets. Jeder Tipp spielt etwa eine Sekunde und zeigt den neuen Bildschirm; dazwischen läuft nichts, daher kostet es kaum Akku."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botones en el widget añade A, B y C a tus widgets de la pantalla de inicio. Cada toque juega un segundo y muestra la nueva pantalla; entre toques no se ejecuta nada, así que apenas gasta batería."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Boutons du widget ajoute A, B et C à vos widgets de l'écran d'accueil. Chaque toucher joue environ une seconde et affiche le nouvel écran ; rien ne tourne entre deux, donc la batterie est à peine sollicitée."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pulsanti del widget aggiunge A, B e C ai widget della schermata Home. Ogni tocco gioca circa un secondo e mostra la nuova schermata; nel frattempo non gira nulla, quindi consuma pochissima batteria."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ウィジェットのボタンをオンにすると、ホーム画面のウィジェットにA・B・Cが表示されます。タップするたびに約1秒動いて新しい画面を表示します。その間は何も動かないので、バッテリーはほとんど使いません。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botões no widget coloca A, B e C nos seus widgets da tela de início. Cada toque joga cerca de um segundo e mostra a nova tela; nada roda entre os toques, então quase não gasta bateria."
           }
         }
       }

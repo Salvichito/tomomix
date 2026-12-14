@@ -453,6 +453,7 @@ final class TomomixViewModel {
 
     /// True while this page is on screen and its clock runs.
     private(set) var isRunning = false
+    var engineIsLive: Bool { isRunning }
 
     func start() {
         guard loop == nil else { return }

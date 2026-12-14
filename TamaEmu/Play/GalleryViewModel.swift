@@ -11,6 +11,7 @@ import UIKit
 private protocol EngineLifecycle: AnyObject {
     func resumeIfNeeded()
     func stopEngine()
+    var engineIsLive: Bool { get }
 }
 
 extension PlayViewModel: EngineLifecycle {}
@@ -214,11 +215,13 @@ final class GalleryViewModel {
               let button = InputController.Button(rawValue: raw),
               [.a, .b, .c].contains(button) else { return }
         let page = self.page(for: device)
-        let appActive = UIApplication.shared.applicationState == .active
-        let live = (appActive || WatchRemote.shared.isServingWatch) && selectedPage == id
+        // Whether it's running, from the page itself: iOS can report the
+        // app "active" during a background launch (seen with the watch),
+        // so the app state can't tell us.
+        let live = page.engineIsLive
         // Another Tama is running for the open app or the watch: leave it
         // alone rather than run two at once (first-gen cores share state).
-        if !live && (appActive || WatchRemote.shared.isServingWatch) { return }
+        if !live && ownedDevices.contains(where: { $0.id != id && cachedEngine(for: $0.id)?.engineIsLive == true }) { return }
 
         let task = UIApplication.shared.beginBackgroundTask(withName: "Widget button")
         defer { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
@@ -229,7 +232,12 @@ final class GalleryViewModel {
             // Catching up on time away comes first; give it a few seconds.
             for _ in 0..<80 {
                 try? await Task.sleep(for: .milliseconds(100))
-                if !page.watchIsLoading { break }
+                if page.engineIsLive && !page.watchIsLoading { break }
+            }
+            guard page.engineIsLive else {
+                page.stopEngine()
+                WatchRemote.silenced = false
+                return
             }
         }
         page.watchPress(button)

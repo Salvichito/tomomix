@@ -20,6 +20,8 @@ final class J2MEPlayViewModel: SaveBackupHost {
     let linkPeerName: String? = nil
 
     private var engine: J2MEEngine?
+    /// Running right now (GalleryViewModel.pressFromWidget).
+    var engineIsLive: Bool { engine != nil }
     private var holdsGate = false
     private var startGeneration = 0
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast

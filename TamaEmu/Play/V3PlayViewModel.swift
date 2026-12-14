@@ -26,6 +26,8 @@ final class V3PlayViewModel: SaveBackupHost {
 
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: V3EmulatorEngine?
+    /// Running right now (GalleryViewModel.pressFromWidget).
+    var engineIsLive: Bool { engine != nil }
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?

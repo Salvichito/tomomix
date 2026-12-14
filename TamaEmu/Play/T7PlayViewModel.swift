@@ -32,6 +32,8 @@ final class T7PlayViewModel: SaveBackupHost {
     /// When the widget's picture was last refreshed (see publishWidgetFrame).
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: T7EmulatorEngine?
+    /// Running right now (GalleryViewModel.pressFromWidget).
+    var engineIsLive: Bool { engine != nil }
     /// Who this Tama is connected to (NearbyLinkSession), for the badge on
     /// its page -- nil when not connected.
     private(set) var linkPeerName: String?

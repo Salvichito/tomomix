@@ -33,6 +33,8 @@ final class T18PlayViewModel: SaveBackupHost {
 
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast
     private var engine: T18EmulatorEngine?
+    /// Running right now (GalleryViewModel.pressFromWidget).
+    var engineIsLive: Bool { engine != nil }
     /// A MyMeets-style marriage in progress (MarriageView, banner on the page).
     private(set) var marriage: MarriageStatus?
     @ObservationIgnored fileprivate var lastMarriageSpec: ios_t18_mm_spec?
