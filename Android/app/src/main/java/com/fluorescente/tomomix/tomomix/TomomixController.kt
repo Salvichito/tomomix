@@ -436,6 +436,16 @@ class TomomixController : PageController {
 
     // ---- lifecycle ----
 
+    /**
+     * Woken unseen for a widget button: time spent stopped between taps
+     * isn't "left alone", so an open menu or highlighted icon stays for the
+     * next tap instead of closing (iOS: TomomixViewModel.start).
+     */
+    fun appearForWidget() {
+        lastInput = now
+        appear()
+    }
+
     override fun appear() {
         if (loop != null) return
         isRunning = true

@@ -269,9 +269,9 @@ class WidgetPressAction : ActionCallback {
                 when (c) {
                     is com.fluorescente.tomomix.core.TamaController -> c.widgetPress(b)
                     is com.fluorescente.tomomix.tomomix.TomomixController -> {
-                        c.appear()
+                        c.appearForWidget()
                         c.press(b); kotlinx.coroutines.delay(150); c.release(b)
-                        kotlinx.coroutines.delay(900)
+                        kotlinx.coroutines.delay(300)
                         c.disappear()
                     }
                 }

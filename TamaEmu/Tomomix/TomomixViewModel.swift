@@ -462,6 +462,10 @@ final class TomomixViewModel {
         TomomixNotifications.cancel()
         NotificationScheduler.requestAuthorizationIfNeeded()
         beeper.start()
+        // Woken unseen for a widget button (or the watch): time spent
+        // stopped between taps isn't "left alone", so an open menu or
+        // highlighted icon stays for the next tap instead of closing.
+        if WatchRemote.silenced { lastInput = Date() }
         tick()
         loop = Task { [weak self] in
             while !Task.isCancelled {

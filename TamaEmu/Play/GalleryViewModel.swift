@@ -245,8 +245,9 @@ final class GalleryViewModel {
         page.watchPress(button)
         try? await Task.sleep(for: .milliseconds(150))
         page.watchRelease(button)
-        // Long enough for the screen to answer the press.
-        try? await Task.sleep(for: .milliseconds(900))
+        // Long enough for the screen to answer the press. Tomomix answers
+        // at once; the emulated toys animate a little first.
+        try? await Task.sleep(for: .milliseconds(device.family == .tomomix ? 300 : 900))
         if !live {
             page.stopEngine()
             WatchRemote.silenced = false
