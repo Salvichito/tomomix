@@ -1896,8 +1896,17 @@ extension TomomixViewModel: ScreenRecordable {
         format.scale = side / view.bounds.width
         format.opaque = true
         // Just the screen's own view: a full square, no rounded corners.
-        let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { _ in
-            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        // In the background (a widget button press) the screen isn't on
+        // display, so drawHierarchy hands back a black picture. Drawing the
+        // layers directly works without the display.
+        let onDisplay = view.window?.windowScene?.activationState == .foregroundActive
+        if !onDisplay { view.layoutIfNeeded() }
+        let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { ctx in
+            if onDisplay {
+                view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+            } else {
+                view.layer.render(in: ctx.cgContext)
+            }
         }
         return image.cgImage
     }
