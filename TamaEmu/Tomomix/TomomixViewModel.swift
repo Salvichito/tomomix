@@ -230,7 +230,7 @@ final class TomomixViewModel {
     /// When the player last pressed or tapped something; menus and the
     /// highlighted icon close by themselves after `idleClose` without input.
     private var lastInput = Date()
-    static let idleClose: TimeInterval = 30
+    static let idleClose: TimeInterval = 10
 
     /// Still tilting up to the sky: no star to catch yet.
     private var isPanning: Bool {
