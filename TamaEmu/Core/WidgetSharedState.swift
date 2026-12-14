@@ -1,3 +1,4 @@
+import AppIntents
 import CoreGraphics
 import Foundation
 import TamaCore
@@ -136,6 +137,16 @@ enum WidgetSharedState {
         set { sharedDefaults?.set(newValue, forKey: lcdEffectEnabledKey) }
     }
 
+    /// Settings' "Widget Buttons" switch: A/B/C buttons laid over the
+    /// home-screen widget's picture. In the App Group suite so the widget
+    /// reads the same value the app writes. Off by default.
+    static let widgetButtonsKey = "widgetButtons"
+
+    static var widgetButtonsEnabled: Bool {
+        get { sharedDefaults?.bool(forKey: widgetButtonsKey) ?? false }
+        set { sharedDefaults?.set(newValue, forKey: widgetButtonsKey) }
+    }
+
     private static let isPremiumKey = "isPremium"
 
     /// Mirrors PurchaseManager.isPremium into the App Group suite — the
@@ -184,5 +195,41 @@ enum WidgetSharedState {
         guard let framePath = latestFramePath(for: device),
               let image = UIImage(contentsOfFile: framePath.path) else { return nil }
         return image.cgImage
+    }
+}
+
+/// A, B or C pressed on the home-screen widget. LiveActivityIntent makes
+/// iOS run perform() in the app's own process (woken in the background if
+/// needed), not in the widget's: only the app can run a Tama. The app
+/// wakes that one Tama unseen, presses, lets it play about a second, saves
+/// and stops it; when perform() returns, iOS redraws the widget with the
+/// new picture. Nothing keeps running afterwards, so it costs no battery
+/// between presses.
+///
+/// Compiled into both targets (this file is shared); `handler` is set
+/// only by the app, so in the widget process it stays nil.
+struct PressWidgetButtonIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Press Button"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Device") var deviceID: String
+    /// InputController.Button raw value: 0 = A, 1 = B, 2 = C.
+    @Parameter(title: "Button") var button: Int
+
+    init() {}
+    init(deviceID: String, button: Int) {
+        self.deviceID = deviceID
+        self.button = button
+    }
+
+    /// Set at app launch (TamaEmuApp). Runs the press and returns once the
+    /// new frame is published.
+    nonisolated(unsafe) static var handler: (@MainActor (String, Int) async -> Void)?
+
+    func perform() async throws -> some IntentResult {
+        if let handler = Self.handler {
+            await handler(deviceID, button)
+        }
+        return .result()
     }
 }

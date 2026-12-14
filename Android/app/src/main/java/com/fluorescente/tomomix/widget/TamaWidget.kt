@@ -22,7 +22,15 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.width
+import androidx.glance.text.TextAlign
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
@@ -85,13 +93,14 @@ class TamaWidget : GlanceAppWidget() {
                 // Read again on every refresh, so the timer moves on.
                 val now = androidx.compose.runtime.remember(revision) { System.currentTimeMillis() }
                 val closedAt = androidx.compose.runtime.remember(revision) { Settings.appClosedAt }
-                GlanceTheme { Content(context, device?.id, device?.title, frame, unlocked, closedAt?.let { now - it }) }
+                val buttons = androidx.compose.runtime.remember(revision) { Settings.widgetButtons }
+                GlanceTheme { Content(context, device?.id, device?.title, frame, unlocked, closedAt?.let { now - it }, buttons) }
             }
         }
     }
 
     @Composable
-    private fun Content(context: Context, deviceId: String?, title: String?, frame: Bitmap?, unlocked: Boolean, closedFor: Long?) {
+    private fun Content(context: Context, deviceId: String?, title: String?, frame: Bitmap?, unlocked: Boolean, closedFor: Long?, buttons: Boolean) {
         // Opens the app on this widget's own Tama (its per-Tama id, so a
         // second iD L opens that one). The data URI makes each pet's tap
         // a distinct PendingIntent, so two widgets never share one target.
@@ -119,6 +128,11 @@ class TamaWidget : GlanceAppWidget() {
                         ImageProvider(frame), title, GlanceModifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
+                    if (buttons && deviceId != null) {
+                        Box(GlanceModifier.fillMaxSize().padding(bottom = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                            ButtonRow(deviceId)
+                        }
+                    }
                     // How long since the app was last open (iOS: the neglect timer), top right.
                     if (closedFor != null) {
                         Box(GlanceModifier.padding(top = 6.dp, end = 6.dp)) {
@@ -141,6 +155,31 @@ class TamaWidget : GlanceAppWidget() {
                         context.getString(R.string.widget_open_app),
                         style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurface),
                     )
+                }
+            }
+        }
+    }
+
+    /**
+     * A, B and C over the bottom of the picture: small smoky see-through
+     * pebbles (iOS WidgetButtonRow). Each runs [WidgetPressAction]; the rest
+     * of the widget still opens the app.
+     */
+    @Composable
+    private fun ButtonRow(deviceId: String) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            listOf("A", "B", "C").forEachIndexed { index, label ->
+                if (index > 0) Spacer(GlanceModifier.width(14.dp))
+                Box(
+                    GlanceModifier.size(26.dp)
+                        .cornerRadius(13.dp)
+                        .background(Color(0x52000000))
+                        .clickable(actionRunCallback<WidgetPressAction>(actionParametersOf(
+                            WidgetPressAction.device to deviceId, WidgetPressAction.button to index))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        color = ColorProvider(Color(0xE6FFFFFF)), textAlign = TextAlign.Center))
                 }
             }
         }
@@ -188,6 +227,63 @@ class TamaWidget : GlanceAppWidget() {
                 TamaWidget().updateAll(TomomixApp.instance)
             }
         }
+    }
+}
+
+/**
+ * A, B or C tapped on the widget (Settings → Widget Buttons). With the app
+ * open on that Tama it is just a press. With the app closed, the Tama is
+ * started silently, pressed, given about a second, then saved and stopped,
+ * which refreshes the widget. Nothing runs between taps.
+ */
+class WidgetPressAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[device] ?: return
+        val b = parameters[button] ?: return
+        if (!Settings.widgetButtons || b !in 0..2) return
+        withContext(Dispatchers.Main) {
+            val gallery = com.fluorescente.tomomix.core.Gallery
+            if (gallery.owned.value.isEmpty()) gallery.load()
+            val pet = gallery.device(id) ?: return@withContext
+            val c = gallery.controller(pet)
+            val running = when (c) {
+                is com.fluorescente.tomomix.core.TamaController -> c.isRunning()
+                is com.fluorescente.tomomix.tomomix.TomomixController -> c.isRunning
+                else -> false
+            }
+            if (running) {
+                // On screen right now: just press it.
+                when (c) {
+                    is com.fluorescente.tomomix.core.TamaController -> { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
+                    is com.fluorescente.tomomix.tomomix.TomomixController -> { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
+                }
+                return@withContext
+            }
+            // Another Tama is running in the open app: leave it alone.
+            if (gallery.owned.value.any { other -> other.id != id && gallery.controller(other).let {
+                    (it as? com.fluorescente.tomomix.core.TamaController)?.isRunning() == true ||
+                    (it as? com.fluorescente.tomomix.tomomix.TomomixController)?.isRunning == true } }) return@withContext
+            // Silent: the phone may be in a pocket.
+            com.fluorescente.tomomix.core.NativeEngine.nSetVolume(0f)
+            try {
+                when (c) {
+                    is com.fluorescente.tomomix.core.TamaController -> c.widgetPress(b)
+                    is com.fluorescente.tomomix.tomomix.TomomixController -> {
+                        c.appear()
+                        c.press(b); kotlinx.coroutines.delay(150); c.release(b)
+                        kotlinx.coroutines.delay(900)
+                        c.disappear()
+                    }
+                }
+            } finally {
+                com.fluorescente.tomomix.core.SoundPolicy.apply()
+            }
+        }
+    }
+
+    companion object {
+        val device = ActionParameters.Key<String>("device")
+        val button = ActionParameters.Key<Int>("button")
     }
 }
 

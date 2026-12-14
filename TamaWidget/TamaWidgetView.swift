@@ -44,6 +44,8 @@ struct TamaWidgetView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                         .lcdScreenEffect(enabled: entry.screenEffect && !isAccented)
+                        // Dims while a button press is on its way.
+                        .invalidatableContent()
                 } else {
                     VStack(spacing: 4) {
                         // The Tomomix app icon, a copy of the main app's
@@ -80,6 +82,11 @@ struct TamaWidgetView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if entry.showButtons, let id = entry.deviceID {
+                WidgetButtonRow(deviceID: id)
+            }
+        }
         // Tapping opens the app on this widget's own Tama, not whichever
         // page the app was last on. Unconfigured widgets just open the app.
         .widgetURL(entry.deviceID.flatMap(WidgetSharedState.openURL(for:)))
@@ -88,5 +95,42 @@ struct TamaWidgetView: View {
         .containerBackground(for: .widget) {
             Color(.systemBackground)
         }
+    }
+}
+
+/// A, B and C over the bottom of the picture: small smoky glass pebbles,
+/// see-through enough that the screen still shows behind them. Each runs
+/// PressWidgetButtonIntent; the rest of the widget still opens the app.
+private struct WidgetButtonRow: View {
+    let deviceID: String
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(Array(["A", "B", "C"].enumerated()), id: \.offset) { index, label in
+                Button(intent: PressWidgetButtonIntent(deviceID: deviceID, button: index)) {
+                    Text(label)
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .frame(width: 26, height: 26)
+                        .background {
+                            Circle()
+                                .fill(.black.opacity(renderingMode == .accented ? 0.15 : 0.32))
+                                .overlay(
+                                    Circle().strokeBorder(
+                                        LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.12)],
+                                                       startPoint: .top, endPoint: .bottom),
+                                        lineWidth: 1
+                                    )
+                                )
+                                .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                        }
+                        .widgetAccentable()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(label))
+            }
+        }
+        .padding(.bottom, 8)
     }
 }

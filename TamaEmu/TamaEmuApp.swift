@@ -11,6 +11,10 @@ struct TamaEmuApp: App {
         NotificationScheduler.configure()
         BackgroundRefresh.observeAppState()
         WatchRemote.shared.start()
+        // A/B/C on the home-screen widget (see PressWidgetButtonIntent).
+        PressWidgetButtonIntent.handler = { id, button in
+            await GalleryViewModel.shared.pressFromWidget(id, button: button)
+        }
         GamepadInput.shared.start()
         // The gallery's page dots run with backgroundDisplayMode(.never), so there's
         // no system scrim behind them — the default translucent-gray dot tint reads

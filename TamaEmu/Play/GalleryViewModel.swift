@@ -181,22 +181,66 @@ final class GalleryViewModel {
     /// already (a no-op if it's already running, e.g. right after its own
     /// construction already started it).
     func pageDidAppear(_ device: TamaDevice) {
-        let page: EngineLifecycle & WatchMirrorable
-        switch device.family {
-        case .ctama: page = viewModel(for: device)
-        case .v1: page = v1ViewModel(for: device)
-        case .t7: page = t7ViewModel(for: device)
-        case .t18: page = t18ViewModel(for: device)
-        case .v3: page = v3ViewModel(for: device)
-        case .j2me: page = j2meViewModel(for: device)
-        case .tomomix: page = tomomixViewModel()
-        }
+        let page = self.page(for: device)
         page.resumeIfNeeded()
         // The Apple Watch remote mirrors whichever page is on screen.
         WatchRemote.shared.show(page)
         // Game controllers play whichever page is on screen too.
         GamepadInput.shared.gallery = self
         GamepadInput.shared.show(page)
+    }
+
+    private func page(for device: TamaDevice) -> EngineLifecycle & WatchMirrorable {
+        switch device.family {
+        case .ctama: return viewModel(for: device)
+        case .v1: return v1ViewModel(for: device)
+        case .t7: return t7ViewModel(for: device)
+        case .t18: return t18ViewModel(for: device)
+        case .v3: return v3ViewModel(for: device)
+        case .j2me: return j2meViewModel(for: device)
+        case .tomomix: return tomomixViewModel()
+        }
+    }
+
+    /// A, B or C tapped on a home-screen widget (PressWidgetButtonIntent).
+    /// If that Tama is already running on screen, it's just a press.
+    /// Otherwise it is woken silently, pressed, given about a second to
+    /// react, then saved and stopped like leaving the app; stopping also
+    /// publishes the new picture for the widget. Never changes which page
+    /// the app opens on.
+    func pressFromWidget(_ id: TamaDevice.ID, button raw: Int) async {
+        guard WidgetSharedState.widgetButtonsEnabled,
+              let device = device(withID: id),
+              let button = InputController.Button(rawValue: raw),
+              [.a, .b, .c].contains(button) else { return }
+        let page = self.page(for: device)
+        let appActive = UIApplication.shared.applicationState == .active
+        let live = (appActive || WatchRemote.shared.isServingWatch) && selectedPage == id
+        // Another Tama is running for the open app or the watch: leave it
+        // alone rather than run two at once (first-gen cores share state).
+        if !live && (appActive || WatchRemote.shared.isServingWatch) { return }
+
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Widget button")
+        defer { if task != .invalid { UIApplication.shared.endBackgroundTask(task) } }
+
+        if !live {
+            WatchRemote.silenced = true
+            page.resumeIfNeeded()
+            // Catching up on time away comes first; give it a few seconds.
+            for _ in 0..<80 {
+                try? await Task.sleep(for: .milliseconds(100))
+                if !page.watchIsLoading { break }
+            }
+        }
+        page.watchPress(button)
+        try? await Task.sleep(for: .milliseconds(150))
+        page.watchRelease(button)
+        // Long enough for the screen to answer the press.
+        try? await Task.sleep(for: .milliseconds(900))
+        if !live {
+            page.stopEngine()
+            WatchRemote.silenced = false
+        }
     }
 
     /// The watch opened while the phone app is in the background: start

@@ -778,4 +778,6 @@
     <string name="this_device_only_hint">Estos ajustes son solo para este dispositivo.</string>
     <string name="catch_up_hint_all">Ponerse al día controla cuánto tiempo envejecen los dispositivos a color la próxima vez que se abren o se actualizan en segundo plano.</string>
     <string name="more_info">Más información</string>
+    <string name="widget_buttons">Botones en el widget</string>
+    <string name="widget_buttons_hint">Botones en el widget añade A, B y C a tus widgets de la pantalla de inicio. Cada toque juega un segundo y muestra la nueva pantalla; entre toques no se ejecuta nada, así que apenas gasta batería.</string>
 </resources>

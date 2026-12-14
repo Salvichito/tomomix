@@ -778,4 +778,6 @@
     <string name="this_device_only_hint">Queste impostazioni valgono solo per questo dispositivo.</string>
     <string name="catch_up_hint_all">Il recupero regola quanto tempo vivono i dispositivi a colori la prossima volta che vengono aperti o aggiornati in background.</string>
     <string name="more_info">Altre info</string>
+    <string name="widget_buttons">Pulsanti del widget</string>
+    <string name="widget_buttons_hint">Pulsanti del widget aggiunge A, B e C ai widget della schermata Home. Ogni tocco gioca circa un secondo e mostra la nuova schermata; nel frattempo non gira nulla, quindi consuma pochissima batteria.</string>
 </resources>

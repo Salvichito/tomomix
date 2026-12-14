@@ -513,6 +513,32 @@ class TamaController(device: TamaDevice) : PageController {
     fun linkReceive(bytes: ByteArray): ByteArray? = engine?.linkReceive(bytes)
 
     fun isRunning() = engine != null
+
+    /**
+     * A, B or C on the home-screen widget while the app is closed: starts
+     * this Tama unseen (catching up first), presses, lets it play about a
+     * second, then saves and stops it; stopping saves the picture the
+     * widget shows. Nothing keeps running afterwards. Main thread.
+     */
+    suspend fun widgetPress(button: Int) {
+        if (_state.value.paused) return
+        appear()
+        // Catching up on time away comes first; give it a few seconds.
+        for (i in 0 until 80) {
+            if (engine != null || _state.value.error != null) break
+            kotlinx.coroutines.delay(100)
+        }
+        if (engine != null) {
+            press(button)
+            kotlinx.coroutines.delay(150)
+            release(button)
+            kotlinx.coroutines.delay(900)
+        }
+        wantLive = false
+        cancelStart = true
+        _state.update { it.copy(loading = false, fastForward = false) }
+        withContext(worker) { stopAndSave() }
+    }
     internal fun engineForLink(): NativeEngine? = engine
 
     fun audioSampleRate(): Int = engine?.sampleRate() ?: 48000

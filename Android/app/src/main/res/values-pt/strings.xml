@@ -778,4 +778,6 @@
     <string name="this_device_only_hint">Estes ajustes valem só para este dispositivo.</string>
     <string name="catch_up_hint_all">A recuperação define quanto tempo os dispositivos coloridos vivem da próxima vez que forem abertos ou atualizados em segundo plano.</string>
     <string name="more_info">Mais informações</string>
+    <string name="widget_buttons">Botões no widget</string>
+    <string name="widget_buttons_hint">Botões no widget coloca A, B e C nos seus widgets da tela de início. Cada toque joga cerca de um segundo e mostra a nova tela; nada roda entre os toques, então quase não gasta bateria.</string>
 </resources>

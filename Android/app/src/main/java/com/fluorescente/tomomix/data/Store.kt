@@ -107,6 +107,11 @@ object Settings {
         get() = tracked { prefs.getBoolean("lcdEffect", true) }
         set(v) { prefs.edit { putBoolean("lcdEffect", v) }; bump() }
 
+    /** A, B and C over the home-screen widget's picture (iOS: Widget Buttons). Off by default. */
+    var widgetButtons: Boolean
+        get() = tracked { prefs.getBoolean("widgetButtons", false) }
+        set(v) { prefs.edit { putBoolean("widgetButtons", v) }; bump() }
+
     /** Tomomix: big pixels and scan lines, like an old screen. */
     var tomoRetro: Boolean
         get() = tracked { prefs.getBoolean("tomomix.retroScreen", false) }
