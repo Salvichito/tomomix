@@ -1263,6 +1263,9 @@ class TomomixController : PageController {
 
     override fun currentFrameBitmap(): Bitmap? = snapshot?.invoke(512)
 
+    /** The widget's refresh while this page is on screen: save the picture now. */
+    fun publishFrameNow() = publishFrame()
+
     private fun publishFrame() {
         lastWidgetFrame = now
         val bmp = snapshot?.invoke(512) ?: return

@@ -134,6 +134,20 @@ class TamaWidget : GlanceAppWidget() {
                             ButtonRow(deviceId)
                         }
                     }
+                    // Buttons off: a faint refresh, top left, away from the time-away
+                    // badge. Redraws this Tama only and leaves that timer alone.
+                    if (!buttons && deviceId != null) {
+                        Box(GlanceModifier.fillMaxSize().padding(top = 6.dp, start = 6.dp), contentAlignment = Alignment.TopStart) {
+                            Box(
+                                GlanceModifier.size(22.dp).cornerRadius(11.dp).background(Color(0x4D000000))
+                                    .clickable(actionRunCallback<WidgetPressAction>(actionParametersOf(
+                                        WidgetPressAction.device to deviceId, WidgetPressAction.button to WidgetPressAction.REFRESH))),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("↻", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color(0xD9FFFFFF))))
+                            }
+                        }
+                    }
                     // How long since the app was last open (iOS: the neglect timer), top right.
                     if (closedFor != null) {
                         Box(GlanceModifier.padding(top = 6.dp, end = 6.dp)) {
@@ -238,7 +252,7 @@ class WidgetPressAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[device] ?: return
         val b = parameters[button] ?: return
-        if (b !in 0..2) return
+        if (b !in 0..2 && b != REFRESH) return
         withContext(Dispatchers.Main) {
             val gallery = com.fluorescente.tomomix.core.Gallery
             if (gallery.owned.value.isEmpty()) gallery.load()
@@ -252,8 +266,8 @@ class WidgetPressAction : ActionCallback {
             if (running) {
                 // On screen right now: just press it.
                 when (c) {
-                    is com.fluorescente.tomomix.core.TamaController -> { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
-                    is com.fluorescente.tomomix.tomomix.TomomixController -> { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
+                    is com.fluorescente.tomomix.core.TamaController -> if (b == REFRESH) c.publishFrameNow() else { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
+                    is com.fluorescente.tomomix.tomomix.TomomixController -> if (b == REFRESH) c.publishFrameNow() else { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
                 }
                 return@withContext
             }
@@ -268,7 +282,7 @@ class WidgetPressAction : ActionCallback {
                     is com.fluorescente.tomomix.core.TamaController -> c.widgetPress(b)
                     is com.fluorescente.tomomix.tomomix.TomomixController -> {
                         c.appearForWidget()
-                        c.press(b); kotlinx.coroutines.delay(150); c.release(b)
+                        if (b != REFRESH) { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
                         kotlinx.coroutines.delay(300)
                         c.disappear()
                     }
@@ -282,6 +296,8 @@ class WidgetPressAction : ActionCallback {
     companion object {
         val device = ActionParameters.Key<String>("device")
         val button = ActionParameters.Key<Int>("button")
+        /** The refresh button: woken and redrawn, nothing pressed. The time-away timer is left alone. */
+        const val REFRESH = -1
     }
 }
 

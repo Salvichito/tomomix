@@ -514,6 +514,9 @@ class TamaController(device: TamaDevice) : PageController {
 
     fun isRunning() = engine != null
 
+    /** The widget's refresh while this page is on screen: save the picture now. */
+    fun publishFrameNow() { scope.launch(Dispatchers.IO) { publishFrame() } }
+
     /**
      * A, B or C on the home-screen widget while the app is closed: starts
      * this Tama unseen (catching up first), presses, lets it play about a
@@ -529,10 +532,14 @@ class TamaController(device: TamaDevice) : PageController {
             kotlinx.coroutines.delay(100)
         }
         if (engine != null) {
-            press(button)
-            kotlinx.coroutines.delay(150)
-            release(button)
-            kotlinx.coroutines.delay(900)
+            if (button >= 0) {
+                press(button)
+                kotlinx.coroutines.delay(150)
+                release(button)
+                kotlinx.coroutines.delay(900)
+            } else {
+                kotlinx.coroutines.delay(300) // refresh: just a fresh frame
+            }
         }
         wantLive = false
         cancelStart = true

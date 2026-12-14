@@ -87,6 +87,24 @@ struct TamaWidgetView: View {
                 WidgetButtonRow(deviceID: id)
             }
         }
+        .overlay(alignment: .topLeading) {
+            // Buttons off: a faint refresh in the corner away from the
+            // time-away badge. Redraws this Tama only and leaves that
+            // timer alone (it's about the whole app).
+            if !entry.showButtons, entry.isPremium, entry.image != nil, let id = entry.deviceID {
+                Button(intent: PressWidgetButtonIntent(deviceID: id, button: PressWidgetButtonIntent.refresh)) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(.black.opacity(0.3)))
+                        .widgetAccentable()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Refresh"))
+                .padding([.top, .leading], 6)
+            }
+        }
         // Tapping opens the app on this widget's own Tama, not whichever
         // page the app was last on. Unconfigured widgets just open the app.
         .widgetURL(entry.deviceID.flatMap(WidgetSharedState.openURL(for:)))

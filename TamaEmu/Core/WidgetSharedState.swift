@@ -203,8 +203,11 @@ struct PressWidgetButtonIntent: LiveActivityIntent {
     static var isDiscoverable = false
 
     @Parameter(title: "Device") var deviceID: String
-    /// InputController.Button raw value: 0 = A, 1 = B, 2 = C.
+    /// InputController.Button raw value: 0 = A, 1 = B, 2 = C, or
+    /// `refresh` for the refresh button (nothing pressed).
     @Parameter(title: "Button") var button: Int
+
+    static let refresh = -1
 
     init() {}
     init(deviceID: String, button: Int) {

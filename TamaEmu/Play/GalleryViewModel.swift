@@ -210,9 +210,14 @@ final class GalleryViewModel {
     /// publishes the new picture for the widget. Never changes which page
     /// the app opens on.
     func pressFromWidget(_ id: TamaDevice.ID, button raw: Int) async {
+        // -1: the refresh button. The Tama is woken, caught up and redrawn,
+        // with nothing pressed. Like any widget tap it leaves the "left
+        // alone for" timer as it is: that timer is about the whole app,
+        // and refreshing one Tama isn't looking after all of them.
+        let refreshOnly = raw == PressWidgetButtonIntent.refresh
+        let button = InputController.Button(rawValue: raw)
         guard let device = device(withID: id),
-              let button = InputController.Button(rawValue: raw),
-              [.a, .b, .c].contains(button) else { return }
+              refreshOnly || button.map({ [.a, .b, .c].contains($0) }) == true else { return }
         let page = self.page(for: device)
         // Whether it's running, from the page itself: iOS can report the
         // app "active" during a background launch (seen with the watch),
@@ -241,12 +246,17 @@ final class GalleryViewModel {
                 return
             }
         }
-        page.watchPress(button)
-        try? await Task.sleep(for: .milliseconds(150))
-        page.watchRelease(button)
-        // Long enough for the screen to answer the press. Tomomix answers
-        // at once; the emulated toys animate a little first.
-        try? await Task.sleep(for: .milliseconds(device.family == .tomomix ? 300 : 900))
+        if let button, !refreshOnly {
+            page.watchPress(button)
+            try? await Task.sleep(for: .milliseconds(150))
+            page.watchRelease(button)
+            // Long enough for the screen to answer the press. Tomomix
+            // answers at once; the emulated toys animate a little first.
+            try? await Task.sleep(for: .milliseconds(device.family == .tomomix ? 300 : 900))
+        } else {
+            // A moment for the first fresh frame to be drawn.
+            try? await Task.sleep(for: .milliseconds(300))
+        }
         if !live {
             page.stopEngine()
             WatchRemote.silenced = false
