@@ -228,8 +228,29 @@ struct PressWidgetButtonIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         if let handler = Self.handler {
+            WidgetPressLog.add("perform in app: \(deviceID) button \(button)")
             await handler(deviceID, button)
+            WidgetPressLog.add("perform done")
         }
         return .result()
+    }
+}
+
+/// Debug trail for widget button presses: plain lines with times in
+/// Documents/widget-press.log, so they can be copied off a plugged-in phone
+/// (devicectl) without admin rights. Kept short: trimmed past 64 KB.
+enum WidgetPressLog {
+    static func add(_ line: String) {
+        guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let url = dir.appendingPathComponent("widget-press.log")
+        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withTime, .withColonSeparatorInTime, .withFractionalSeconds])
+        let text = "\(stamp) \(line)\n"
+        if let h = try? FileHandle(forWritingTo: url) {
+            defer { try? h.close() }
+            if (try? h.seekToEnd()) ?? 0 > 65_536 { try? h.truncate(atOffset: 0) }
+            try? h.write(contentsOf: Data(text.utf8))
+        } else {
+            try? Data(text.utf8).write(to: url)
+        }
     }
 }

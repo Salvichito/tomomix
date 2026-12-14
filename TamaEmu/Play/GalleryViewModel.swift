@@ -219,6 +219,7 @@ final class GalleryViewModel {
         // app "active" during a background launch (seen with the watch),
         // so the app state can't tell us.
         let live = page.engineIsLive
+        WidgetPressLog.add("press \(id): live=\(live) appState=\(UIApplication.shared.applicationState.rawValue)")
         // Another Tama is running for the open app or the watch: leave it
         // alone rather than run two at once (first-gen cores share state).
         if !live && ownedDevices.contains(where: { $0.id != id && cachedEngine(for: $0.id)?.engineIsLive == true }) { return }
@@ -234,6 +235,7 @@ final class GalleryViewModel {
                 try? await Task.sleep(for: .milliseconds(100))
                 if page.engineIsLive && !page.watchIsLoading { break }
             }
+            WidgetPressLog.add("woke: live=\(page.engineIsLive) loading=\(page.watchIsLoading)")
             guard page.engineIsLive else {
                 page.stopEngine()
                 WatchRemote.silenced = false
@@ -249,6 +251,7 @@ final class GalleryViewModel {
             page.stopEngine()
             WatchRemote.silenced = false
         }
+        WidgetPressLog.add("pressed and stopped")
     }
 
     /// The watch opened while the phone app is in the background: start

@@ -1891,7 +1891,10 @@ extension TomomixViewModel: ScreenRecordable {
     /// The game screen exactly as it looks right now (room, tomomix, icons,
     /// menus, retro pixels), as a square `side` pixels wide.
     func recordingFrame(side: CGFloat) -> CGImage? {
-        guard let view = captureView, view.window != nil, view.bounds.width > 0 else { return nil }
+        guard let view = captureView, view.window != nil, view.bounds.width > 0 else {
+            WidgetPressLog.add("tomomix frame: no view (view=\(captureView != nil) window=\(captureView?.window != nil))")
+            return nil
+        }
         let format = UIGraphicsImageRendererFormat()
         format.scale = side / view.bounds.width
         format.opaque = true
@@ -1900,6 +1903,7 @@ extension TomomixViewModel: ScreenRecordable {
         // display, so drawHierarchy hands back a black picture. Drawing the
         // layers directly works without the display.
         let onDisplay = view.window?.windowScene?.activationState == .foregroundActive
+        WidgetPressLog.add("tomomix frame: onDisplay=\(onDisplay) size=\(view.bounds.size)")
         if !onDisplay { view.layoutIfNeeded() }
         let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { ctx in
             if onDisplay {

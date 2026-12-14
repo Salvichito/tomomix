@@ -181,7 +181,9 @@ final class AudioOutput {
         engineLock.lock()
         defer { engineLock.unlock() }
         stateLock.lock()
-        let shouldRun = started && engineWanted
+        // Never while silenced for the watch or a widget button: in the
+        // background iOS refuses the audio session anyway (logged errors).
+        let shouldRun = started && engineWanted && !WatchRemote.silenced
         stateLock.unlock()
         if shouldRun, !engine.isRunning {
             // Re-activating an already-active session is a no-op; after a
