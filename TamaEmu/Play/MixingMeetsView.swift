@@ -51,6 +51,7 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
               let kind = body["kind"] as? String,
               let id = (body["id"] as? NSNumber)?.intValue
         else { return }
+        if kind != "write" { log("site: \(kind)") }
         switch kind {
         case "ready":
             guard let tama, tama.webBLEWaitForReady(id: id) else {
@@ -67,6 +68,7 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
                   let tama, tama.webBLEWrite(id: id, bytes: numbers.map { UInt8(truncatingIfNeeded: $0.intValue) })
             else { reply(id, error: "Write refused."); return }
             status.sent += numbers.count
+            log("site>", numbers.map { UInt8(truncatingIfNeeded: $0.intValue) })
         case "disconnect":
             tama?.webBLEDisconnect()
             reply(id)
@@ -81,20 +83,41 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
     func handle(_ event: T18EmulatorEngine.WebBLEEvent) {
         switch event {
         case .ready(let id):
+            log("tama: ready")
             status.text = "Toy is ready, talking to the site…"
             reply(id)
         case .written(let id):
             reply(id)
         case .failed(let id, let message):
+            log("failed: \(message)")
             reply(id, error: message)
         case .notify(let bytes):
             status.received += bytes.count
+            log("tama>", bytes)
             if bytes.count >= 2 { status.lastFromTama = bytes.prefix(4).map { String(format: "%02X", $0) }.joined(separator: " ") }
             send(["kind": "notify", "data": bytes.map { Int($0) }])
         case .lost:
+            log("tama: lost")
             status.text = "The Tama stopped (page closed or paused). Connect again on the site."
             send(["kind": "lost"])
         }
+    }
+
+    // MARK: Traffic log (Copy in the sheet), to see where a stall happens
+
+    private var logLines: [String] = []
+    private let logStart = Date()
+
+    private func log(_ what: String, _ bytes: [UInt8] = []) {
+        let ms = Int(Date().timeIntervalSince(logStart) * 1000)
+        let hex = bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
+        logLines.append("\(ms) \(what) \(hex)")
+        if logLines.count > 3000 { logLines.removeFirst(500) }
+    }
+
+    func copyLog() {
+        UIPasteboard.general.string = logLines.joined(separator: "\n")
+        status.text = "Log copied (\(logLines.count) lines). Paste it to Claude."
     }
 
     private func reply(_ id: Int, error: String? = nil) {
@@ -188,10 +211,38 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
         getCharacteristics: async () => [notify, write]
       });
 
+      // Experiment: a marriage package from the site carries an extra section (its offset at 216) that the toy
+      // never answers after. Cut it off: the package as Tomomix's own marriage sends it (39334 bytes), with its
+      // length, the section's offset and the checksum written to match. Everything else passes as sent.
+      const MM_LEN = 39334;
+      let pk = null;
+      const shape = b => {
+        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0x8D) { pk = { off: 0, sum: 0, cut: false }; return b; }
+        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0xCD) { pk = null; return b; }
+        if (!pk) return b;
+        const out = Uint8Array.from(b), start = pk.off;
+        pk.off += out.length;
+        if (start <= 72 && pk.off > 76) {
+          const len = (out[72 - start] | out[73 - start] << 8 | out[74 - start] << 16 | out[75 - start] << 24) >>> 0;
+          if (out[76 - start] === 22 && len > MM_LEN) {
+            pk.cut = true;
+            out[72 - start] = MM_LEN & 255; out[73 - start] = MM_LEN >> 8; out[74 - start] = 0; out[75 - start] = 0;
+          }
+        }
+        const res = [];
+        for (let i = 0; i < out.length; i++) {
+          const o = start + i;
+          if (pk.cut && o >= 216 && o < 220) out[i] = 0;
+          if (o < MM_LEN - 2) { pk.sum = (pk.sum + out[i]) & 0xFFFF; res.push(out[i]); }
+          else if (o === MM_LEN - 2 && pk.cut) res.push(pk.sum & 255, pk.sum >> 8);
+          else if (!pk.cut) res.push(out[i]);
+        }
+        return pk.cut ? Uint8Array.from(res) : out;
+      };
       const sendBytes = async value => {
         if (!server.connected) throw err('GATT Server is disconnected.');
-        const b = value instanceof ArrayBuffer ? new Uint8Array(value)
-          : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+        const b = shape(value instanceof ArrayBuffer ? new Uint8Array(value)
+          : new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
         for (let i = 0; i < b.length; i += 60) await ask('write', Array.from(b.subarray(i, i + 60)), 10000);
       };
       Object.assign(notify, {
@@ -272,6 +323,9 @@ struct MixingMeetsView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { browser.webView.reload() } label: { Image(systemName: "arrow.clockwise") }
+                    }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { browser.copyLog() } label: { Image(systemName: "doc.on.doc") }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }

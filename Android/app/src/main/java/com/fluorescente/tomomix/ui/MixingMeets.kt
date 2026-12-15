@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
@@ -129,6 +130,7 @@ object MixingMeets {
         reply = proxy
         val m = runCatching { JSONObject(message.data ?: return) }.getOrNull() ?: return
         val id = m.optInt("id")
+        if (m.optString("kind") != "write") log("site: " + m.optString("kind"))
         when (m.optString("kind")) {
             "ready" -> {
                 if (tama?.webBleReady != true) {
@@ -150,6 +152,7 @@ object MixingMeets {
                 val bytes = ByteArray(arr.length()) { arr.optInt(it).toByte() }
                 if (!NativeEngine.nWebWrite(id, bytes)) { answer(id, "Too many writes waiting."); return }
                 fromSite.value += bytes.size
+                log("site>", bytes)
             }
             "disconnect" -> {
                 NativeEngine.nWebDisconnect()
@@ -182,20 +185,38 @@ object MixingMeets {
             val data = b.copyOfRange(i + 6, minOf(b.size, i + 6 + n))
             i += 6 + n
             when (type) {
-                1 -> { status.value = "Toy is ready, talking to the site…"; answer(id) }
+                1 -> { log("tama: ready"); status.value = "Toy is ready, talking to the site…"; answer(id) }
                 2 -> answer(id)
-                3 -> answer(id, "Not connected to the Tama.")
+                3 -> { log("failed"); answer(id, "Not connected to the Tama.") }
                 4 -> {
                     fromTama.value += data.size
+                    log("tama>", data)
                     if (data.size >= 2) lastFromTama.value = data.take(4).joinToString(" ") { "%02X".format(it.toInt() and 255) }
                     send(JSONObject().put("kind", "notify").put("data", JSONArray(data.map { it.toInt() and 255 })))
                 }
                 5 -> {
+                    log("tama: lost")
                     status.value = "The Tama stopped (page closed or paused). Connect again on the site."
                     send(JSONObject().put("kind", "lost"))
                 }
             }
         }
+    }
+
+    // Traffic log (copy button on the panel), to see where a stall happens
+    private val logLines = ArrayDeque<String>()
+    private val logStart = System.currentTimeMillis()
+
+    private fun log(what: String, bytes: ByteArray = ByteArray(0)) {
+        val hex = bytes.joinToString(" ") { "%02X".format(it.toInt() and 255) }
+        logLines.addLast("${System.currentTimeMillis() - logStart} $what $hex")
+        while (logLines.size > 3000) logLines.removeFirst()
+    }
+
+    fun copyLog(ctx: Context) {
+        ctx.getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("Mixing Meets log", logLines.joinToString("\n")))
+        status.value = "Log copied (${logLines.size} lines). Paste it to Claude."
     }
 
     private fun answer(id: Int, error: String? = null) {
@@ -273,10 +294,38 @@ object MixingMeets {
         getCharacteristics: async () => [notify, write]
       });
 
+      // Experiment: a marriage package from the site carries an extra section (its offset at 216) that the toy
+      // never answers after. Cut it off: the package as Tomomix's own marriage sends it (39334 bytes), with its
+      // length, the section's offset and the checksum written to match. Everything else passes as sent.
+      const MM_LEN = 39334;
+      let pk = null;
+      const shape = b => {
+        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0x8D) { pk = { off: 0, sum: 0, cut: false }; return b; }
+        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0xCD) { pk = null; return b; }
+        if (!pk) return b;
+        const out = Uint8Array.from(b), start = pk.off;
+        pk.off += out.length;
+        if (start <= 72 && pk.off > 76) {
+          const len = (out[72 - start] | out[73 - start] << 8 | out[74 - start] << 16 | out[75 - start] << 24) >>> 0;
+          if (out[76 - start] === 22 && len > MM_LEN) {
+            pk.cut = true;
+            out[72 - start] = MM_LEN & 255; out[73 - start] = MM_LEN >> 8; out[74 - start] = 0; out[75 - start] = 0;
+          }
+        }
+        const res = [];
+        for (let i = 0; i < out.length; i++) {
+          const o = start + i;
+          if (pk.cut && o >= 216 && o < 220) out[i] = 0;
+          if (o < MM_LEN - 2) { pk.sum = (pk.sum + out[i]) & 0xFFFF; res.push(out[i]); }
+          else if (o === MM_LEN - 2 && pk.cut) res.push(pk.sum & 255, pk.sum >> 8);
+          else if (!pk.cut) res.push(out[i]);
+        }
+        return pk.cut ? Uint8Array.from(res) : out;
+      };
       const sendBytes = async value => {
         if (!server.connected) throw err('GATT Server is disconnected.');
-        const b = value instanceof ArrayBuffer ? new Uint8Array(value)
-          : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+        const b = shape(value instanceof ArrayBuffer ? new Uint8Array(value)
+          : new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
         for (let i = 0; i < b.length; i += 60) await ask('write', Array.from(b.subarray(i, i + 60)), 10000);
       };
       Object.assign(notify, {
@@ -328,6 +377,7 @@ object MixingMeets {
 fun MixingMeetsPanel(c: TamaController, maxHeight: Dp, modifier: Modifier = Modifier, onClose: () -> Unit) {
     LaunchedEffect(c) { MixingMeets.tama = c }
     var full by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val status by MixingMeets.status.collectAsState()
     val fromSite by MixingMeets.fromSite.collectAsState()
     val fromTama by MixingMeets.fromTama.collectAsState()
@@ -341,6 +391,7 @@ fun MixingMeetsPanel(c: TamaController, maxHeight: Dp, modifier: Modifier = Modi
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Mixing Meets (test)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 IconButton({ MixingMeets.reload() }) { Icon(Icons.Rounded.Refresh, "Reload") }
+                IconButton({ MixingMeets.copyLog(ctx) }) { Icon(Icons.Rounded.ContentCopy, "Copy log") }
                 IconButton({ full = !full }) { Icon(if (full) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, "Resize") }
                 IconButton(onClose) { Icon(Icons.Rounded.Close, "Close") }
             }

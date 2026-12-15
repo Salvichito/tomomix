@@ -120,13 +120,13 @@ int tg18_link_ir_in(uint8_t *b) {
  * for ios_t18_ble_take. Only while a phone is "connected"; otherwise they go
  * nowhere, as with no phone near the real toy. */
 #define BLEQ 256
-static uint8_t s_bleq[BLEQ][24];
+static uint8_t s_bleq[BLEQ][60];   /* a notification is up to 60 bytes (was cut at 24) */
 static uint8_t s_blen[BLEQ];
 static uint32_t s_bh, s_bt;
 static bool s_ble_on;
 void tg18_link_out(const uint8_t *d, int n) {
     if (!s_ble_on || n <= 0 || s_bt - s_bh >= BLEQ) return;
-    if (n > 24) n = 24;
+    if (n > 60) n = 60;
     memcpy(s_bleq[s_bt % BLEQ], d, (size_t)n);
     s_blen[s_bt % BLEQ] = (uint8_t)n;
     s_bt++;
