@@ -1906,7 +1906,11 @@ extension TomomixViewModel: ScreenRecordable {
         // In the background (a widget button press) the screen isn't on
         // display, so drawHierarchy hands back a black picture. Drawing the
         // layers directly works without the display.
-        let onDisplay = view.window?.windowScene?.activationState == .foregroundActive
+        // Only a widget tap (woken unseen, silenced) draws the layers: on
+        // leaving the app the scene is already inactive, but drawHierarchy
+        // still gets the real last screen there, while layer.render gave
+        // an old one (the widget looked stuck).
+        let onDisplay = !WatchRemote.silenced
         WidgetPressLog.add("tomomix frame: onDisplay=\(onDisplay) size=\(view.bounds.size)")
         if !onDisplay { view.layoutIfNeeded() }
         let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { ctx in

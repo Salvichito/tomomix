@@ -122,5 +122,11 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         @JvmStatic external fun nMmSwatch(i: Int): Int
         @JvmStatic external fun nMmPart(id: Int, part: Char, pal: Int): IntArray?
         @JvmStatic external fun nMmPartner(ids: IntArray, pals: IntArray): IntArray?
+        // Mixing Meets in the app's browser (web_ble.c): the running Meets/On as the site's Bluetooth toy.
+        @JvmStatic external fun nWebReady(id: Int)
+        @JvmStatic external fun nWebWrite(id: Int, data: ByteArray): Boolean
+        @JvmStatic external fun nWebDisconnect()
+        @JvmStatic external fun nWebStop()
+        @JvmStatic external fun nWebPoll(): ByteArray?
     }
 }

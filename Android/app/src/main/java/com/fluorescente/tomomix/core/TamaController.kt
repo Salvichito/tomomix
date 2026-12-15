@@ -241,6 +241,7 @@ class TamaController(device: TamaDevice) : PageController {
         val e = engine ?: return
         engine = null
         e.stop()
+        if (device.family == Family.T18) NativeEngine.nWebStop()
         val (live, ffExtra) = e.liveSeconds().let { it[0] to it[1] }
         if (e.save()) {
             val now = System.currentTimeMillis()
@@ -390,6 +391,8 @@ class TamaController(device: TamaDevice) : PageController {
     private var marriagePoll: kotlinx.coroutines.Job? = null
 
     val canMarry: Boolean get() = engine != null && !_state.value.paused
+    /** Mixing Meets (MixingMeets.kt) may talk to this Tama: a Meets/On, running. */
+    val webBleReady: Boolean get() = device.family == Family.T18 && engine != null && !_state.value.paused
     /** The game's growth stage (4 = adult), or null if it isn't running. */
     fun tamaStage(): Int? = engine?.mmStatus()?.get(3)
 

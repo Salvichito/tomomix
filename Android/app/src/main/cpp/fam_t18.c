@@ -2,6 +2,7 @@
  * Global-state core: one per process (fam_gate). */
 #include "host.h"
 #include "ios_t18.h"
+void web_ble_frame(void);
 #include "audio.h"
 #include <stdlib.h>
 #include <string.h>
@@ -123,6 +124,7 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
     ios_t18_run_us(16667);
     t->frames++;
     e->live_secs += 1.0 / 60;
+    web_ble_frame();   /* Mixing Meets in the app's browser (web_ble.c) */
     {
         uint8_t buf[512];
         uint32_t n = ios_t18_link_take(buf, sizeof buf);
