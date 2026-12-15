@@ -955,6 +955,10 @@ struct TamaGalleryView: View {
             .tabViewStyle(.page(indexDisplayMode: gallery.ownedDevices.count >= deviceSwitcherThreshold ? .never : .automatic))
             .indexViewStyle(.page(backgroundDisplayMode: .never))
             .scrollContentBackground(.hidden)
+            // Swipe up: all devices at a glance (needs 2 or more).
+            .gesture(SwipeUpGesture {
+                if gallery.ownedDevices.count >= 2 { showingSwitcher = true }
+            })
             .background {
                 if let model = selectedTomomix {
                     // Tomomix: its own sky, edge to edge.

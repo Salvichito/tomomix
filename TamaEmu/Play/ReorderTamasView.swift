@@ -78,6 +78,37 @@ struct PageDotsWithSwitcher: View {
     }
 }
 
+/// Swipe up anywhere on the play page opens "All Devices" (any number of
+/// devices from 2, not only once the grid button shows). A UIKit swipe
+/// recognizer that runs alongside everything else, for the same reason as
+/// `ScreenPress`: since iOS 18 a SwiftUI drag over the paging TabView takes
+/// the touch from the pager. It never cancels touches, so device buttons and
+/// screen taps work as before, and sideways swipes still turn the page.
+/// The Home indicator's own swipe starts at the bottom edge, which the
+/// system keeps for itself. Android: GalleryScreen's pager does the same.
+struct SwipeUpGesture: UIGestureRecognizerRepresentable {
+    var onSwipe: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UISwipeGestureRecognizer {
+        let recognizer = UISwipeGestureRecognizer()
+        recognizer.direction = .up
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UISwipeGestureRecognizer, context: Context) {
+        if recognizer.state == .ended { onSwipe() }
+    }
+}
+
 /// "Devices": every owned device as a card, in gallery order, to jump
 /// straight to one. Cards show each device's last published frame (the
 /// same PNG the widget reads), loaded once when the sheet opens, so this

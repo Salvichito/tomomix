@@ -251,7 +251,8 @@ fun GalleryScreen(
                 }
             },
         ) { pad ->
-            HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding()),
+            HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding())
+                    .swipeUpToOpen(enabled = owned.size >= 2) { switcher = true },
                 beyondViewportPageCount = 0, key = { owned[it].id }) { i ->
                 val d = owned[i]
                 key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
@@ -803,3 +804,28 @@ private class ScreenSpot {
     var coords: LayoutCoordinates? = null
     fun onScreen(p: Offset): Offset = coords?.takeIf { it.isAttached }?.localToRoot(p) ?: p
 }
+
+/**
+ * Swipe up anywhere on the play page opens All Devices (from 2 devices, not
+ * only once the grid button shows; iOS: SwipeUpGesture). It only watches,
+ * on the Initial pass, and never consumes, so buttons, screen taps and the
+ * pager's sideways swipe all work as before. Judged when the finger lifts:
+ * clearly upward (at least 64 dp, more up than twice sideways). The
+ * system's own swipe from the bottom edge (gesture navigation) never
+ * reaches the app.
+ */
+private fun Modifier.swipeUpToOpen(enabled: Boolean, onSwipe: () -> Unit): Modifier =
+    if (!enabled) this else pointerInput(Unit) {
+        val need = 64.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var last = down.position
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                if (!change.pressed) break
+                last = change.position
+            }
+            val up = down.position.y - last.y
+            if (up > need && up > 2 * kotlin.math.abs(last.x - down.position.x)) onSwipe()
+        }
+    }
