@@ -52,6 +52,10 @@ struct SelectTamaIntent: WidgetConfigurationIntent {
     @Parameter(title: "Buttons", default: false)
     var showButtons: Bool?
 
+    /// A refresh in the top corner: redraws this device, nothing pressed.
+    @Parameter(title: "Refresh Button", default: true)
+    var showRefresh: Bool?
+
     /// Only matters with tinted or clear Home Screen icons.
     @Parameter(title: "Tinted Look", default: .tinted)
     var tintedLook: TintedLook?

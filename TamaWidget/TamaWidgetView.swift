@@ -72,12 +72,7 @@ struct TamaWidgetView: View {
                 // happens to have, unlike the lock screen widget's flat
                 // system tint.
                 if entry.isPremium, let appClosedAt = entry.appClosedAt, entry.image != nil {
-                    Text(WidgetSharedState.formatNeglectDuration(max(0, entry.date.timeIntervalSince(appClosedAt))))
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.black.opacity(0.55)))
+                    WidgetBadge { Text(WidgetSharedState.formatNeglectDuration(max(0, entry.date.timeIntervalSince(appClosedAt)))) }
                         .padding([.top, .trailing], 6)
                 }
             }
@@ -88,17 +83,12 @@ struct TamaWidgetView: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            // Buttons off: a faint refresh in the corner away from the
-            // time-away badge. Redraws this Tama only and leaves that
-            // timer alone (it's about the whole app).
-            if !entry.showButtons, entry.isPremium, entry.image != nil, let id = entry.deviceID {
+            // Its own switch in Edit Widget. Top left, away from the
+            // time-away badge, and drawn exactly like it. Redraws this Tama
+            // only and leaves that timer alone (it's about the whole app).
+            if entry.showRefresh, let id = entry.deviceID {
                 Button(intent: PressWidgetButtonIntent(deviceID: id, button: PressWidgetButtonIntent.refresh)) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(.black.opacity(0.3)))
-                        .widgetAccentable()
+                    WidgetBadge { Image(systemName: "arrow.clockwise") }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Refresh"))
@@ -148,5 +138,22 @@ private struct WidgetButtonRow: View {
             }
         }
         .padding(.bottom, 8)
+    }
+}
+
+/// The look shared by the two corner badges (time away, refresh), so they
+/// match in size, height and opacity: a dark capsule behind white text,
+/// legible over any LCD colors.
+private struct WidgetBadge<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(minWidth: 14, minHeight: 15)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color.black.opacity(0.55)))
     }
 }

@@ -32,6 +32,8 @@ struct TamaEntry: TimelineEntry {
     var deviceID: String? = nil
     /// Edit Widget → Buttons: three buttons laid over the picture.
     var showButtons: Bool = false
+    /// Edit Widget → Refresh Button.
+    var showRefresh: Bool = true
 }
 
 /// Pure viewer — runs no simulation of its own. Just reads whatever the
@@ -91,7 +93,8 @@ struct TamaProvider: AppIntentTimelineProvider {
             tintedLook: configuration.tintedLook ?? .tinted,
             screenEffect: WidgetSharedState.lcdEffectEnabled && [.ctama, .t18].contains(device.family),
             deviceID: device.id,
-            showButtons: (configuration.showButtons ?? false) && isPremium && image != nil
+            showButtons: (configuration.showButtons ?? false) && isPremium && image != nil,
+            showRefresh: (configuration.showRefresh ?? true) && isPremium && image != nil
         )
     }
 }

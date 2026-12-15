@@ -780,4 +780,5 @@
     <string name="more_info">詳しい情報</string>
     <string name="widget_buttons">ボタン</string>
     <string name="widget_refresh">更新</string>
+    <string name="widget_refresh_button">更新ボタン</string>
 </resources>

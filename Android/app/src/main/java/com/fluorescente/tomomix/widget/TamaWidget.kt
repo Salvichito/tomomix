@@ -67,6 +67,8 @@ import kotlin.math.roundToInt
 internal val widgetPetId = stringPreferencesKey("petId")
 /** This widget's "Buttons" choice (its settings screen). */
 internal val widgetButtons = androidx.datastore.preferences.core.booleanPreferencesKey("buttons")
+/** This widget's "Refresh Button" choice (its settings screen). On unless turned off. */
+internal val widgetRefresh = androidx.datastore.preferences.core.booleanPreferencesKey("refresh")
 
 internal fun widgetPets() = Settings.ownedOrder().mapNotNull(Catalog::find)
 
@@ -95,13 +97,14 @@ class TamaWidget : GlanceAppWidget() {
                 val now = androidx.compose.runtime.remember(revision) { System.currentTimeMillis() }
                 val closedAt = androidx.compose.runtime.remember(revision) { Settings.appClosedAt }
                 val buttons = currentState<Preferences>()[widgetButtons] ?: false
-                GlanceTheme { Content(context, device?.id, device?.title, frame, unlocked, closedAt?.let { now - it }, buttons) }
+                val refresh = currentState<Preferences>()[widgetRefresh] ?: true
+                GlanceTheme { Content(context, device?.id, device?.title, frame, unlocked, closedAt?.let { now - it }, buttons, refresh) }
             }
         }
     }
 
     @Composable
-    private fun Content(context: Context, deviceId: String?, title: String?, frame: Bitmap?, unlocked: Boolean, closedFor: Long?, buttons: Boolean) {
+    private fun Content(context: Context, deviceId: String?, title: String?, frame: Bitmap?, unlocked: Boolean, closedFor: Long?, buttons: Boolean, refresh: Boolean) {
         // Opens the app on this widget's own Tama (its per-Tama id, so a
         // second iD L opens that one). The data URI makes each pet's tap
         // a distinct PendingIntent, so two widgets never share one target.
@@ -134,29 +137,19 @@ class TamaWidget : GlanceAppWidget() {
                             ButtonRow(deviceId)
                         }
                     }
-                    // Buttons off: a faint refresh, top left, away from the time-away
-                    // badge. Redraws this Tama only and leaves that timer alone.
-                    if (!buttons && deviceId != null) {
+                    // Its own switch on the settings screen. Top left, away from the
+                    // time-away badge and drawn exactly like it. Redraws this Tama
+                    // only and leaves that timer alone.
+                    if (refresh && deviceId != null) {
                         Box(GlanceModifier.fillMaxSize().padding(top = 6.dp, start = 6.dp), contentAlignment = Alignment.TopStart) {
-                            Box(
-                                GlanceModifier.size(22.dp).cornerRadius(11.dp).background(Color(0x4D000000))
-                                    .clickable(actionRunCallback<WidgetPressAction>(actionParametersOf(
-                                        WidgetPressAction.device to deviceId, WidgetPressAction.button to WidgetPressAction.REFRESH))),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("↻", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color(0xD9FFFFFF))))
-                            }
+                            Badge("↻", GlanceModifier.clickable(actionRunCallback<WidgetPressAction>(actionParametersOf(
+                                WidgetPressAction.device to deviceId, WidgetPressAction.button to WidgetPressAction.REFRESH))))
                         }
                     }
                     // How long since the app was last open (iOS: the neglect timer), top right.
                     if (closedFor != null) {
                         Box(GlanceModifier.padding(top = 6.dp, end = 6.dp)) {
-                            Text(
-                                neglectText(closedFor),
-                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color.White)),
-                                modifier = GlanceModifier.background(Color(0x8C000000)).cornerRadius(10.dp)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
+                            Badge(neglectText(closedFor))
                         }
                     }
                 }
@@ -195,6 +188,17 @@ class TamaWidget : GlanceAppWidget() {
                 ) {}
             }
         }
+    }
+
+    /** The look shared by the two corner badges (time away, refresh), so they match. */
+    @Composable
+    private fun Badge(text: String, modifier: GlanceModifier = GlanceModifier) {
+        Text(
+            text,
+            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color.White)),
+            modifier = modifier.background(Color(0x8C000000)).cornerRadius(10.dp)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        )
     }
 
     private fun loadFrame(deviceId: String, family: Family): Bitmap? {

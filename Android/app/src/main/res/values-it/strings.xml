@@ -780,4 +780,5 @@
     <string name="more_info">Altre info</string>
     <string name="widget_buttons">Pulsanti</string>
     <string name="widget_refresh">Aggiorna</string>
+    <string name="widget_refresh_button">Pulsante Aggiorna</string>
 </resources>

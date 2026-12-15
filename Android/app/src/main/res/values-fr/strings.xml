@@ -780,4 +780,5 @@
     <string name="more_info">Plus d\'infos</string>
     <string name="widget_buttons">Boutons</string>
     <string name="widget_refresh">Actualiser</string>
+    <string name="widget_refresh_button">Bouton d\'actualisation</string>
 </resources>
