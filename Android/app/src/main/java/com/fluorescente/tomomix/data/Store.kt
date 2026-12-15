@@ -140,6 +140,13 @@ object Settings {
         get() = tracked { prefs.getFloat("reminderHours", 8f).toDouble().takeIf { it in reminderIntervalOptions } ?: 8.0 }
         set(v) { prefs.edit { putFloat("reminderHours", v.toFloat()) }; bump() }
 
+    /** In-progress test features (Mixing Meets) in a Play test build: Google Play can't tell an app which track
+     *  installed it, so testers turn this on by tapping the version in Settings 7 times. Debug builds always have them. */
+    var testFeatures: Boolean
+        get() = tracked { prefs.getBoolean("testFeatures", false) }
+        set(v) { prefs.edit { putBoolean("testFeatures", v) }; bump() }
+    val testFeaturesOn: Boolean get() = com.fluorescente.tomomix.BuildConfig.DEBUG || testFeatures
+
     /** Test builds only, until Google Play billing exists. */
     var premiumOverride: Boolean
         get() = tracked { prefs.getBoolean("premiumOverride", true) }

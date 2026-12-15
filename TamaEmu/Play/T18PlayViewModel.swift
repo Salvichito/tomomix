@@ -424,11 +424,11 @@ final class T18PlayViewModel: SaveBackupHost {
                 newEngine.onMarriage = { [weak self] state, progress, error in
                     self?.marriageChanged(state: state, progress: progress, error: error)
                 }
-                #if DEBUG
-                newEngine.onWebBLE = { event in
-                    MainActor.assumeIsolated { MixingMeetsBrowser.shared.handle(event) }
+                if MixingMeetsBrowser.isAvailable {
+                    newEngine.onWebBLE = { event in
+                        MainActor.assumeIsolated { MixingMeetsBrowser.shared.handle(event) }
+                    }
                 }
-                #endif
                 guard newEngine.start(
                     romData: romData, flashData: flashToLoad, stateData: stateToLoad,
                     // A cold boot starts at Global Clock's time too.

@@ -1,8 +1,7 @@
-#if DEBUG
 import SwiftUI
 import WebKit
 
-/// Test (debug builds only): the Mixing Meets fan site in the app's own
+/// Test (debug and TestFlight builds only, see isAvailable): the Mixing Meets fan site in the app's own
 /// browser, with the running Meets/On standing in for the real toy. The site
 /// talks to the toy over Web Bluetooth; Safari and WKWebView have none, so a
 /// small script gives the page one whose only "device" is this Tama: its
@@ -14,6 +13,15 @@ import WebKit
 @MainActor
 final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     static let shared = MixingMeetsBrowser()
+    /// Still a test: debug builds and TestFlight only, never the App Store
+    /// (TestFlight installs carry a sandbox receipt).
+    nonisolated static let isAvailable: Bool = {
+        #if DEBUG
+        return true
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        #endif
+    }()
     static let home = URL(string: "https://mixing-meets.com/")!
     static let hosts: Set<String> = ["mixing-meets.com", "www.mixing-meets.com"]
     private static let handlerName = "tomomixMeets"
@@ -339,4 +347,3 @@ private struct MixingMeetsWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { webView }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
-#endif

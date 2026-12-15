@@ -515,13 +515,13 @@ struct TamaGalleryView: View {
             } label: {
                 Label("Marriage…", systemImage: "heart")
             }
-            #if DEBUG
-            Button {
-                showingMixingMeets = true
-            } label: {
-                Label("Mixing Meets (test)", systemImage: "globe")
+            if MixingMeetsBrowser.isAvailable {
+                Button {
+                    showingMixingMeets = true
+                } label: {
+                    Label("Mixing Meets (test)", systemImage: "globe")
+                }
             }
-            #endif
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
@@ -809,7 +809,6 @@ struct TamaGalleryView: View {
                         MarriageView(viewModel: gallery.t18ViewModel(for: device))
                     }
                 }
-                #if DEBUG
                 .sheet(isPresented: $showingMixingMeets) {
                     if let device = selectedDevice, device.family == .t18 {
                         MixingMeetsView(viewModel: gallery.t18ViewModel(for: device))
@@ -825,7 +824,6 @@ struct TamaGalleryView: View {
                             .onDisappear { mixingSheetSize = nil }
                     }
                 }
-                #endif
                 .sheet(isPresented: $showingNearbyLink) {
                     if let device = selectedDevice {
                         NearbyLinkView(session: nearbyLink, online: onlineLink, device: device) { linkedDevice, port, peerName in
