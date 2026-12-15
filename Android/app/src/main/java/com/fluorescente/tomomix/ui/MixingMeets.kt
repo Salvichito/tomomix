@@ -388,7 +388,7 @@ fun MixingMeetsPanel(c: TamaController, maxHeight: Dp, modifier: Modifier = Modi
     ) {
         Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Mixing Meets (test)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text("Mixing Meets (Beta)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 IconButton({ MixingMeets.reload() }) { Icon(Icons.Rounded.Refresh, "Reload") }
                 IconButton({ MixingMeets.copyLog(ctx) }) { Icon(Icons.Rounded.ContentCopy, "Copy log") }
                 IconButton({ full = !full }) { Icon(if (full) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, "Resize") }

@@ -344,7 +344,7 @@ private fun OverflowMenu(
                 onClick = { open = false; onMarriage() },
             )
             if (com.fluorescente.tomomix.data.Settings.testFeaturesOn && tc != null && device.family == Family.T18) DropdownMenuItem(
-                text = { Text("Mixing Meets (test)") }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
+                text = { Text("Mixing Meets (Beta)") }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
                 onClick = { open = false; onMixingMeets() },
             )
             if (tc != null && supportsPoints(device)) DropdownMenuItem(

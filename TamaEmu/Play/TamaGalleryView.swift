@@ -519,7 +519,7 @@ struct TamaGalleryView: View {
                 Button {
                     showingMixingMeets = true
                 } label: {
-                    Label("Mixing Meets (test)", systemImage: "globe")
+                    Label("Mixing Meets (Beta)", systemImage: "globe")
                 }
             }
             setPointsButton
