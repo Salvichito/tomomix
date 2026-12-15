@@ -424,10 +424,8 @@ final class T18PlayViewModel: SaveBackupHost {
                 newEngine.onMarriage = { [weak self] state, progress, error in
                     self?.marriageChanged(state: state, progress: progress, error: error)
                 }
-                if MixingMeetsBrowser.isAvailable {
-                    newEngine.onWebBLE = { event in
-                        MainActor.assumeIsolated { MixingMeetsBrowser.shared.handle(event) }
-                    }
+                newEngine.onWebBLE = { event in
+                    MainActor.assumeIsolated { MixingMeetsBrowser.shared.handle(event) }
                 }
                 guard newEngine.start(
                     romData: romData, flashData: flashToLoad, stateData: stateToLoad,

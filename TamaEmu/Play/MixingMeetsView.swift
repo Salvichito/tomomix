@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Test (debug and TestFlight builds only, see isAvailable): the Mixing Meets fan site in the app's own
+/// Beta: the Mixing Meets fan site in the app's own
 /// browser, with the running Meets/On standing in for the real toy. The site
 /// talks to the toy over Web Bluetooth; Safari and WKWebView have none, so a
 /// small script gives the page one whose only "device" is this Tama: its
@@ -13,15 +13,6 @@ import WebKit
 @MainActor
 final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     static let shared = MixingMeetsBrowser()
-    /// Still a test: debug builds and TestFlight only, never the App Store
-    /// (TestFlight installs carry a sandbox receipt).
-    nonisolated static let isAvailable: Bool = {
-        #if DEBUG
-        return true
-        #else
-        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
-        #endif
-    }()
     static let home = URL(string: "https://mixing-meets.com/")!
     static let hosts: Set<String> = ["mixing-meets.com", "www.mixing-meets.com"]
     private static let handlerName = "tomomixMeets"
@@ -63,14 +54,14 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
         switch kind {
         case "ready":
             guard let tama, tama.webBLEWaitForReady(id: id) else {
-                reply(id, error: "Open a running Meets or On in Tomomix first.")
-                status.text = "No running Meets/On. Open its page and unpause it."
+                reply(id, error: String(localized: "Open a running Meets or On first, and unpause it."))
+                status.text = String(localized: "Open a running Meets or On first, and unpause it.")
                 return
             }
-            status.text = "Site is looking for the toy: on your Tama choose CONNECTION > APP > VISIT (or GO BACK)."
+            status.text = String(localized: "The site is looking for your device: choose CONNECTION > APP > VISIT (or GO BACK) on it.")
         case "connect":
             reply(id)
-            status.text = "Connected to the site."
+            status.text = String(localized: "Connected to the site.")
         case "write":
             guard let numbers = body["data"] as? [NSNumber], (1...60).contains(numbers.count),
                   let tama, tama.webBLEWrite(id: id, bytes: numbers.map { UInt8(truncatingIfNeeded: $0.intValue) })
@@ -80,7 +71,7 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
         case "disconnect":
             tama?.webBLEDisconnect()
             reply(id)
-            status.text = "The site disconnected."
+            status.text = String(localized: "The site disconnected.")
         default:
             reply(id, error: "Unknown request.")
         }
@@ -92,7 +83,7 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
         switch event {
         case .ready(let id):
             log("tama: ready")
-            status.text = "Toy is ready, talking to the site…"
+            status.text = String(localized: "The device is talking to the site…")
             reply(id)
         case .written(let id):
             reply(id)
@@ -109,12 +100,12 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
             // The toy switching its Bluetooth off ends the link, as a real phone sees it (after a marriage
             // package the toy does this right away); the site is told the device disconnected.
             if !up {
-                status.text = "The Tama closed the connection."
+                status.text = String(localized: "The device closed the connection.")
                 send(["kind": "lost"])
             }
         case .lost:
             log("tama: lost")
-            status.text = "The Tama stopped (page closed or paused). Connect again on the site."
+            status.text = String(localized: "The device stopped (its page was closed or paused). Connect again on the site.")
             send(["kind": "lost"])
         }
     }
@@ -295,7 +286,7 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
 
 @Observable
 final class MixingMeetsStatus {
-    var text = "Log in, then press Connect on the site."
+    var text = String(localized: "Log in, then press Connect on the site.")
     var sent = 0
     var received = 0
     var lastFromTama = "–"
@@ -315,8 +306,10 @@ struct MixingMeetsView: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(browser.status.text)
-                        Text("From site \(browser.status.sent) bytes · from Tama \(browser.status.received) bytes · last \(browser.status.lastFromTama)")
+                        #if DEBUG
+                        Text(verbatim: "From site \(browser.status.sent) bytes · from Tama \(browser.status.received) bytes · last \(browser.status.lastFromTama)")
                             .foregroundStyle(.secondary)
+                        #endif
                     }
                     .font(.caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -330,9 +323,11 @@ struct MixingMeetsView: View {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { browser.webView.reload() } label: { Image(systemName: "arrow.clockwise") }
                     }
+                    #if DEBUG
                     ToolbarItem(placement: .topBarLeading) {
                         Button { browser.copyLog() } label: { Image(systemName: "doc.on.doc") }
                     }
+                    #endif
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }

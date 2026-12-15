@@ -781,4 +781,16 @@
     <string name="widget_buttons">Botones</string>
     <string name="widget_refresh">Actualizar</string>
     <string name="widget_refresh_button">Botón de actualizar</string>
+    <string name="mixing_meets_beta">Mixing Meets (beta)</string>
+    <string name="mm_log_in">Inicia sesión y luego toca Connect en el sitio.</string>
+    <string name="mm_open_device">Primero abre un Meets u On en marcha y quita la pausa.</string>
+    <string name="mm_looking">El sitio está buscando tu dispositivo: elige CONNECTION > APP > VISIT (o GO BACK) en él.</string>
+    <string name="mm_connected">Conectado al sitio.</string>
+    <string name="mm_talking">El dispositivo se está comunicando con el sitio…</string>
+    <string name="mm_site_disconnected">El sitio se desconectó.</string>
+    <string name="mm_device_closed">El dispositivo cerró la conexión.</string>
+    <string name="mm_device_stopped">El dispositivo se detuvo (su página se cerró o se pausó). Vuelve a conectar en el sitio.</string>
+    <string name="mm_webview_old">El Android System WebView de este teléfono es demasiado antiguo para Mixing Meets. Actualízalo en Google Play.</string>
+    <string name="mm_reload">Recargar</string>
+    <string name="mm_resize">Cambiar tamaño</string>
 </resources>

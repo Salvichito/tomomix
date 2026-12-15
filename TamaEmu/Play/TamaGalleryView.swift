@@ -515,12 +515,10 @@ struct TamaGalleryView: View {
             } label: {
                 Label("Marriage…", systemImage: "heart")
             }
-            if MixingMeetsBrowser.isAvailable {
-                Button {
-                    showingMixingMeets = true
-                } label: {
-                    Label("Mixing Meets (Beta)", systemImage: "globe")
-                }
+            Button {
+                showingMixingMeets = true
+            } label: {
+                Label("Mixing Meets (Beta)", systemImage: "globe")
             }
             setPointsButton
         }

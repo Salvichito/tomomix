@@ -1,5 +1,7 @@
 package com.fluorescente.tomomix.ui
 
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.core.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.MutableContextWrapper
@@ -73,7 +75,7 @@ object MixingMeets {
 
     /** The Tama whose page opened the panel. */
     var tama: TamaController? = null
-    val status = MutableStateFlow("Log in, then press Connect on the site.")
+    val status = MutableStateFlow(tr(R.string.mm_log_in))
     val fromSite = MutableStateFlow(0)
     val fromTama = MutableStateFlow(0)
     /** The first bytes of the toy's last notification, for the status line. */
@@ -117,7 +119,7 @@ object MixingMeets {
                 onMessage(message, origin, isMainFrame, proxy)
             }
         } else {
-            status.value = "This phone's Android System WebView is too old for the connection. Update it in Play."
+            status.value = tr(R.string.mm_webview_old)
         }
         w.loadUrl(HOME)
         return w
@@ -134,17 +136,17 @@ object MixingMeets {
         when (m.optString("kind")) {
             "ready" -> {
                 if (tama?.webBleReady != true) {
-                    answer(id, "Open a running Meets or On in Tomomix first.")
-                    status.value = "No running Meets/On. Open its page and unpause it."
+                    answer(id, tr(R.string.mm_open_device))
+                    status.value = tr(R.string.mm_open_device)
                     return
                 }
                 NativeEngine.nWebReady(id)
                 startPolling()
-                status.value = "Site is looking for the toy: on your Tama choose CONNECTION > APP > VISIT (or GO BACK)."
+                status.value = tr(R.string.mm_looking)
             }
             "connect" -> {
                 answer(id)
-                status.value = "Connected to the site."
+                status.value = tr(R.string.mm_connected)
             }
             "write" -> {
                 val arr = m.optJSONArray("data")
@@ -157,7 +159,7 @@ object MixingMeets {
             "disconnect" -> {
                 NativeEngine.nWebDisconnect()
                 answer(id)
-                status.value = "The site disconnected."
+                status.value = tr(R.string.mm_site_disconnected)
             }
             else -> answer(id, "Unknown request.")
         }
@@ -199,13 +201,13 @@ object MixingMeets {
                     // The toy switching its Bluetooth off ends the link, as a real phone sees it (after a
                     // marriage package the toy does this right away); the site is told the device disconnected.
                     if (id == 0) {
-                        status.value = "The Tama closed the connection."
+                        status.value = tr(R.string.mm_device_closed)
                         send(JSONObject().put("kind", "lost"))
                     }
                 }
                 5 -> {
                     log("tama: lost")
-                    status.value = "The Tama stopped (page closed or paused). Connect again on the site."
+                    status.value = tr(R.string.mm_device_stopped)
                     send(JSONObject().put("kind", "lost"))
                 }
             }
@@ -388,14 +390,14 @@ fun MixingMeetsPanel(c: TamaController, maxHeight: Dp, modifier: Modifier = Modi
     ) {
         Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Mixing Meets (Beta)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                IconButton({ MixingMeets.reload() }) { Icon(Icons.Rounded.Refresh, "Reload") }
-                IconButton({ MixingMeets.copyLog(ctx) }) { Icon(Icons.Rounded.ContentCopy, "Copy log") }
-                IconButton({ full = !full }) { Icon(if (full) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, "Resize") }
-                IconButton(onClose) { Icon(Icons.Rounded.Close, "Close") }
+                Text(tr(R.string.mixing_meets_beta), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                IconButton({ MixingMeets.reload() }) { Icon(Icons.Rounded.Refresh, tr(R.string.mm_reload)) }
+                if (com.fluorescente.tomomix.BuildConfig.DEBUG) IconButton({ MixingMeets.copyLog(ctx) }) { Icon(Icons.Rounded.ContentCopy, "Copy log") }
+                IconButton({ full = !full }) { Icon(if (full) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, tr(R.string.mm_resize)) }
+                IconButton(onClose) { Icon(Icons.Rounded.Close, tr(R.string.close)) }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
-            Text(
+            if (com.fluorescente.tomomix.BuildConfig.DEBUG) Text(
                 "From site $fromSite bytes · from Tama $fromTama bytes · last $lastFromTama",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),

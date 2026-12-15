@@ -272,7 +272,7 @@ fun GalleryScreen(
                     onRecord = onRecord) }
             }
         }
-        if (com.fluorescente.tomomix.data.Settings.testFeaturesOn) mixingMeetsFor?.let {
+        mixingMeetsFor?.let {
             val density = androidx.compose.ui.platform.LocalDensity.current
             MixingMeetsPanel(it, maxHeight, Modifier.align(Alignment.BottomCenter)
                 .onSizeChanged { size -> mixingPanelHeight = with(density) { size.height.toDp() } }) {
@@ -343,8 +343,8 @@ private fun OverflowMenu(
                 text = { Text(tr(R.string.marriage)) }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null) },
                 onClick = { open = false; onMarriage() },
             )
-            if (com.fluorescente.tomomix.data.Settings.testFeaturesOn && tc != null && device.family == Family.T18) DropdownMenuItem(
-                text = { Text("Mixing Meets (Beta)") }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
+            if (tc != null && device.family == Family.T18) DropdownMenuItem(
+                text = { Text(tr(R.string.mixing_meets_beta)) }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
                 onClick = { open = false; onMixingMeets() },
             )
             if (tc != null && supportsPoints(device)) DropdownMenuItem(
