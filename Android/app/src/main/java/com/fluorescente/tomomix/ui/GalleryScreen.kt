@@ -53,6 +53,7 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -148,6 +149,7 @@ fun GalleryScreen(
     figureFor?.let { FigureSheet(it) { figureFor = null } }
     var marriageFor by remember { mutableStateOf<TamaController?>(null) }
     marriageFor?.let { MarriageSheet(it) { marriageFor = null } }
+    var mixingMeetsFor by remember { mutableStateOf<TamaController?>(null) }
 
     // Pager <-> selected Tama.
     LaunchedEffect(pager, owned) {
@@ -244,7 +246,8 @@ fun GalleryScreen(
                     PageDotsRow(owned.size, pager.currentPage) { switcher = true }
                     OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
                         onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
-                        onMarriage = { marriageFor = controller as? TamaController }, onPremium = onPremium)
+                        onMarriage = { marriageFor = controller as? TamaController },
+                        onMixingMeets = { mixingMeetsFor = controller as? TamaController }, onPremium = onPremium)
                 }
             },
         ) { pad ->
@@ -261,6 +264,9 @@ fun GalleryScreen(
                     },
                     onRecord = onRecord) }
             }
+        }
+        if (com.fluorescente.tomomix.BuildConfig.DEBUG) mixingMeetsFor?.let {
+            MixingMeetsPanel(it, maxHeight, Modifier.align(Alignment.BottomCenter)) { mixingMeetsFor = null }
         }
     }
 }
@@ -281,7 +287,7 @@ private fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
 private fun OverflowMenu(
     device: TamaDevice, c: PageController, paused: Boolean, linkPeer: String?, onImport: () -> Unit, onAddTomomix: () -> Unit,
     onLink: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
-    onMarriage: () -> Unit, onPremium: () -> Unit,
+    onMarriage: () -> Unit, onMixingMeets: () -> Unit, onPremium: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     var confirmClock by remember { mutableStateOf(false) }
@@ -325,6 +331,10 @@ private fun OverflowMenu(
             if (tc != null && device.family == Family.T18) DropdownMenuItem(
                 text = { Text(tr(R.string.marriage)) }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null) },
                 onClick = { open = false; onMarriage() },
+            )
+            if (com.fluorescente.tomomix.BuildConfig.DEBUG && tc != null && device.family == Family.T18) DropdownMenuItem(
+                text = { Text("Mixing Meets (test)") }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
+                onClick = { open = false; onMixingMeets() },
             )
             if (tc != null && supportsPoints(device)) DropdownMenuItem(
                 text = { Text(if (premium) tr(R.string.get_gotchi_points_2) else tr(R.string.get_gotchi_points_premium)) },

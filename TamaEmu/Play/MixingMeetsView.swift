@@ -256,7 +256,7 @@ struct MixingMeetsView: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(browser.status.text)
-                        Text("To site \(browser.status.sent) bytes · from Tama \(browser.status.received) bytes")
+                        Text("From site \(browser.status.sent) bytes · from Tama \(browser.status.received) bytes")
                             .foregroundStyle(.secondary)
                     }
                     .font(.caption)
