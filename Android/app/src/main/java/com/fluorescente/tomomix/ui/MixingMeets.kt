@@ -75,6 +75,8 @@ object MixingMeets {
     val status = MutableStateFlow("Log in, then press Connect on the site.")
     val fromSite = MutableStateFlow(0)
     val fromTama = MutableStateFlow(0)
+    /** The first bytes of the toy's last notification, for the status line. */
+    val lastFromTama = MutableStateFlow("–")
 
     private var web: WebView? = null
     private val context = MutableContextWrapper(null)
@@ -185,6 +187,7 @@ object MixingMeets {
                 3 -> answer(id, "Not connected to the Tama.")
                 4 -> {
                     fromTama.value += data.size
+                    if (data.size >= 2) lastFromTama.value = data.take(4).joinToString(" ") { "%02X".format(it.toInt() and 255) }
                     send(JSONObject().put("kind", "notify").put("data", JSONArray(data.map { it.toInt() and 255 })))
                 }
                 5 -> {
@@ -328,6 +331,7 @@ fun MixingMeetsPanel(c: TamaController, maxHeight: Dp, modifier: Modifier = Modi
     val status by MixingMeets.status.collectAsState()
     val fromSite by MixingMeets.fromSite.collectAsState()
     val fromTama by MixingMeets.fromTama.collectAsState()
+    val lastFromTama by MixingMeets.lastFromTama.collectAsState()
     Surface(
         modifier.fillMaxWidth().height(if (full) maxHeight * 0.92f else maxHeight * 0.5f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -342,7 +346,7 @@ fun MixingMeetsPanel(c: TamaController, maxHeight: Dp, modifier: Modifier = Modi
             }
             Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
             Text(
-                "From site $fromSite bytes · from Tama $fromTama bytes",
+                "From site $fromSite bytes · from Tama $fromTama bytes · last $lastFromTama",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
             )

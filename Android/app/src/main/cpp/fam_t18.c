@@ -3,6 +3,8 @@
 #include "host.h"
 #include "ios_t18.h"
 void web_ble_frame(void);
+bool web_ble_on(void);
+void web_ble_write_one(void);
 #include "audio.h"
 #include <stdlib.h>
 #include <string.h>
@@ -121,7 +123,8 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
         if (e->link_in_len) { ios_t18_link_give(e->link_in, (uint32_t)e->link_in_len); e->link_in_len = 0; }
         pthread_mutex_unlock(&e->link_lock);
     }
-    ios_t18_run_us(16667);
+    if (web_ble_on()) { web_ble_write_one(); ios_t18_run_us(8333); web_ble_write_one(); ios_t18_run_us(8334); }
+    else ios_t18_run_us(16667);
     t->frames++;
     e->live_secs += 1.0 / 60;
     web_ble_frame();   /* Mixing Meets in the app's browser (web_ble.c) */

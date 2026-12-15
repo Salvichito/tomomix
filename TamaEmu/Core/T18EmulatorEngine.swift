@@ -149,6 +149,7 @@ final class T18EmulatorEngine {
     private var webOn = false
     private var webWaitingReady: [Int] = []
     private var webWrites: [(id: Int, bytes: [UInt8])] = []
+    private var webEvents: [WebBLEEvent] = []
 
     /// The site looks for the toy: the phone side comes up (as MyMeets'
     /// Connect does) and `id` is answered once the toy's module is up
@@ -213,20 +214,27 @@ final class T18EmulatorEngine {
                 events += webWaitingReady.map { .ready(id: $0) }
                 webWaitingReady.removeAll()
             }
-            while let first = webWrites.first {
-                let taken = first.bytes.withUnsafeBufferPointer { ios_t18_ble_write($0.baseAddress, UInt32($0.count)) }
-                guard taken else { break }
-                webWrites.removeFirst()
-                events.append(.written(id: first.id))
-            }
             var buffer = [UInt8](repeating: 0, count: 64)
             while case let n = Int(ios_t18_ble_take(&buffer, 64)), n > 0 {
                 events.append(.notify(Array(buffer[0..<n])))
             }
         }
+        events = webEvents + events
+        webEvents.removeAll()
         guard !events.isEmpty else { return }
         let callback = onWebBLE
         DispatchQueue.main.async { for event in events { callback?(event) } }
+    }
+
+    /// At most one of the site's writes per half frame (~8 ms), in order, as a phone
+    /// paces them (MyMeets: 20 bytes every 15 ms). Several at once can be too
+    /// quick for the toy. One it can't take yet stays first in line.
+    private func deliverOneWebWrite() {
+        guard webOn, let first = webWrites.first else { return }
+        let taken = first.bytes.withUnsafeBufferPointer { ios_t18_ble_write($0.baseAddress, UInt32($0.count)) }
+        guard taken else { return }
+        webWrites.removeFirst()
+        webEvents.append(.written(id: first.id))
     }
 
     // MARK: - Connecting to another Meets/On
@@ -528,7 +536,14 @@ final class T18EmulatorEngine {
 
             runJobs()
             if !deliverLinkInput() { break }
-            ios_t18_run_us(16_667)
+            if webOn {
+                deliverOneWebWrite()
+                ios_t18_run_us(8_333)
+                deliverOneWebWrite()
+                ios_t18_run_us(8_334)
+            } else {
+                ios_t18_run_us(16_667)
+            }
             liveFramesStepped += 1
             if fast && attachedLinkPort == nil {
                 ios_t18_run_us(16_667)

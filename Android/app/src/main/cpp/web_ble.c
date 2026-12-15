@@ -57,14 +57,24 @@ void web_ble_frame(void) {
             for (int i = 0; i < n_waiting; i++) ev(EV_READY, waiting[i], NULL, 0);
             n_waiting = 0;
         }
-        /* in order; one the module can't take yet waits for the next frame */
-        while (wh != wt && ios_t18_ble_write(wq[wh % WQ].d, (uint32_t)wq[wh % WQ].n)) { ev(EV_WRITTEN, wq[wh % WQ].id, NULL, 0); wh++; }
         uint8_t b[60];
         uint32_t n;
         while ((n = ios_t18_ble_take(b, sizeof b))) ev(EV_NOTIFY, 0, b, (int)n);
     } else if (wh != wt || n_ready_req) {
         fail_all();
     }
+    pthread_mutex_unlock(&L);
+}
+
+/* engine thread: the page talks to the toy now (the frame then runs in halves, see web_ble_write_one) */
+bool web_ble_on(void) { return on; }
+
+/* engine thread, before each half frame: at most one of the page's writes (~8 ms apart), in order, as a phone paces
+ * them (MyMeets: 20 bytes every 15 ms). Several at once can be too quick for the toy. One it can't take yet stays
+ * first in line. */
+void web_ble_write_one(void) {
+    pthread_mutex_lock(&L);
+    if (on && wh != wt && ios_t18_ble_write(wq[wh % WQ].d, (uint32_t)wq[wh % WQ].n)) { ev(EV_WRITTEN, wq[wh % WQ].id, NULL, 0); wh++; }
     pthread_mutex_unlock(&L);
 }
 

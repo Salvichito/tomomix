@@ -89,6 +89,7 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
             reply(id, error: message)
         case .notify(let bytes):
             status.received += bytes.count
+            if bytes.count >= 2 { status.lastFromTama = bytes.prefix(4).map { String(format: "%02X", $0) }.joined(separator: " ") }
             send(["kind": "notify", "data": bytes.map { Int($0) }])
         case .lost:
             status.text = "The Tama stopped (page closed or paused). Connect again on the site."
@@ -240,6 +241,7 @@ final class MixingMeetsStatus {
     var text = "Log in, then press Connect on the site."
     var sent = 0
     var received = 0
+    var lastFromTama = "–"
 }
 
 /// The sheet: the site, a status line and Done. Half height lets the Tama's
@@ -256,7 +258,7 @@ struct MixingMeetsView: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(browser.status.text)
-                        Text("From site \(browser.status.sent) bytes · from Tama \(browser.status.received) bytes")
+                        Text("From site \(browser.status.sent) bytes · from Tama \(browser.status.received) bytes · last \(browser.status.lastFromTama)")
                             .foregroundStyle(.secondary)
                     }
                     .font(.caption)
