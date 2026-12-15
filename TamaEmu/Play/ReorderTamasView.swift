@@ -248,6 +248,13 @@ struct PlayLayoutInfo: Equatable {
     /// Set by PlayPageStack: the page lays the logo out itself, so the
     /// floating one over the screen (shellLogo()) stays hidden.
     var logoPlacedByPage = false
+    /// Where the Mixing Meets browser's top edge is, in window points,
+    /// while it is open and docked along the bottom (nil otherwise). The
+    /// page then fits itself into the space above it (PlayPageStack).
+    var browserTop: CGFloat?
+    /// Set by PlayPageStack in its compact browser layout (screen and
+    /// buttons only): the device name steps aside (DeviceNameLabel).
+    var compactForBrowser = false
 }
 
 private struct PlayLayoutKey: EnvironmentKey {
@@ -293,23 +300,54 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         self.controls = controls()
     }
 
+    /// The page's own frame in window points, and how far it reaches
+    /// under the bars; only read while the Mixing Meets browser is open.
+    @State private var placement = PagePlacement()
+    /// The name, buttons and anything else under the screen, measured, so
+    /// the compact browser layout knows how much room the screen has.
+    @State private var controlsHeight: CGFloat = 0
+
+    /// The space above the Mixing Meets browser, when it is open over this
+    /// page (nil otherwise, or once the browser covers nearly all of it).
+    private var browserArea: CGSize? {
+        guard let top = info.browserTop, placement.frame.width > 0 else { return nil }
+        let height = top - placement.frame.minY - placement.topInset - 8
+        return CGSize(width: placement.frame.width, height: max(0, height))
+    }
+
     var body: some View {
+        // Mixing Meets open: the page fits into the space above the
+        // browser. Wider than tall there, it goes side by side (iPhone Duo
+        // open, landscape); otherwise compact: a smaller screen with only
+        // the three buttons under it, no logo or name.
+        let browser = browserArea
+        let browserWide = browser.map { $0.width > $0.height * 1.05 } ?? false
+        let compact = browser != nil && !browserWide
+        let area = browser ?? info.area
         // Split at the fold: the screen and the column (logo, name,
         // buttons) as in the side-by-side layout, each in its own half.
-        let split = fold
-        let wide = info.sideBySide || split != nil
-        let gap: CGFloat = info.area.width < 700 ? 28 : 48
+        let split = browser == nil ? fold : nil
+        let wide = (browser == nil && info.sideBySide) || browserWide || split != nil
+        let gap: CGFloat = area.width < 700 ? 28 : 48
         // The right column: logo, name, three buttons (~250 pt wide).
         let column: CGFloat = 250
         // The column is ~240 pt tall with the logo; below this it hides.
-        let showLogo = split.map { $0.second.height >= 280 } ?? (info.area.height >= 280)
+        let showLogo = split.map { $0.second.height >= 280 } ?? (area.height >= 280)
+        // Compact: the buttons row (and anything else under the screen)
+        // keeps its size; the screen takes what is left.
+        let compactGap: CGFloat = 12
         let limit = split.map {
             CGSize(width: max(120, $0.first.width - 32), height: max(120, $0.first.height - 32))
-        } ?? CGSize(
-            width: max(120, info.area.width - column - gap - 32),
-            height: max(120, info.area.height - 24)
-        )
-        let k: CGFloat = (wide && natural.width > 0 && natural.height > 0)
+        } ?? (compact ? CGSize(
+            width: max(80, area.width - 32),
+            height: max(80, area.height - controlsHeight - compactGap)
+        ) : CGSize(
+            width: max(120, area.width - column - gap - 32),
+            height: max(120, area.height - 24)
+        ))
+        // Scaled as one piece: side by side, split, or compact.
+        let scaled = wide || compact
+        let k: CGFloat = (scaled && natural.width > 0 && natural.height > 0)
             ? min(1, limit.width / natural.width, limit.height / natural.height) : 1
         // Stacked: logo, screen, name and buttons as one group, centered in
         // the page between equal flexible spaces (the page dots sit in the
@@ -319,38 +357,50 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // keeps its size; only the space around it moves.
         let stackGap = min(28, max(16, 16 + (info.area.height - 640) * 0.06))
         let layout = split.map { AnyLayout(FoldSplitLayout(fold: $0.fold)) }
-            ?? (wide ? AnyLayout(HStackLayout(spacing: gap)) : AnyLayout(VStackLayout(spacing: stackGap)))
+            ?? (wide ? AnyLayout(HStackLayout(spacing: gap))
+                : AnyLayout(VStackLayout(spacing: compact ? compactGap : stackGap)))
         layout {
-            if !wide {
+            if !wide && !compact {
                 Spacer(minLength: 0)
                 ShellLogo()
             }
             screen
                 .transformEnvironment(\.playLayout) { $0.logoPlacedByPage = true }
-                // Wide: at its designed width, so its own size can be read
-                // and scaled as one piece (gestures scale with it).
-                .frame(width: wide ? ScreenSize.side + 2 * GlassScreenFrame.bezel : nil)
-                .fixedSize(horizontal: false, vertical: wide)
+                // Wide or compact: at its designed width, so its own size
+                // can be read and scaled as one piece (gestures scale with
+                // it).
+                .frame(width: scaled ? ScreenSize.side + 2 * GlassScreenFrame.bezel : nil)
+                .fixedSize(horizontal: false, vertical: scaled)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { natural = $0 }
                 .scaleEffect(k)
-                .frame(width: wide && natural.width > 0 ? natural.width * k : nil,
-                       height: wide && natural.height > 0 ? natural.height * k : nil)
-            VStack(spacing: wide ? 16 : stackGap) {
+                .frame(width: scaled && natural.width > 0 ? natural.width * k : nil,
+                       height: scaled && natural.height > 0 ? natural.height * k : nil)
+            VStack(spacing: wide ? 16 : (compact ? compactGap : stackGap)) {
                 // The page dots stay at the bottom of the pager in both
                 // modes, as iOS has them; this column is the logo, name and
                 // buttons.
                 if wide && showLogo { ShellLogo() }
                 controls
             }
-            if !wide { Spacer(minLength: 0) }
+            .transformEnvironment(\.playLayout) { $0.compactForBrowser = compact }
+            .fixedSize(horizontal: false, vertical: compact)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+            if !wide && !compact { Spacer(minLength: 0) }
         }
         // Stacked: keep the group clear of the page dots' band, so the
         // space under the buttons matches the space over the logo.
-        .padding(.bottom, wide ? 0 : 20)
+        .padding(.bottom, wide || browser != nil ? 0 : 20)
+        // With the browser open: the space above it, at the top of the page.
+        .frame(height: browser?.height)
+        .padding(.top, browser != nil ? placement.topInset : 0)
         // The whole page (the group stays centered in it, as before), so
         // the fold, read in this same space, lines up with the halves and
         // reads the same whichever layout is showing.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: browser != nil ? .top : .center)
+        .animation(.snappy(duration: 0.25), value: browser == nil)
+        .onGeometryChange(for: PagePlacement.self) { proxy in
+            PagePlacement(frame: proxy.frame(in: .global), topInset: proxy.safeAreaInsets.top)
+        } action: { placement = $0 }
         .background {
             // Re-read whenever the fold opens or closes (the region turns
             // active or inactive) and whenever the page's size changes.
@@ -361,6 +411,13 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
             }
         }
     }
+}
+
+/// A play page's frame in window points, and how far it reaches under the
+/// top bar, for fitting it above the Mixing Meets browser.
+struct PagePlacement: Equatable {
+    var frame: CGRect = .zero
+    var topInset: CGFloat = 0
 }
 
 /// Where a half-open fold crosses a page, in the page's own space, and the

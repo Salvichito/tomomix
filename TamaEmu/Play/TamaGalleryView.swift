@@ -40,6 +40,12 @@ struct TamaGalleryView: View {
     /// with some slack: on only when the pager is clearly wider than tall,
     /// off only when it is clearly taller (see updatePlayLayout).
     @State private var sideBySide = false
+    /// The Mixing Meets browser sheet's whole size while it is open (nil
+    /// when closed), and where the window's bottom edge is: together they
+    /// say where the sheet's top is, so the play page can sit above it.
+    @State private var mixingSheetSize: CGSize?
+    @State private var windowBottom: CGFloat = 0
+    @State private var pagerWidth: CGFloat = 0
 
     /// First Tama is always free; anything past that needs Premium.
     /// Pulled out of the `.alert` call itself — inlined there, this
@@ -809,6 +815,14 @@ struct TamaGalleryView: View {
                         MixingMeetsView(viewModel: gallery.t18ViewModel(for: device))
                             .presentationDetents([.medium, .large])
                             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                            // The sheet's whole size (its content plus the
+                            // bars and home-indicator band it sits under),
+                            // live while it is dragged between heights.
+                            .onGeometryChange(for: CGSize.self) { proxy in
+                                CGSize(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing,
+                                       height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
+                            } action: { mixingSheetSize = $0 }
+                            .onDisappear { mixingSheetSize = nil }
                     }
                 }
                 #endif
@@ -905,10 +919,21 @@ struct TamaGalleryView: View {
     /// square, which wrongly turned it side by side.
     private func updatePlayLayout(_ g: PagerGeometry) {
         pageArea = g.area
+        windowBottom = g.windowBottom
+        pagerWidth = g.size.width
         guard g.size.width > 0, g.size.height > 0 else { return }
         let ratio = g.size.width / g.size.height
         if !sideBySide, ratio > 1.05 { sideBySide = true }
         else if sideBySide, ratio < 0.95 { sideBySide = false }
+    }
+
+    /// The Mixing Meets browser's top edge, while it is open along the
+    /// bottom of the screen at (nearly) full width. A sheet shown as a
+    /// centered card (iPad, wide windows) leaves the page as it is.
+    private var mixingBrowserTop: CGFloat? {
+        guard let sheet = mixingSheetSize, sheet.height > 0, pagerWidth > 0,
+              sheet.width >= pagerWidth * 0.85 else { return nil }
+        return windowBottom - sheet.height
     }
 
     private func showNotifiedDevice() {
@@ -938,7 +963,7 @@ struct TamaGalleryView: View {
             }
             // Wider than tall, each page goes side by side (PlayPageStack);
             // the dots stay at the bottom either way.
-            .environment(\.playLayout, PlayLayoutInfo(sideBySide: sideBySide, area: pageArea))
+            .environment(\.playLayout, PlayLayoutInfo(sideBySide: sideBySide, area: pageArea, browserTop: mixingBrowserTop))
             // The pager's own frame, which nothing the layout mode changes
             // can move (the dots stay at the bottom in both modes and the
             // tab style never depends on the mode), so measuring it can't
@@ -946,6 +971,7 @@ struct TamaGalleryView: View {
             .onGeometryChange(for: PagerGeometry.self) { proxy in
                 PagerGeometry(
                     size: proxy.size,
+                    windowBottom: proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom,
                     area: CGSize(width: proxy.size.width - proxy.safeAreaInsets.leading - proxy.safeAreaInsets.trailing,
                                  height: proxy.size.height - proxy.safeAreaInsets.top - proxy.safeAreaInsets.bottom)
                 )
@@ -1115,5 +1141,8 @@ private struct RecordingBadge: View {
 /// The pager's frame and the usable area inside its bars (updatePlayLayout).
 private struct PagerGeometry: Equatable {
     var size: CGSize
+    /// The window's bottom edge, in window points (the pager's own bottom
+    /// plus the bars and home-indicator band below it).
+    var windowBottom: CGFloat
     var area: CGSize
 }

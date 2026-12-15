@@ -187,12 +187,16 @@ extension UIColor {
 /// other-pages dots (dark in light mode, light in dark mode).
 struct DeviceNameLabel: View {
     let title: String
+    /// Hidden in the compact layout above the Mixing Meets browser.
+    @Environment(\.playLayout) private var playLayout
 
     var body: some View {
-        Text(title)
-            .font(.system(size: 17, weight: .heavy, design: .rounded))
-            .foregroundStyle(Color(uiColor: .pageDotOther))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+        if !playLayout.compactForBrowser {
+            Text(title)
+                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .foregroundStyle(Color(uiColor: .pageDotOther))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
     }
 }

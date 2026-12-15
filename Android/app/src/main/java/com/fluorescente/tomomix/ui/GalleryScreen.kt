@@ -90,6 +90,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -150,6 +152,9 @@ fun GalleryScreen(
     var marriageFor by remember { mutableStateOf<TamaController?>(null) }
     marriageFor?.let { MarriageSheet(it) { marriageFor = null } }
     var mixingMeetsFor by remember { mutableStateOf<TamaController?>(null) }
+    // The Mixing Meets panel's height while it is open (0 when closed):
+    // the page fits itself into the space above it (Page's browserTop).
+    var mixingPanelHeight by remember { mutableStateOf(0.dp) }
 
     // Pager <-> selected Tama.
     LaunchedEffect(pager, owned) {
@@ -257,6 +262,7 @@ fun GalleryScreen(
                 val d = owned[i]
                 key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
                     sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size), fold = fold,
+                    browserTop = if (mixingMeetsFor != null && mixingPanelHeight > 0.dp) maxHeight - mixingPanelHeight else null,
                     onPicture = { pc ->
                         scope.launch {
                             val ok = Media.savePicture(ctx, d, pc)
@@ -267,7 +273,11 @@ fun GalleryScreen(
             }
         }
         if (com.fluorescente.tomomix.BuildConfig.DEBUG) mixingMeetsFor?.let {
-            MixingMeetsPanel(it, maxHeight, Modifier.align(Alignment.BottomCenter)) { mixingMeetsFor = null }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            MixingMeetsPanel(it, maxHeight, Modifier.align(Alignment.BottomCenter)
+                .onSizeChanged { size -> mixingPanelHeight = with(density) { size.height.toDp() } }) {
+                mixingMeetsFor = null; mixingPanelHeight = 0.dp
+            }
         }
     }
 }
@@ -425,6 +435,7 @@ private fun canSyncClock(d: TamaDevice) = when (d.family) {
 private fun Page(
     device: TamaDevice, c: PageController, isCurrent: Boolean, onPremium: () -> Unit,
     sideBySide: Boolean = false, dotsWidth: Dp = 0.dp, fold: android.graphics.Rect? = null,
+    browserTop: Dp? = null,
     onPicture: (PageController) -> Unit = {}, onRecord: (PageController) -> Unit = {},
 ) {
     val state by c.state.collectAsState()
@@ -455,7 +466,11 @@ private fun Page(
     // One root for the page: a pager page shows a single layout, so the
     // shell's tap layer and the Tama must share a parent (a second sibling
     // was never drawn, which left sensor models blank).
-    Box(Modifier.fillMaxSize()) {
+    // Mixing Meets open: where this page sits in the window, so it can fit
+    // into the space above the panel (iOS PlayPageStack's browser layout).
+    var pageBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    Box(Modifier.fillMaxSize()
+        .then(if (browserTop != null) Modifier.onGloballyPositioned { pageBounds = it.boundsInWindow() } else Modifier)) {
     if (sensor) Box(Modifier.fillMaxSize().pointerInput(live) {
         detectTapGestures { tapShell() }
     })
@@ -468,7 +483,16 @@ private fun Page(
     val safeInsets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
     val density = androidx.compose.ui.platform.LocalDensity.current
     val layoutDir = androidx.compose.ui.platform.LocalLayoutDirection.current
-    val safeMod = if (sideBySide) {
+    // How much of the page the Mixing Meets panel covers, and (side by
+    // side, where the top bar floats over the page) the band to keep clear
+    // above. The panel itself sits over the navigation bar.
+    val browser = browserTop != null && pageBounds != null
+    val browserCover = if (browser) with(density) { (pageBounds!!.bottom.toDp() - browserTop!!).coerceAtLeast(0.dp) } else 0.dp
+    val safeMod = if (browser) {
+        val top = if (sideBySide) with(density) { safeInsets.getTop(density).toDp() } + 60.dp else 0.dp
+        Modifier.windowInsetsPadding(safeInsets.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+            .padding(top = top, bottom = browserCover + 8.dp)
+    } else if (sideBySide) {
         val v = with(density) { maxOf(safeInsets.getTop(density), safeInsets.getBottom(density)).toDp() }
         Modifier.windowInsetsPadding(safeInsets.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)).padding(vertical = v)
     } else {
@@ -488,8 +512,14 @@ private fun Page(
         // Half open: the screen in the half before the fold, the logo,
         // name and buttons in the half after it (clear of the floating top
         // bar, side by side).
-        val half = foldHalves(fold, boxPos, density, maxWidth, maxHeight, if (sideBySide) topBarBand else 0.dp)
-        val landscape = sideBySide || half != null
+        val half = if (browser) null else foldHalves(fold, boxPos, density, maxWidth, maxHeight, if (sideBySide) topBarBand else 0.dp)
+        // Mixing Meets open: side by side when the space above the panel is
+        // wider than tall (foldable open, landscape), otherwise a compact
+        // layout: a smaller screen with only the three buttons under it, no
+        // logo, name or picture/video bar.
+        val browserWide = browser && maxWidth > maxHeight * 1.05f
+        val compactBrowser = browser && !browserWide
+        val landscape = if (browser) browserWide else sideBySide || half != null
         // The screen takes the largest size that leaves room for everything
         // else, from the space actually available (any ratio or window size):
         //  - portrait: logo, screen, name and buttons stacked (256 dp of non-screen parts; the logo is as wide as the buttons);
@@ -505,6 +535,8 @@ private fun Page(
             return if (landscape) {
                 val gap = if (small) 20.dp else 40.dp
                 var s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim - gap - b.width(), maxHeight - rim - margin * 2))
+                // Above the Mixing Meets panel the page already starts below the top bar.
+                if (browser) return s
                 if ((maxWidth - (s + rim + gap + b.width())) / 2 < topBarBand) s = min(s, maxHeight - rim - topBarBand * 2)
                 if (dotsWidth > 0.dp) {
                     // The screen's right edge is (maxWidth + s + rim - gap - b) / 2.
@@ -513,6 +545,9 @@ private fun Page(
                     if ((maxWidth + s + rim - gap - b.width()) / 2 > (maxWidth - dotsWidth) / 2 - 8.dp) s = min(s, max(beside, below))
                 }
                 s
+            } else if (compactBrowser) {
+                // Screen, a 12 dp gap and the buttons row; nothing else.
+                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - rim - 12.dp - b.button))
             } else {
                 min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - rim - 256.dp - captureBand + (if (small) 10.dp else 0.dp)))
             }
@@ -527,10 +562,11 @@ private fun Page(
         val gap = if (compact) 20.dp else 40.dp
         val buttonSize = if (mini) ButtonPadSize.mini else if (compact) ButtonPadSize.compact else ButtonPadSize.regular
         // Below this the page scrolls rather than squeezing the screen further.
-        val side = (if (half != null) regularSide else if (mini) fit(true, mini = true) else if (compact) fit(true) else regularSide).coerceAtLeast(120.dp)
+        val side = (if (half != null) regularSide else if (mini) fit(true, mini = true) else if (compact) fit(true) else regularSide)
+            .coerceAtLeast(if (browser) 80.dp else 120.dp)
         // Side by side in a short window the logo gives its room to the
         // name and buttons (and stays clear of the floating top bar).
-        val showLogo = if (half != null) half.secondHeight >= 356.dp else !landscape || maxHeight >= 364.dp
+        val showLogo = if (half != null) half.secondHeight >= 356.dp else if (compactBrowser) false else !landscape || maxHeight >= 364.dp
         // Stacked: one gap between logo, screen, name and buttons, growing a
         // little on taller screens (16 dp up to ~640 dp, +6 per 100, at most
         // 28), with the group centered in the page (iOS PlayPageStack).
@@ -547,8 +583,10 @@ private fun Page(
         val controls: @Composable () -> Unit = {
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = if (compact) Modifier.widthIn(max = buttonSize.width()) else Modifier) {
-                DeviceName(device.title)
-                Spacer(Modifier.height(if (!landscape) stackGap else if (compact) 10.dp else 16.dp))
+                if (!compactBrowser) {
+                    DeviceName(device.title)
+                    Spacer(Modifier.height(if (!landscape) stackGap else if (compact) 10.dp else 16.dp))
+                }
                 when (c) {
                     is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) }, size = buttonSize)
                     is TamaController -> ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
@@ -576,8 +614,10 @@ private fun Page(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (showLogo) ShellLogo(buttonSize.width(), Modifier.padding(bottom = if (compact) 8.dp else 16.dp).then(shakeMod))
                 controls()
-                Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
-                CaptureBar(device, c, onPicture, onRecord, onPremium)
+                if (!browser) {
+                    Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
+                    CaptureBar(device, c, onPicture, onRecord, onPremium)
+                }
             }
         }
         val tapLayer = if (sensor) Modifier.pointerInput(live) { detectTapGestures { tapShell() } } else Modifier
@@ -598,8 +638,8 @@ private fun Page(
         // huge font size) still can't fit it all, the page scrolls instead
         // of clipping the buttons.
         Column(
-            Modifier.fillMaxWidth().padding(bottom = if (landscape) 0.dp else captureBand)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight - if (landscape) 0.dp else captureBand)
+            Modifier.fillMaxWidth().padding(bottom = if (landscape || browser) 0.dp else captureBand)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight - if (landscape || browser) 0.dp else captureBand)
                 // The scroll container covers the page, so the shell's tap
                 // sensor listens here (taps on the screen and buttons are
                 // theirs and never reach it).
@@ -613,6 +653,10 @@ private fun Page(
                     // buttons, centered on the screen.
                     column()
                 }
+            } else if (compactBrowser) {
+                screen()
+                Spacer(Modifier.height(12.dp))
+                controls()
             } else {
                 ShellLogo(buttonSize.width(), Modifier.padding(bottom = stackGap).then(shakeMod))
                 screen()
@@ -622,7 +666,7 @@ private fun Page(
         }
         // Stacked: picture, video and translate along the bottom, like
         // iOS's bottom toolbar (side by side they're under the buttons).
-        if (half == null && !landscape) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
+        if (half == null && !landscape && !browser) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
             CaptureBar(device, c, onPicture, onRecord, onPremium)
         }
     }
