@@ -136,6 +136,7 @@ final class T18EmulatorEngine {
         case written(id: Int)
         case failed(id: Int, message: String)
         case notify([UInt8])
+        case module(up: Bool) // the toy's Bluetooth module came up or went down (for the log)
         case lost
     }
     var onWebBLE: ((WebBLEEvent) -> Void)?
@@ -150,6 +151,7 @@ final class T18EmulatorEngine {
     private var webWaitingReady: [Int] = []
     private var webWrites: [(id: Int, bytes: [UInt8])] = []
     private var webEvents: [WebBLEEvent] = []
+    private var webModuleUp = false
 
     /// The site looks for the toy: the phone side comes up (as MyMeets'
     /// Connect does) and `id` is answered once the toy's module is up
@@ -210,6 +212,8 @@ final class T18EmulatorEngine {
             events += writes.map { .failed(id: $0.id, message: "Not connected to the Tama.") }
         }
         if webOn {
+            let up = ios_t18_ble_ready()
+            if up != webModuleUp { webModuleUp = up; events.append(.module(up: up)) }
             if !webWaitingReady.isEmpty, ios_t18_ble_ready() {
                 events += webWaitingReady.map { .ready(id: $0) }
                 webWaitingReady.removeAll()

@@ -10,7 +10,7 @@
 #include "ios_t18.h"
 
 #define FN(name) Java_com_fluorescente_tomomix_core_NativeEngine_##name
-enum { EV_READY = 1, EV_WRITTEN, EV_FAILED, EV_NOTIFY, EV_LOST };
+enum { EV_READY = 1, EV_WRITTEN, EV_FAILED, EV_NOTIFY, EV_LOST, EV_MODULE };
 #define MAXREADY 16
 #define WQ 64
 #define EQ 512
@@ -23,7 +23,7 @@ static struct { int id, n; uint8_t d[60]; } wq[WQ];
 static unsigned wh, wt;
 static struct { int type, id, n; uint8_t d[60]; } eq[EQ];
 static unsigned eh, et;
-static bool on;
+static bool on, module_up;
 
 /* lock held */
 static void ev(int type, int id, const uint8_t *d, int n) {
@@ -51,6 +51,8 @@ void web_ble_frame(void) {
         else { on = true; ios_t18_ble_connect(true); }
     }
     if (on) {
+        bool up = ios_t18_ble_ready();
+        if (up != module_up) { module_up = up; ev(EV_MODULE, up, NULL, 0); }   /* for the page's log */
         for (int i = 0; i < n_ready_req && n_waiting < MAXREADY; i++) waiting[n_waiting++] = ready_req[i];
         n_ready_req = 0;
         if (n_waiting && ios_t18_ble_ready()) {

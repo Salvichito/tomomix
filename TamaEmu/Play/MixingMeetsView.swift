@@ -96,6 +96,8 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
             log("tama>", bytes)
             if bytes.count >= 2 { status.lastFromTama = bytes.prefix(4).map { String(format: "%02X", $0) }.joined(separator: " ") }
             send(["kind": "notify", "data": bytes.map { Int($0) }])
+        case .module(let up):
+            log(up ? "tama: module up" : "tama: module down")
         case .lost:
             log("tama: lost")
             status.text = "The Tama stopped (page closed or paused). Connect again on the site."
@@ -211,38 +213,23 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
         getCharacteristics: async () => [notify, write]
       });
 
-      // Experiment: a marriage package from the site carries an extra section (its offset at 216) that the toy
-      // never answers after. Cut it off: the package as Tomomix's own marriage sends it (39334 bytes), with its
-      // length, the section's offset and the checksum written to match. Everything else passes as sent.
-      const MM_LEN = 39334;
-      let pk = null;
-      const shape = b => {
-        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0x8D) { pk = { off: 0, sum: 0, cut: false }; return b; }
-        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0xCD) { pk = null; return b; }
-        if (!pk) return b;
-        const out = Uint8Array.from(b), start = pk.off;
-        pk.off += out.length;
-        if (start <= 72 && pk.off > 76) {
-          const len = (out[72 - start] | out[73 - start] << 8 | out[74 - start] << 16 | out[75 - start] << 24) >>> 0;
-          if (out[76 - start] === 22 && len > MM_LEN) {
-            pk.cut = true;
-            out[72 - start] = MM_LEN & 255; out[73 - start] = MM_LEN >> 8; out[74 - start] = 0; out[75 - start] = 0;
-          }
-        }
-        const res = [];
-        for (let i = 0; i < out.length; i++) {
-          const o = start + i;
-          if (pk.cut && o >= 216 && o < 220) out[i] = 0;
-          if (o < MM_LEN - 2) { pk.sum = (pk.sum + out[i]) & 0xFFFF; res.push(out[i]); }
-          else if (o === MM_LEN - 2 && pk.cut) res.push(pk.sum & 255, pk.sum >> 8);
-          else if (!pk.cut) res.push(out[i]);
-        }
-        return pk.cut ? Uint8Array.from(res) : out;
+      // A marriage package (op 22, command 56 at byte 94): once the toy says it has an answer waiting, ask for it
+      // at once, as Tomomix's own marriage does (MyMeets: within a millisecond), instead of the site's 0.8 s later;
+      // the site's own request that follows is then answered without passing it on. The visit is left as it is.
+      let pkOff = -1, pkMarry = false, afterMarry = false, askedRead = false;
+      const watch = b => {
+        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0x8D) { pkOff = 0; pkMarry = false; return; }
+        if (b.length === 2 && b[0] === 0xF0 && b[1] === 0xCD) { afterMarry = pkMarry; pkOff = -1; return; }
+        if (pkOff < 0) return;
+        if (pkOff <= 94 && pkOff + b.length > 94) pkMarry = b[94 - pkOff] === 56;
+        pkOff += b.length;
       };
       const sendBytes = async value => {
         if (!server.connected) throw err('GATT Server is disconnected.');
-        const b = shape(value instanceof ArrayBuffer ? new Uint8Array(value)
-          : new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+        const b = value instanceof ArrayBuffer ? new Uint8Array(value)
+          : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+        if (askedRead && b.length === 3 && b[0] === 0xF0 && b[1] === 0x8E && b[2] === 0x0D) { askedRead = false; return; }
+        watch(b);
         for (let i = 0; i < b.length; i += 60) await ask('write', Array.from(b.subarray(i, i + 60)), 10000);
       };
       Object.assign(notify, {
@@ -268,6 +255,11 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
           pending.delete(m.id); clearTimeout(p.timer);
           m.error ? p.reject(err(m.error)) : p.resolve();
         } else if (m.kind === 'notify') {
+          const d = m.data;
+          if (afterMarry && d.length >= 4 && d[0] === 0xF0 && d[1] === 0x0C && !(d[2] === 0 && d[3] === 2)) {
+            afterMarry = false; askedRead = true;
+            ask('write', [0xF0, 0x8E, 0x0D], 10000).catch(() => {});
+          }
           notify.value = new DataView(Uint8Array.from(m.data).buffer);
           fire(notify, 'characteristicvaluechanged', 'oncharacteristicvaluechanged');
         } else if (m.kind === 'lost') {
