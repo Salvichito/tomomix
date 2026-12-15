@@ -194,7 +194,15 @@ object MixingMeets {
                     if (data.size >= 2) lastFromTama.value = data.take(4).joinToString(" ") { "%02X".format(it.toInt() and 255) }
                     send(JSONObject().put("kind", "notify").put("data", JSONArray(data.map { it.toInt() and 255 })))
                 }
-                6 -> log(if (id != 0) "tama: module up" else "tama: module down")
+                6 -> {
+                    log(if (id != 0) "tama: module up" else "tama: module down")
+                    // The toy switching its Bluetooth off ends the link, as a real phone sees it (after a
+                    // marriage package the toy does this right away); the site is told the device disconnected.
+                    if (id == 0) {
+                        status.value = "The Tama closed the connection."
+                        send(JSONObject().put("kind", "lost"))
+                    }
+                }
                 5 -> {
                     log("tama: lost")
                     status.value = "The Tama stopped (page closed or paused). Connect again on the site."

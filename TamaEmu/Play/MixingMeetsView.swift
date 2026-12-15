@@ -98,6 +98,12 @@ final class MixingMeetsBrowser: NSObject, WKScriptMessageHandler, WKNavigationDe
             send(["kind": "notify", "data": bytes.map { Int($0) }])
         case .module(let up):
             log(up ? "tama: module up" : "tama: module down")
+            // The toy switching its Bluetooth off ends the link, as a real phone sees it (after a marriage
+            // package the toy does this right away); the site is told the device disconnected.
+            if !up {
+                status.text = "The Tama closed the connection."
+                send(["kind": "lost"])
+            }
         case .lost:
             log("tama: lost")
             status.text = "The Tama stopped (page closed or paused). Connect again on the site."
