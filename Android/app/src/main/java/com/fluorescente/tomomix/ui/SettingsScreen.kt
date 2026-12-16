@@ -140,7 +140,6 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
     // Read here so any Global Clock change redraws the list.
     @Suppress("UNUSED_VARIABLE") val clockTick = GlobalClock.offsetHours
     val ctxT = LocalContext.current
-    var versionTaps by remember { mutableStateOf(0) }
     var transferMsg by remember { mutableStateOf<String?>(null) }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument(com.fluorescente.tomomix.data.SaveTransfer.MIME)) { uri ->
@@ -502,15 +501,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                             android.net.Uri.parse("https://salvichito.github.io/tomomix/privacy/")))
                     }
                 }
-                // 7 taps turn the test features on or off (Settings.testFeatures)
-                row { Row2(tr(R.string.version_x_x, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), icon = Icons.Rounded.Info, subtitle = tr(R.string.free_software_under_the_gnu_gpl_v3_emula), onClick = {
-                    versionTaps++
-                    if (versionTaps >= 7) {
-                        versionTaps = 0
-                        Settings.testFeatures = !Settings.testFeatures
-                        android.widget.Toast.makeText(ctxT, tr(R.string.test_build) + (if (Settings.testFeatures) " ✓" else " ✗"), android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }) }
+                row { Row2(tr(R.string.version_x_x, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), icon = Icons.Rounded.Info, onClick = null, subtitle = tr(R.string.free_software_under_the_gnu_gpl_v3_emula)) }
             }
             item { Spacer(Modifier.navigationBarsPadding()) }
         }
