@@ -105,7 +105,7 @@ fun LinkSheet(c: PageController, onPremium: () -> Unit, onDismiss: () -> Unit) {
                             Text(tr(R.string.looking_for_devices_nearby), modifier = Modifier.padding(start = 12.dp))
                         }
                         peers.forEach { peer ->
-                            androidx.compose.material3.ListItem(
+                            TomoListItem(
                                 headlineContent = { Text(peer.name) },
                                 supportingContent = {
                                     val title = com.fluorescente.tomomix.core.Catalog.findModel(peer.deviceId)?.title ?: peer.deviceId
@@ -133,7 +133,7 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
     var joining by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Text(tr(R.string.far_away), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
-    androidx.compose.material3.ListItem(
+    TomoListItem(
         headlineContent = { Text(tr(R.string.invite_a_friend)) },
         leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Public, null) },
         trailingContent = if (Premium.isPremium) null else ({ Text("Premium", style = MaterialTheme.typography.labelMedium,
@@ -145,7 +145,7 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
             }
         },
     )
-    androidx.compose.material3.ListItem(
+    TomoListItem(
         headlineContent = { Text(tr(R.string.join_with_code_2)) },
         leadingContent = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Tag, null) },
         modifier = Modifier.clickable { joining = true },
@@ -330,7 +330,7 @@ fun ReorderSheet(onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding()) {
             Text(tr(R.string.rearrange_devices), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             owned.forEachIndexed { i, d ->
-                androidx.compose.material3.ListItem(
+                TomoListItem(
                     headlineContent = { Text(d.title) },
                     trailingContent = {
                         Row {

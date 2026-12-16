@@ -449,7 +449,7 @@ class TomoSceneRenderer {
         val edge = if (paper) size * 0.012f else 0f
 
         if (moment?.kind is TomoMoment.Kind.Eat) {
-            val k = moment.kind as TomoMoment.Kind.Eat
+            val k = moment.kind
             foodProp(c, k.snack, k.bites, moment, now, w / 2 - size * 0.5f, h - size * 0.23f, size * 0.44f, edge)
         }
         if (moment?.kind is TomoMoment.Kind.Poop) poopLayer(c, m, brain, moment, now, w, h, behindOnly = true, paper = paper)

@@ -29,13 +29,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -90,11 +88,11 @@ fun FigureSheet(c: TamaController, onDismiss: () -> Unit) {
             Text(tr(R.string.plug_a_gotchi_figure_into_x_use_your_own, c.device.title),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp))
-            ListItem(headlineContent = { Text(tr(R.string.none)) },
+            TomoListItem(headlineContent = { Text(tr(R.string.none)) },
                 trailingContent = { if (plugged == null) Icon(Icons.Rounded.Check, tr(R.string.plugged_in)) },
                 modifier = Modifier.clickable { plug(null) }, colors = clear)
             figures.forEach { f ->
-                ListItem(
+                TomoListItem(
                     headlineContent = { Text(f.name) },
                     leadingContent = { Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
                         if (plugged == f.id) Icon(Icons.Rounded.Check, tr(R.string.plugged_in), tint = MaterialTheme.colorScheme.primary) } },
@@ -155,7 +153,7 @@ fun DownloadsSheet(c: TamaController, onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismiss, sheetState = rememberFullSheetState()) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +179,7 @@ fun DownloadsSheet(c: TamaController, onDismiss: () -> Unit) {
                     }
                 }
                 items(cat.slots.filter { it.occupied }, key = { "s${it.kind}-${it.index}" }) { s ->
-                    ListItem(
+                    TomoListItem(
                         headlineContent = { Text(s.displayName) },
                         supportingContent = if (s.english != null && s.name.isNotEmpty() && s.name != s.displayName) ({ Text(s.name) }) else null,
                         trailingContent = { IconButton({ removing = s }, enabled = !busy) { Icon(Icons.Rounded.Delete, tr(R.string.remove_x_2, s.displayName)) } },
@@ -258,15 +256,15 @@ fun ScreenStyleSheet(device: com.fluorescente.tomomix.core.TamaDevice, onDismiss
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding()) {
             Text(tr(R.string.screen_style), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             Text(tr(R.string.background), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
-            ListItem(headlineContent = { Text(tr(R.string.choose_background)) }, supportingContent = { Text(tr(R.string.any_image_it_s_cropped_to_a_square)) },
+            TomoListItem(headlineContent = { Text(tr(R.string.choose_background)) }, supportingContent = { Text(tr(R.string.any_image_it_s_cropped_to_a_square)) },
                 modifier = Modifier.clickable { bgPicker.launch(images) }, colors = clear)
-            if (art.background(device.modelID) != null) ListItem(headlineContent = { Text(tr(R.string.reset_background), color = MaterialTheme.colorScheme.error) },
+            if (art.background(device.modelID) != null) TomoListItem(headlineContent = { Text(tr(R.string.reset_background), color = MaterialTheme.colorScheme.error) },
                 modifier = Modifier.clickable { art.resetBackground(device.modelID) }, colors = clear)
             Text(tr(R.string.icons), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
-            ListItem(headlineContent = { Text(tr(R.string.choose_icon_sheet)) },
+            TomoListItem(headlineContent = { Text(tr(R.string.choose_icon_sheet)) },
                 supportingContent = { Text(tr(R.string.a_single_image_with_8_equal_slots_4_acro, order)) },
                 modifier = Modifier.clickable { sheetPicker.launch(images) }, colors = clear)
-            if (art.icons(device.modelID) != null) ListItem(headlineContent = { Text(tr(R.string.reset_icons), color = MaterialTheme.colorScheme.error) },
+            if (art.icons(device.modelID) != null) TomoListItem(headlineContent = { Text(tr(R.string.reset_icons), color = MaterialTheme.colorScheme.error) },
                 modifier = Modifier.clickable { art.resetIcons(device.modelID) }, colors = clear)
         }
     }

@@ -44,7 +44,7 @@ final class SyncManager {
 
     // MARK: Stored on this device
 
-    nonisolated private static let defaults = UserDefaults.standard
+    nonisolated private static var defaults: UserDefaults { .standard }
     private enum Key {
         static let deviceID = "sync.deviceID"
         static let name = "sync.deviceName"

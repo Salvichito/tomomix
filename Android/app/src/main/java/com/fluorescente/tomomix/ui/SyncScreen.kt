@@ -38,7 +38,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -50,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -218,7 +216,7 @@ private fun ago(ms: Double, now: Double): String =
 private fun DeviceRow(d: SyncDeviceInfo, now: Double, onLost: () -> Unit) {
     val isThis = d.id == Sync.deviceId
     var menu by remember { mutableStateOf(false) }
-    ListItem(
+    TomoListItem(
         leadingContent = { Icon(if (d.platform == "android") Icons.Rounded.PhoneAndroid else Icons.Rounded.PhoneIphone, null) },
         headlineContent = { Text(if (isThis) Sync.deviceName else d.name) },
         supportingContent = { Text(if (isThis) tr(R.string.sync_this_device) else ago(d.seen, now)) },
@@ -246,7 +244,7 @@ private fun PetRow(p: SyncPetInfo, now: Double) {
         p.holder != null -> if (p.playing) tr(R.string.sync_playing_on_x, Sync.nameOf(p.holder)) else tr(R.string.sync_on_x, Sync.nameOf(p.holder))
         else -> tr(R.string.sync_synced)
     }
-    ListItem(
+    TomoListItem(
         headlineContent = { Text(title) },
         supportingContent = {
             Column {
@@ -279,7 +277,7 @@ private fun AddDeviceSheet(onDismiss: () -> Unit) {
             code = null; error = e.message
         }
     }
-    ModalBottomSheet({ closed = true; onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet({ closed = true; onDismiss() }, sheetState = rememberFullSheetState()) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(tr(R.string.sync_add_a_device), style = MaterialTheme.typography.headlineSmall)
@@ -314,7 +312,7 @@ private fun RecoveryCodeSheet(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(tr(R.string.sync_recovery_code), style = MaterialTheme.typography.headlineSmall)

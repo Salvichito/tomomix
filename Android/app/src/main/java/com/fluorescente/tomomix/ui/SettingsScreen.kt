@@ -374,7 +374,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     Plain(headline = null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.AutoMirrored.Rounded.VolumeMute, tr(R.string.volume), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Slider(v, { v = it; NativeEngine.nSetVolume(it) }, Modifier.weight(1f).padding(horizontal = 8.dp),
+                            @Suppress("DEPRECATION") Slider(v, { v = it; NativeEngine.nSetVolume(it) }, Modifier.weight(1f).padding(horizontal = 8.dp),
                                 onValueChangeFinished = { Settings.volume = v; com.fluorescente.tomomix.core.SoundPolicy.apply() })
                             Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -831,7 +831,7 @@ private fun Picker(title: String, options: List<String>, selected: Int, onSelect
         trailing = { Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
     ) { Text(title) }
     if (open) {
-        val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheet = rememberFullSheetState()
         val scope = rememberCoroutineScope()
         androidx.compose.material3.ModalBottomSheet({ open = false }, sheetState = sheet) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp).selectableGroup()) {
@@ -1039,7 +1039,7 @@ private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
 @Composable
 private fun BackupRow(b: SaveBackup, onClick: () -> Unit) {
     val img = remember(b.folder.path) { b.frame?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
-    ListItem(
+    TomoListItem(
         leadingContent = {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.08f))) {
                 if (img != null) Image(img, null, Modifier.fillMaxSize(), filterQuality = FilterQuality.None)

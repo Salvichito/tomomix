@@ -254,7 +254,7 @@ private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: 
                 val lit = (frame?.icons?.getOrNull(slot.light) ?: 0) > 0
                 val tappable = onIcon != null && count != null && IconProfiles.isTappable(slot.light, device.modelID)
                 IconAt(slot.icon, slot.displayLabel, side * slot.x, side * slot.y, side * 0.12f, if (lit) 1f else 0.35f,
-                    if (tappable) ({ onIcon!!(slot.light, count!!) }) else null, art, selected = lit)
+                    if (tappable) ({ onIcon(slot.light, count) }) else null, art, selected = lit)
             }
         }
     }
@@ -327,7 +327,7 @@ private fun RingScreen(
             val v = frame?.icons?.getOrNull(i) ?: 0
             val alpha = if (levels) (if (v > 0) v / 3f * 0.65f + 0.35f else 0.12f) else (if (v > 0) 1f else 0.12f)
             val tappable = onIcon != null && i < menuCount && i !in skip
-            IconAt(res, tr(R.string.icon_x, i + 1), x, y, iconSize, alpha, if (tappable) ({ onIcon!!(i, menuCount) }) else null)
+            IconAt(res, tr(R.string.icon_x, i + 1), x, y, iconSize, alpha, if (tappable) ({ onIcon(i, menuCount) }) else null)
         }
     }
 }

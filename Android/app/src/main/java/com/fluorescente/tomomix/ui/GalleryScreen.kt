@@ -450,12 +450,12 @@ private fun Page(
     val sensor = c is TamaController && com.fluorescente.tomomix.core.ShakeDetector.hasTapSensor(device.modelID)
     val live = sensor && isCurrent && !state.paused && !state.loading
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val tapShell = { if (live) (c as TamaController).tapSensor() }
+    val tapShell = { if (live) c.tapSensor() }
     // Each sensor tap (page tap, phone shake or controller) wobbles the
     // screen and buzzes, like iOS's ShellWobble: 6, -5, 3, -2, 0 pt, 50 ms each.
     val wobble = remember { androidx.compose.animation.core.Animatable(0f) }
     if (sensor) LaunchedEffect(c) {
-        (c as TamaController).sensorTaps.drop(1).collect {
+        c.sensorTaps.drop(1).collect {
             if (Settings.haptics) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             for (x in listOf(6f, -5f, 3f, -2f, 0f)) wobble.animateTo(x, androidx.compose.animation.core.tween(50, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
@@ -493,7 +493,7 @@ private fun Page(
     // side, where the top bar floats over the page) the band to keep clear
     // above. The panel itself sits over the navigation bar.
     val browser = browserTop != null && pageBounds != null
-    val browserCover = if (browser) with(density) { (pageBounds!!.bottom.toDp() - browserTop!!).coerceAtLeast(0.dp) } else 0.dp
+    val browserCover = if (browser) with(density) { (pageBounds!!.bottom.toDp() - browserTop).coerceAtLeast(0.dp) } else 0.dp
     val safeMod = if (browser) {
         val top = if (sideBySide) with(density) { safeInsets.getTop(density).toDp() } + 60.dp else 0.dp
         Modifier.windowInsetsPadding(safeInsets.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))

@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -45,6 +44,7 @@ import androidx.lifecycle.lifecycleScope
 import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.ui.TomomixTheme
+import com.fluorescente.tomomix.ui.TomoListItem
 import java.io.IOException
 import kotlinx.coroutines.launch
 
@@ -84,19 +84,33 @@ class TamaWidgetConfigurationActivity : ComponentActivity() {
             }
             val pets = widgetPets()
             val initialPet = pets.firstOrNull { it.id == savedPet } ?: pets.firstOrNull()
-            setContent {
-                TomomixTheme {
-                    PetPicker(pets, initialPet?.id, savedButtons, savedRefresh, onCancel = ::finish) { petId, buttons, refresh ->
-                        val context = applicationContext
-                        updateAppWidgetState(context, glanceId) { prefs ->
-                            if (petId != null) prefs[widgetPetId] = petId else prefs.remove(widgetPetId)
-                            prefs[widgetButtons] = buttons
-                            prefs[widgetRefresh] = refresh
-                        }
-                        TamaWidget().update(context, glanceId)
-                        setResult(RESULT_OK, result)
-                        finish()
+            showPicker(pets, initialPet?.id, savedButtons, savedRefresh, glanceId, result)
+        }
+    }
+
+    // Kept out of the coroutine above so the release build's Compose
+    // stack-trace mapping can read it (it warns on setContent inside a
+    // suspend lambda).
+    private fun showPicker(
+        pets: List<TamaDevice>,
+        initialPetId: String?,
+        savedButtons: Boolean,
+        savedRefresh: Boolean,
+        glanceId: androidx.glance.GlanceId,
+        result: Intent,
+    ) {
+        setContent {
+            TomomixTheme {
+                PetPicker(pets, initialPetId, savedButtons, savedRefresh, onCancel = ::finish) { petId, buttons, refresh ->
+                    val context = applicationContext
+                    updateAppWidgetState(context, glanceId) { prefs ->
+                        if (petId != null) prefs[widgetPetId] = petId else prefs.remove(widgetPetId)
+                        prefs[widgetButtons] = buttons
+                        prefs[widgetRefresh] = refresh
                     }
+                    TamaWidget().update(context, glanceId)
+                    setResult(RESULT_OK, result)
+                    finish()
                 }
             }
         }
@@ -128,7 +142,7 @@ private fun PetPicker(
                 }
                 items(pets, key = { it.id }) { pet ->
                     val selected = selectedId == pet.id
-                    ListItem(
+                    TomoListItem(
                         headlineContent = { Text(pet.title) },
                         leadingContent = { RadioButton(selected = selected, onClick = null) },
                         modifier = Modifier.selectable(
@@ -141,12 +155,12 @@ private fun PetPicker(
                 }
             }
             // Buttons over the screen: a tap presses it on the device.
-            ListItem(
+            TomoListItem(
                 headlineContent = { Text(stringResource(R.string.widget_buttons)) },
                 trailingContent = { androidx.compose.material3.Switch(checked = buttons, onCheckedChange = null) },
                 modifier = Modifier.selectable(selected = buttons, enabled = !saving, role = Role.Switch, onClick = { buttons = !buttons }),
             )
-            ListItem(
+            TomoListItem(
                 headlineContent = { Text(stringResource(R.string.widget_refresh_button)) },
                 trailingContent = { androidx.compose.material3.Switch(checked = refresh, onCheckedChange = null) },
                 modifier = Modifier.selectable(selected = refresh, enabled = !saving, role = Role.Switch, onClick = { refresh = !refresh }),

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -114,7 +113,7 @@ fun ImportDialogs(
                     else tr(R.string.this_file_s_size_matches_more_than_one_d))
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                         items(step.candidates) { d ->
-                            ListItem(headlineContent = { Text(d.title) }, supportingContent = { Text(familyLabel(d.family)) },
+                            TomoListItem(headlineContent = { Text(d.title) }, supportingContent = { Text(familyLabel(d.family)) },
                                 modifier = Modifier.clickable { onPick(d, step.rom) },
                                 colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
                         }
