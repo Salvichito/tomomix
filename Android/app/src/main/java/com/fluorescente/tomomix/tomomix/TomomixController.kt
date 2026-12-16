@@ -471,6 +471,17 @@ class TomomixController : PageController {
         Backups.make(device.id, SaveBackup.Reason.AUTOMATIC)
         TomomixNotifications.schedule(saveFile())
         changed()
+        // Saved: the player's other devices get this copy.
+        com.fluorescente.tomomix.core.Sync.petStopped(device)
+    }
+
+    /** Sync is replacing this tomomix with another device's copy: stop and save, no upload, no calls scheduled. */
+    fun disappearQuietly() {
+        loop?.cancel(); loop = null
+        isRunning = false
+        gameTask?.cancel(); gameTask = null
+        beeper.stop()
+        save()
     }
 
     private fun tick() {

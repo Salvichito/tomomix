@@ -158,6 +158,9 @@ object Settings {
 
     fun theme(d: TamaDevice): AppTheme = tracked { prefs.getString("theme.${d.id}", null)?.let { AppTheme.fromId(it) } ?: AppTheme.defaultFor(d) }
     fun setTheme(d: TamaDevice, t: AppTheme) { prefs.edit { putString("theme.${d.id}", t.id) }; bump() }
+    /** The stored theme as its id (iOS AppTheme raw value), for Sync; null when never picked. */
+    fun themeId(d: TamaDevice): String? = prefs.getString("theme.${d.id}", null)
+    fun setThemeId(d: TamaDevice, id: String) { if (AppTheme.fromId(id) != null) { prefs.edit { putString("theme.${d.id}", id) }; bump() } }
 
     // --- per-device bookkeeping (not user-facing settings) ---
 

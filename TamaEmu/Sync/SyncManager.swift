@@ -1,0 +1,535 @@
+import Foundation
+import Observation
+import TamaCore
+import UIKit
+
+/// Tomomix Sync on this device: turning it on, pairing, and moving each
+/// pet between the player's devices. Premium only.
+///
+/// Each synced pet has one holder, the device that plays it. Here:
+///   - opening a pet held elsewhere brings it here first (silently when
+///     the other device isn't playing it, otherwise by asking it);
+///   - a pet this device holds is uploaded every time it stops (leaving
+///     its page, the app going to the background, a background refresh);
+///   - while it's on screen, a heartbeat tells other devices it's in use,
+///     and hands it over when one of them asks.
+/// Only the holder catches a pet up in the background, so a call never
+/// shows on two phones.
+@MainActor
+@Observable
+final class SyncManager {
+    static let shared = SyncManager()
+
+    /// What a page shows instead of the pet while it isn't here.
+    enum PageStatus: Equatable {
+        case checking
+        case busy(String)
+        case asking(String)
+        case noAnswer(String, Date?)
+        case elsewhere(String)
+        case offline(String?)
+        case failed(String)
+    }
+
+    private(set) var secret: SyncSecret? = SyncKeychain.secret
+    private(set) var state: SyncState?
+    private(set) var pageStatus: [String: PageStatus] = [:]
+    private(set) var isWorking = false
+    var lastError: String?
+    /// A one-time message for the gallery ("Brought Tomo over from …").
+    var banner: String?
+
+    weak var gallery: GalleryViewModel?
+    private var beatTask: Task<Void, Never>?
+
+    // MARK: Stored on this device
+
+    private static let defaults = UserDefaults.standard
+    private enum Key {
+        static let deviceID = "sync.deviceID"
+        static let name = "sync.deviceName"
+        static let versions = "sync.versions"
+        static let holders = "sync.holders"
+        static let excluded = "sync.excluded"
+        static let forced = "sync.forced"
+        static let on = "sync.on"
+    }
+
+    /// This device's own random id in the group.
+    nonisolated static var deviceID: String {
+        if let id = defaults.string(forKey: Key.deviceID) { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: Key.deviceID)
+        return id
+    }
+
+    var deviceName: String {
+        get { Self.defaults.string(forKey: Key.name) ?? UIDevice.current.model }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            Self.defaults.set(trimmed.isEmpty ? nil : String(trimmed.prefix(40)), forKey: Key.name)
+        }
+    }
+
+    /// The version of each pet this device last uploaded or downloaded.
+    private var versions: [String: Int] {
+        get { Self.defaults.dictionary(forKey: Key.versions) as? [String: Int] ?? [:] }
+        set { Self.defaults.set(newValue, forKey: Key.versions) }
+    }
+
+    /// Who held each synced pet when this device last looked ("" = no one).
+    private var holders: [String: String] {
+        get { Self.defaults.dictionary(forKey: Key.holders) as? [String: String] ?? [:] }
+        set { Self.defaults.set(newValue, forKey: Key.holders) }
+    }
+
+    /// Pets this device keeps to itself (taken out of sync elsewhere).
+    private var excluded: Set<String> {
+        get { Set(Self.defaults.stringArray(forKey: Key.excluded) ?? []) }
+        set { Self.defaults.set(Array(newValue), forKey: Key.excluded) }
+    }
+
+    /// Pets played here while sync couldn't be reached: taken over for
+    /// good at the next upload.
+    private var forced: Set<String> {
+        get { Set(Self.defaults.stringArray(forKey: Key.forced) ?? []) }
+        set { Self.defaults.set(Array(newValue), forKey: Key.forced) }
+    }
+
+    /// Sync is on and Premium is unlocked.
+    var isActive: Bool { secret != nil && WidgetSharedState.isPremium }
+
+    /// For the background refresh and notifications, from any thread: may
+    /// this device run this pet while the app is closed? Not when another
+    /// device holds it.
+    nonisolated static func mayRunInBackground(_ id: String) -> Bool {
+        guard defaults.bool(forKey: Key.on), WidgetSharedState.isPremium else { return true }
+        let holders = defaults.dictionary(forKey: Key.holders) as? [String: String] ?? [:]
+        guard let holder = holders[id], !holder.isEmpty else { return true }
+        return holder == deviceID
+    }
+
+    private var client: SyncClient? {
+        secret.map { SyncClient(secret: $0, deviceID: Self.deviceID) }
+    }
+
+    private init() {
+        Self.defaults.set(secret != nil, forKey: Key.on)
+    }
+
+    func name(ofDevice id: String?) -> String {
+        guard let id else { return String(localized: "another device") }
+        if id == Self.deviceID { return deviceName }
+        return state?.devices.first { $0.id == id }?.name ?? String(localized: "another device")
+    }
+
+    // MARK: Turning it on and off
+
+    /// Makes a new group with this device in it, and uploads every pet.
+    func turnOn() async {
+        await start(with: .random(), joining: false)
+    }
+
+    /// Joins the group of the device showing `code`.
+    func join(code: String) async {
+        isWorking = true
+        lastError = nil
+        defer { isWorking = false }
+        do {
+            let secret = try await SyncClient.joinWithCode(code, shouldStop: { false })
+            await start(with: secret, joining: true)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Comes back to a group with its recovery code (every device lost).
+    func recover(code: String) async {
+        guard let secret = SyncSecret(recoveryCode: code) else {
+            lastError = String(localized: "That isn't a recovery code. It has 32 letters and numbers.")
+            return
+        }
+        await start(with: secret, joining: true)
+    }
+
+    private func start(with secret: SyncSecret, joining: Bool) async {
+        isWorking = true
+        lastError = nil
+        defer { isWorking = false }
+        let client = SyncClient(secret: secret, deviceID: Self.deviceID)
+        do {
+            let state = try await client.createOrJoinGroup(name: deviceName)
+            SyncKeychain.secret = secret
+            self.secret = secret
+            Self.defaults.set(true, forKey: Key.on)
+            versions = [:]
+            excluded = []
+            forced = []
+            apply(state)
+            if joining { addMissingTomomix() }
+            await uploadLocalOnlyPets()
+            startBeats()
+            // The pet on screen may be one the group has a newer copy of.
+            if joining, let gallery, let id = gallery.selectedPage, let device = gallery.device(withID: id) {
+                gallery.pageDidDisappear(device)
+                gallery.pageDidAppear(device)
+            }
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// This device leaves; the others keep syncing. Its pets stay here.
+    func leave() async {
+        isWorking = true
+        defer { isWorking = false }
+        try? await client?.leave()
+        forget()
+    }
+
+    /// Deletes the group and every save in it from the server, for every
+    /// device. Pets stay on the devices.
+    func deleteEverything() async {
+        isWorking = true
+        lastError = nil
+        defer { isWorking = false }
+        do {
+            try await client?.deleteEverything()
+            forget()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func forget() {
+        beatTask?.cancel()
+        SyncKeychain.secret = nil
+        secret = nil
+        state = nil
+        Self.defaults.set(false, forKey: Key.on)
+        versions = [:]
+        holders = [:]
+        excluded = []
+        forced = []
+        let waiting = pageStatus.keys
+        pageStatus = [:]
+        // Pages that were waiting for a pet can play it now.
+        for id in waiting { if let device = gallery?.device(withID: id) { restartIfOnScreen(device) } }
+    }
+
+    func markLost(_ device: SyncDeviceInfo) async {
+        do {
+            try await client?.markLost(device.id)
+            await refresh()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// The group device's side of adding a device: shows `code` until the
+    /// new device has typed it, then hands it the secret.
+    func pairingCode() async throws -> String {
+        guard let client else { throw SyncError.removed }
+        return try await client.newPairingCode()
+    }
+
+    func waitForPairing(code: String, shouldStop: @escaping () -> Bool) async throws {
+        guard let client else { throw SyncError.removed }
+        let deadline = Date().addingTimeInterval(10 * 60)
+        while Date() < deadline {
+            if shouldStop() { throw CancellationError() }
+            let key: String?
+            do { key = try await client.joinerKey(code: code) } catch SyncError.server(404, _) { throw SyncError.expired }
+            if let key {
+                try await client.seal(code: code, joinerKey: key)
+                // Give the new device a moment to say hello, then show it.
+                try? await Task.sleep(for: .seconds(4))
+                await refresh()
+                return
+            }
+            try await Task.sleep(for: .seconds(2))
+        }
+        throw SyncError.expired
+    }
+
+    // MARK: Keeping up with the group
+
+    func refresh() async {
+        guard isActive, let client else { return }
+        do {
+            apply(try await client.state())
+            lastError = nil
+        } catch SyncError.removed {
+            lastError = SyncError.removed.localizedDescription
+            forget()
+        } catch SyncError.server(401, _) {
+            // This device isn't in the group's list (left elsewhere): join again.
+            if let state = try? await client.hello(name: deviceName) { apply(state) }
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func apply(_ state: SyncState) {
+        self.state = state
+        var holders = self.holders
+        var versions = self.versions
+        var excluded = self.excluded
+        let onServer = Set(state.pets.map(\.id))
+        for pet in state.pets { holders[pet.id] = pet.holder ?? "" }
+        // Pets taken out of sync on another device stay here, unsynced.
+        for id in Array(holders.keys) where !onServer.contains(id) {
+            holders[id] = nil
+            if versions.removeValue(forKey: id) != nil { excluded.insert(id) }
+        }
+        self.holders = holders
+        self.versions = versions
+        self.excluded = excluded
+    }
+
+    /// Pets in the group that this device doesn't have.
+    var missingHere: [(info: SyncPetInfo, meta: SyncPetMeta?)] {
+        guard let state, let gallery else { return [] }
+        return state.pets.filter { gallery.device(withID: $0.id) == nil }.map { ($0, decodeMeta($0.meta)) }
+    }
+
+    func decodeMeta(_ text: String?) -> SyncPetMeta? {
+        guard let secret, let text, let data = Data(base64Encoded: text),
+              let plain = try? SyncCrypto.open(data, key: secret.key) else { return nil }
+        return try? JSONDecoder().decode(SyncPetMeta.self, from: plain)
+    }
+
+    /// The synced tomomix, on a device that doesn't have one.
+    func addMissingTomomix() {
+        guard let gallery, gallery.canAddTomomix,
+              state?.pets.contains(where: { $0.id == DeviceCatalog.tomomix.id }) == true else { return }
+        gallery.addSyncedTomomix()
+    }
+
+    func isSynced(_ id: String) -> Bool { isActive && !excluded.contains(id) }
+
+    func holderName(of id: String) -> String? {
+        guard let holder = holders[id], !holder.isEmpty else { return nil }
+        return holder == Self.deviceID ? deviceName : name(ofDevice: holder)
+    }
+
+    // MARK: Pages
+
+    /// Called before a page starts its pet. True: start it now. False: the
+    /// pet is being brought here (or is elsewhere); the page shows
+    /// `pageStatus` and starts once it's here.
+    func mayStart(_ device: TamaDevice) -> Bool {
+        let id = device.id
+        guard isSynced(id) else { return true }
+        if pageStatus[id] != nil, pageStatus[id] != .checking { return false }
+        if pageStatus[id] == .checking { return false }
+        if forced.contains(id) { return true }
+        let holder = holders[id]
+        let onServer = state?.pets.first { $0.id == id }
+        let newer = (onServer?.version ?? 0) > (versions[id] ?? 0)
+        if holder == nil || (holder == Self.deviceID && !newer) {
+            // Never synced yet (uploads when it stops), or already here.
+            return true
+        }
+        if holder == "" && !newer {
+            // No one has it and this copy is current: play, and claim it.
+            Task { _ = try? await client?.take(id, mode: .auto); holders[id] = Self.deviceID }
+            return true
+        }
+        Task { await bringHere(device, mode: .auto) }
+        return false
+    }
+
+    /// Brings a pet to this device: `.auto` when the holder isn't playing
+    /// it, `.ask` to ask the holder for it, `.force` when it's lost.
+    func bringHere(_ device: TamaDevice, mode: SyncClient.TakeMode) async {
+        guard let client, let secret else { return }
+        let id = device.id
+        let previous = holders[id]
+        pageStatus[id] = mode == .ask ? .asking(name(ofDevice: previous)) : .checking
+        do {
+            var result = try await client.take(id, mode: mode)
+            if !result.taken && mode == .ask {
+                // The holder hands it over at its next heartbeat.
+                for _ in 0..<12 where !result.taken {
+                    try await Task.sleep(for: .seconds(2.5))
+                    result = try await client.take(id, mode: .auto)
+                }
+                if !result.taken {
+                    let savedAt = state?.pets.first { $0.id == id }?.savedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+                    pageStatus[id] = .noAnswer(name(ofDevice: result.holder ?? previous), savedAt)
+                    return
+                }
+            }
+            guard result.taken else {
+                holders[id] = result.holder ?? previous ?? ""
+                pageStatus[id] = .busy(name(ofDevice: result.holder ?? previous))
+                return
+            }
+            holders[id] = Self.deviceID
+            forced.remove(id)
+            if let version = result.version, version > (versions[id] ?? 0) {
+                let (data, got) = try await client.download(id)
+                let bundle = try JSONDecoder().decode(SyncBundle.self, from: SyncCrypto.open(data, key: secret.key))
+                gallery?.stopForSync(device)
+                try SyncPetCodec.apply(bundle, to: device)
+                versions[id] = got
+                if bundle.name != TamaNames.name(for: id) || gallery?.device(withID: id)?.title != device.title {
+                    gallery?.renameDevice(device, to: bundle.name)
+                }
+                if let from = previous, !from.isEmpty, from != Self.deviceID {
+                    let title = gallery?.device(withID: id)?.title ?? device.title
+                    banner = String(localized: "Brought \(title) over from \(name(ofDevice: from)).")
+                }
+                if device.family == .ctama, let theirs = bundle.firmware,
+                   let ours = SyncPetCodec.firmwareHash(device), theirs != ours {
+                    banner = String(localized: "\(device.title) came from a different firmware dump, so it may restart from its last game save.")
+                }
+            }
+            pageStatus[id] = nil
+            restartIfOnScreen(device)
+            await refresh()
+        } catch SyncError.offline {
+            pageStatus[id] = .offline(previous.flatMap { $0.isEmpty ? nil : name(ofDevice: $0) })
+        } catch SyncError.server(404, _) {
+            // Not in the group any more: it's this device's own again.
+            holders[id] = nil
+            pageStatus[id] = nil
+            restartIfOnScreen(device)
+        } catch is CancellationError {
+            pageStatus[id] = nil
+        } catch {
+            pageStatus[id] = .failed(error.localizedDescription)
+        }
+    }
+
+    /// "Leave it there": the page keeps showing where the pet is.
+    func leaveThere(_ device: TamaDevice) {
+        pageStatus[device.id] = .elsewhere(holderName(of: device.id) ?? name(ofDevice: nil))
+    }
+
+    /// Sync can't be reached: play this copy anyway. It takes over at
+    /// the next upload.
+    func playAnyway(_ device: TamaDevice) {
+        forced.insert(device.id)
+        holders[device.id] = Self.deviceID
+        pageStatus[device.id] = nil
+        restartIfOnScreen(device)
+    }
+
+    func retry(_ device: TamaDevice) {
+        pageStatus[device.id] = nil
+        Task { await bringHere(device, mode: .auto) }
+    }
+
+    private func restartIfOnScreen(_ device: TamaDevice) {
+        guard let gallery, gallery.selectedPage == device.id, UIApplication.shared.applicationState != .background else { return }
+        gallery.pageDidAppear(device)
+    }
+
+    /// A pet stopped (and saved). Uploads it if this device holds it.
+    func petStopped(_ device: TamaDevice) {
+        let id = device.id
+        guard isSynced(id), pageStatus[id] == nil else { return }
+        let holder = holders[id]
+        // Never over a newer copy from another device.
+        let serverVersion = state?.pets.first { $0.id == id }?.version
+        let current = serverVersion == nil || serverVersion == versions[id]
+        guard forced.contains(id) || holder == Self.deviceID || holder == nil || (holder == "" && current) else { return }
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Sync upload")
+        Task {
+            await upload(device)
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+        }
+    }
+
+    @discardableResult
+    func upload(_ device: TamaDevice) async -> Bool {
+        guard let client, let secret, let bundle = SyncPetCodec.bundle(for: device) else { return false }
+        let id = device.id
+        do {
+            if forced.contains(id) {
+                _ = try? await client.take(id, mode: .force)
+                forced.remove(id)
+            }
+            let sealed = try SyncCrypto.seal(try JSONEncoder().encode(bundle), key: secret.key)
+            let meta = try SyncCrypto.seal(try JSONEncoder().encode(SyncPetCodec.meta(for: device)), key: secret.key).base64EncodedString()
+            let savedAt = Date(timeIntervalSince1970: TimeInterval(bundle.savedAt) / 1000)
+            if let version = try await client.upload(id, sealed: sealed, savedAt: savedAt, meta: meta, baseVersion: versions[id]) {
+                versions[id] = version
+                holders[id] = Self.deviceID
+                return true
+            }
+            // Another device has it now.
+            await refresh()
+        } catch {
+            lastError = error.localizedDescription
+        }
+        return false
+    }
+
+    /// After turning sync on or joining: the pets only this device has.
+    private func uploadLocalOnlyPets() async {
+        guard let gallery else { return }
+        let onServer = Set(state?.pets.map(\.id) ?? [])
+        for device in gallery.ownedDevices where !onServer.contains(device.id) {
+            if gallery.selectedPage == device.id { gallery.flushForSync(device) }
+            await upload(device)
+        }
+        await refresh()
+    }
+
+    /// Background refresh caught up the pets this device holds: upload them.
+    func uploadAfterBackgroundPass() async {
+        guard isActive else { return }
+        for device in ActiveDeviceLookup.allImported() where isSynced(device.id) && holders[device.id] == Self.deviceID {
+            await upload(device)
+        }
+    }
+
+    // MARK: Heartbeat
+
+    /// While the app is open: tells the group which pet is in use here,
+    /// and hands it over when another device asks.
+    func startBeats() {
+        beatTask?.cancel()
+        guard isActive else { return }
+        beatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.beatOnce()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    func stopBeats() {
+        beatTask?.cancel()
+        beatTask = nil
+    }
+
+    private func beatOnce() async {
+        guard isActive, let client, let gallery, let id = gallery.selectedPage,
+              let device = gallery.device(withID: id), isSynced(id), pageStatus[id] == nil,
+              holders[id] == Self.deviceID else { return }
+        do {
+            if let asker = try await client.beat(id) {
+                // Another device asked for it: save, upload, step back.
+                gallery.stopForSync(device)
+                await upload(device)
+                try? await client.release(id)
+                holders[id] = asker
+                if device.family == .tomomix { TomomixNotifications.cancel() }
+                pageStatus[id] = .elsewhere(name(ofDevice: asker))
+                banner = String(localized: "\(device.title) moved to \(name(ofDevice: asker)).")
+            }
+        } catch SyncError.server(409, _) {
+            // Taken over while this device wasn't looking.
+            await refresh()
+            gallery.stopForSync(device)
+            if device.family == .tomomix { TomomixNotifications.cancel() }
+            pageStatus[id] = .elsewhere(holderName(of: id) ?? name(ofDevice: nil))
+        } catch {
+            // Offline for a moment: try again next time.
+        }
+    }
+}

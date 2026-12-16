@@ -20,6 +20,9 @@ import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,7 +69,10 @@ fun PremiumDialog(activity: ComponentActivity, onDismiss: () -> Unit) {
             Text(tr(R.string.unlocks), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             Feature(Icons.AutoMirrored.Rounded.ViewList, tr(R.string.more_than_one_device), tr(R.string.premium_sub_devices))
-            Feature(Icons.Rounded.Gradient, tr(R.string.ambient_background), tr(R.string.premium_sub_ambient))
+            Feature(Icons.Rounded.Sync, tr(R.string.sync), tr(R.string.premium_sub_sync))
+            Feature(Icons.Rounded.Public, tr(R.string.invite_a_friend_online), tr(R.string.premium_sub_online))
+            Feature(Icons.Rounded.Gradient, tr(R.string.ambient_background_colors), tr(R.string.premium_sub_ambient))
+            Feature(Icons.Rounded.Apps, tr(R.string.app_icons), tr(R.string.premium_sub_app_icons))
             Feature(Icons.Rounded.Translate, tr(R.string.live_translation), tr(R.string.premium_sub_translation))
             Feature(Icons.Rounded.FastForward, tr(R.string.fast_forward), tr(R.string.premium_sub_ff))
             Feature(Icons.Rounded.CameraAlt, tr(R.string.photos_videos), tr(R.string.premium_sub_media))

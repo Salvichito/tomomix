@@ -1,0 +1,109 @@
+// Checks Tomomix Sync end to end. Start the worker first with `npm run dev`,
+// then `npm run test:sync` (or RELAY=https://... for the live one).
+const base = (process.env.RELAY || "http://127.0.0.1:8787") + "/sync/v1";
+let failures = 0;
+const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failures++; };
+const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+const b64 = (b) => Buffer.from(b).toString("base64");
+const sha = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", typeof s === "string" ? new TextEncoder().encode(s) : s));
+const cat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+
+// What every device derives from the group secret (same as the apps).
+async function derive(secret) {
+  const enc = new TextEncoder();
+  return {
+    group: hex(await sha(cat(enc.encode("tomomix-sync-group"), secret))).slice(0, 32),
+    auth: Buffer.from(await sha(cat(enc.encode("tomomix-sync-auth"), secret))).toString("base64url"),
+  };
+}
+function device(keys, id) {
+  const headers = { "X-Sync-Group": keys.group, "X-Sync-Auth": keys.auth, "X-Sync-Device": id };
+  return async (method, path, body, extra = {}) => {
+    const r = await fetch(base + path, { method, headers: { ...headers, ...extra },
+      body: body === undefined ? undefined : body instanceof Uint8Array ? body : JSON.stringify(body) });
+    const type = r.headers.get("Content-Type") || "";
+    return { status: r.status, headers: r.headers, body: type.includes("json") ? await r.json() : new Uint8Array(await r.arrayBuffer()) };
+  };
+}
+
+const secret = crypto.getRandomValues(new Uint8Array(20));
+const keys = await derive(secret);
+const phone = device(keys, "phone-1234-abcd");
+let r = await phone("POST", "/group", { name: "iPhone", platform: "ios" });
+check(r.status === 200 && r.body.devices.length === 1, "turn on sync makes the group");
+
+r = await device({ ...keys, auth: "x".repeat(43) }, "intruder-1234")("GET", "/state");
+check(r.status === 403, "a wrong key is refused");
+
+// Pairing.
+r = await phone("POST", "/pair");
+const code = r.body.code;
+check(/^[A-HJ-NP-Z]{6}$/.test(code), `phone gets a pairing code (${code})`);
+const joinerKeys = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+const joinerPub = b64(await crypto.subtle.exportKey("raw", joinerKeys.publicKey));
+r = await fetch(`${base}/pair/${code.toLowerCase()}/join`, { method: "POST", body: JSON.stringify({ pub: joinerPub }) });
+check(r.status === 200, "new device joins with the code");
+r = await fetch(`${base}/pair/${code}/join`, { method: "POST", body: JSON.stringify({ pub: joinerPub }) });
+check(r.status === 404, "the code works only once");
+r = await phone("GET", `/pair/${code}`);
+check(r.body.pub === joinerPub, "phone sees the new device's key");
+r = await fetch(`${base}/pair/${code}/sealed`, { method: "POST", body: JSON.stringify({ pub: joinerPub }) });
+check((await r.json()).waiting === true, "new device waits for the seal");
+r = await phone("POST", `/pair/${code}/seal`, { pub: "A".repeat(88), box: "sealed-secret-bytes" });
+check(r.status === 200, "phone seals the secret");
+r = await fetch(`${base}/pair/${code}/sealed`, { method: "POST", body: JSON.stringify({ pub: joinerPub }) });
+check((await r.json()).box === "sealed-secret-bytes", "new device collects the sealed secret");
+r = await fetch(`${base}/pair/${code}/sealed`, { method: "POST", body: JSON.stringify({ pub: joinerPub }) });
+check(r.status === 404, "the seal is gone once collected");
+
+const pixel = device(keys, "pixel-5678-efgh");
+r = await pixel("POST", "/hello", { name: "Pixel", platform: "android" });
+check(r.status === 200 && r.body.devices.length === 2, "second device says hello");
+
+// Upload, hand-off.
+const save = new Uint8Array(2_500_000).map((_, i) => (i * 7919) & 255);
+r = await phone("PUT", "/pet/tomomix", save, { "X-Saved-At": "1000", "X-Meta": "meta1" });
+check(r.status === 200 && r.body.version === 1, "phone uploads the pet (2.5 MB, chunked)");
+r = await pixel("GET", "/pet/tomomix");
+check(r.body.length === save.length && r.body.every((b, i) => b === save[i]) && r.headers.get("X-Meta") === "meta1", "pixel downloads the same bytes");
+r = await pixel("PUT", "/pet/tomomix", new Uint8Array([1]));
+check(r.status === 409, "pixel can't upload a pet the phone holds");
+r = await phone("POST", "/pet/tomomix/beat");
+check(r.body.ok && r.body.ask === null, "phone is playing it");
+r = await pixel("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.status === 409 && r.body.taken === false, "pixel can't take it silently while the phone plays");
+r = await pixel("POST", "/pet/tomomix/take", { mode: "ask" });
+r = await phone("POST", "/pet/tomomix/beat");
+check(r.body.ask === "pixel-5678-efgh", "phone hears pixel asking for it");
+r = await phone("PUT", "/pet/tomomix", new Uint8Array([9, 9]), { "X-Saved-At": "2000" });
+check(r.body.version === 2, "phone uploads its last copy");
+r = await phone("POST", "/pet/tomomix/release");
+r = await pixel("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.body.taken === true && r.body.version === 2, "pixel takes it after the hand-over");
+r = await phone("POST", "/pet/tomomix/beat");
+check(r.status === 409, "phone learns it moved");
+r = await phone("PUT", "/pet/tomomix", new Uint8Array([7]), { "X-Base-Version": "2" });
+check(r.status === 409, "phone can't overwrite it now");
+
+// Lost device.
+r = await phone("POST", "/device/pixel-5678-efgh/lost");
+r = await pixel("GET", "/state");
+check(r.status === 410, "a device marked lost is shut out");
+r = await phone("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.body.taken === true, "phone takes over the lost device's pet");
+
+// Delete everything.
+r = await phone("DELETE", "/group");
+r = await phone("GET", "/state");
+check(r.status === 404, "delete my synced data wipes the group");
+
+// Guessing codes is limited.
+let limited = false;
+for (let i = 0; i < 14; i++) {
+  r = await fetch(`${base}/pair/ZZZZZZ/join`, { method: "POST", body: JSON.stringify({ pub: joinerPub }) });
+  if (r.status === 429) { limited = true; break; }
+}
+check(limited, "too many wrong codes are blocked");
+
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);

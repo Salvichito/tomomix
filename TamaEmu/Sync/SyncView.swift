@@ -1,0 +1,387 @@
+import SwiftUI
+import TamaCore
+
+/// Settings > Sync: turn sync on, add a device, see where each pet is,
+/// and leave or delete. Premium only (Settings opens the paywall first).
+struct SyncView: View {
+    @State private var sync = SyncManager.shared
+    @State private var joinCode = ""
+    @State private var recoveryCode = ""
+    @State private var showingAddDevice = false
+    @State private var showingRecovery = false
+    @State private var showingLeaveConfirm = false
+    @State private var showingDeleteConfirm = false
+    @State private var lostDevice: SyncDeviceInfo?
+    @State private var name = SyncManager.shared.deviceName
+
+    var body: some View {
+        List {
+            if sync.secret == nil {
+                offSections
+            } else {
+                onSections
+            }
+            if let error = sync.lastError {
+                Section { Text(error).foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle("Sync")
+        .navigationBarTitleDisplayMode(.inline)
+        .disabled(sync.isWorking)
+        .overlay { if sync.isWorking { ProgressView() } }
+        .task { await sync.refresh() }
+        .refreshable { await sync.refresh() }
+        .sheet(isPresented: $showingAddDevice) { SyncAddDeviceView() }
+        .sheet(isPresented: $showingRecovery) { SyncRecoveryCodeView() }
+        .confirmationDialog("Leave sync on this device?", isPresented: $showingLeaveConfirm, titleVisibility: .visible) {
+            Button("Leave Sync", role: .destructive) { Task { await sync.leave() } }
+        } message: {
+            Text("Your pets stay on this device but stop syncing. Your other devices keep syncing.")
+        }
+        .confirmationDialog("Delete your synced data?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
+            Button("Delete Synced Data", role: .destructive) { Task { await sync.deleteEverything() } }
+        } message: {
+            Text("Every synced save is deleted from the Tomomix server and sync turns off on all your devices. Your pets stay on each device as they are now.")
+        }
+        .confirmationDialog(lostDevice.map { String(localized: "Remove \($0.name)?") } ?? "", isPresented: Binding(
+            get: { lostDevice != nil }, set: { if !$0 { lostDevice = nil } }
+        ), titleVisibility: .visible) {
+            Button("This Device Is Lost", role: .destructive) {
+                if let lostDevice { Task { await sync.markLost(lostDevice) } }
+            }
+        } message: {
+            Text("It's removed from sync, and its pets can be played here. If it turns up again, it can join with a new code.")
+        }
+    }
+
+    // MARK: Off
+
+    @ViewBuilder
+    private var offSections: some View {
+        Section {
+            Button {
+                Task { await sync.turnOn() }
+            } label: {
+                Label("Turn On Sync", systemImage: "arrow.triangle.2.circlepath")
+            }
+        } footer: {
+            Text("Keep your pets on all your devices. Each pet plays on one device at a time and moves to whichever one you open it on. Saves are encrypted on your device before they're uploaded; your firmware is never uploaded.")
+        }
+        Section {
+            TextField("6-letter code", text: $joinCode)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .font(.body.monospaced())
+            Button("Join") { Task { await sync.join(code: joinCode) } }
+                .disabled(joinCode.filter(\.isLetter).count != 6)
+        } header: {
+            Text("Join Your Other Device")
+        } footer: {
+            Text("On a device that already syncs, open Settings > Sync > Add a Device to get a code. Pets already in sync replace the ones here with the same model; the ones here are kept in Backups.")
+        }
+        Section {
+            TextField("Recovery code", text: $recoveryCode)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .font(.body.monospaced())
+            Button("Restore") { Task { await sync.recover(code: recoveryCode) } }
+                .disabled(recoveryCode.isEmpty)
+        } header: {
+            Text("Lost All Your Devices?")
+        } footer: {
+            Text("Type the recovery code you saved when you turned sync on.")
+        }
+    }
+
+    // MARK: On
+
+    @ViewBuilder
+    private var onSections: some View {
+        Section {
+            TextField("Name", text: $name)
+                .onSubmit { sync.deviceName = name; Task { await sync.refresh() } }
+            Button {
+                showingAddDevice = true
+            } label: {
+                Label("Add a Device…", systemImage: "plus")
+            }
+        } header: {
+            Text("This Device")
+        }
+
+        if let state = sync.state {
+            Section {
+                ForEach(state.devices) { device in
+                    deviceRow(device, now: state.now)
+                }
+            } header: {
+                Text("Devices")
+            } footer: {
+                Text("Lost a device? Swipe it to remove it, so its pets can be played here.")
+            }
+
+            Section {
+                ForEach(state.pets) { pet in
+                    petRow(pet, now: state.now)
+                }
+            } header: {
+                Text("Pets")
+            } footer: {
+                if !sync.missingHere.isEmpty {
+                    Text("To play a classic pet here, add the same device with its firmware on this phone. Firmware is never synced.")
+                }
+            }
+        }
+
+        Section {
+            Button("Show Recovery Code…") { showingRecovery = true }
+            Button("Leave Sync…") { showingLeaveConfirm = true }
+            Button("Delete Synced Data…", role: .destructive) { showingDeleteConfirm = true }
+        } footer: {
+            Text("The recovery code brings your pets back on a new device if you lose all of them.")
+        }
+    }
+
+    private func deviceRow(_ device: SyncDeviceInfo, now: Double) -> some View {
+        let isThis = device.id == SyncManager.deviceID
+        return HStack {
+            Image(systemName: device.platform == "android" ? "candybarphone" : "iphone")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading) {
+                Text(isThis ? sync.deviceName : device.name)
+                Text(isThis ? String(localized: "This device") : Self.ago(device.seen, now: now))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .swipeActions {
+            if !isThis {
+                Button("Lost", role: .destructive) { lostDevice = device }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func petRow(_ pet: SyncPetInfo, now: Double) -> some View {
+        let local = sync.gallery?.device(withID: pet.id)
+        let meta = sync.decodeMeta(pet.meta)
+        let title = local?.title ?? meta?.title ?? pet.id
+        VStack(alignment: .leading) {
+            Text(title)
+            Group {
+                if local == nil {
+                    if pet.id == DeviceCatalog.tomomix.id {
+                        Button("Add It Here") { sync.addMissingTomomix() }
+                    } else {
+                        Text("Not on this device")
+                    }
+                } else if pet.holder == SyncManager.deviceID {
+                    Text("On this device")
+                } else if let holder = pet.holder {
+                    Text(pet.playing ? String(localized: "Playing on \(sync.name(ofDevice: holder))")
+                                     : String(localized: "On \(sync.name(ofDevice: holder))"))
+                } else {
+                    Text("Synced")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            if let savedAt = pet.savedAt {
+                Text("Saved \(Self.ago(savedAt, now: now))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    static func ago(_ ms: Double, now: Double) -> String {
+        let date = Date(timeIntervalSince1970: ms / 1000)
+        let reference = Date(timeIntervalSince1970: now / 1000)
+        if reference.timeIntervalSince(date) < 60 { return String(localized: "just now") }
+        return RelativeDateTimeFormatter().localizedString(for: date, relativeTo: reference)
+    }
+}
+
+/// Shows a code for the new device to type, and waits for it.
+struct SyncAddDeviceView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var code: String?
+    @State private var done = false
+    @State private var error: String?
+    @State private var closed = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Spacer()
+                if done {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(.green)
+                    Text("Device added")
+                        .font(.title2.bold())
+                    Text("Your pets will show up on it. Open a pet there to bring it over.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                } else if let code {
+                    Text("On your other device, open Tomomix > Settings > Sync > Join, and type:")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                    Text(code)
+                        .font(.system(size: 44, weight: .bold, design: .monospaced))
+                        .kerning(6)
+                        .textSelection(.enabled)
+                        .accessibilityLabel(code.map(String.init).joined(separator: " "))
+                    ProgressView()
+                    Text("The code works once, for 10 minutes.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if let error {
+                    Text(error)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.red)
+                    Button("Try Again") { self.error = nil; Task { await start() } }
+                } else {
+                    ProgressView()
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Add a Device")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(done ? "Done" : "Cancel") { dismiss() }
+                }
+            }
+            .task { await start() }
+            .onDisappear { closed = true }
+        }
+    }
+
+    private func start() async {
+        do {
+            let code = try await SyncManager.shared.pairingCode()
+            self.code = code
+            try await SyncManager.shared.waitForPairing(code: code, shouldStop: { closed })
+            done = true
+        } catch is CancellationError {
+        } catch {
+            self.code = nil
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// The recovery code, to write down or keep in a password manager.
+struct SyncRecoveryCodeView: View {
+    @Environment(\.dismiss) private var dismiss
+    private let code = SyncManager.shared.secret?.recoveryCode ?? ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Text("If you lose every device, this code brings your synced pets back on a new one. Keep it somewhere safe, like your password manager. Anyone with it can get your synced pets.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                Text(code)
+                    .font(.system(.title3, design: .monospaced).bold())
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+                Button {
+                    UIPasteboard.general.string = code
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+                ShareLink(item: code) {
+                    Label("Save or Share…", systemImage: "square.and.arrow.up")
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Recovery Code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+}
+
+/// Covers a pet's page while the pet is on another device or on its way.
+struct SyncPageOverlay: View {
+    let device: TamaDevice
+    @State private var sync = SyncManager.shared
+
+    var body: some View {
+        if let status = sync.pageStatus[device.id] {
+            VStack(spacing: 14) {
+                content(status)
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+            .frame(maxWidth: 340)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.opacity(0.25))
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ status: SyncManager.PageStatus) -> some View {
+        let title = device.title
+        switch status {
+        case .checking:
+            ProgressView()
+            Text("Bringing \(title) here…")
+        case .busy(let other):
+            Image(systemName: "iphone.and.arrow.forward")
+                .font(.largeTitle)
+            Text("\(title) is open on \(other).")
+                .font(.headline)
+            Button("Bring It Here") { Task { await sync.bringHere(device, mode: .ask) } }
+                .buttonStyle(.borderedProminent)
+            Button("Leave It There") { sync.leaveThere(device) }
+        case .asking(let other):
+            ProgressView()
+            Text("Asking \(other) to hand \(title) over…")
+        case .noAnswer(let other, let savedAt):
+            Text("\(other) didn't answer.")
+                .font(.headline)
+            if let savedAt {
+                Text("The last synced copy is from \(savedAt.formatted(.relative(presentation: .named))). Anything done on \(other) after that stays there.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Button("Play It Here Anyway") { Task { await sync.bringHere(device, mode: .force) } }
+                .buttonStyle(.borderedProminent)
+            Button("Try Again") { Task { await sync.bringHere(device, mode: .ask) } }
+        case .elsewhere(let other):
+            Image(systemName: "iphone.and.arrow.forward")
+                .font(.largeTitle)
+            Text("\(title) is on \(other) now.")
+                .font(.headline)
+            Button("Bring It Here") { Task { await sync.bringHere(device, mode: .ask) } }
+                .buttonStyle(.borderedProminent)
+        case .offline(let other):
+            Image(systemName: "wifi.slash")
+                .font(.largeTitle)
+            if let other {
+                Text("Can't reach sync. \(title) was last on \(other).")
+                    .font(.headline)
+            } else {
+                Text("Can't reach sync.")
+                    .font(.headline)
+            }
+            Button("Try Again") { sync.retry(device) }
+                .buttonStyle(.borderedProminent)
+            Button("Play This Copy Anyway") { sync.playAnyway(device) }
+        case .failed(let message):
+            Text(message)
+            Button("Try Again") { sync.retry(device) }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+}

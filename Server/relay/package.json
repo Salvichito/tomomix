@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "wrangler dev --ip 0.0.0.0 --port 8787",
     "deploy": "wrangler deploy",
-    "test": "node test/relay-test.mjs"
+    "test": "node test/relay-test.mjs",
+    "test:sync": "node test/sync-test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.171.0"

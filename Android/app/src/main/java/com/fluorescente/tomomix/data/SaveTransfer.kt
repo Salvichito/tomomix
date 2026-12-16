@@ -66,12 +66,16 @@ object SaveTransfer {
 
     /** Writes the save to [uri]. Call with the engine stopped and saved. */
     fun export(ctx: Context, d: TamaDevice, uri: Uri) {
-        val bytes = when (d.family) {
-            Family.J2ME -> file(d, ".j2me").takeIf { it.exists() }?.readBytes()
-            Family.CTAMA -> encodeColor(d)
-            else -> encode(d, formats.getValue(d.family))
-        } ?: error(tr(R.string.there_s_no_save_to_export_yet))
+        val bytes = exportBytes(d) ?: error(tr(R.string.there_s_no_save_to_export_yet))
         ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+    }
+
+    /** The save as one export file's bytes (never the firmware), or null if there's none yet. Engine stopped. Also what Sync uploads. */
+    fun exportBytes(d: TamaDevice): ByteArray? = when (d.family) {
+        Family.J2ME -> file(d, ".j2me").takeIf { it.exists() }?.readBytes()
+        Family.CTAMA -> encodeColor(d)
+        Family.TOMOMIX -> null
+        else -> encode(d, formats.getValue(d.family))
     }
 
     private fun encode(d: TamaDevice, f: Format): ByteArray? {
@@ -169,6 +173,16 @@ object SaveTransfer {
     /** Replaces the save (after backing it up). Call with the engine stopped. */
     fun import(ctx: Context, d: TamaDevice, uri: Uri) {
         val data = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        importBytes(d, data, SaveBackup.Reason.BEFORE_IMPORT)
+        Settings.markSyncedNow(d.id)
+    }
+
+    /**
+     * Checks [data] (an export file's bytes) and puts it in place of the
+     * save, after backing that up. Call with the engine stopped. The caller
+     * decides how the clock carries on (an import skips the gap; Sync lives it).
+     */
+    fun importBytes(d: TamaDevice, data: ByteArray, reason: SaveBackup.Reason) {
         // Check everything before touching the Tama's files.
         val writes: Map<String, ByteArray?> = when {
             data.size > 2 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte() -> legacyZip(d, data)
@@ -179,13 +193,12 @@ object SaveTransfer {
             }
             else -> decode(d, formats.getValue(d.family), data)
         }
-        Backups.make(d.id, SaveBackup.Reason.BEFORE_IMPORT)
+        Backups.make(d.id, reason)
         for ((ext, bytes) in writes) {
             val target = file(d, ext)
             if (bytes == null) { target.delete(); continue }
             val tmp = File(target.path + ".tmp"); tmp.writeBytes(bytes); tmp.renameTo(target)
         }
-        Settings.markSyncedNow(d.id)
     }
 
     private fun decode(d: TamaDevice, f: Format, b: ByteArray): Map<String, ByteArray?> {

@@ -133,6 +133,13 @@ struct SavePaths {
     /// Declares this device's saved state current as of right now -- no
     /// time owed. For the moments that deliberately discard a gap rather
     /// than catch up through it: unpausing, or replacing the save.
+    /// A synced copy from another device was put in place: it's current
+    /// to `date`, so the time since then is caught up on, not skipped.
+    func markSynced(at date: Date) {
+        UserDefaults.standard.removeObject(forKey: clockAnchorKey)
+        lastSavedAt = min(date, Date())
+    }
+
     func markSyncedNow() {
         UserDefaults.standard.removeObject(forKey: clockAnchorKey)
         lastSavedAt = Date()
@@ -366,7 +373,7 @@ struct SavePaths {
 /// `SavePaths.makeBackup(reason:)`.
 struct SaveBackup: Identifiable, Hashable {
     enum Reason: String {
-        case automatic, manual, beforeImport, beforeRestart, beforeRestore, beforeDownloads, beforeNewStar
+        case automatic, manual, beforeImport, beforeRestart, beforeRestore, beforeDownloads, beforeNewStar, beforeSync
 
         var label: String {
             switch self {
@@ -377,6 +384,7 @@ struct SaveBackup: Identifiable, Hashable {
             case .beforeRestore: return String(localized: "Before restoring a backup")
             case .beforeDownloads: return String(localized: "Before changing downloads")
             case .beforeNewStar: return String(localized: "Before a new shooting star")
+            case .beforeSync: return String(localized: "Before a synced copy")
             }
         }
     }

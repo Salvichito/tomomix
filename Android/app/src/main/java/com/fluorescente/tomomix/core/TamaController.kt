@@ -100,7 +100,11 @@ class TamaController(device: TamaDevice) : PageController {
         wantLive = false
         cancelStart = true
         _state.update { it.copy(loading = false, fastForward = false) }
-        scope.launch(worker) { stopAndSave() }
+        scope.launch(worker) {
+            stopAndSave()
+            // Saved: the player's other devices get this copy.
+            Sync.petStopped(device)
+        }
     }
 
     override fun togglePause() {

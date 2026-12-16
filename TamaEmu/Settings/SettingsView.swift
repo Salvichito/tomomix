@@ -229,6 +229,7 @@ struct SettingsView: View {
                 // Part 2, "All Devices & App": settings stored once for
                 // the whole app (Premium carries the part's title).
                 premiumSection
+                syncSection
                 soundSection
                 displaySection
                 clockSection
@@ -586,8 +587,40 @@ struct SettingsView: View {
             allDevicesHeader
         } footer: {
             if !purchases.isPremium {
-                Text("Unlocks more than one device, Ambient Background, extra app icons, Live Translation, Fast-Forward, photo/video capture, and the points hacks. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
+                Text("Unlocks more than one device, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
             }
+        }
+    }
+
+    // MARK: - Sync
+
+    /// Premium: the row opens Sync; without Premium it opens the paywall.
+    @ViewBuilder
+    private var syncSection: some View {
+        Section {
+            if purchases.isPremium {
+                NavigationLink {
+                    SyncView()
+                } label: {
+                    LabeledContent {
+                        Text(SyncManager.shared.secret == nil ? String(localized: "Off") : String(localized: "On"))
+                    } label: {
+                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+            } else {
+                Button {
+                    showingPaywall = true
+                } label: {
+                    LabeledContent {
+                        Text("Premium")
+                    } label: {
+                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+            }
+        } footer: {
+            Text("Keep your pets on all your devices.")
         }
     }
 

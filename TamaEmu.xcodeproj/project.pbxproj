@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C5965879FE6384B86BC06CD9 /* SyncCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E75CB47D246D4CE7AF592FC8 /* SyncCore.swift */; };
+		CEACB7462A6ED4B9C3802E1D /* SyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076126EC681867F89A34857F /* SyncManager.swift */; };
+		32D449DF52AC30068C4CF4C9 /* SyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF8A4246F1B404416AC7E6D /* SyncView.swift */; };
 		0348F9EE7A8E83F0F3E0E54F /* GamepadInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 543541225D56C11F42AC7C6D /* GamepadInput.swift */; };
 		03C9FC6E25C2432EB7465B1B /* FirmwareImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B76611C89874CD080A593F7 /* FirmwareImportView.swift */; };
 		04D4DEC462604C0A95529731 /* BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E1506F6C754F9FAE07B3BB /* BackgroundRefresh.swift */; };
@@ -172,6 +175,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E75CB47D246D4CE7AF592FC8 /* SyncCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncCore.swift; sourceTree = "<group>"; };
+		076126EC681867F89A34857F /* SyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncManager.swift; sourceTree = "<group>"; };
+		0BF8A4246F1B404416AC7E6D /* SyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncView.swift; sourceTree = "<group>"; };
 		0166CB9A3B0725D2C7861438 /* P1ScreenView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = P1ScreenView.swift; sourceTree = "<group>"; };
 		023C1973A2D15C0221C66D74 /* V1PlayViewModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V1PlayViewModel.swift; sourceTree = "<group>"; };
 		04981D1305DB4733ACBC657E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -323,6 +329,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		DC92E36DBC1761746E70650A /* Sync */ = {
+			isa = PBXGroup;
+			children = (
+				E75CB47D246D4CE7AF592FC8 /* SyncCore.swift */,
+				076126EC681867F89A34857F /* SyncManager.swift */,
+				0BF8A4246F1B404416AC7E6D /* SyncView.swift */,
+			);
+			path = Sync;
+			sourceTree = "<group>";
+		};
 		0978203F9895AEFB0BF43260 /* Tomomix */ = {
 			isa = PBXGroup;
 			children = (
@@ -495,6 +511,7 @@
 				14B814DDD09245609E359714 /* TamaEmu.entitlements */,
 				33A5894F6DD24F569DA1474D /* Info.plist */,
 				A06D89750D2E0F66F7D32264 /* Core */,
+				DC92E36DBC1761746E70650A /* Sync */,
 				C00599C1F0E1438891540EFD /* Import */,
 				DE104E757C15A22698966789 /* Play */,
 				8899001122334455AABBCC22 /* Settings */,
@@ -758,6 +775,9 @@
 				FA9013A56AAA7B42574665AC /* TamaEmuApp.swift in Sources */,
 				4455667788990011AABBCCDD /* AppSettings.swift in Sources */,
 				11FF116C1CABA951E7704A81 /* KeychainStore.swift in Sources */,
+				C5965879FE6384B86BC06CD9 /* SyncCore.swift in Sources */,
+				CEACB7462A6ED4B9C3802E1D /* SyncManager.swift in Sources */,
+				32D449DF52AC30068C4CF4C9 /* SyncView.swift in Sources */,
 				5566778899001122AABBCCEE /* DeviceDetector.swift in Sources */,
 				7788990011223344AABBCC11 /* SettingsView.swift in Sources */,
 				C0A7B11E0000000000000004 /* ControllerSettingsView.swift in Sources */,

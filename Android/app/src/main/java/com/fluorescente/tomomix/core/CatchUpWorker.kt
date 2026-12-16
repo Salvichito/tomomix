@@ -28,10 +28,12 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         }
         if (inFront) return@withContext Result.success()
-        if (TomomixStore.exists() && TomomixStore.catchUp()) { /* Tomomix schedules its own calls */ }
+        // A synced pet another of the player's devices holds is that device's to run.
+        if (TomomixStore.exists() && Sync.mayRunInBackground(Catalog.tomomix.id) && TomomixStore.catchUp()) { /* Tomomix schedules its own calls */ }
         for (id in Settings.ownedOrder()) {
             val d = Catalog.find(id) ?: continue
             if (d.family == Family.TOMOMIX || Settings.isPaused(id) || !Paths.rom(id).exists()) continue
+            if (!Sync.mayRunInBackground(id)) continue
             if (d.family == Family.J2ME) { checkPhoneGame(d); continue }
             // The catch-up setting is the color models' (iOS); the others always catch up.
             val color = d.family == Family.CTAMA
@@ -56,6 +58,8 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 e.destroy()
             }
         }
+        // The player's other devices get the caught-up copies.
+        withContext(Dispatchers.Main) { Sync.uploadAfterBackgroundPass() }
         Result.success()
     }
 

@@ -169,6 +169,12 @@ struct TamaGalleryView: View {
             NotificationRouter.shared.pendingDeviceID = id
             if scenePhase == .active { showNotifiedDevice() }
         }
+        // "Brought Tomo over from …" and the like.
+        .onChange(of: SyncManager.shared.banner) { _, message in
+            guard let message else { return }
+            toast = message
+            SyncManager.shared.banner = nil
+        }
         .onChange(of: NotificationRouter.shared.pendingDeviceID) { _, _ in
             if scenePhase == .active { showNotifiedDevice() }
         }
@@ -186,11 +192,13 @@ struct TamaGalleryView: View {
                 if !WatchRemote.shared.isServingWatch { gallery.pageDidDisappear(current) }
                 // The tomomix's own page schedules its calls when it
                 // stops; from any other page, schedule them from its save.
-                if current.family != .tomomix, let save = TomomixStore.load() {
+                if current.family != .tomomix, SyncManager.mayRunInBackground(DeviceCatalog.tomomix.id),
+                   let save = TomomixStore.load() {
                     TomomixNotifications.schedule(for: save)
                 }
                 BackgroundRefresh.scheduleNext()
                 ReminderNotificationScheduler.scheduleIfEnabled()
+                SyncManager.shared.stopBeats()
                 // Scoped to this one onChange — not GalleryViewModel's
                 // pageDidDisappear, which also fires on an ordinary swipe
                 // between owned Tamas while the app stays open. The lock
@@ -199,6 +207,12 @@ struct TamaGalleryView: View {
             case .active:
                 gallery.pageDidAppear(current)
                 ReminderNotificationScheduler.cancel()
+                // Catch up on where synced pets are, then keep telling
+                // the other devices which one is open here.
+                Task {
+                    await SyncManager.shared.refresh()
+                    SyncManager.shared.startBeats()
+                }
             default:
                 break
             }
@@ -954,6 +968,8 @@ struct TamaGalleryView: View {
             )) {
                 ForEach(gallery.ownedDevices) { device in
                     pageView(for: device)
+                        // While a synced pet is on another device.
+                        .overlay { SyncPageOverlay(device: device) }
                         .tag(device.id)
                 }
             }

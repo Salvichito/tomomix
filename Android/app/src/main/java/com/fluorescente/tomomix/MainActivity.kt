@@ -86,10 +86,15 @@ class MainActivity : ComponentActivity() {
                 com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
                 com.fluorescente.tomomix.widget.WidgetTicker.stop(this@MainActivity)
             }
-            override fun onResume(owner: LifecycleOwner) { Premium.refreshOwnership() }
+            override fun onResume(owner: LifecycleOwner) {
+                Premium.refreshOwnership()
+                com.fluorescente.tomomix.core.Sync.refreshSoon()
+                com.fluorescente.tomomix.core.Sync.startBeats()
+            }
 
             override fun onStop(owner: LifecycleOwner) {
                 GamepadInput.releaseAll()
+                com.fluorescente.tomomix.core.Sync.stopBeats()
                 Gallery.setForeground(false)
                 com.fluorescente.tomomix.core.ReminderWorker.scheduleIfEnabled(this@MainActivity)
                 // The widget's neglect timer starts now (iOS recordAppClosed).
@@ -123,12 +128,12 @@ class MainActivity : ComponentActivity() {
 
                 // Controllers play only on the gallery; elsewhere they move around the app.
                 GamepadInput.playing = screen == "gallery" && importStep == null && linkFor == null && recordFor == null && !showPremium
-                BackHandler(screen == "controller") { screen = "settings" }
+                BackHandler(screen == "controller" || screen == "sync") { screen = "settings" }
                 BackHandler(screen == "settings") { screen = "gallery" }
                 AnimatedContent(
                     screen,
                     transitionSpec = {
-                        if (targetState == "settings" && initialState == "gallery" || targetState == "controller") (slideInHorizontally(tween(320)) { it } + fadeIn()) togetherWith fadeOut(tween(200))
+                        if (targetState == "settings" && initialState == "gallery" || targetState == "controller" || targetState == "sync") (slideInHorizontally(tween(320)) { it } + fadeIn()) togetherWith fadeOut(tween(200))
                         else fadeIn(tween(200)) togetherWith (slideOutHorizontally(tween(320)) { it } + fadeOut())
                     },
                     label = "nav",
@@ -138,8 +143,10 @@ class MainActivity : ComponentActivity() {
                             onBack = { screen = "gallery" },
                             onPremium = ::openPremium,
                             onController = { screen = "controller" },
+                            onSync = { screen = "sync" },
                         )
                         "controller" -> ControllerScreen(onBack = { screen = "settings" })
+                        "sync" -> com.fluorescente.tomomix.ui.SyncScreen(onBack = { screen = "settings" })
                         else -> GalleryScreen(
                             onSettings = { screen = "settings" },
                             onImport = openPicker,

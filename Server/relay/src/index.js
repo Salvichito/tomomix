@@ -19,6 +19,9 @@
 // Also serves the invite link page (/j/<CODE>) and the two files that
 // let iPhone and Android open those links straight in the app.
 
+import { handleSync } from "./sync.js";
+export { SyncGroup, SyncPair, SyncLimiter } from "./sync.js";
+
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
 const CODE_RE = /^[A-HJ-NP-Z]{6}$/;
 const MODEL_RE = /^[a-z0-9~_-]{1,40}$/;
@@ -34,6 +37,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // Tomomix Sync (see sync.js).
+    const synced = await handleSync(request, env);
+    if (synced) return synced;
 
     if (path === "/ws/new") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket only", { status: 426 });

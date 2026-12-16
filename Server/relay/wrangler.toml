@@ -7,9 +7,25 @@ compatibility_date = "2026-12-01"
 name = "ROOMS"
 class_name = "Room"
 
+[[durable_objects.bindings]]
+name = "SYNC_GROUPS"
+class_name = "SyncGroup"
+
+[[durable_objects.bindings]]
+name = "SYNC_PAIRS"
+class_name = "SyncPair"
+
+[[durable_objects.bindings]]
+name = "SYNC_LIMITS"
+class_name = "SyncLimiter"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["SyncGroup", "SyncPair", "SyncLimiter"]
 
 [vars]
 # Fill these in once (see README.md). Empty = that platform's app-link

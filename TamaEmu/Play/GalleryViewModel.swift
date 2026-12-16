@@ -55,6 +55,7 @@ final class GalleryViewModel {
         ownedDevices = Self.restoreOrder(of: ActiveDeviceLookup.allImported())
         selectedPage = ownedDevices.first?.id
         WidgetSharedState.publishOwnedDevices(ownedDevices)
+        SyncManager.shared.gallery = self
         // Not when iOS launched the app in the background just to run a
         // BackgroundRefresh pass: a live engine (thread, audio) started
         // here would run unseen alongside that pass, and nothing would
@@ -182,6 +183,9 @@ final class GalleryViewModel {
     /// already (a no-op if it's already running, e.g. right after its own
     /// construction already started it).
     func pageDidAppear(_ device: TamaDevice) {
+        // A synced pet another device holds is brought here first; the
+        // page shows where it is meanwhile and starts it once it's here.
+        guard SyncManager.shared.mayStart(device) else { return }
         let page = self.page(for: device)
         page.resumeIfNeeded()
         // The Apple Watch remote mirrors whichever page is on screen.
@@ -218,6 +222,8 @@ final class GalleryViewModel {
         let button = InputController.Button(rawValue: raw)
         guard let device = device(withID: id),
               refreshOnly || button.map({ [.a, .b, .c].contains($0) }) == true else { return }
+        // Another of the player's devices is playing this one.
+        guard SyncManager.mayRunInBackground(id) else { return }
         let page = self.page(for: device)
         // Whether it's running, from the page itself: iOS can report the
         // app "active" during a background launch (seen with the watch),
@@ -298,6 +304,35 @@ final class GalleryViewModel {
             GamepadInput.shared.hide(mirrored)
         }
         page.stopEngine()
+        // Stopping saved it: the other devices get this copy.
+        SyncManager.shared.petStopped(device)
+    }
+
+    /// Sync is about to put another device's copy of this pet in place:
+    /// stop it (saving this copy, which becomes a backup) and forget its
+    /// view-model, so the page starts fresh from the synced files.
+    func stopForSync(_ device: TamaDevice) {
+        if let page = cachedEngine(for: device.id) as? WatchMirrorable {
+            WatchRemote.shared.hide(page)
+            GamepadInput.shared.hide(page)
+        }
+        stopForReplace(device)
+        if device.family == .tomomix {
+            tomomix?.stopEngine()
+            tomomix = nil
+        }
+    }
+
+    /// Saves the pet on screen without leaving it, for a first upload.
+    func flushForSync(_ device: TamaDevice) {
+        guard let page = cachedEngine(for: device.id), page.engineIsLive else { return }
+        page.stopEngine()
+        page.resumeIfNeeded()
+    }
+
+    /// Sync brought a tomomix this device didn't have.
+    func addSyncedTomomix() {
+        addTomomix()
     }
 
     /// A device was just imported — either brand new, or an existing

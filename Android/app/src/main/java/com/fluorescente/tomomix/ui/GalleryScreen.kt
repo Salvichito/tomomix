@@ -171,6 +171,10 @@ fun GalleryScreen(
     val current = owned.getOrNull(pager.currentPage) ?: owned.first()
     val controller = Gallery.controller(current)
     val state by controller.state.collectAsState()
+    val syncBanner by com.fluorescente.tomomix.core.Sync.banner.collectAsState()
+    LaunchedEffect(syncBanner) {
+        syncBanner?.let { snackbar.showSnackbar(it); com.fluorescente.tomomix.core.Sync.banner.value = null }
+    }
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbar.showSnackbar(it)
@@ -270,6 +274,8 @@ fun GalleryScreen(
                         }
                     },
                     onRecord = onRecord) }
+                // Sync: this pet is on another device, or being brought here.
+                SyncPageOverlay(d)
             }
         }
         mixingMeetsFor?.let {

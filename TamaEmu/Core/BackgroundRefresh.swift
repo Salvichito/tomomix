@@ -63,10 +63,13 @@ enum BackgroundRefresh {
         // same SwiftUI views as their screenshots, which need the main
         // thread -- so the pass only collects their screens, and they're
         // drawn here once it's done.
-        guard !screens.isEmpty, !expired.isCancelled else { return }
+        guard !expired.isCancelled else { return }
         await MainActor.run {
             for screen in screens { screen.publish() }
         }
+        // The other devices get the caught-up copies.
+        guard !expired.isCancelled else { return }
+        await SyncManager.shared.uploadAfterBackgroundPass()
     }
 
     /// A Tama's screen after its catch-up, waiting to be drawn for the
@@ -96,7 +99,10 @@ enum BackgroundRefresh {
 
     private static func runPass(shouldAbort: @escaping () -> Bool) -> [WidgetScreen] {
         var screens: [WidgetScreen] = []
-        let owned = ActiveDeviceLookup.allImported().filter { !DevicePauseState.isPaused($0) }
+        // Not a synced pet another device holds: that one plays it.
+        let owned = ActiveDeviceLookup.allImported().filter {
+            !DevicePauseState.isPaused($0) && SyncManager.mayRunInBackground($0.id)
+        }
         guard !owned.isEmpty else { return screens }
         let ordered = BackgroundRefreshCursor.ordered(owned)
 

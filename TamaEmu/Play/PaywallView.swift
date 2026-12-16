@@ -2,8 +2,10 @@ import StoreKit
 import SwiftUI
 
 /// Shown whenever a free user taps a premium-gated control (a second Tama,
-/// ambient background, live translation, fast-forward, photo/video
-/// capture, or a points hack). One flat unlock, no tiers — so this is just
+/// Sync, an online invite, a color theme or app icon, live translation,
+/// fast-forward, photo/video capture, a points hack or a widget). Keep
+/// this list, Settings' Premium footer and the Android PremiumDialog the
+/// same: everything Premium unlocks. One flat unlock, no tiers — so this is just
 /// the feature list plus a buy button and a restore button.
 struct PaywallView: View {
     @Environment(PurchaseManager.self) private var purchases
@@ -31,9 +33,24 @@ struct PaywallView: View {
                         systemImage: "square.grid.2x2.fill"
                     )
                     featureRow(
-                        "Ambient Background",
-                        subtitle: "Use your pet’s screen colors as a backdrop.",
+                        "Sync",
+                        subtitle: "Keep your pets on all your devices, and pick up where you left off on any of them.",
+                        systemImage: "arrow.triangle.2.circlepath"
+                    )
+                    featureRow(
+                        "Invite a Friend Online",
+                        subtitle: "Connect your pet with a friend's over the internet.",
+                        systemImage: "globe"
+                    )
+                    featureRow(
+                        "Ambient Background & Colors",
+                        subtitle: "Use your pet’s screen colors as a backdrop, or pick another color theme.",
                         systemImage: "sparkles"
+                    )
+                    featureRow(
+                        "App Icons",
+                        subtitle: "Choose another color for the app icon.",
+                        systemImage: "app.badge.fill"
                     )
                     featureRow(
                         "Live Translation",

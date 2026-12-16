@@ -12,6 +12,7 @@ data class SaveBackup(val folder: File, val createdAt: Long, val reason: Reason)
         AUTOMATIC(tr(R.string.automatic)), MANUAL(tr(R.string.saved_by_you)), BEFORE_IMPORT(tr(R.string.before_importing_a_save)),
         BEFORE_RESTART(tr(R.string.before_a_restart)), BEFORE_RESTORE(tr(R.string.before_restoring_a_backup)),
         BEFORE_NEW_STAR(tr(R.string.before_a_new_shooting_star)), BEFORE_DOWNLOADS(tr(R.string.before_changing_downloads)),
+        BEFORE_SYNC(tr(R.string.before_a_synced_copy)),
     }
     val frame: File? get() = File(folder, FRAME).takeIf { it.exists() }
 

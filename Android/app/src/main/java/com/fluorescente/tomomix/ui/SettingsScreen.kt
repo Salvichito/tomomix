@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -124,7 +125,7 @@ import java.util.Date
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -> Unit = {}, onSync: () -> Unit = {}) {
     val controllers by com.fluorescente.tomomix.core.GamepadInput.controllers.collectAsState()
     @Suppress("UNUSED_VARIABLE") val tick by Settings.changes.collectAsState()
     val selected by Gallery.selected.collectAsState()
@@ -352,6 +353,17 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 group(null, note = tr(R.string.unlocks_more_than_one_device_ambient_bac)) {
                     row { Row2(tr(R.string.unlock_premium), null, icon = Icons.Rounded.Star, onClick = onPremium) }
                     row { Row2(tr(R.string.restore_purchase), null, icon = Icons.Rounded.Restore) { Premium.restore(); onPremium() } }
+                }
+            }
+            // Sync (Premium only: a free device opens Premium at once, iOS same).
+            group(null, note = tr(R.string.keep_your_pets_on_all_your_devices)) {
+                row {
+                    val syncOn by com.fluorescente.tomomix.core.Sync.secret.collectAsState()
+                    Row2(
+                        tr(R.string.sync),
+                        when { !Premium.isPremium -> "Premium"; syncOn != null -> tr(R.string.on); else -> tr(R.string.off) },
+                        icon = Icons.Rounded.Sync, chevron = true,
+                    ) { if (Premium.isPremium) onSync() else onPremium() }
                 }
             }
 

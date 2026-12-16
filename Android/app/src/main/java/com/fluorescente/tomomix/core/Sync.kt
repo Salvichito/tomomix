@@ -1,0 +1,433 @@
+package com.fluorescente.tomomix.core
+
+import android.content.Context
+import android.os.Build
+import com.fluorescente.tomomix.R
+import com.fluorescente.tomomix.TomomixApp
+import com.fluorescente.tomomix.tomomix.TomomixNotifications
+import com.fluorescente.tomomix.ui.Premium
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Base64
+import java.util.UUID
+
+/**
+ * Tomomix Sync on this device (port of the iOS SyncManager): turning it on,
+ * pairing, and moving each pet between the player's devices. Premium only.
+ *
+ * Each synced pet has one holder, the device that plays it. Opening a pet
+ * held elsewhere brings it here first (silently when the other device isn't
+ * playing it, otherwise by asking); a pet held here is uploaded every time it
+ * stops; while it's on screen a heartbeat tells the others it's in use and
+ * hands it over when one asks. Only the holder catches a pet up in the
+ * background, so a call never shows on two phones.
+ */
+object Sync {
+    sealed class PageStatus {
+        data object Checking : PageStatus()
+        data class Busy(val other: String) : PageStatus()
+        data class Asking(val other: String) : PageStatus()
+        data class NoAnswer(val other: String, val savedAt: Long?) : PageStatus()
+        data class Elsewhere(val other: String) : PageStatus()
+        data class Offline(val other: String?) : PageStatus()
+        data class Failed(val message: String) : PageStatus()
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs by lazy { TomomixApp.instance.getSharedPreferences("sync", Context.MODE_PRIVATE) }
+    /** The secret lives with the other secrets, out of cloud backups. */
+    private val secrets by lazy { TomomixApp.instance.getSharedPreferences("secrets", Context.MODE_PRIVATE) }
+
+    private val _secret = MutableStateFlow(loadSecret())
+    val secret: StateFlow<SyncSecret?> = _secret.asStateFlow()
+    private val _state = MutableStateFlow<SyncState?>(null)
+    val state: StateFlow<SyncState?> = _state.asStateFlow()
+    private val _pageStatus = MutableStateFlow<Map<String, PageStatus>>(emptyMap())
+    val pageStatus: StateFlow<Map<String, PageStatus>> = _pageStatus.asStateFlow()
+    private val _working = MutableStateFlow(false)
+    val working: StateFlow<Boolean> = _working.asStateFlow()
+    val lastError = MutableStateFlow<String?>(null)
+    /** A one-time message for the gallery ("Brought Tomo over from …"). */
+    val banner = MutableStateFlow<String?>(null)
+
+    private var beatJob: Job? = null
+
+    private fun loadSecret(): SyncSecret? = secrets.getString("sync.secret", null)
+        ?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+        ?.takeIf { it.size == SyncSecret.LENGTH }?.let { SyncSecret(it) }
+
+    private fun storeSecret(s: SyncSecret?) {
+        secrets.edit().apply { if (s == null) remove("sync.secret") else putString("sync.secret", Base64.getEncoder().encodeToString(s.bytes)) }.apply()
+        prefs.edit().putBoolean("on", s != null).apply()
+        _secret.value = s
+    }
+
+    /** This device's own random id in the group. */
+    val deviceId: String get() = prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() }
+
+    var deviceName: String
+        get() = prefs.getString("name", null) ?: Build.MODEL ?: "Android"
+        set(v) { prefs.edit().putString("name", v.trim().take(40).ifEmpty { null }).apply() }
+
+    private fun map(key: String): MutableMap<String, String> =
+        prefs.getStringSet(key, emptySet())!!.mapNotNull { e -> e.split('\u0001', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap().toMutableMap()
+    private fun putMap(key: String, m: Map<String, String>) =
+        prefs.edit().putStringSet(key, m.map { (k, v) -> "$k\u0001$v" }.toSet()).apply()
+    private fun set(key: String): MutableSet<String> = prefs.getStringSet(key, emptySet())!!.toMutableSet()
+    private fun putSet(key: String, s: Set<String>) = prefs.edit().putStringSet(key, s).apply()
+
+    /** The version of each pet this device last uploaded or downloaded. */
+    private var versions: Map<String, Int>
+        get() = map("versions").mapValues { it.value.toIntOrNull() ?: 0 }
+        set(v) = putMap("versions", v.mapValues { it.value.toString() })
+    /** Who held each synced pet when this device last looked ("" = no one). */
+    private var holders: Map<String, String>
+        get() = map("holders")
+        set(v) = putMap("holders", v)
+    /** Pets taken out of sync elsewhere: they stay here, unsynced. */
+    private var excluded: Set<String>
+        get() = set("excluded")
+        set(v) = putSet("excluded", v)
+    /** Pets played here while sync couldn't be reached: taken over at the next upload. */
+    private var forced: Set<String>
+        get() = set("forced")
+        set(v) = putSet("forced", v)
+
+    private fun setHolder(id: String, holder: String?) { holders = holders.toMutableMap().apply { if (holder == null) remove(id) else put(id, holder) } }
+    private fun setVersion(id: String, v: Int) { versions = versions + (id to v) }
+    private fun setStatus(id: String, s: PageStatus?) = _pageStatus.update { if (s == null) it - id else it + (id to s) }
+
+    /** Sync is on and Premium is unlocked. */
+    val isActive: Boolean get() = _secret.value != null && Premium.isPremium
+
+    /** For background work and notifications: may this device run this pet while the app is closed? */
+    fun mayRunInBackground(id: String): Boolean {
+        if (!prefs.getBoolean("on", false) || !Premium.isPremiumForWidget()) return true
+        val holder = holders[id]
+        return holder.isNullOrEmpty() || holder == deviceId
+    }
+
+    private val client: SyncClient? get() = _secret.value?.let { SyncClient(it, deviceId) }
+
+    fun nameOf(id: String?): String = when {
+        id == null -> tr(R.string.sync_another_device)
+        id == deviceId -> deviceName
+        else -> _state.value?.devices?.firstOrNull { it.id == id }?.name ?: tr(R.string.sync_another_device)
+    }
+
+    // ---- Turning it on and off ----
+
+    fun turnOn() = scope.launch { start(SyncSecret.random(), joining = false) }
+
+    fun join(code: String) = scope.launch {
+        _working.value = true; lastError.value = null
+        try { start(SyncClient.joinWithCode(code), joining = true) } catch (e: SyncException) { lastError.value = e.message }
+        finally { _working.value = false }
+    }
+
+    fun recover(code: String) = scope.launch {
+        val s = SyncSecret.fromRecoveryCode(code)
+        if (s == null) lastError.value = tr(R.string.sync_not_a_recovery_code) else start(s, joining = true)
+    }
+
+    private suspend fun start(s: SyncSecret, joining: Boolean) {
+        _working.value = true; lastError.value = null
+        try {
+            val st = SyncClient(s, deviceId).createOrJoinGroup(deviceName)
+            storeSecret(s)
+            versions = emptyMap(); excluded = emptySet(); forced = emptySet()
+            apply(st)
+            if (joining) addMissingTomomix()
+            uploadLocalOnlyPets()
+            startBeats()
+            // The pet on screen may be one the group has a newer copy of.
+            if (joining) Gallery.restartLive()
+        } catch (e: SyncException) {
+            lastError.value = e.message
+        } finally { _working.value = false }
+    }
+
+    fun leave() = scope.launch {
+        _working.value = true
+        runCatching { client?.leave() }
+        forget()
+        _working.value = false
+    }
+
+    fun deleteEverything() = scope.launch {
+        _working.value = true; lastError.value = null
+        try { client?.deleteEverything(); forget() } catch (e: SyncException) { lastError.value = e.message }
+        finally { _working.value = false }
+    }
+
+    private fun forget() {
+        beatJob?.cancel()
+        storeSecret(null)
+        _state.value = null
+        versions = emptyMap(); holders = emptyMap(); excluded = emptySet(); forced = emptySet()
+        val waiting = _pageStatus.value.keys
+        _pageStatus.value = emptyMap()
+        if (Gallery.selected.value in waiting) Gallery.restartLive()
+    }
+
+    fun markLost(device: SyncDeviceInfo) = scope.launch {
+        try { client?.markLost(device.id); refresh() } catch (e: SyncException) { lastError.value = e.message }
+    }
+
+    suspend fun pairingCode(): String = (client ?: throw SyncException(SyncException.Kind.REMOVED)).newPairingCode()
+
+    suspend fun waitForPairing(code: String, shouldStop: () -> Boolean) {
+        val c = client ?: throw SyncException(SyncException.Kind.REMOVED)
+        val deadline = System.currentTimeMillis() + 10 * 60_000
+        while (System.currentTimeMillis() < deadline) {
+            if (shouldStop()) throw kotlinx.coroutines.CancellationException()
+            val key = try { c.joinerKey(code) } catch (e: SyncException) {
+                if (e.status == 404) throw SyncException(SyncException.Kind.EXPIRED) else throw e
+            }
+            if (key != null) {
+                c.seal(code, key)
+                delay(4000)
+                refresh()
+                return
+            }
+            delay(2000)
+        }
+        throw SyncException(SyncException.Kind.EXPIRED)
+    }
+
+    // ---- Keeping up with the group ----
+
+    suspend fun refresh() {
+        val c = client ?: return
+        if (!isActive) return
+        try {
+            apply(c.state()); lastError.value = null
+        } catch (e: SyncException) {
+            when {
+                e.kind == SyncException.Kind.REMOVED -> { lastError.value = e.message; forget() }
+                e.status == 401 -> runCatching { apply(c.hello(deviceName)) }
+                else -> lastError.value = e.message
+            }
+        }
+    }
+
+    fun refreshSoon() { scope.launch { refresh() } }
+
+    private fun apply(st: SyncState) {
+        _state.value = st
+        val h = holders.toMutableMap(); val v = versions.toMutableMap(); val ex = excluded.toMutableSet()
+        val onServer = st.pets.map { it.id }.toSet()
+        for (p in st.pets) h[p.id] = p.holder ?: ""
+        for (id in h.keys.toList()) if (id !in onServer) {
+            h.remove(id)
+            if (v.remove(id) != null) ex += id
+        }
+        holders = h; versions = v; excluded = ex
+    }
+
+    fun decodeMeta(text: String?): SyncPetMeta? {
+        val s = _secret.value ?: return null
+        return runCatching {
+            SyncClient.json.decodeFromString(SyncPetMeta.serializer(),
+                SyncCrypto.open(Base64.getDecoder().decode(text!!), s.key).toString(Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    /** Pets in the group that this device doesn't have. */
+    fun missingHere(): List<SyncPetInfo> = _state.value?.pets?.filter { Gallery.device(it.id) == null } ?: emptyList()
+
+    fun addMissingTomomix() {
+        if (Gallery.hasTomomix || _state.value?.pets?.any { it.id == Catalog.tomomix.id } != true) return
+        Gallery.addTomomix()
+    }
+
+    fun isSynced(id: String) = isActive && id !in excluded
+
+    fun holderName(id: String): String? = holders[id]?.takeIf { it.isNotEmpty() }?.let { nameOf(it) }
+
+    // ---- Pages ----
+
+    /** Before a page starts its pet. True: start now. False: it's being brought here (or is elsewhere). */
+    fun mayStart(d: TamaDevice): Boolean {
+        val id = d.id
+        if (!isSynced(id)) return true
+        if (_pageStatus.value[id] != null) return false
+        if (id in forced) return true
+        val holder = holders[id]
+        val server = _state.value?.pets?.firstOrNull { it.id == id }
+        val newer = (server?.version ?: 0) > (versions[id] ?: 0)
+        if (holder == null || (holder == deviceId && !newer)) return true
+        if (holder == "" && !newer) {
+            scope.launch { runCatching { client?.take(id, SyncClient.TakeMode.AUTO) }; setHolder(id, deviceId) }
+            return true
+        }
+        scope.launch { bringHere(d, SyncClient.TakeMode.AUTO) }
+        return false
+    }
+
+    fun bringHereAsync(d: TamaDevice, mode: SyncClient.TakeMode) { scope.launch { bringHere(d, mode) } }
+
+    suspend fun bringHere(d: TamaDevice, mode: SyncClient.TakeMode) {
+        val c = client ?: return
+        val s = _secret.value ?: return
+        val id = d.id
+        val previous = holders[id]
+        setStatus(id, if (mode == SyncClient.TakeMode.ASK) PageStatus.Asking(nameOf(previous)) else PageStatus.Checking)
+        try {
+            var r = c.take(id, mode)
+            if (!r.taken && mode == SyncClient.TakeMode.ASK) {
+                repeat(12) {
+                    if (!r.taken) { delay(2500); r = c.take(id, SyncClient.TakeMode.AUTO) }
+                }
+                if (!r.taken) {
+                    val savedAt = _state.value?.pets?.firstOrNull { it.id == id }?.savedAt?.toLong()
+                    setStatus(id, PageStatus.NoAnswer(nameOf(r.holder ?: previous), savedAt))
+                    return
+                }
+            }
+            if (!r.taken) {
+                setHolder(id, r.holder ?: previous ?: "")
+                setStatus(id, PageStatus.Busy(nameOf(r.holder ?: previous)))
+                return
+            }
+            setHolder(id, deviceId)
+            forced = forced - id
+            val version = r.version
+            if (version != null && version > (versions[id] ?: 0)) {
+                val (data, got) = c.download(id)
+                val bundle = SyncClient.json.decodeFromString(SyncBundle.serializer(), SyncCrypto.open(data, s.key).toString(Charsets.UTF_8))
+                Gallery.stopForSync(d)
+                withContext(Dispatchers.IO) { SyncPetCodec.apply(bundle, d) }
+                setVersion(id, got)
+                Gallery.device(id)?.let { if (it.family != Family.TOMOMIX) Gallery.rename(it, bundle.name) }
+                val title = Gallery.device(id)?.title ?: d.title
+                if (!previous.isNullOrEmpty() && previous != deviceId) banner.value = tr(R.string.sync_brought_x_from_x, title, nameOf(previous))
+                if (d.family == Family.CTAMA && bundle.firmware != null) {
+                    val ours = withContext(Dispatchers.IO) { SyncPetCodec.firmwareHash(d) }
+                    if (ours != null && ours != bundle.firmware) banner.value = tr(R.string.sync_other_firmware_x, title)
+                }
+            }
+            setStatus(id, null)
+            restartIfOnScreen(id)
+            refresh()
+        } catch (e: SyncException) {
+            when {
+                e.kind == SyncException.Kind.OFFLINE -> setStatus(id, PageStatus.Offline(previous?.takeIf { it.isNotEmpty() }?.let { nameOf(it) }))
+                e.status == 404 -> { setHolder(id, null); setStatus(id, null); restartIfOnScreen(id) }
+                else -> setStatus(id, PageStatus.Failed(e.message))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            setStatus(id, null); throw e
+        } catch (e: Exception) {
+            setStatus(id, PageStatus.Failed(e.message ?: tr(R.string.sync_err_server)))
+        }
+    }
+
+    fun leaveThere(d: TamaDevice) = setStatus(d.id, PageStatus.Elsewhere(holderName(d.id) ?: nameOf(null)))
+
+    fun playAnyway(d: TamaDevice) {
+        forced = forced + d.id
+        setHolder(d.id, deviceId)
+        setStatus(d.id, null)
+        restartIfOnScreen(d.id)
+    }
+
+    fun retry(d: TamaDevice) { setStatus(d.id, null); bringHereAsync(d, SyncClient.TakeMode.AUTO) }
+
+    private fun restartIfOnScreen(id: String) { if (Gallery.selected.value == id) Gallery.restartLive() }
+
+    /** A pet stopped and saved (any thread). Uploads it if this device holds it. */
+    fun petStopped(d: TamaDevice) {
+        val id = d.id
+        if (!isSynced(id) || _pageStatus.value[id] != null) return
+        val holder = holders[id]
+        val serverVersion = _state.value?.pets?.firstOrNull { it.id == id }?.version
+        val current = serverVersion == null || serverVersion == versions[id]
+        if (!(id in forced || holder == deviceId || holder == null || (holder == "" && current))) return
+        scope.launch { upload(d) }
+    }
+
+    suspend fun upload(d: TamaDevice): Boolean {
+        val c = client ?: return false
+        val s = _secret.value ?: return false
+        val id = d.id
+        return try {
+            val bundle = withContext(Dispatchers.IO) { SyncPetCodec.bundle(d) } ?: return false
+            if (id in forced) { runCatching { c.take(id, SyncClient.TakeMode.FORCE) }; forced = forced - id }
+            val sealed = SyncCrypto.seal(SyncClient.json.encodeToString(SyncBundle.serializer(), bundle).toByteArray(), s.key)
+            val meta = Base64.getEncoder().encodeToString(
+                SyncCrypto.seal(SyncClient.json.encodeToString(SyncPetMeta.serializer(), SyncPetCodec.meta(d)).toByteArray(), s.key))
+            val v = c.upload(id, sealed, bundle.savedAt, meta, versions[id])
+            if (v != null) { setVersion(id, v); setHolder(id, deviceId); true } else { refresh(); false }
+        } catch (e: SyncException) {
+            lastError.value = e.message; false
+        }
+    }
+
+    private suspend fun uploadLocalOnlyPets() {
+        val onServer = _state.value?.pets?.map { it.id }?.toSet() ?: emptySet()
+        for (d in Gallery.owned.value) if (d.id !in onServer) {
+            if (Gallery.selected.value == d.id) Gallery.flushForSync(d)
+            upload(d)
+        }
+        refresh()
+    }
+
+    /** Background catch-up (CatchUpWorker) moved the pets held here forward: upload them. */
+    suspend fun uploadAfterBackgroundPass() {
+        if (_secret.value == null || !Premium.isPremiumForWidget()) return
+        val ids = com.fluorescente.tomomix.data.Settings.ownedOrder()
+        for (id in ids) {
+            if (id in excluded || holders[id] != deviceId) continue
+            val d = Catalog.find(id) ?: continue
+            upload(d)
+        }
+    }
+
+    // ---- Heartbeat ----
+
+    fun startBeats() {
+        beatJob?.cancel()
+        if (!isActive) return
+        beatJob = scope.launch {
+            while (isActive) { beatOnce(); delay(30_000) }
+        }
+    }
+
+    fun stopBeats() { beatJob?.cancel(); beatJob = null }
+
+    private suspend fun beatOnce() {
+        val c = client ?: return
+        val id = Gallery.selected.value ?: return
+        val d = Gallery.device(id) ?: return
+        if (!isSynced(id) || _pageStatus.value[id] != null || holders[id] != deviceId) return
+        try {
+            val asker = c.beat(id) ?: return
+            // Another device asked for it: save, upload, step back.
+            Gallery.stopForSync(d)
+            upload(d)
+            runCatching { c.release(id) }
+            setHolder(id, asker)
+            if (d.family == Family.TOMOMIX) TomomixNotifications.cancel()
+            setStatus(id, PageStatus.Elsewhere(nameOf(asker)))
+            banner.value = tr(R.string.sync_x_moved_to_x, d.title, nameOf(asker))
+        } catch (e: SyncException) {
+            if (e.status == 409) {
+                refresh()
+                Gallery.stopForSync(d)
+                if (d.family == Family.TOMOMIX) TomomixNotifications.cancel()
+                setStatus(id, PageStatus.Elsewhere(holderName(id) ?: nameOf(null)))
+            }
+        }
+    }
+}

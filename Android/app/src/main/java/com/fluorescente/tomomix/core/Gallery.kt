@@ -81,24 +81,68 @@ object Gallery {
         syncLive()
     }
 
+    /** Pages whose engine was started (a synced pet held elsewhere isn't). */
+    private val started = mutableSetOf<String>()
+
     /** Starts the selected page's engine and stops any other. */
     private fun syncLive() {
         val want = if (foreground) _selected.value else null
         if (want == live) return
-        live?.let { id -> controllers[id]?.disappear() }
+        live?.let { id -> if (started.remove(id)) controllers[id]?.disappear() }
         live = want
-        want?.let { id -> device(id)?.let { controller(it).appear() } }
+        want?.let { id -> device(id)?.let { start(it) } }
+    }
+
+    /** A synced pet another device holds is brought here first (Sync); the page shows where it is meanwhile. */
+    private fun start(d: TamaDevice) {
+        if (!Sync.mayStart(d)) return
+        started += d.id
+        controller(d).appear()
+    }
+
+    /** Sync: start the page on screen again (its pet just arrived, or sync turned off). */
+    fun restartLive() {
+        val id = live ?: return
+        if (id in started) { started.remove(id); controllers[id]?.disappear() }
+        device(id)?.let { start(it) }
+    }
+
+    /**
+     * Sync is about to put another device's copy of this pet in place: stop it
+     * (saving this copy, which becomes a backup) and drop its controller, so
+     * the page starts fresh from the synced files.
+     */
+    suspend fun stopForSync(device: TamaDevice) {
+        started.remove(device.id)
+        when (val c = controllers.remove(device.id)) {
+            is TamaController -> c.stopForReplace()
+            is TomomixController -> c.disappearQuietly()
+            else -> {}
+        }
+        _controllersVersion.value++
+    }
+
+    /** Saves the pet on screen without leaving it, for a first upload. */
+    suspend fun flushForSync(device: TamaDevice) {
+        if (device.id !in started) return
+        when (val c = controllers[device.id]) {
+            is TamaController -> { c.stopForReplace(); c.appear() }
+            is TomomixController -> c.save()
+            else -> {}
+        }
     }
 
     /** Before replacing an owned Tama's firmware: stop its engine for good (see TamaController.stopForReplace). */
     suspend fun stopForReplace(device: TamaDevice) {
         val c = controllers.remove(device.id)
+        started.remove(device.id)
         if (live == device.id) live = null
         (c as? TamaController)?.stopForReplace()
     }
 
     fun deviceImported(device: TamaDevice) {
         controllers.remove(device.id)?.disappear()
+        started.remove(device.id)
         if (live == device.id) live = null
         if (_owned.value.none { it.id == device.id }) _owned.value = _owned.value + device
         persist()
@@ -136,6 +180,7 @@ object Gallery {
 
     fun remove(device: TamaDevice) {
         val c = controllers.remove(device.id)
+        started.remove(device.id)
         if (live == device.id) live = null
         when (c) {
             is TamaController -> c.removeData()
