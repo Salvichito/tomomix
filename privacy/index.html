@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tomomix Privacy Policy</title>
-<meta name="description" content="Privacy policy for Tomomix, including saved pets, Android backups, and Connect Nearby.">
+<meta name="description" content="Privacy policy for Tomomix, including saved pets, Sync, Android backups, and Connect Nearby.">
 <link rel="icon" href="../img/icon.png">
 <link rel="stylesheet" href="../style.css">
 </head>
@@ -17,21 +17,21 @@
       <nav class="nav"><a href="../how-to-play/">How to play</a><a href="../models/">Models</a><a href="../support/">Support</a><a href="../privacy/">Privacy</a></nav>
     </div>
     <h1>Privacy Policy</h1>
-    <p>Last updated: December 1, 2026</p>
+    <p>Last updated: December 16, 2026</p>
   </div>
 </header>
 
 <main>
   <section>
     <div class="wrap prose">
-      <p><strong>The short version:</strong> Tomomix has no accounts or ads, and I don't run my own analytics or receive your pet saves on my servers. The sections below explain optional features that use other services, including Connect Nearby and Android system backup.</p>
+      <p><strong>The short version:</strong> Tomomix has no accounts or ads, and I don't run my own analytics. Your pet saves only reach my server if you turn on Sync, and then they're encrypted on your device first, so I can't read them. The sections below explain optional features that use the network, including Sync, Connect Nearby and Android system backup.</p>
 
       <h2>Local storage and Android backup</h2>
       <p>Tomomix stores your pets, save files, backups, imported files, settings, and any screenshots or videos you make on your device. If you enable Android system backup, Android may also back up your pet saves and settings to your Google Account. Imported firmware is excluded from the Android cloud backup. You can manage system backups in Android Settings.</p>
 
       <h2>What I don't do</h2>
       <ul>
-        <li>I don't ask you to create an account.</li>
+        <li>I don't ask you to create an account. Sync works without one.</li>
         <li>I don't run my own analytics, advertising, or tracking.</li>
         <li>I don't sell personal information.</li>
       </ul>
@@ -39,6 +39,10 @@
       <h2>Optional features that use the network</h2>
       <h3>Live Translation (online mode)</h3>
       <p>Live Translation works fully offline by default. If you choose to add your own key for an online AI service (such as Google Gemini), a small picture of your pet's screen is sent directly from your device to that service to be translated. Nothing else is sent, and it doesn't go through me. That service's own privacy policy applies to what it receives. You can switch back to offline mode or remove your key at any time.</p>
+      <h3>Sync (Premium)</h3>
+      <p>Sync is off until you turn it on. When it's on, Tomomix uploads your synced pets' save files, the clock state they need, and each pet's name, model and settings to the Tomomix sync server (run on Cloudflare), so your other devices can download them. Everything about your pets is encrypted on your device with a key that only your devices and your recovery code hold, before it's uploaded. I can't read it, and neither can Cloudflare.</p>
+      <p>To keep your pets in step, the server also stores, without encryption: a random ID for your sync group, a random ID for each device, whether it's an iPhone, iPad or Android device, and the name you give it (such as "My iPhone"), which device is holding each pet, and when things were last saved and seen. Your firmware is never uploaded. Sync uses no account, email or phone number. Like any website, the server sees your IP address while it answers a request; it's used only to limit wrong pairing codes, is kept for at most an hour, and is never stored with your pets.</p>
+      <p>You can remove your data at any time: <strong>Settings &gt; Sync &gt; Delete Synced Data</strong> deletes everything on the server right away. Leaving sync on one device removes that device. A sync group that no device opens for 180 days is deleted automatically.</p>
       <h3>Connect Nearby</h3>
       <p>Connect Nearby lets compatible pets interact over a direct connection between nearby devices. On Android, Tomomix uses Google Play services to find and connect to other devices. During discovery, Tomomix makes your phone model and virtual-pet model available to nearby devices. Connected devices exchange gameplay data.</p>
       <p>If Usage &amp; diagnostics is enabled on your Android device, Google may receive connection performance metrics, such as discovery and connection speed, reliability, and transfer speed. Google may also receive your device model, country, Android build version, and the Tomomix app package name along with those metrics. Google uses this information to improve Nearby Connections. You can control this in Android Settings under Google → Usage &amp; diagnostics. See <a href="https://developers.google.com/nearby/connections/overview#data_collection">Google's Nearby Connections documentation</a> for details.</p>
