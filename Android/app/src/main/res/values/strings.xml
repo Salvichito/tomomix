@@ -879,6 +879,10 @@
     <string name="sync_keep_open_here">Keep Tomomix open here until your other device joins.</string>
     <string name="sync_waiting_for_other">Waiting for your other device… Keep Tomomix open on it, on the Add a Device screen.</string>
     <string name="sync_err_no_answer">Your other device didn\'t answer. Open Tomomix on it, go to Settings > Sync > Add a Device, and try again with the new code.</string>
+    <string name="sync_leave_anyway">Leave Anyway</string>
+    <string name="sync_leave_save_failed_message">Your other devices will get an older copy.</string>
+    <string name="sync_leave_save_failed_title">Couldn’t save your latest progress to Sync.</string>
+    <string name="sync_saving_pets">Saving your pets to Sync…</string>
     <string name="sync_remove_pet_message">Its synced save is deleted from the Tomomix server. Devices that have it keep their own copy.</string>
     <string name="sync_remove_pet_title">Remove %1$s from Sync?</string>
     <string name="sync_remove_from_sync">Remove from Sync</string>

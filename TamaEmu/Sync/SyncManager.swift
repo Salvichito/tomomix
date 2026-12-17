@@ -36,7 +36,16 @@ final class SyncManager {
 
     private(set) var secret: SyncSecret? = SyncKeychain.secret
     private(set) var state: SyncState?
-    private(set) var pageStatus: [String: PageStatus] = [:]
+    private(set) var pageStatus: [String: PageStatus] = [:] {
+        didSet {
+            // A page that was waiting on Sync can play now: start it if
+            // it's on screen. Whatever path cleared the status, the pet
+            // never stays frozen on a page with nothing on it.
+            for id in oldValue.keys where pageStatus[id] == nil {
+                if let device = gallery?.device(withID: id) { restartIfOnScreen(device) }
+            }
+        }
+    }
     private(set) var isWorking = false
     /// The long steps of turning sync on, joining or restoring, shown as a
     /// card with a step and a bar. nil: no card.
@@ -342,10 +351,36 @@ final class SyncManager {
         }
     }
 
+    /// Leaving: how many of this device's pets are saved to Sync so far
+    /// (shown as "Saving your pets to Sync…"). nil: not saving.
+    private(set) var leaveProgress: (done: Int, total: Int)?
+    /// Leaving couldn't save the latest progress: asks Leave Anyway / Try Again.
+    var leaveFailed = false
+
     /// This device leaves; the others keep syncing. Its pets stay here.
-    func leave() async {
+    /// First it saves every pet it holds to Sync, so the other devices get
+    /// the latest progress; if that fails, it asks (`leaveFailed`) unless
+    /// `anyway`.
+    func leave(anyway: Bool = false) async {
         isWorking = true
-        defer { isWorking = false }
+        defer { isWorking = false; leaveProgress = nil }
+        if !anyway, let gallery {
+            let held = gallery.ownedDevices.filter { isSynced($0.id) && holders[$0.id] == Self.deviceID }
+            if let id = gallery.selectedPage, let device = held.first(where: { $0.id == id }) {
+                gallery.flushForSync(device)
+            }
+            leaveProgress = (0, held.count)
+            var failed = 0
+            for device in held {
+                if await !upload(device) { failed += 1 }
+                leaveProgress = (min((leaveProgress?.done ?? 0) + 1, held.count), held.count)
+            }
+            Self.log.info("leave: saved \(held.count - failed) of \(held.count) pets")
+            if failed > 0 {
+                leaveFailed = true
+                return
+            }
+        }
         try? await client?.leave()
         // Rejoining this group later: these are the same pets, not clashes.
         if let secret {
@@ -575,7 +610,8 @@ final class SyncManager {
                 pageStatus[id] = nil
                 restartIfOnScreen(device)
             } else {
-                pageStatus[id] = nil
+                // Straight on to bringing it (which shows its own status):
+                // clearing the status here would start the old copy.
                 await bringHere(device, mode: .auto)
             }
         } catch SyncError.offline {
@@ -705,6 +741,14 @@ final class SyncManager {
     func retry(_ device: TamaDevice) {
         pageStatus[device.id] = nil
         Task { await bringHere(device, mode: .auto) }
+    }
+
+    /// Input reached a stopped pet: start the page on screen if this device
+    /// may play it (when it's on another device, its page says so instead).
+    func wakePageOnScreen() {
+        guard let gallery, let id = gallery.selectedPage, let device = gallery.device(withID: id) else { return }
+        Self.log.info("input while \(id, privacy: .public) is stopped: trying to start it")
+        restartIfOnScreen(device)
     }
 
     private func restartIfOnScreen(_ device: TamaDevice) {

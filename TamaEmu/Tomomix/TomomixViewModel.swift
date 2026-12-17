@@ -207,7 +207,7 @@ final class TomomixViewModel {
     /// A tap anywhere or any button, while waiting: catches the shooting
     /// star flying by (or one that only just left).
     func catchPassingStar() {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         guard waitingForStar, !paused, prompt == nil, caughtStar == nil, !isPanning else { return }
         let t = Date().timeIntervalSinceReferenceDate
         // VoiceOver: no aiming at a moving star; a double-tap catches one.
@@ -239,7 +239,7 @@ final class TomomixViewModel {
     }
 
     func catchStar(at point: CGPoint) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         guard waitingForStar, caughtStar == nil, !paused, !isPanning else { return }
         caughtStar = point
         caughtAt = Date()
@@ -311,7 +311,7 @@ final class TomomixViewModel {
     /// its countdown loses a second. False when it can't be hurried (still
     /// falling, or in its last moments), so the tap does what it usually does.
     func tapStar() -> Bool {
-        guard isRunning else { return false }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return false }
         lastInput = Date()
         guard brain.phase == .star, !waitingForStar, !paused, prompt == nil,
               activeMoment(at: Date()) == nil,
@@ -355,7 +355,7 @@ final class TomomixViewModel {
     /// no hearts). Tapping again while it's still hopping counts too.
     /// Returns false when the tap should do the usual thing.
     func tapPet(awayRight: Bool = true) -> Bool {
-        guard isRunning else { return false }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return false }
         guard !paused, brain.phase == .alive, brain.canCare, prompt == nil, screen == .main,
               !brain.asleep, !brain.sick else { return false }
         if let m = activeMoment(at: Date()) {
@@ -402,7 +402,7 @@ final class TomomixViewModel {
     /// screen: it flies off, one pile at a time. Returns false when the
     /// tap should do the usual thing (asleep, or nothing there).
     func tapPoop(_ spot: Int) -> Bool {
-        guard isRunning else { return false }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return false }
         guard !paused, brain.phase == .alive, prompt == nil, screen == .main else { return false }
         if let m = activeMoment(at: Date()) {
             switch m.kind {
@@ -459,6 +459,15 @@ final class TomomixViewModel {
     /// True while this page is on screen and its clock runs.
     private(set) var isRunning = false
     var engineIsLive: Bool { isRunning }
+
+    /// Input while stopped: start the page on screen if this device may
+    /// play it (Sync decides; when the pet is on another device its page
+    /// says so instead). True: still stopped, so the input is ignored.
+    private func inactive() -> Bool {
+        if isRunning { return false }
+        SyncManager.shared.wakePageOnScreen()
+        return !isRunning
+    }
 
     func start() {
         guard loop == nil else { return }
@@ -597,7 +606,7 @@ final class TomomixViewModel {
     // MARK: - Buttons (§2)
 
     func press(_ button: InputController.Button) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         held.insert(button)
         lastInput = Date()
         if welcomePage != nil {
@@ -690,7 +699,7 @@ final class TomomixViewModel {
     /// Tapping an icon opens it. Tapping the icon whose screen is already
     /// open closes it again; tapping a different one jumps straight there.
     func tapIcon(_ icon: Icon) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         lastInput = Date()
         guard !paused, prompt == nil, welcomePage == nil, icon != .attention, brain.canCare else { return }
         foodChoiceAfterMoment = nil
@@ -728,7 +737,7 @@ final class TomomixViewModel {
     }
 
     func tapFood(snack: Bool) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         lastInput = Date()
         guard !paused, case .food = screen else { return }
         beep(.click)
@@ -737,7 +746,7 @@ final class TomomixViewModel {
     }
 
     func tapLights(on: Bool) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         lastInput = Date()
         guard !paused, case .lights = screen else { return }
         beep(.click)
@@ -749,7 +758,7 @@ final class TomomixViewModel {
 
     /// Follow Me: tap the left or right half of the screen (§6).
     func tapGameSide(right: Bool) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         guard !paused, case .game = screen else { return }
         beep(.click)
         gameInput(right: right)
@@ -760,7 +769,7 @@ final class TomomixViewModel {
     /// quickly (§2). Never skips a real wait (the star's countdown, which
     /// a tap on the star only shortens by a second) or the game's sequence.
     func tapScreen() {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         lastInput = Date()
         if welcomePage != nil { nextWelcomePage(); return }
         if paused {
@@ -958,7 +967,7 @@ final class TomomixViewModel {
 
 
     func tapNewStarAnswer(yes: Bool) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         lastInput = Date()
         guard !paused, case .newStar = screen else { return }
         beep(.click)
@@ -979,7 +988,7 @@ final class TomomixViewModel {
     }
 
     func turnAlbum(to page: Int) {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         lastInput = Date()
         let pages = TomoAlbumView.pages(albumEntries.count + albumMissing.count)
         screen = .album(page: (page % pages + pages) % pages)
@@ -991,7 +1000,7 @@ final class TomomixViewModel {
     }
 
     func newStar() {
-        guard isRunning else { return }  // stopped (e.g. on another device via Sync): ignore input
+        guard !inactive() else { return }
         // Ended, or a grown-up let go from the ⋯ menu: kept in the album.
         if brain.phase == .departed {
             archive(farewell: .ending)

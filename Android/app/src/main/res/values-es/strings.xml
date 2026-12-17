@@ -879,6 +879,10 @@
     <string name="sync_keep_open_here">Mantén Tomomix abierto aquí hasta que tu otro dispositivo se una.</string>
     <string name="sync_waiting_for_other">Esperando a tu otro dispositivo… Mantén Tomomix abierto en él, en la pantalla Añadir un dispositivo.</string>
     <string name="sync_err_no_answer">Tu otro dispositivo no respondió. Abre Tomomix en él, ve a Ajustes > Sincronizar > Añadir un dispositivo e inténtalo de nuevo con el código nuevo.</string>
+    <string name="sync_leave_anyway">Salir de todos modos</string>
+    <string name="sync_leave_save_failed_message">Tus otros dispositivos recibirán una copia más antigua.</string>
+    <string name="sync_leave_save_failed_title">No se pudo guardar tu progreso más reciente en la sincronización.</string>
+    <string name="sync_saving_pets">Guardando tus mascotas en la sincronización…</string>
     <string name="sync_remove_pet_message">Su partida sincronizada se borra del servidor de Tomomix. Los dispositivos que la tienen conservan su propia copia.</string>
     <string name="sync_remove_pet_title">¿Quitar %1$s de la sincronización?</string>
     <string name="sync_remove_from_sync">Quitar de la sincronización</string>

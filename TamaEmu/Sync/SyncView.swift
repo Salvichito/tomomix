@@ -30,7 +30,27 @@ struct SyncView: View {
         .navigationTitle("Sync")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(sync.isWorking)
-        .overlay { if sync.isWorking && sync.setupStep == nil { ProgressView() } }
+        .overlay {
+            if let progress = sync.leaveProgress {
+                VStack(spacing: 12) {
+                    Text("Saving your pets to Sync…")
+                        .font(.headline)
+                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                        .frame(width: 200)
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+            } else if sync.isWorking && sync.setupStep == nil {
+                ProgressView()
+            }
+        }
+        .alert("Couldn't save your latest progress to Sync.", isPresented: Binding(get: { sync.leaveFailed }, set: { sync.leaveFailed = $0 })) {
+            Button("Leave Anyway", role: .destructive) { Task { await sync.leave(anyway: true) } }
+            Button("Try Again") { Task { await sync.leave() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your other devices will get an older copy.")
+        }
         .task { await sync.refresh() }
         .refreshable { await sync.refresh() }
         .sheet(isPresented: $showingAddDevice) { SyncAddDeviceView() }

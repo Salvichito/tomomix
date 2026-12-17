@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -154,7 +155,16 @@ fun SyncScreen(onBack: () -> Unit) {
                 }
                 error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) } }
             }
-            if (working && setupStep == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            val leaving by Sync.leaveProgress.collectAsState()
+            val leavingNow = leaving
+            if (leavingNow != null) {
+                Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(20.dp), tonalElevation = 6.dp) {
+                    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(tr(R.string.sync_saving_pets), style = MaterialTheme.typography.titleMedium)
+                        LinearProgressIndicator(progress = { leavingNow.first.toFloat() / maxOf(leavingNow.second, 1) }, modifier = Modifier.width(200.dp))
+                    }
+                }
+            } else if (working && setupStep == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
     }
 
@@ -194,6 +204,23 @@ fun SyncScreen(onBack: () -> Unit) {
             },
         )
     }
+    val leaveFailed by Sync.leaveFailed.collectAsState()
+    if (leaveFailed) AlertDialog(
+        onDismissRequest = { Sync.leaveFailed.value = false },
+        title = { Text(tr(R.string.sync_leave_save_failed_title)) },
+        text = { Text(tr(R.string.sync_leave_save_failed_message)) },
+        confirmButton = {
+            TextButton({ Sync.leaveFailed.value = false; Sync.leave(anyway = true) }) {
+                Text(tr(R.string.sync_leave_anyway), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton({ Sync.leaveFailed.value = false }) { Text(tr(R.string.cancel)) }
+                TextButton({ Sync.leaveFailed.value = false; Sync.leave() }) { Text(tr(R.string.try_again)) }
+            }
+        },
+    )
     lost?.let { d ->
         AlertDialog(
             onDismissRequest = { lost = null },

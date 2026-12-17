@@ -879,6 +879,10 @@
     <string name="sync_keep_open_here">ほかのデバイスが参加するまで、ここで Tomomix を開いたままにしてください。</string>
     <string name="sync_waiting_for_other">ほかのデバイスを待っています… そのデバイスで Tomomix の「デバイスを追加」画面を開いたままにしてください。</string>
     <string name="sync_err_no_answer">ほかのデバイスから応答がありませんでした。そのデバイスで Tomomix を開き、設定 > 同期 > デバイスを追加 に進んで、新しいコードでもう一度お試しください。</string>
+    <string name="sync_leave_anyway">このまま解除</string>
+    <string name="sync_leave_save_failed_message">ほかのデバイスには古いコピーが届きます。</string>
+    <string name="sync_leave_save_failed_title">最新の進行状況を同期に保存できませんでした。</string>
+    <string name="sync_saving_pets">ペットを同期に保存中…</string>
     <string name="sync_remove_pet_message">同期されたセーブデータがTomomixのサーバーから削除されます。持っているデバイスには、それぞれのコピーが残ります。</string>
     <string name="sync_remove_pet_title">%1$sを同期から削除しますか？</string>
     <string name="sync_remove_from_sync">同期から削除</string>

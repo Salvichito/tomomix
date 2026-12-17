@@ -102,6 +102,14 @@ object Gallery {
         controller(d).appear()
     }
 
+    /** Starts the page on screen if it isn't running yet (Sync still decides whether it may). A
+     *  no-op when it's already running, so it's safe to call whenever a page might be waiting. */
+    fun ensureLive() {
+        val id = live ?: return
+        if (id in started) return
+        device(id)?.let { start(it) }
+    }
+
     /** Sync: start the page on screen again (its pet just arrived, or sync turned off). */
     fun restartLive() {
         val id = live ?: return

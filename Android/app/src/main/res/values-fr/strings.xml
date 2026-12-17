@@ -879,6 +879,10 @@
     <string name="sync_keep_open_here">Garde Tomomix ouvert ici jusqu’à ce que ton autre appareil rejoigne.</string>
     <string name="sync_waiting_for_other">En attente de ton autre appareil… Garde Tomomix ouvert dessus, sur l’écran Ajouter un appareil.</string>
     <string name="sync_err_no_answer">Ton autre appareil n’a pas répondu. Ouvre Tomomix dessus, va dans Réglages > Synchro > Ajouter un appareil, et réessaie avec le nouveau code.</string>
+    <string name="sync_leave_anyway">Quitter quand même</string>
+    <string name="sync_leave_save_failed_message">Tes autres appareils auront une copie plus ancienne.</string>
+    <string name="sync_leave_save_failed_title">Impossible d’enregistrer ta dernière progression dans la synchro.</string>
+    <string name="sync_saving_pets">Enregistrement de tes compagnons dans la synchro…</string>
     <string name="sync_remove_pet_message">Sa sauvegarde synchronisée est supprimée du serveur Tomomix. Les appareils qui l’ont gardent leur propre copie.</string>
     <string name="sync_remove_pet_title">Retirer %1$s de la synchro ?</string>
     <string name="sync_remove_from_sync">Retirer de la synchro</string>

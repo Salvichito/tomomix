@@ -157,7 +157,13 @@ object Sync {
 
     private fun setHolder(id: String, holder: String?) { holders = holders.toMutableMap().apply { if (holder == null) remove(id) else put(id, holder) } }
     private fun setVersion(id: String, v: Int) { versions = versions + (id to v) }
-    private fun setStatus(id: String, s: PageStatus?) = _pageStatus.update { if (s == null) it - id else it + (id to s) }
+    private fun setStatus(id: String, s: PageStatus?) {
+        val had = _pageStatus.value[id] != null
+        _pageStatus.update { if (s == null) it - id else it + (id to s) }
+        // A page that was waiting on Sync can play now: start it if it's on screen. Whatever path
+        // cleared the status, the pet never stays frozen on a page with nothing on it.
+        if (s == null && had && Gallery.selected.value == id) Gallery.ensureLive()
+    }
 
     /** Sync is on and Premium is unlocked. */
     val isActive: Boolean get() = _secret.value != null && Premium.isPremium
@@ -318,13 +324,38 @@ object Sync {
         } catch (e: SyncException) { lastError.value = e.message }
     }
 
-    fun leave() = scope.launch {
+    /** Leaving: (saved, total) of this device's pets saved to Sync so far. null: not saving. */
+    val leaveProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    /** Leaving couldn't save the latest progress: asks Leave Anyway / Try Again. */
+    val leaveFailed = MutableStateFlow(false)
+
+    /** This device leaves; the others keep syncing. Its pets stay here. First it saves every pet it
+     *  holds to Sync, so the other devices get the latest progress; if that fails, it asks
+     *  ([leaveFailed]) unless [anyway]. iOS: SyncManager.leave(anyway:). */
+    fun leave(anyway: Boolean = false) = scope.launch {
         _working.value = true
+        try {
+            if (!anyway) {
+                val held = Gallery.owned.value.filter { isSynced(it.id) && holders[it.id] == deviceId }
+                held.firstOrNull { it.id == Gallery.selected.value }?.let { Gallery.flushForSync(it) }
+                leaveProgress.value = 0 to held.size
+                var failed = 0
+                held.forEachIndexed { i, d ->
+                    if (!upload(d)) failed++
+                    leaveProgress.value = (i + 1) to held.size
+                }
+                Log.i(TAG, "leave: saved ${held.size - failed} of ${held.size} pets")
+                if (failed > 0) { leaveFailed.value = true; return@launch }
+            }
+            leaveNow()
+        } finally { leaveProgress.value = null; _working.value = false }
+    }
+
+    private suspend fun leaveNow() {
         runCatching { client?.leave() }
         // Rejoining this group later: these are the same pets, not clashes.
         _secret.value?.let { prefs.edit().putString("leftGroup", it.groupId).putStringSet("leftPets", versions.keys.toSet()).apply() }
         forget()
-        _working.value = false
     }
 
     fun deleteEverything() = scope.launch {
@@ -491,7 +522,8 @@ object Sync {
                 setStatus(id, null)
                 restartIfOnScreen(id)
             } else {
-                setStatus(id, null)
+                // Straight on to bringing it (which shows its own status): clearing the status
+                // here would start the old copy for a moment.
                 bringHere(d, SyncClient.TakeMode.AUTO)
             }
         } catch (e: SyncException) {
@@ -594,7 +626,8 @@ object Sync {
 
     fun retry(d: TamaDevice) { setStatus(d.id, null); bringHereAsync(d, SyncClient.TakeMode.AUTO) }
 
-    private fun restartIfOnScreen(id: String) { if (Gallery.selected.value == id) Gallery.restartLive() }
+    /** Every caller's page is waiting (not started), so this starts it; never restarts a running one. */
+    private fun restartIfOnScreen(id: String) { if (Gallery.selected.value == id) Gallery.ensureLive() }
 
     /** A pet stopped and saved (any thread). Uploads it if this device holds it. */
     fun petStopped(d: TamaDevice) {

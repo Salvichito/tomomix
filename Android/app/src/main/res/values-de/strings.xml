@@ -879,6 +879,10 @@
     <string name="sync_keep_open_here">Lass Tomomix hier geöffnet, bis dein anderes Gerät beigetreten ist.</string>
     <string name="sync_waiting_for_other">Warte auf dein anderes Gerät… Lass Tomomix dort auf dem Bildschirm „Gerät hinzufügen“ geöffnet.</string>
     <string name="sync_err_no_answer">Dein anderes Gerät hat nicht geantwortet. Öffne dort Tomomix, geh zu Einstellungen > Sync > Gerät hinzufügen und versuch es mit dem neuen Code noch einmal.</string>
+    <string name="sync_leave_anyway">Trotzdem verlassen</string>
+    <string name="sync_leave_save_failed_message">Deine anderen Geräte bekommen eine ältere Kopie.</string>
+    <string name="sync_leave_save_failed_title">Dein neuester Fortschritt konnte nicht in Sync gesichert werden.</string>
+    <string name="sync_saving_pets">Haustiere werden in Sync gesichert…</string>
     <string name="sync_remove_pet_message">Sein synchronisierter Spielstand wird vom Tomomix-Server gelöscht. Geräte, die es haben, behalten ihre eigene Kopie.</string>
     <string name="sync_remove_pet_title">%1$s aus Sync entfernen?</string>
     <string name="sync_remove_from_sync">Aus Sync entfernen</string>
