@@ -82,6 +82,8 @@ r = await phone("POST", "/pet/tomomix/take", { mode: "auto" });
 check(r.status === 409 && r.body.taken === false, "after handing over, the phone's own automatic take can't grab it back");
 r = await pixel("POST", "/pet/tomomix/take", { mode: "auto" });
 check(r.body.taken === true && r.body.version === 2, "pixel takes it after the hand-over");
+r = await phone("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.status === 409 && r.body.taken === false, "right after pixel takes it, the phone's automatic take can't grab it back");
 r = await phone("POST", "/pet/tomomix/beat");
 check(r.status === 409, "phone learns it moved");
 r = await phone("PUT", "/pet/tomomix", new Uint8Array([7]), { "X-Base-Version": "2" });

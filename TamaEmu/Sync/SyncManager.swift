@@ -587,7 +587,7 @@ final class SyncManager {
         }
         if holder == "" && !newer {
             // No one has it and this copy is current: play, and claim it.
-            Task { _ = try? await client?.take(id, mode: .auto); holders[id] = Self.deviceID }
+            Task { _ = try? await client?.take(id, mode: .auto); holders[id] = Self.deviceID; claim(id) }
             return true
         }
         Task { await bringHere(device, mode: .auto) }
@@ -607,6 +607,7 @@ final class SyncManager {
             if result.taken && (result.version ?? 0) <= (versions[id] ?? 0) {
                 holders[id] = Self.deviceID
                 confirmedAt[id] = Date()
+                claim(id)
                 pageStatus[id] = nil
                 restartIfOnScreen(device)
             } else {
@@ -676,6 +677,7 @@ final class SyncManager {
             holders[id] = Self.deviceID
             forced.remove(id)
             confirmedAt[id] = Date()
+            claim(id)
             if let version = result.version, version > (versions[id] ?? 0) {
                 pageStatus[id] = .checking
                 let expected = state?.pets.first { $0.id == id }?.size
@@ -867,6 +869,15 @@ final class SyncManager {
         }
     }
 
+    /// Right after taking a pet: tell the server at once that it's in use
+    /// here. Until the first beat the server counted it as idle, so another
+    /// device's automatic take (opening the same pet there) took it straight
+    /// back, and this device then stopped it with nothing to show.
+    private func claim(_ id: String) {
+        guard let client else { return }
+        Task { _ = try? await client.beat(id) }
+    }
+
     func stopBeats() {
         beatTask?.cancel()
         beatTask = nil
@@ -900,6 +911,7 @@ final class SyncManager {
             }
         } catch SyncError.server(409, _) {
             // Taken over while this device wasn't looking.
+            Self.log.info("\(id, privacy: .public) taken by another device: stopping it here")
             await refresh()
             gallery.stopForSync(device)
             if device.family == .tomomix { TomomixNotifications.cancel() }

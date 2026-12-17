@@ -221,7 +221,9 @@ export class SyncGroup {
         const free = !pet.holder || pet.holder === me || this.isGone(pet.holder);
         const idle = !pet.beat || now - pet.beat > PLAYING_MS;
         if (free || mode === "force" || (mode === "auto" && idle)) {
-          this.sql.exec(`UPDATE pets SET holder = ?, beat = NULL, ask_by = NULL, ask_at = NULL WHERE id = ?`, me, id);
+          // Taken to play it: in use from now (with no beat yet it counted as idle, and another
+          // device's automatic take grabbed it straight back).
+          this.sql.exec(`UPDATE pets SET holder = ?, beat = ?, ask_by = NULL, ask_at = NULL WHERE id = ?`, me, now, id);
           return json({ taken: true, version: pet.version, from: pet.holder === me ? null : pet.holder });
         }
         if (mode === "ask") this.sql.exec(`UPDATE pets SET ask_by = ?, ask_at = ? WHERE id = ?`, me, now, id);

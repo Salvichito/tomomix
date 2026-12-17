@@ -498,7 +498,7 @@ object Sync {
             return false
         }
         if (holder == "" && !newer) {
-            scope.launch { runCatching { client?.take(id, SyncClient.TakeMode.AUTO) }; setHolder(id, deviceId) }
+            scope.launch { runCatching { client?.take(id, SyncClient.TakeMode.AUTO) }; setHolder(id, deviceId); claim(id) }
             return true
         }
         scope.launch { bringHere(d, SyncClient.TakeMode.AUTO) }
@@ -519,6 +519,7 @@ object Sync {
             if (r.taken && (r.version ?: 0) <= (versions[id] ?: 0)) {
                 setHolder(id, deviceId)
                 confirmedAt[id] = System.currentTimeMillis()
+                claim(id)
                 setStatus(id, null)
                 restartIfOnScreen(id)
             } else {
@@ -572,6 +573,7 @@ object Sync {
             setHolder(id, deviceId)
             forced = forced - id
             confirmedAt[id] = System.currentTimeMillis()
+            claim(id)
             val version = r.version
             if (version != null && version > (versions[id] ?: 0)) {
                 setStatus(id, PageStatus.Checking)
@@ -721,6 +723,14 @@ object Sync {
 
     fun stopBeats() { beatJob?.cancel(); beatJob = null }
 
+    /** Right after taking a pet: tell the server at once that it's in use here. Until the first
+     *  beat, the server counted it as idle, so another device's automatic take (opening the same
+     *  pet there) took it straight back, and this device then stopped it with nothing to show. */
+    private fun claim(id: String) {
+        val c = client ?: return
+        scope.launch { runCatching { c.beat(id) } }
+    }
+
     private suspend fun beatOnce() {
         val c = client ?: return
         val id = Gallery.selected.value ?: return
@@ -748,6 +758,8 @@ object Sync {
             banner.value = tr(R.string.sync_x_moved_to_x, d.title, nameOf(asker))
         } catch (e: SyncException) {
             if (e.status == 409) {
+                // Another device took it (its automatic take while this one hadn't beaten yet).
+                Log.i(TAG, "$id taken by another device: stopping it here")
                 refresh()
                 Gallery.stopForSync(d)
                 if (d.family == Family.TOMOMIX) TomomixNotifications.cancel()
