@@ -857,9 +857,6 @@
     <string name="sync_last_copy_from_x">Die letzte synchronisierte Kopie ist von %1$s. Was danach auf %2$s passiert ist, bleibt dort.</string>
     <string name="sync_play_it_here_anyway">Trotzdem hier spielen</string>
     <string name="sync_x_is_on_x_now">%1$s ist jetzt auf %2$s.</string>
-    <string name="sync_cant_reach_x_was_on_x">Sync nicht erreichbar. %1$s war zuletzt auf %2$s.</string>
-    <string name="sync_cant_reach">Sync nicht erreichbar.</string>
-    <string name="sync_play_this_copy_anyway">Diese Kopie trotzdem spielen</string>
     <string name="sync_another_device">einem anderen Gerät</string>
     <string name="sync_not_a_recovery_code">Das ist kein Wiederherstellungscode. Er hat 32 Buchstaben und Ziffern.</string>
     <string name="sync_brought_x_from_x">%1$s von %2$s hergeholt.</string>
@@ -882,6 +879,10 @@
     <string name="sync_keep_open_here">Lass Tomomix hier geöffnet, bis dein anderes Gerät beigetreten ist.</string>
     <string name="sync_waiting_for_other">Warte auf dein anderes Gerät… Lass Tomomix dort auf dem Bildschirm „Gerät hinzufügen“ geöffnet.</string>
     <string name="sync_err_no_answer">Dein anderes Gerät hat nicht geantwortet. Öffne dort Tomomix, geh zu Einstellungen > Sync > Gerät hinzufügen und versuch es mit dem neuen Code noch einmal.</string>
+    <string name="sync_checking">Sync wird geprüft…</string>
+    <string name="sync_cant_reach_may_be_newer">Sync nicht erreichbar. %1$s hat vielleicht neueren Fortschritt auf einem anderen Gerät.</string>
+    <string name="sync_play_this_copy">Diese Kopie spielen</string>
+    <string name="sync_replaced_offline_x_from_x">Der neuere Fortschritt von %1$s auf %2$s hat ersetzt, was du hier offline gespielt hast. Diese Kopie ist in Sicherungen.</string>
     <string name="sync_needs_rom">ROM fehlt</string>
     <string name="sync_add_rom">ROM hinzufügen…</string>
     <string name="sync_missing_pet_body">%1$s ist in Sync, aber auf diesem Gerät fehlt noch das ROM für %2$s. Füge es hinzu, um hier zu spielen. ROMs bleiben auf jedem Gerät.</string>

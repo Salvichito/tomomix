@@ -857,9 +857,6 @@
     <string name="sync_last_copy_from_x">最後に同期したコピーは%1$sのものです。その後に%2$sで行ったことはそちらに残ります。</string>
     <string name="sync_play_it_here_anyway">それでもここで遊ぶ</string>
     <string name="sync_x_is_on_x_now">%1$sは今%2$sにあります。</string>
-    <string name="sync_cant_reach_x_was_on_x">同期に接続できません。%1$sは最後に%2$sにありました。</string>
-    <string name="sync_cant_reach">同期に接続できません。</string>
-    <string name="sync_play_this_copy_anyway">それでもこのコピーで遊ぶ</string>
     <string name="sync_another_device">別のデバイス</string>
     <string name="sync_not_a_recovery_code">復元コードではありません。復元コードは32文字の英数字です。</string>
     <string name="sync_brought_x_from_x">%1$sを%2$sから移動しました。</string>
@@ -882,6 +879,10 @@
     <string name="sync_keep_open_here">ほかのデバイスが参加するまで、ここで Tomomix を開いたままにしてください。</string>
     <string name="sync_waiting_for_other">ほかのデバイスを待っています… そのデバイスで Tomomix の「デバイスを追加」画面を開いたままにしてください。</string>
     <string name="sync_err_no_answer">ほかのデバイスから応答がありませんでした。そのデバイスで Tomomix を開き、設定 > 同期 > デバイスを追加 に進んで、新しいコードでもう一度お試しください。</string>
+    <string name="sync_checking">同期を確認中…</string>
+    <string name="sync_cant_reach_may_be_newer">同期に接続できません。%1$sは別のデバイスでもっと新しい進行状況があるかもしれません。</string>
+    <string name="sync_play_this_copy">このコピーで遊ぶ</string>
+    <string name="sync_replaced_offline_x_from_x">%2$sからの%1$sの新しい進行状況が、ここでオフライン中に遊んだ内容に置き換わりました。そのコピーはバックアップにあります。</string>
     <string name="sync_needs_rom">ROMが必要</string>
     <string name="sync_add_rom">ROMを追加…</string>
     <string name="sync_missing_pet_body">%1$sはSyncにありますが、このデバイスにはまだ%2$sのROMがありません。ここで遊ぶにはROMを追加してください。ROMは各デバイスに残ります。</string>

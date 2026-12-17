@@ -123,6 +123,46 @@
         }
       }
     },
+    "%@'s newer progress from %@ replaced what you played here while offline. That copy is in Backups." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der neuere Fortschritt von %1$@ auf %2$@ hat ersetzt, was du hier offline gespielt hast. Diese Kopie ist in Sicherungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El progreso más reciente de %1$@ desde %2$@ reemplazó lo que jugaste aquí sin conexión. Esa copia está en Copias de seguridad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La progression plus récente de %1$@ depuis %2$@ a remplacé ce que tu as joué ici hors ligne. Cette copie est dans Sauvegardes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I progressi più recenti di %1$@ da %2$@ hanno sostituito quello che hai giocato qui offline. Quella copia è in Backup."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@からの%1$@の新しい進行状況が、ここでオフライン中に遊んだ内容に置き換わりました。そのコピーはバックアップにあります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O progresso mais recente de %1$@ vindo de %2$@ substituiu o que você jogou aqui offline. Essa cópia está em Backups."
+          }
+        }
+      }
+    },
     "? box" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3013,6 +3053,86 @@
         }
       }
     },
+    "Can't reach Sync. %@ may have newer progress on another device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync nicht erreichbar. %@ hat vielleicht neueren Fortschritt auf einem anderen Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede conectar con la sincronización. Puede que %@ tenga progreso más reciente en otro dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre la synchro. %@ a peut-être une progression plus récente sur un autre appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile raggiungere la sincronizzazione. %@ potrebbe avere progressi più recenti su un altro dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期に接続できません。%@は別のデバイスでもっと新しい進行状況があるかもしれません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível acessar a sincronização. %@ pode ter progresso mais recente em outro dispositivo."
+          }
+        }
+      }
+    },
+    "Checking Sync…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync wird geprüft…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando la sincronización…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification de la synchro…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controllo della sincronizzazione…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期を確認中…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando a sincronização…"
+          }
+        }
+      }
+    },
     "Connecting to your other device…" : {
       "localizations" : {
         "de" : {
@@ -3289,6 +3409,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No outro dispositivo, abra Tomomix > Ajustes > Sincronizar, toque em Configurar sincronização ou Entrar em outro dispositivo e digite:"
+          }
+        }
+      }
+    },
+    "Play This Copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Kopie spielen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugar esta copia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouer cette copie"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gioca questa copia"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このコピーで遊ぶ"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogar esta cópia"
           }
         }
       }
@@ -35319,126 +35479,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@は今%2$@にあります。"
-          }
-        }
-      }
-    },
-    "Can't reach sync. %@ was last on %@." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se puede conectar con la sincronización. %1$@ estuvo por última vez en %2$@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de joindre la synchro. %1$@ était en dernier sur %2$@."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync nicht erreichbar. %1$@ war zuletzt auf %2$@."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossibile raggiungere la sincronizzazione. %1$@ era su %2$@ l’ultima volta."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não foi possível acessar a sincronização. %1$@ estava por último em %2$@."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同期に接続できません。%1$@は最後に%2$@にありました。"
-          }
-        }
-      }
-    },
-    "Can't reach sync." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se puede conectar con la sincronización."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de joindre la synchro."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync nicht erreichbar."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossibile raggiungere la sincronizzazione."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não foi possível acessar a sincronização."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同期に接続できません。"
-          }
-        }
-      }
-    },
-    "Play This Copy Anyway" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jugar esta copia de todos modos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jouer cette copie quand même"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Kopie trotzdem spielen"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gioca comunque questa copia"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jogar esta cópia mesmo assim"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "それでもこのコピーで遊ぶ"
           }
         }
       }

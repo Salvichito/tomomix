@@ -857,9 +857,6 @@
     <string name="sync_last_copy_from_x">La dernière copie synchronisée date de %1$s. Ce qui a été fait sur %2$s depuis y reste.</string>
     <string name="sync_play_it_here_anyway">Jouer ici quand même</string>
     <string name="sync_x_is_on_x_now">%1$s est maintenant sur %2$s.</string>
-    <string name="sync_cant_reach_x_was_on_x">Impossible de joindre la synchro. %1$s était en dernier sur %2$s.</string>
-    <string name="sync_cant_reach">Impossible de joindre la synchro.</string>
-    <string name="sync_play_this_copy_anyway">Jouer cette copie quand même</string>
     <string name="sync_another_device">un autre appareil</string>
     <string name="sync_not_a_recovery_code">Ce n’est pas un code de récupération. Il comporte 32 lettres et chiffres.</string>
     <string name="sync_brought_x_from_x">%1$s est arrivé depuis %2$s.</string>
@@ -882,6 +879,10 @@
     <string name="sync_keep_open_here">Garde Tomomix ouvert ici jusqu’à ce que ton autre appareil rejoigne.</string>
     <string name="sync_waiting_for_other">En attente de ton autre appareil… Garde Tomomix ouvert dessus, sur l’écran Ajouter un appareil.</string>
     <string name="sync_err_no_answer">Ton autre appareil n’a pas répondu. Ouvre Tomomix dessus, va dans Réglages > Synchro > Ajouter un appareil, et réessaie avec le nouveau code.</string>
+    <string name="sync_checking">Vérification de la synchro…</string>
+    <string name="sync_cant_reach_may_be_newer">Impossible de joindre la synchro. %1$s a peut-être une progression plus récente sur un autre appareil.</string>
+    <string name="sync_play_this_copy">Jouer cette copie</string>
+    <string name="sync_replaced_offline_x_from_x">La progression plus récente de %1$s depuis %2$s a remplacé ce que tu as joué ici hors ligne. Cette copie est dans Sauvegardes.</string>
     <string name="sync_needs_rom">ROM requise</string>
     <string name="sync_add_rom">Ajouter la ROM…</string>
     <string name="sync_missing_pet_body">%1$s est dans Sync, mais cet appareil n’a pas encore la ROM %2$s. Ajoute-la pour jouer ici. Les ROM restent sur chaque appareil.</string>

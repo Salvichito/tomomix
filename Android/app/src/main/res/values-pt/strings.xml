@@ -857,9 +857,6 @@
     <string name="sync_last_copy_from_x">A última cópia sincronizada é de %1$s. O que foi feito em %2$s depois disso fica lá.</string>
     <string name="sync_play_it_here_anyway">Jogar aqui mesmo assim</string>
     <string name="sync_x_is_on_x_now">%1$s agora está em %2$s.</string>
-    <string name="sync_cant_reach_x_was_on_x">Não foi possível acessar a sincronização. %1$s estava por último em %2$s.</string>
-    <string name="sync_cant_reach">Não foi possível acessar a sincronização.</string>
-    <string name="sync_play_this_copy_anyway">Jogar esta cópia mesmo assim</string>
     <string name="sync_another_device">outro dispositivo</string>
     <string name="sync_not_a_recovery_code">Isso não é um código de recuperação. Ele tem 32 letras e números.</string>
     <string name="sync_brought_x_from_x">%1$s veio de %2$s.</string>
@@ -882,6 +879,10 @@
     <string name="sync_keep_open_here">Mantenha o Tomomix aberto aqui até o outro dispositivo entrar.</string>
     <string name="sync_waiting_for_other">Aguardando o outro dispositivo… Mantenha o Tomomix aberto nele, na tela Adicionar um dispositivo.</string>
     <string name="sync_err_no_answer">O outro dispositivo não respondeu. Abra o Tomomix nele, vá em Ajustes > Sincronizar > Adicionar um dispositivo e tente de novo com o novo código.</string>
+    <string name="sync_checking">Verificando a sincronização…</string>
+    <string name="sync_cant_reach_may_be_newer">Não foi possível acessar a sincronização. %1$s pode ter progresso mais recente em outro dispositivo.</string>
+    <string name="sync_play_this_copy">Jogar esta cópia</string>
+    <string name="sync_replaced_offline_x_from_x">O progresso mais recente de %1$s vindo de %2$s substituiu o que você jogou aqui offline. Essa cópia está em Backups.</string>
     <string name="sync_needs_rom">Falta a ROM</string>
     <string name="sync_add_rom">Adicionar ROM…</string>
     <string name="sync_missing_pet_body">%1$s está no Sync, mas este dispositivo ainda não tem a ROM de %2$s. Adicione-a para jogar aqui. As ROMs ficam em cada dispositivo.</string>

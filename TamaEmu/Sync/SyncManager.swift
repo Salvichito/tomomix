@@ -22,6 +22,8 @@ final class SyncManager {
 
     /// What a page shows instead of the pet while it isn't here.
     enum PageStatus: Equatable {
+        /// A quick look at the server before playing this device's own copy.
+        case confirming
         case checking
         case busy(String)
         case asking(String)
@@ -73,6 +75,7 @@ final class SyncManager {
         static let holders = "sync.holders"
         static let excluded = "sync.excluded"
         static let forced = "sync.forced"
+        static let playedOffline = "sync.playedOffline"
         static let on = "sync.on"
     }
 
@@ -116,6 +119,17 @@ final class SyncManager {
         get { Set(Self.defaults.stringArray(forKey: Key.forced) ?? []) }
         set { Self.defaults.set(Array(newValue), forKey: Key.forced) }
     }
+
+    /// Pets played here with "Play This Copy" whose play never made it to
+    /// sync. If newer progress from another device wins, the player is told.
+    private var playedOffline: Set<String> {
+        get { Set(Self.defaults.stringArray(forKey: Key.playedOffline) ?? []) }
+        set { Self.defaults.set(Array(newValue), forKey: Key.playedOffline) }
+    }
+
+    /// When each pet was last confirmed with the server as this device's,
+    /// so swiping back and forth doesn't ask every time.
+    private var confirmedAt: [String: Date] = [:]
 
     /// Sync is on and Premium is unlocked.
     var isActive: Bool { secret != nil && WidgetSharedState.isPremium }
@@ -214,6 +228,7 @@ final class SyncManager {
             versions = [:]
             excluded = []
             forced = []
+            playedOffline = []
             apply(state)
             if joining { addMissingTomomix() }
             await uploadLocalOnlyPets()
@@ -264,6 +279,8 @@ final class SyncManager {
         holders = [:]
         excluded = []
         forced = []
+        playedOffline = []
+        confirmedAt = [:]
         let waiting = pageStatus.keys
         pageStatus = [:]
         // Pages that were waiting for a pet can play it now.
@@ -413,15 +430,22 @@ final class SyncManager {
     func mayStart(_ device: TamaDevice) -> Bool {
         let id = device.id
         guard isSynced(id) else { return true }
-        if pageStatus[id] != nil, pageStatus[id] != .checking { return false }
-        if pageStatus[id] == .checking { return false }
+        if pageStatus[id] != nil { return false }
         if forced.contains(id) { return true }
         let holder = holders[id]
         let onServer = state?.pets.first { $0.id == id }
         let newer = (onServer?.version ?? 0) > (versions[id] ?? 0)
-        if holder == nil || (holder == Self.deviceID && !newer) {
-            // Never synced yet (uploads when it stops), or already here.
+        if holder == nil {
+            // Never synced yet: uploads when it stops.
             return true
+        }
+        if holder == Self.deviceID && !newer {
+            // Already here, as far as this device knows. Another device may
+            // have taken it while this one was offline, so ask the server
+            // first (unless it just said yes).
+            if let at = confirmedAt[id], Date().timeIntervalSince(at) < 30 { return true }
+            Task { await confirm(device) }
+            return false
         }
         if holder == "" && !newer {
             // No one has it and this copy is current: play, and claim it.
@@ -430,6 +454,51 @@ final class SyncManager {
         }
         Task { await bringHere(device, mode: .auto) }
         return false
+    }
+
+    /// A quick check (up to 4 s) that this device's copy is still the one to
+    /// play: plays it if so, brings the newer one over if not, and says so
+    /// when sync can't be reached.
+    private func confirm(_ device: TamaDevice) async {
+        guard let client else { return }
+        let id = device.id
+        pageStatus[id] = .confirming
+        do {
+            let result = try await Self.withTimeout(seconds: 4) { try await client.take(id, mode: .auto) }
+            if result.taken && (result.version ?? 0) <= (versions[id] ?? 0) {
+                holders[id] = Self.deviceID
+                confirmedAt[id] = Date()
+                pageStatus[id] = nil
+                restartIfOnScreen(device)
+            } else {
+                pageStatus[id] = nil
+                await bringHere(device, mode: .auto)
+            }
+        } catch SyncError.offline {
+            pageStatus[id] = .offline(nil)
+        } catch SyncError.server(404, _) {
+            holders[id] = nil
+            pageStatus[id] = nil
+            restartIfOnScreen(device)
+        } catch is CancellationError {
+            pageStatus[id] = nil
+        } catch {
+            pageStatus[id] = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Runs `work`, or throws `.offline` if it takes longer than `seconds`.
+    private static func withTimeout<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(seconds))
+                throw SyncError.offline
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw SyncError.offline }
+            return first
+        }
     }
 
     /// Brings a pet to this device: `.auto` when the holder isn't playing
@@ -463,6 +532,7 @@ final class SyncManager {
             }
             holders[id] = Self.deviceID
             forced.remove(id)
+            confirmedAt[id] = Date()
             if let version = result.version, version > (versions[id] ?? 0) {
                 pageStatus[id] = .checking
                 let expected = state?.pets.first { $0.id == id }?.size
@@ -478,8 +548,14 @@ final class SyncManager {
                 if bundle.name != TamaNames.name(for: id) || gallery?.device(withID: id)?.title != device.title {
                     gallery?.renameDevice(device, to: bundle.name)
                 }
-                if let from = previous, !from.isEmpty, from != Self.deviceID {
-                    let title = gallery?.device(withID: id)?.title ?? device.title
+                let title = gallery?.device(withID: id)?.title ?? device.title
+                if playedOffline.contains(id) {
+                    // What was played here offline lost to newer progress.
+                    playedOffline.remove(id)
+                    let from = previous.flatMap { $0.isEmpty || $0 == Self.deviceID ? nil : name(ofDevice: $0) }
+                        ?? String(localized: "another device")
+                    banner = String(localized: "\(title)'s newer progress from \(from) replaced what you played here while offline. That copy is in Backups.")
+                } else if let from = previous, !from.isEmpty, from != Self.deviceID {
                     banner = String(localized: "Brought \(title) over from \(name(ofDevice: from)).")
                 }
                 if device.family == .ctama, let theirs = bundle.firmware,
@@ -513,6 +589,7 @@ final class SyncManager {
     /// the next upload.
     func playAnyway(_ device: TamaDevice) {
         forced.insert(device.id)
+        playedOffline.insert(device.id)
         holders[device.id] = Self.deviceID
         pageStatus[device.id] = nil
         restartIfOnScreen(device)
@@ -550,8 +627,18 @@ final class SyncManager {
         let id = device.id
         do {
             if forced.contains(id) {
-                _ = try? await client.take(id, mode: .force)
+                // Played here while sync couldn't be reached. Newer progress
+                // from another device always wins: then this copy isn't
+                // sent, and the next open brings the newer one (backing
+                // this one up) and says so.
+                apply(try await client.state())
+                let serverVersion = state?.pets.first { $0.id == id }?.version ?? 0
                 forced.remove(id)
+                if serverVersion > (versions[id] ?? 0) {
+                    holders[id] = state?.pets.first { $0.id == id }?.holder ?? ""
+                    return false
+                }
+                _ = try? await client.take(id, mode: .force)
             }
             let sealed = try SyncCrypto.seal(try JSONEncoder().encode(bundle), key: secret.key)
             let meta = try SyncCrypto.seal(try JSONEncoder().encode(SyncPetCodec.meta(for: device)), key: secret.key).base64EncodedString()
@@ -559,6 +646,7 @@ final class SyncManager {
             if let version = try await client.upload(id, sealed: sealed, savedAt: savedAt, meta: meta, baseVersion: versions[id]) {
                 versions[id] = version
                 holders[id] = Self.deviceID
+                playedOffline.remove(id)
                 return true
             }
             // Another device has it now.

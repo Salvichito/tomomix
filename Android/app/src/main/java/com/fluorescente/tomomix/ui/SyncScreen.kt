@@ -480,11 +480,25 @@ fun SyncPageOverlay(device: TamaDevice) {
     val bringing by Sync.bringing.collectAsState()
     val status = statuses[device.id] ?: return
     val title = device.title
+    if (status == Sync.PageStatus.Confirming) {
+        // A quick look at sync before playing: small, not a cover.
+        Box(Modifier.fillMaxSize().padding(bottom = 60.dp), contentAlignment = Alignment.BottomCenter) {
+            Surface(shape = RoundedCornerShape(50), tonalElevation = 6.dp) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(tr(R.string.sync_checking), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).clickable(enabled = true, onClick = {}),
         contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, modifier = Modifier.padding(24.dp).widthIn(max = 360.dp)) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (status) {
+                    Sync.PageStatus.Confirming -> CircularProgressIndicator()
                     Sync.PageStatus.Checking -> {
                         val b = bringing[device.id]
                         val fraction = b?.fraction
@@ -519,10 +533,10 @@ fun SyncPageOverlay(device: TamaDevice) {
                     }
                     is Sync.PageStatus.Offline -> {
                         Icon(Icons.Rounded.CloudOff, null)
-                        Text(status.other?.let { tr(R.string.sync_cant_reach_x_was_on_x, title, it) } ?: tr(R.string.sync_cant_reach),
+                        Text(tr(R.string.sync_cant_reach_may_be_newer, title),
                             style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        Button({ Sync.retry(device) }, Modifier.fillMaxWidth()) { Text(tr(R.string.try_again_2)) }
-                        TextButton({ Sync.playAnyway(device) }) { Text(tr(R.string.sync_play_this_copy_anyway)) }
+                        Button({ Sync.playAnyway(device) }, Modifier.fillMaxWidth()) { Text(tr(R.string.sync_play_this_copy)) }
+                        TextButton({ Sync.retry(device) }) { Text(tr(R.string.try_again_2)) }
                     }
                     is Sync.PageStatus.Failed -> {
                         Text(status.message, textAlign = TextAlign.Center)

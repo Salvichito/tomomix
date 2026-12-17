@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Base64
 import java.util.UUID
 
@@ -35,6 +37,8 @@ import java.util.UUID
  */
 object Sync {
     sealed class PageStatus {
+        /** A quick look at the server before playing this device's own copy. */
+        data object Confirming : PageStatus()
         data object Checking : PageStatus()
         data class Busy(val other: String) : PageStatus()
         data class Asking(val other: String) : PageStatus()
@@ -121,6 +125,14 @@ object Sync {
         get() = set("forced")
         set(v) = putSet("forced", v)
 
+    /** Pets played here with "Play This Copy" whose play never made it to sync. If newer progress
+     *  from another device wins, the player is told. */
+    private var playedOffline: Set<String>
+        get() = set("playedOffline")
+        set(v) = putSet("playedOffline", v)
+    /** When each pet was last confirmed with the server as this device's (no asking on every swipe). */
+    private val confirmedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private fun setHolder(id: String, holder: String?) { holders = holders.toMutableMap().apply { if (holder == null) remove(id) else put(id, holder) } }
     private fun setVersion(id: String, v: Int) { versions = versions + (id to v) }
     private fun setStatus(id: String, s: PageStatus?) = _pageStatus.update { if (s == null) it - id else it + (id to s) }
@@ -198,7 +210,7 @@ object Sync {
         try {
             val st = SyncClient(s, deviceId).createOrJoinGroup(deviceName)
             storeSecret(s)
-            versions = emptyMap(); excluded = emptySet(); forced = emptySet()
+            versions = emptyMap(); excluded = emptySet(); forced = emptySet(); playedOffline = emptySet()
             apply(st)
             if (joining) addMissingTomomix()
             uploadLocalOnlyPets()
@@ -231,7 +243,8 @@ object Sync {
         beatJob?.cancel()
         storeSecret(null)
         _state.value = null
-        versions = emptyMap(); holders = emptyMap(); excluded = emptySet(); forced = emptySet()
+        versions = emptyMap(); holders = emptyMap(); excluded = emptySet(); forced = emptySet(); playedOffline = emptySet()
+        confirmedAt.clear()
         val waiting = _pageStatus.value.keys
         _pageStatus.value = emptyMap()
         if (Gallery.selected.value in waiting) Gallery.restartLive()
@@ -348,13 +361,52 @@ object Sync {
         val holder = holders[id]
         val server = _state.value?.pets?.firstOrNull { it.id == id }
         val newer = (server?.version ?: 0) > (versions[id] ?: 0)
-        if (holder == null || (holder == deviceId && !newer)) return true
+        if (holder == null) return true
+        if (holder == deviceId && !newer) {
+            // Here, as far as this device knows. Another device may have taken it while this one
+            // was offline, so ask the server first (unless it just said yes).
+            if (System.currentTimeMillis() - (confirmedAt[id] ?: 0L) < 30_000) return true
+            scope.launch { confirm(d) }
+            return false
+        }
         if (holder == "" && !newer) {
             scope.launch { runCatching { client?.take(id, SyncClient.TakeMode.AUTO) }; setHolder(id, deviceId) }
             return true
         }
         scope.launch { bringHere(d, SyncClient.TakeMode.AUTO) }
         return false
+    }
+
+    /** A quick check (up to 4 s) that this device's copy is still the one to play: plays it if so,
+     *  brings the newer one over if not, and says so when sync can't be reached. */
+    private suspend fun confirm(d: TamaDevice) {
+        val c = client ?: return
+        val id = d.id
+        setStatus(id, PageStatus.Confirming)
+        try {
+            val pending = scope.async { c.take(id, SyncClient.TakeMode.AUTO) }
+            val r = withTimeoutOrNull(4_000) { pending.await() }
+            if (r == null) { pending.cancel(); setStatus(id, PageStatus.Offline(null)); return }
+            if (r.taken && (r.version ?: 0) <= (versions[id] ?: 0)) {
+                setHolder(id, deviceId)
+                confirmedAt[id] = System.currentTimeMillis()
+                setStatus(id, null)
+                restartIfOnScreen(id)
+            } else {
+                setStatus(id, null)
+                bringHere(d, SyncClient.TakeMode.AUTO)
+            }
+        } catch (e: SyncException) {
+            when {
+                e.kind == SyncException.Kind.OFFLINE -> setStatus(id, PageStatus.Offline(null))
+                e.status == 404 -> { setHolder(id, null); setStatus(id, null); restartIfOnScreen(id) }
+                else -> setStatus(id, PageStatus.Failed(e.message))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            setStatus(id, null); throw e
+        } catch (e: Exception) {
+            setStatus(id, PageStatus.Failed(e.message ?: tr(R.string.sync_err_server)))
+        }
     }
 
     fun bringHereAsync(d: TamaDevice, mode: SyncClient.TakeMode) { scope.launch { bringHere(d, mode) } }
@@ -386,6 +438,7 @@ object Sync {
             }
             setHolder(id, deviceId)
             forced = forced - id
+            confirmedAt[id] = System.currentTimeMillis()
             val version = r.version
             if (version != null && version > (versions[id] ?: 0)) {
                 setStatus(id, PageStatus.Checking)
@@ -399,7 +452,12 @@ object Sync {
                 setVersion(id, got)
                 Gallery.device(id)?.let { if (it.family != Family.TOMOMIX) Gallery.rename(it, bundle.name) }
                 val title = Gallery.device(id)?.title ?: d.title
-                if (!previous.isNullOrEmpty() && previous != deviceId) banner.value = tr(R.string.sync_brought_x_from_x, title, nameOf(previous))
+                if (id in playedOffline) {
+                    // What was played here offline lost to newer progress.
+                    playedOffline = playedOffline - id
+                    val from = previous?.takeIf { it.isNotEmpty() && it != deviceId }?.let { nameOf(it) } ?: tr(R.string.sync_another_device)
+                    banner.value = tr(R.string.sync_replaced_offline_x_from_x, title, from)
+                } else if (!previous.isNullOrEmpty() && previous != deviceId) banner.value = tr(R.string.sync_brought_x_from_x, title, nameOf(previous))
                 if (d.family == Family.CTAMA && bundle.firmware != null) {
                     val ours = withContext(Dispatchers.IO) { SyncPetCodec.firmwareHash(d) }
                     if (ours != null && ours != bundle.firmware) banner.value = tr(R.string.sync_other_firmware_x, title)
@@ -427,6 +485,7 @@ object Sync {
 
     fun playAnyway(d: TamaDevice) {
         forced = forced + d.id
+        playedOffline = playedOffline + d.id
         setHolder(d.id, deviceId)
         setStatus(d.id, null)
         restartIfOnScreen(d.id)
@@ -453,12 +512,21 @@ object Sync {
         val id = d.id
         return try {
             val bundle = withContext(Dispatchers.IO) { SyncPetCodec.bundle(d) } ?: return false
-            if (id in forced) { runCatching { c.take(id, SyncClient.TakeMode.FORCE) }; forced = forced - id }
+            if (id in forced) {
+                // Played here while sync couldn't be reached. Newer progress from another device
+                // always wins: then this copy isn't sent, and the next open brings the newer one
+                // (backing this one up) and says so.
+                apply(c.state())
+                val server = _state.value?.pets?.firstOrNull { it.id == id }
+                forced = forced - id
+                if ((server?.version ?: 0) > (versions[id] ?: 0)) { setHolder(id, server?.holder ?: ""); return false }
+                runCatching { c.take(id, SyncClient.TakeMode.FORCE) }
+            }
             val sealed = SyncCrypto.seal(SyncClient.json.encodeToString(SyncBundle.serializer(), bundle).toByteArray(), s.key)
             val meta = Base64.getEncoder().encodeToString(
                 SyncCrypto.seal(SyncClient.json.encodeToString(SyncPetMeta.serializer(), SyncPetCodec.meta(d)).toByteArray(), s.key))
             val v = c.upload(id, sealed, bundle.savedAt, meta, versions[id])
-            if (v != null) { setVersion(id, v); setHolder(id, deviceId); true } else { refresh(); false }
+            if (v != null) { setVersion(id, v); setHolder(id, deviceId); playedOffline = playedOffline - id; true } else { refresh(); false }
         } catch (e: SyncException) {
             lastError.value = e.message; false
         }

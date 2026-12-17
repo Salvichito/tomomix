@@ -857,9 +857,6 @@
     <string name="sync_last_copy_from_x">La última copia sincronizada es de %1$s. Lo que se haya hecho en %2$s después se queda allí.</string>
     <string name="sync_play_it_here_anyway">Jugar aquí de todos modos</string>
     <string name="sync_x_is_on_x_now">%1$s ahora está en %2$s.</string>
-    <string name="sync_cant_reach_x_was_on_x">No se puede conectar con la sincronización. %1$s estuvo por última vez en %2$s.</string>
-    <string name="sync_cant_reach">No se puede conectar con la sincronización.</string>
-    <string name="sync_play_this_copy_anyway">Jugar esta copia de todos modos</string>
     <string name="sync_another_device">otro dispositivo</string>
     <string name="sync_not_a_recovery_code">Eso no es un código de recuperación. Tiene 32 letras y números.</string>
     <string name="sync_brought_x_from_x">%1$s llegó desde %2$s.</string>
@@ -882,6 +879,10 @@
     <string name="sync_keep_open_here">Mantén Tomomix abierto aquí hasta que tu otro dispositivo se una.</string>
     <string name="sync_waiting_for_other">Esperando a tu otro dispositivo… Mantén Tomomix abierto en él, en la pantalla Añadir un dispositivo.</string>
     <string name="sync_err_no_answer">Tu otro dispositivo no respondió. Abre Tomomix en él, ve a Ajustes > Sincronizar > Añadir un dispositivo e inténtalo de nuevo con el código nuevo.</string>
+    <string name="sync_checking">Comprobando la sincronización…</string>
+    <string name="sync_cant_reach_may_be_newer">No se puede conectar con la sincronización. Puede que %1$s tenga progreso más reciente en otro dispositivo.</string>
+    <string name="sync_play_this_copy">Jugar esta copia</string>
+    <string name="sync_replaced_offline_x_from_x">El progreso más reciente de %1$s desde %2$s reemplazó lo que jugaste aquí sin conexión. Esa copia está en Copias de seguridad.</string>
     <string name="sync_needs_rom">Falta la ROM</string>
     <string name="sync_add_rom">Añadir ROM…</string>
     <string name="sync_missing_pet_body">%1$s está en Sync, pero este dispositivo aún no tiene la ROM de %2$s. Añádela para jugar aquí. Las ROM se quedan en cada dispositivo.</string>

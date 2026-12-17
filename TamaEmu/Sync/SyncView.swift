@@ -511,7 +511,19 @@ struct SyncPageOverlay: View {
     @State private var sync = SyncManager.shared
 
     var body: some View {
-        if let status = sync.pageStatus[device.id] {
+        if sync.pageStatus[device.id] == .confirming {
+            // A quick look at sync before playing: small, not a cover.
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Checking Sync…")
+                    .font(.footnote)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 60)
+        } else if let status = sync.pageStatus[device.id] {
             VStack(spacing: 14) {
                 content(status)
             }
@@ -529,6 +541,8 @@ struct SyncPageOverlay: View {
     private func content(_ status: SyncManager.PageStatus) -> some View {
         let title = device.title
         switch status {
+        case .confirming:
+            ProgressView()
         case .checking:
             let bringing = sync.bringing[device.id]
             if let fraction = bringing?.fraction {
@@ -571,19 +585,14 @@ struct SyncPageOverlay: View {
                 .font(.headline)
             Button("Bring It Here") { Task { await sync.bringHere(device, mode: .ask) } }
                 .buttonStyle(.borderedProminent)
-        case .offline(let other):
+        case .offline:
             Image(systemName: "wifi.slash")
                 .font(.largeTitle)
-            if let other {
-                Text("Can't reach sync. \(title) was last on \(other).")
-                    .font(.headline)
-            } else {
-                Text("Can't reach sync.")
-                    .font(.headline)
-            }
-            Button("Try Again") { sync.retry(device) }
+            Text("Can't reach Sync. \(title) may have newer progress on another device.")
+                .font(.headline)
+            Button("Play This Copy") { sync.playAnyway(device) }
                 .buttonStyle(.borderedProminent)
-            Button("Play This Copy Anyway") { sync.playAnyway(device) }
+            Button("Try Again") { sync.retry(device) }
         case .failed(let message):
             Text(message)
             Button("Try Again") { sync.retry(device) }
