@@ -206,7 +206,10 @@ final class GalleryViewModel {
     func pageDidAppear(_ device: TamaDevice) {
         // A synced pet another device holds is brought here first; the
         // page shows where it is meanwhile and starts it once it's here.
-        guard SyncManager.shared.mayStart(device) else { return }
+        guard SyncManager.shared.mayStart(device) else {
+            SyncManager.log.info("not starting \(device.id, privacy: .public): sync says wait")
+            return
+        }
         let page = self.page(for: device)
         page.resumeIfNeeded()
         // The Apple Watch remote mirrors whichever page is on screen.

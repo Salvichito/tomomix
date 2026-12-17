@@ -263,6 +263,7 @@ class TomomixController : PageController {
     // ---- star catching / names ----
 
     fun catchPassingStar() {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         if (!waitingForStar || paused || prompt != null || caughtStar != null || isPanning) return
         val t = now / 1000.0
         // TalkBack: no aiming at a moving star; a double-tap catches one.
@@ -276,6 +277,7 @@ class TomomixController : PageController {
     }
 
     fun catchStar(point: Pair<Double, Double>) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         if (!waitingForStar || caughtStar != null || paused || isPanning) return
         caughtStar = point
         caughtAt = now
@@ -328,6 +330,7 @@ class TomomixController : PageController {
      * falling, or in its last moments), so the tap does what it usually does.
      */
     fun tapStar(): Boolean {
+        if (!isRunning) return false  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         if (brain.phase != TomoBrain.Phase.star || waitingForStar || paused || prompt != null ||
             activeMoment(now) != null || !brain.hurryStar(simNow)) return false
@@ -356,6 +359,7 @@ class TomomixController : PageController {
      * Returns false when the tap should do the usual thing.
      */
     fun tapPet(awayRight: Boolean = true): Boolean {
+        if (!isRunning) return false  // stopped (e.g. on another device via Sync): ignore input
         if (paused || brain.phase != TomoBrain.Phase.alive || !brain.canCare || prompt != null || screen != Screen.Main ||
             brain.asleep || brain.sick) return false
         activeMoment(now)?.let { if (it.kind != TomoMoment.Kind.Poke && it.kind !is TomoMoment.Kind.Huff) return false }
@@ -396,6 +400,7 @@ class TomomixController : PageController {
      * the tap should do the usual thing (asleep, or nothing there).
      */
     fun tapPoop(spot: Int): Boolean {
+        if (!isRunning) return false  // stopped (e.g. on another device via Sync): ignore input
         if (paused || brain.phase != TomoBrain.Phase.alive || prompt != null || screen != Screen.Main) return false
         val k = activeMoment(now)?.kind
         if (k is TomoMoment.Kind.Clean || k is TomoMoment.Kind.Poop) return false   // the sweep or a new one landing
@@ -561,6 +566,7 @@ class TomomixController : PageController {
     // ---- buttons (0 = A, 1 = B, 2 = C) ----
 
     fun press(button: Int) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         held += button
         lastInput = now
         if (welcomePage != null) {
@@ -591,6 +597,7 @@ class TomomixController : PageController {
      * so Back leaves the screen. The name question swallows it (naming can't be skipped).
      */
     fun back(): Boolean {
+        if (!isRunning) return false  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         if (welcomePage != null) { closeWelcome(); return true }
         if (prompt != null) return true
@@ -653,6 +660,7 @@ class TomomixController : PageController {
     }
 
     fun tapIcon(icon: Icon) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         if (paused || prompt != null || welcomePage != null || icon == Icon.attention || !brain.canCare) return
         foodChoiceAfterMoment = null
@@ -688,6 +696,7 @@ class TomomixController : PageController {
         }
 
     fun tapFood(snack: Boolean) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         if (paused || screen !is Screen.Food) return
         beep(Sound.click)
@@ -696,6 +705,7 @@ class TomomixController : PageController {
     }
 
     fun tapLights(on: Boolean) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         if (paused || screen !is Screen.Lights) return
         beep(Sound.click)
@@ -706,12 +716,14 @@ class TomomixController : PageController {
     }
 
     fun tapGameSide(right: Boolean) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         if (paused || screen !is Screen.Game) return
         beep(Sound.click)
         gameInput(right)
     }
 
     fun tapScreen() {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         if (welcomePage != null) { nextWelcomePage(); return }
         if (paused) { togglePause(); return }
@@ -864,6 +876,7 @@ class TomomixController : PageController {
             !brain.sick && brain.lightsOn && !brain.misbehaving
 
     fun tapNewStarAnswer(yes: Boolean) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         if (paused || screen !is Screen.NewStar) return
         beep(Sound.click)
@@ -883,6 +896,7 @@ class TomomixController : PageController {
     }
 
     fun turnAlbum(page: Int) {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         lastInput = now
         val pages = albumPages(albumEntries.size + albumMissing.size)
         screen = Screen.Album(((page % pages) + pages) % pages)
@@ -894,6 +908,7 @@ class TomomixController : PageController {
     }
 
     fun newStar() {
+        if (!isRunning) return  // stopped (e.g. on another device via Sync): ignore input
         if (brain.phase == TomoBrain.Phase.departed) archive(TomomixAlbum.Entry.Farewell.ending)
         else if (brain.phase == TomoBrain.Phase.alive && brain.character.stage == TomoCharacter.Stage.adult) archive(TomomixAlbum.Entry.Farewell.newStar)
         parting = null

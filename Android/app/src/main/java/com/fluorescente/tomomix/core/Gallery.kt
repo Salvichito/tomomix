@@ -96,7 +96,8 @@ object Gallery {
 
     /** A synced pet another device holds is brought here first (Sync); the page shows where it is meanwhile. */
     private fun start(d: TamaDevice) {
-        if (!Sync.mayStart(d)) return
+        if (!Sync.mayStart(d)) { android.util.Log.i("TomoSync", "not starting ${d.id}: sync says wait"); return }
+        android.util.Log.i("TomoSync", "starting ${d.id}")
         started += d.id
         controller(d).appear()
     }
@@ -114,6 +115,7 @@ object Gallery {
      * the page starts fresh from the synced files.
      */
     suspend fun stopForSync(device: TamaDevice) {
+        android.util.Log.i("TomoSync", "stopping ${device.id} for sync")
         started.remove(device.id)
         when (val c = controllers.remove(device.id)) {
             is TamaController -> c.stopForReplace()
