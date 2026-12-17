@@ -882,4 +882,11 @@
     <string name="sync_keep_open_here">Lass Tomomix hier geöffnet, bis dein anderes Gerät beigetreten ist.</string>
     <string name="sync_waiting_for_other">Warte auf dein anderes Gerät… Lass Tomomix dort auf dem Bildschirm „Gerät hinzufügen“ geöffnet.</string>
     <string name="sync_err_no_answer">Dein anderes Gerät hat nicht geantwortet. Öffne dort Tomomix, geh zu Einstellungen > Sync > Gerät hinzufügen und versuch es mit dem neuen Code noch einmal.</string>
+    <string name="sync_progress_connecting">Verbinde mit deinem anderen Gerät…</string>
+    <string name="sync_progress_setting_up">Sync wird eingerichtet…</string>
+    <string name="sync_progress_uploading_x_of_x">Deine Haustiere werden hochgeladen (%1$d von %2$d)…</string>
+    <string name="sync_progress_almost_done">Fast fertig…</string>
+    <string name="sync_progress_synced">Sync ist eingerichtet</string>
+    <string name="sync_progress_synced_hint">Deine Haustiere sind jetzt auf all deinen synchronisierten Geräten. Öffne eins, um hier damit zu spielen.</string>
+    <string name="sync_bringing_x_from_x">%1$s wird von %2$s hergeholt…</string>
 </resources>

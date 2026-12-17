@@ -882,4 +882,11 @@
     <string name="sync_keep_open_here">Mantenha o Tomomix aberto aqui até o outro dispositivo entrar.</string>
     <string name="sync_waiting_for_other">Aguardando o outro dispositivo… Mantenha o Tomomix aberto nele, na tela Adicionar um dispositivo.</string>
     <string name="sync_err_no_answer">O outro dispositivo não respondeu. Abra o Tomomix nele, vá em Ajustes > Sincronizar > Adicionar um dispositivo e tente de novo com o novo código.</string>
+    <string name="sync_progress_connecting">Conectando ao outro dispositivo…</string>
+    <string name="sync_progress_setting_up">Configurando a sincronização…</string>
+    <string name="sync_progress_uploading_x_of_x">Enviando os seus bichinhos (%1$d de %2$d)…</string>
+    <string name="sync_progress_almost_done">Quase pronto…</string>
+    <string name="sync_progress_synced">Sincronização pronta</string>
+    <string name="sync_progress_synced_hint">Os seus bichinhos agora estão em todos os seus dispositivos sincronizados. Abra um para jogar com ele aqui.</string>
+    <string name="sync_bringing_x_from_x">Trazendo %1$s de %2$s…</string>
 </resources>

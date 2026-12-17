@@ -38,6 +38,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -89,6 +90,7 @@ fun SyncScreen(onBack: () -> Unit) {
     val state by Sync.state.collectAsState()
     val working by Sync.working.collectAsState()
     val error by Sync.lastError.collectAsState()
+    val setupStep by Sync.setupStep.collectAsState()
     var dialog by remember { mutableStateOf<String?>(null) }
     var lost by remember { mutableStateOf<SyncDeviceInfo?>(null) }
     LaunchedEffect(secret) { Sync.refresh() }
@@ -143,7 +145,7 @@ fun SyncScreen(onBack: () -> Unit) {
                 }
                 error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) } }
             }
-            if (working) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (working && setupStep == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
     }
 
@@ -172,6 +174,15 @@ fun SyncScreen(onBack: () -> Unit) {
                 TextButton({ dialog = null; Sync.deleteEverything() }) { Text(tr(R.string.sync_delete_button), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton({ dialog = null }) { Text(tr(R.string.cancel)) } },
+        )
+    }
+    if (setupStep != null && dialog != "join") {
+        AlertDialog(
+            onDismissRequest = { if (setupStep == Sync.SetupStep.Done) Sync.closeSetupProgress() },
+            text = { SetupProgressContent() },
+            confirmButton = {
+                if (setupStep == Sync.SetupStep.Done) TextButton({ Sync.closeSetupProgress() }) { Text(tr(R.string.done)) }
+            },
         )
     }
     lost?.let { d ->
@@ -325,12 +336,22 @@ private fun JoinSheet(onDismiss: () -> Unit) {
     val error by Sync.lastError.collectAsState()
     var code by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { Sync.lastError.value = null }
-    val close = { Sync.cancelJoin(); onDismiss() }
+    val close = {
+        if (Sync.setupStep.value == null || Sync.setupStep.value == Sync.SetupStep.Done) {
+            Sync.cancelJoin(); Sync.closeSetupProgress(); onDismiss()
+        }
+    }
     ModalBottomSheet(close, sheetState = rememberFullSheetState()) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(tr(R.string.sync_join_heading), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            if (joining) {
+            val setupStep by Sync.setupStep.collectAsState()
+            if (setupStep != null) {
+                SetupProgressContent()
+                if (setupStep == Sync.SetupStep.Done) {
+                    Button({ Sync.closeSetupProgress(); onDismiss() }, Modifier.fillMaxWidth()) { Text(tr(R.string.done)) }
+                }
+            } else if (joining) {
                 CircularProgressIndicator()
                 Text(tr(R.string.sync_waiting_for_other), textAlign = TextAlign.Center)
                 OutlinedButton({ Sync.cancelJoin() }, Modifier.fillMaxWidth()) { Text(tr(R.string.cancel)) }
@@ -339,12 +360,43 @@ private fun JoinSheet(onDismiss: () -> Unit) {
                     label = { Text(tr(R.string.sync_six_letter_code)) }, singleLine = true,
                     textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false))
-                Button({ Sync.join(code) { ok -> if (ok) onDismiss() } }, Modifier.fillMaxWidth(), enabled = code.length == 6) {
+                Button({ Sync.join(code) }, Modifier.fillMaxWidth(), enabled = code.length == 6) {
                     Text(tr(R.string.sync_join))
                 }
                 Note(tr(R.string.sync_join_hint))
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
                 TextButton(close) { Text(tr(R.string.cancel)) }
+            }
+        }
+    }
+}
+
+/** Turning sync on, joining or restoring: the step it's on, a bar, then "You're synced". */
+@Composable
+private fun SetupProgressContent() {
+    val step by Sync.setupStep.collectAsState()
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when (val st = step) {
+            Sync.SetupStep.Done -> {
+                Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                Text(tr(R.string.sync_progress_synced), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                Text(tr(R.string.sync_progress_synced_hint), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            is Sync.SetupStep.Uploading -> {
+                Text(tr(R.string.sync_progress_uploading_x_of_x, minOf(st.done + 1, st.total), st.total), textAlign = TextAlign.Center)
+                LinearProgressIndicator(progress = { st.done.toFloat() / maxOf(st.total, 1) }, modifier = Modifier.fillMaxWidth())
+            }
+            Sync.SetupStep.Connecting -> {
+                Text(tr(R.string.sync_progress_connecting), textAlign = TextAlign.Center)
+                LinearProgressIndicator(progress = { 0.1f }, modifier = Modifier.fillMaxWidth())
+            }
+            Sync.SetupStep.AlmostDone -> {
+                Text(tr(R.string.sync_progress_almost_done), textAlign = TextAlign.Center)
+                LinearProgressIndicator(progress = { 0.95f }, modifier = Modifier.fillMaxWidth())
+            }
+            Sync.SetupStep.SettingUp, null -> {
+                Text(tr(R.string.sync_progress_setting_up), textAlign = TextAlign.Center)
+                LinearProgressIndicator(progress = { 0.1f }, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -379,6 +431,7 @@ private fun RecoveryCodeSheet(onDismiss: () -> Unit) {
 @Composable
 fun SyncPageOverlay(device: TamaDevice) {
     val statuses by Sync.pageStatus.collectAsState()
+    val bringing by Sync.bringing.collectAsState()
     val status = statuses[device.id] ?: return
     val title = device.title
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).clickable(enabled = true, onClick = {}),
@@ -387,8 +440,12 @@ fun SyncPageOverlay(device: TamaDevice) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (status) {
                     Sync.PageStatus.Checking -> {
-                        CircularProgressIndicator()
-                        Text(tr(R.string.sync_bringing_x_here, title), textAlign = TextAlign.Center)
+                        val b = bringing[device.id]
+                        val fraction = b?.fraction
+                        if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth())
+                        else CircularProgressIndicator()
+                        Text(b?.from?.let { tr(R.string.sync_bringing_x_from_x, title, it) } ?: tr(R.string.sync_bringing_x_here, title),
+                            textAlign = TextAlign.Center)
                     }
                     is Sync.PageStatus.Busy -> {
                         Icon(Icons.Rounded.SyncAlt, null)

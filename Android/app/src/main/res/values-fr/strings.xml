@@ -882,4 +882,11 @@
     <string name="sync_keep_open_here">Garde Tomomix ouvert ici jusqu’à ce que ton autre appareil rejoigne.</string>
     <string name="sync_waiting_for_other">En attente de ton autre appareil… Garde Tomomix ouvert dessus, sur l’écran Ajouter un appareil.</string>
     <string name="sync_err_no_answer">Ton autre appareil n’a pas répondu. Ouvre Tomomix dessus, va dans Réglages > Synchro > Ajouter un appareil, et réessaie avec le nouveau code.</string>
+    <string name="sync_progress_connecting">Connexion à ton autre appareil…</string>
+    <string name="sync_progress_setting_up">Configuration de la synchro…</string>
+    <string name="sync_progress_uploading_x_of_x">Envoi de tes compagnons (%1$d sur %2$d)…</string>
+    <string name="sync_progress_almost_done">Presque terminé…</string>
+    <string name="sync_progress_synced">La synchro est en place</string>
+    <string name="sync_progress_synced_hint">Tes compagnons sont maintenant sur tous tes appareils synchronisés. Ouvres-en un pour jouer avec ici.</string>
+    <string name="sync_bringing_x_from_x">%1$s arrive depuis %2$s…</string>
 </resources>

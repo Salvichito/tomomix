@@ -35,6 +35,24 @@ final class SyncManager {
     private(set) var state: SyncState?
     private(set) var pageStatus: [String: PageStatus] = [:]
     private(set) var isWorking = false
+    /// The long steps of turning sync on, joining or restoring, shown as a
+    /// card with a step and a bar. nil: no card.
+    enum SetupStep: Equatable {
+        case connecting
+        case settingUp
+        case uploading(done: Int, total: Int)
+        case almostDone
+        case done
+    }
+    private(set) var setupStep: SetupStep?
+    func closeSetupProgress() { setupStep = nil }
+
+    /// A pet on its way here: who from, and how much has arrived (when known).
+    struct Bringing: Equatable {
+        var from: String?
+        var fraction: Double?
+    }
+    private(set) var bringing: [String: Bringing] = [:]
     /// Waiting for the other device to hand over the group (Join).
     private(set) var isJoining = false
     private var joinTask: Task<SyncSecret, Error>?
@@ -179,12 +197,13 @@ final class SyncManager {
             lastError = String(localized: "That isn't a recovery code. It has 32 letters and numbers.")
             return
         }
-        await start(with: secret, joining: true)
+        await start(with: secret, joining: true, restoring: true)
     }
 
-    private func start(with secret: SyncSecret, joining: Bool) async {
+    private func start(with secret: SyncSecret, joining: Bool, restoring: Bool = false) async {
         isWorking = true
         lastError = nil
+        setupStep = joining && !restoring ? .connecting : .settingUp
         defer { isWorking = false }
         let client = SyncClient(secret: secret, deviceID: Self.deviceID)
         do {
@@ -198,13 +217,17 @@ final class SyncManager {
             apply(state)
             if joining { addMissingTomomix() }
             await uploadLocalOnlyPets()
+            setupStep = .almostDone
+            await refresh()
             startBeats()
             // The pet on screen may be one the group has a newer copy of.
             if joining, let gallery, let id = gallery.selectedPage, let device = gallery.device(withID: id) {
                 gallery.pageDidDisappear(device)
                 gallery.pageDidAppear(device)
             }
+            setupStep = lastError == nil ? .done : nil
         } catch {
+            setupStep = nil
             lastError = error.localizedDescription
         }
     }
@@ -396,6 +419,9 @@ final class SyncManager {
         let id = device.id
         let previous = holders[id]
         pageStatus[id] = mode == .ask ? .asking(name(ofDevice: previous)) : .checking
+        let fromName = previous.flatMap { $0.isEmpty || $0 == Self.deviceID ? nil : name(ofDevice: $0) }
+        bringing[id] = Bringing(from: fromName, fraction: nil)
+        defer { bringing[id] = nil }
         do {
             var result = try await client.take(id, mode: mode)
             if !result.taken && mode == .ask {
@@ -418,7 +444,13 @@ final class SyncManager {
             holders[id] = Self.deviceID
             forced.remove(id)
             if let version = result.version, version > (versions[id] ?? 0) {
-                let (data, got) = try await client.download(id)
+                pageStatus[id] = .checking
+                let expected = state?.pets.first { $0.id == id }?.size
+                let (data, got) = try await client.download(id, expected: expected) { fraction in
+                    Task { @MainActor in
+                        if SyncManager.shared.bringing[id] != nil { SyncManager.shared.bringing[id]?.fraction = fraction }
+                    }
+                }
                 let bundle = try JSONDecoder().decode(SyncBundle.self, from: SyncCrypto.open(data, key: secret.key))
                 gallery?.stopForSync(device)
                 try SyncPetCodec.apply(bundle, to: device)
@@ -517,15 +549,36 @@ final class SyncManager {
         return false
     }
 
-    /// After turning sync on or joining: the pets only this device has.
+    /// After turning sync on or joining: the pets only this device has
+    /// (the ones the group already has aren't sent again), three at a time.
     private func uploadLocalOnlyPets() async {
         guard let gallery else { return }
         let onServer = Set(state?.pets.map(\.id) ?? [])
-        for device in gallery.ownedDevices where !onServer.contains(device.id) {
-            if gallery.selectedPage == device.id { gallery.flushForSync(device) }
-            await upload(device)
+        let ids = gallery.ownedDevices.map(\.id).filter { !onServer.contains($0) }
+        guard !ids.isEmpty else { return }
+        if let selected = gallery.selectedPage, ids.contains(selected), let device = gallery.device(withID: selected) {
+            gallery.flushForSync(device)
         }
-        await refresh()
+        var done = 0
+        setupStep = .uploading(done: 0, total: ids.count)
+        await withTaskGroup(of: Void.self) { group in
+            var next = 0
+            func addNext() {
+                guard next < ids.count else { return }
+                let id = ids[next]
+                next += 1
+                group.addTask { @MainActor [weak self] in
+                    guard let self, let device = self.gallery?.device(withID: id) else { return }
+                    await self.upload(device)
+                }
+            }
+            for _ in 0..<3 { addNext() }
+            while await group.next() != nil {
+                done += 1
+                setupStep = .uploading(done: done, total: ids.count)
+                addNext()
+            }
+        }
     }
 
     /// Background refresh caught up the pets this device holds: upload them.

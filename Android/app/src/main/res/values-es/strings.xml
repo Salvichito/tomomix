@@ -882,4 +882,11 @@
     <string name="sync_keep_open_here">Mantén Tomomix abierto aquí hasta que tu otro dispositivo se una.</string>
     <string name="sync_waiting_for_other">Esperando a tu otro dispositivo… Mantén Tomomix abierto en él, en la pantalla Añadir un dispositivo.</string>
     <string name="sync_err_no_answer">Tu otro dispositivo no respondió. Abre Tomomix en él, ve a Ajustes > Sincronizar > Añadir un dispositivo e inténtalo de nuevo con el código nuevo.</string>
+    <string name="sync_progress_connecting">Conectando con tu otro dispositivo…</string>
+    <string name="sync_progress_setting_up">Configurando la sincronización…</string>
+    <string name="sync_progress_uploading_x_of_x">Subiendo tus mascotas (%1$d de %2$d)…</string>
+    <string name="sync_progress_almost_done">Ya casi está…</string>
+    <string name="sync_progress_synced">Ya está sincronizado</string>
+    <string name="sync_progress_synced_hint">Tus mascotas ya están en todos tus dispositivos sincronizados. Abre una para jugar con ella aquí.</string>
+    <string name="sync_bringing_x_from_x">Trayendo a %1$s desde %2$s…</string>
 </resources>

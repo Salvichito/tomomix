@@ -311,6 +311,42 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
         return r.body to (r.headers["X-Version"]?.toIntOrNull() ?: 0)
     }
 
+    /** Like [download], reporting how much has arrived (0…1) along the way when the size is known
+     *  (from the response, or [expected]). */
+    suspend fun download(pet: String, expected: Int?, progress: (Float) -> Unit): Pair<ByteArray, Int> = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url("$server/pet/$pet").get()
+        secret?.let { b.header("X-Sync-Group", it.groupId).header("X-Sync-Auth", it.auth).header("X-Sync-Device", deviceId) }
+        val r = try { http.newCall(b.build()).execute() } catch (e: IOException) {
+            throw SyncException(SyncException.Kind.OFFLINE)
+        }
+        r.use {
+            when (it.code) {
+                in 200..299 -> Unit
+                410 -> throw SyncException(SyncException.Kind.REMOVED, 410)
+                429 -> throw SyncException(SyncException.Kind.TOO_MANY_TRIES, 429)
+                else -> throw SyncException(SyncException.Kind.SERVER, it.code)
+            }
+            val length = it.body.contentLength()
+            val total = if (length > 0) length else (expected ?: 0).toLong()
+            val out = java.io.ByteArrayOutputStream(if (total > 0) total.toInt() else 65_536)
+            val buffer = ByteArray(65_536)
+            try {
+                it.body.byteStream().use { input ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        if (total > 0) progress((out.size().toFloat() / total).coerceAtMost(1f))
+                    }
+                }
+            } catch (e: IOException) {
+                throw SyncException(SyncException.Kind.OFFLINE)
+            }
+            out.toByteArray() to (it.headers["X-Version"]?.toIntOrNull() ?: 0)
+        }
+    }
+
     suspend fun newPairingCode(): String =
         call("POST", "pair").obj()["code"]?.jsonPrimitive?.content ?: throw SyncException(SyncException.Kind.SERVER)
 

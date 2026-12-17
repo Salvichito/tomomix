@@ -58,6 +58,23 @@ object Sync {
     private val _working = MutableStateFlow(false)
     val working: StateFlow<Boolean> = _working.asStateFlow()
     val lastError = MutableStateFlow<String?>(null)
+
+    /** The long steps of turning sync on, joining or restoring, shown as a card with a step and a bar. null: no card. */
+    sealed class SetupStep {
+        data object Connecting : SetupStep()
+        data object SettingUp : SetupStep()
+        data class Uploading(val done: Int, val total: Int) : SetupStep()
+        data object AlmostDone : SetupStep()
+        data object Done : SetupStep()
+    }
+    private val _setupStep = MutableStateFlow<SetupStep?>(null)
+    val setupStep: StateFlow<SetupStep?> = _setupStep.asStateFlow()
+    fun closeSetupProgress() { _setupStep.value = null }
+
+    /** A pet on its way here: who from, and how much has arrived (when known). */
+    data class Bringing(val from: String?, val fraction: Float?)
+    private val _bringing = MutableStateFlow<Map<String, Bringing>>(emptyMap())
+    val bringing: StateFlow<Map<String, Bringing>> = _bringing.asStateFlow()
     /** A one-time message for the gallery ("Brought Tomo over from …"). */
     val banner = MutableStateFlow<String?>(null)
 
@@ -172,11 +189,12 @@ object Sync {
 
     fun recover(code: String) = scope.launch {
         val s = SyncSecret.fromRecoveryCode(code)
-        if (s == null) lastError.value = tr(R.string.sync_not_a_recovery_code) else start(s, joining = true)
+        if (s == null) lastError.value = tr(R.string.sync_not_a_recovery_code) else start(s, joining = true, restoring = true)
     }
 
-    private suspend fun start(s: SyncSecret, joining: Boolean) {
+    private suspend fun start(s: SyncSecret, joining: Boolean, restoring: Boolean = false) {
         _working.value = true; lastError.value = null
+        _setupStep.value = if (joining && !restoring) SetupStep.Connecting else SetupStep.SettingUp
         try {
             val st = SyncClient(s, deviceId).createOrJoinGroup(deviceName)
             storeSecret(s)
@@ -184,10 +202,14 @@ object Sync {
             apply(st)
             if (joining) addMissingTomomix()
             uploadLocalOnlyPets()
+            _setupStep.value = SetupStep.AlmostDone
+            refresh()
             startBeats()
             // The pet on screen may be one the group has a newer copy of.
             if (joining) Gallery.restartLive()
+            _setupStep.value = if (lastError.value == null) SetupStep.Done else null
         } catch (e: SyncException) {
+            _setupStep.value = null
             lastError.value = e.message
         } finally { _working.value = false }
     }
@@ -327,6 +349,8 @@ object Sync {
         val id = d.id
         val previous = holders[id]
         setStatus(id, if (mode == SyncClient.TakeMode.ASK) PageStatus.Asking(nameOf(previous)) else PageStatus.Checking)
+        val fromName = previous?.takeIf { it.isNotEmpty() && it != deviceId }?.let { nameOf(it) }
+        _bringing.update { it + (id to Bringing(fromName, null)) }
         try {
             var r = c.take(id, mode)
             if (!r.taken && mode == SyncClient.TakeMode.ASK) {
@@ -348,7 +372,11 @@ object Sync {
             forced = forced - id
             val version = r.version
             if (version != null && version > (versions[id] ?: 0)) {
-                val (data, got) = c.download(id)
+                setStatus(id, PageStatus.Checking)
+                val expected = _state.value?.pets?.firstOrNull { it.id == id }?.size
+                val (data, got) = c.download(id, expected) { fraction ->
+                    _bringing.update { m -> m[id]?.let { m + (id to it.copy(fraction = fraction)) } ?: m }
+                }
                 val bundle = SyncClient.json.decodeFromString(SyncBundle.serializer(), SyncCrypto.open(data, s.key).toString(Charsets.UTF_8))
                 Gallery.stopForSync(d)
                 withContext(Dispatchers.IO) { SyncPetCodec.apply(bundle, d) }
@@ -374,6 +402,8 @@ object Sync {
             setStatus(id, null); throw e
         } catch (e: Exception) {
             setStatus(id, PageStatus.Failed(e.message ?: tr(R.string.sync_err_server)))
+        } finally {
+            _bringing.update { it - id }
         }
     }
 
@@ -418,13 +448,28 @@ object Sync {
         }
     }
 
+    /** After turning sync on or joining: the pets only this device has (the ones the group already
+     *  has aren't sent again), three at a time. */
     private suspend fun uploadLocalOnlyPets() {
         val onServer = _state.value?.pets?.map { it.id }?.toSet() ?: emptySet()
-        for (d in Gallery.owned.value) if (d.id !in onServer) {
-            if (Gallery.selected.value == d.id) Gallery.flushForSync(d)
-            upload(d)
+        val pets = Gallery.owned.value.filter { it.id !in onServer }
+        if (pets.isEmpty()) return
+        pets.firstOrNull { it.id == Gallery.selected.value }?.let { Gallery.flushForSync(it) }
+        var done = 0
+        _setupStep.value = SetupStep.Uploading(0, pets.size)
+        val gate = kotlinx.coroutines.sync.Semaphore(3)
+        kotlinx.coroutines.coroutineScope {
+            pets.forEach { d ->
+                launch {
+                    gate.acquire()
+                    try { upload(d) } finally {
+                        gate.release()
+                        done++
+                        _setupStep.value = SetupStep.Uploading(done, pets.size)
+                    }
+                }
+            }
         }
-        refresh()
     }
 
     /** Background catch-up (CatchUpWorker) moved the pets held here forward: upload them. */

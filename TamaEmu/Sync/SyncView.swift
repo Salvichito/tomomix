@@ -29,11 +29,17 @@ struct SyncView: View {
         .navigationTitle("Sync")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(sync.isWorking)
-        .overlay { if sync.isWorking { ProgressView() } }
+        .overlay { if sync.isWorking && sync.setupStep == nil { ProgressView() } }
         .task { await sync.refresh() }
         .refreshable { await sync.refresh() }
         .sheet(isPresented: $showingAddDevice) { SyncAddDeviceView() }
         .sheet(isPresented: $showingJoin) { SyncJoinView() }
+        .sheet(isPresented: Binding(
+            get: { sync.setupStep != nil && !showingJoin },
+            set: { if !$0 { sync.closeSetupProgress() } }
+        )) {
+            SyncSetupProgressView { sync.closeSetupProgress() }
+        }
         .confirmationDialog("Is Sync already on on another of your devices?", isPresented: $showingSetUp, titleVisibility: .visible) {
             Button("Yes, Join It") { showingJoin = true }
             Button("No, This Is My First") { Task { await sync.turnOn() } }
@@ -293,7 +299,14 @@ struct SyncJoinView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if sync.isJoining {
+                if sync.setupStep != nil {
+                    Section {
+                        SyncSetupProgressContent {
+                            sync.closeSetupProgress()
+                            dismiss()
+                        }
+                    }
+                } else if sync.isJoining {
                     Section {
                         VStack(spacing: 16) {
                             ProgressView()
@@ -312,7 +325,7 @@ struct SyncJoinView: View {
                             .autocorrectionDisabled()
                             .font(.body.monospaced())
                         Button("Join") {
-                            Task { if await sync.join(code: code) { dismiss() } }
+                            Task { await sync.join(code: code) }
                         }
                         .disabled(code.filter(\.isLetter).count != 6)
                     } footer: {
@@ -327,15 +340,74 @@ struct SyncJoinView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        sync.cancelJoin()
-                        dismiss()
+                    if sync.setupStep == nil {
+                        Button("Cancel") {
+                            sync.cancelJoin()
+                            dismiss()
+                        }
                     }
                 }
             }
-            .interactiveDismissDisabled(sync.isJoining)
+            .interactiveDismissDisabled(sync.isJoining || sync.isWorking)
             .onAppear { sync.lastError = nil }
         }
+    }
+}
+
+/// Turning sync on, joining or restoring: the step it's on, a bar, then
+/// "You're synced".
+struct SyncSetupProgressContent: View {
+    var onDone: () -> Void
+    @State private var sync = SyncManager.shared
+
+    var body: some View {
+        VStack(spacing: 16) {
+            switch sync.setupStep {
+            case .done:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(.green)
+                Text("You're synced")
+                    .font(.title2.bold())
+                Text("Your pets are on all your synced devices now. Open one to play it here.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                Button("Done", action: onDone)
+                    .buttonStyle(.borderedProminent)
+            case .uploading(let done, let total):
+                Text("Uploading your pets (\(min(done + 1, total)) of \(total))…")
+                    .multilineTextAlignment(.center)
+                ProgressView(value: Double(done), total: Double(max(total, 1)))
+            case .connecting:
+                Text("Connecting to your other device…")
+                    .multilineTextAlignment(.center)
+                ProgressView(value: 0.1)
+            case .almostDone:
+                Text("Almost done…")
+                ProgressView(value: 0.95)
+            case .settingUp, nil:
+                Text("Setting up sync…")
+                ProgressView(value: 0.1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .animation(.default, value: sync.setupStep)
+    }
+}
+
+struct SyncSetupProgressView: View {
+    var onDone: () -> Void
+
+    var body: some View {
+        VStack {
+            Spacer()
+            SyncSetupProgressContent(onDone: onDone)
+                .padding(24)
+            Spacer()
+        }
+        .presentationDetents([.medium])
+        .interactiveDismissDisabled(SyncManager.shared.setupStep != .done)
     }
 }
 
@@ -400,8 +472,18 @@ struct SyncPageOverlay: View {
         let title = device.title
         switch status {
         case .checking:
-            ProgressView()
-            Text("Bringing \(title) here…")
+            let bringing = sync.bringing[device.id]
+            if let fraction = bringing?.fraction {
+                ProgressView(value: fraction)
+                    .frame(maxWidth: 220)
+            } else {
+                ProgressView()
+            }
+            if let from = bringing?.from {
+                Text("Bringing \(title) over from \(from)…")
+            } else {
+                Text("Bringing \(title) here…")
+            }
         case .busy(let other):
             Image(systemName: "iphone.and.arrow.forward")
                 .font(.largeTitle)

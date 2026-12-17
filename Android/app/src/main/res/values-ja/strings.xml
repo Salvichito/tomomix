@@ -882,4 +882,11 @@
     <string name="sync_keep_open_here">ほかのデバイスが参加するまで、ここで Tomomix を開いたままにしてください。</string>
     <string name="sync_waiting_for_other">ほかのデバイスを待っています… そのデバイスで Tomomix の「デバイスを追加」画面を開いたままにしてください。</string>
     <string name="sync_err_no_answer">ほかのデバイスから応答がありませんでした。そのデバイスで Tomomix を開き、設定 > 同期 > デバイスを追加 に進んで、新しいコードでもう一度お試しください。</string>
+    <string name="sync_progress_connecting">ほかのデバイスに接続しています…</string>
+    <string name="sync_progress_setting_up">同期を設定しています…</string>
+    <string name="sync_progress_uploading_x_of_x">ペットをアップロードしています（%2$d 件中 %1$d 件目）…</string>
+    <string name="sync_progress_almost_done">もうすぐ完了します…</string>
+    <string name="sync_progress_synced">同期の準備ができました</string>
+    <string name="sync_progress_synced_hint">ペットは同期しているすべてのデバイスにあります。開くと、ここで遊べます。</string>
+    <string name="sync_bringing_x_from_x">%2$sから%1$sを移動中…</string>
 </resources>

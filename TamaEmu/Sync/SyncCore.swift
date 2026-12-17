@@ -223,8 +223,8 @@ struct SyncClient {
         }
     }
 
-    func call(_ method: String, _ path: String, json: [String: Any]? = nil, data: Data? = nil,
-              headers: [String: String] = [:], signed: Bool = true) async throws -> Response {
+    private func request(_ method: String, _ path: String, json: [String: Any]? = nil, data: Data? = nil,
+                         headers: [String: String] = [:], signed: Bool = true) throws -> URLRequest {
         var request = URLRequest(url: server.appendingPathComponent(path))
         request.httpMethod = method
         if signed {
@@ -240,6 +240,12 @@ struct SyncClient {
             request.httpBody = data
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         }
+        return request
+    }
+
+    func call(_ method: String, _ path: String, json: [String: Any]? = nil, data: Data? = nil,
+              headers: [String: String] = [:], signed: Bool = true) async throws -> Response {
+        let request = try request(method, path, json: json, data: data, headers: headers, signed: signed)
         let (body, response): (Data, URLResponse)
         do {
             (body, response) = try await Self.session.data(for: request)
@@ -321,6 +327,49 @@ struct SyncClient {
     func download(_ pet: String) async throws -> (data: Data, version: Int) {
         let r = try await call("GET", "pet/\(pet)")
         return (r.body, Int(r.header("X-Version") ?? "") ?? 0)
+    }
+
+    /// Like `download`, reporting how much has arrived (0…1) along the way
+    /// when the size is known (from the response, or `expected`).
+    func download(_ pet: String, expected: Int?, progress: @escaping @Sendable (Double) -> Void) async throws -> (data: Data, version: Int) {
+        let request = try request("GET", "pet/\(pet)")
+        let bytes: URLSession.AsyncBytes
+        let response: URLResponse
+        do {
+            (bytes, response) = try await Self.session.bytes(for: request)
+        } catch {
+            throw SyncError.offline
+        }
+        let http = response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            switch status {
+            case 410: throw SyncError.removed
+            case 429: throw SyncError.tooManyTries
+            default: throw SyncError.server(status, nil)
+            }
+        }
+        let total = response.expectedContentLength > 0 ? Int(response.expectedContentLength) : (expected ?? 0)
+        var data = Data()
+        if total > 0 { data.reserveCapacity(total) }
+        var buffer = [UInt8]()
+        buffer.reserveCapacity(65_536)
+        do {
+            for try await byte in bytes {
+                buffer.append(byte)
+                if buffer.count == 65_536 {
+                    data.append(contentsOf: buffer)
+                    buffer.removeAll(keepingCapacity: true)
+                    if total > 0 { progress(min(1, Double(data.count) / Double(total))) }
+                }
+            }
+        } catch {
+            throw SyncError.offline
+        }
+        data.append(contentsOf: buffer)
+        if total > 0 { progress(1) }
+        let version = (http?.value(forHTTPHeaderField: "X-Version")).flatMap { Int($0) } ?? 0
+        return (data, version)
     }
 
     // Pairing
