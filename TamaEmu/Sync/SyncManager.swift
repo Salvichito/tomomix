@@ -568,6 +568,7 @@ final class SyncManager {
         pageStatus[id] = .confirming
         do {
             let result = try await Self.withTimeout(seconds: 4) { try await client.take(id, mode: .auto) }
+            Self.log.info("confirm \(id, privacy: .public): taken=\(result.taken) holder=\(result.holder ?? "-", privacy: .public)")
             if result.taken && (result.version ?? 0) <= (versions[id] ?? 0) {
                 holders[id] = Self.deviceID
                 confirmedAt[id] = Date()
@@ -835,12 +836,22 @@ final class SyncManager {
             if let asker = try await client.beat(id) {
                 Self.log.info("\(id, privacy: .public) asked for by \(asker, privacy: .public): handing over")
                 // Another device asked for it: save, upload, step back.
-                gallery.stopForSync(device)
-                await upload(device)
-                try? await client.release(id)
-                holders[id] = asker
-                if device.family == .tomomix { TomomixNotifications.cancel() }
+                // The page says so first: stopping the pet re-creates its
+                // page, and a page with no status starts the pet again --
+                // which took it back from the server before the asker could
+                // (the hand-off that never arrived).
                 pageStatus[id] = .elsewhere(name(ofDevice: asker))
+                holders[id] = asker
+                gallery.stopForSync(device)
+                let uploaded = await upload(device)
+                holders[id] = asker
+                do {
+                    try await client.release(id)
+                    Self.log.info("\(id, privacy: .public) handed over: uploaded=\(uploaded), released")
+                } catch {
+                    Self.log.error("\(id, privacy: .public) release failed: \(error.localizedDescription, privacy: .public)")
+                }
+                if device.family == .tomomix { TomomixNotifications.cancel() }
                 banner = String(localized: "\(device.title) moved to \(name(ofDevice: asker)).")
             }
         } catch SyncError.server(409, _) {

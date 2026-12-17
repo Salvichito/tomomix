@@ -234,7 +234,12 @@ export class SyncGroup {
         return json({ ok: true, ask });
       }
       if (action === "/release" && request.method === "POST") {
-        if (pet.holder === me) this.sql.exec(`UPDATE pets SET holder = NULL, beat = NULL WHERE id = ?`, id);
+        if (pet.holder === me) {
+          // Released because another device asked for it: it goes straight to the asker (marked
+          // in use, so no other device's automatic take can grab it before the asker's next poll).
+          const asker = pet.ask_by && pet.ask_by !== me && now - pet.ask_at < 60000 && !this.isGone(pet.ask_by) ? pet.ask_by : null;
+          this.sql.exec(`UPDATE pets SET holder = ?, beat = ?, ask_by = NULL, ask_at = NULL WHERE id = ?`, asker, asker ? now : null, id);
+        }
         return json({ ok: true });
       }
     }

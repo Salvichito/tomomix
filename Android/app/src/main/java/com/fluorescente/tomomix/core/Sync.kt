@@ -484,6 +484,7 @@ object Sync {
             val pending = scope.async { c.take(id, SyncClient.TakeMode.AUTO) }
             val r = withTimeoutOrNull(4_000) { pending.await() }
             if (r == null) { pending.cancel(); setStatus(id, PageStatus.Offline(null)); return }
+            Log.i(TAG, "confirm $id: taken=${r.taken} holder=${r.holder}")
             if (r.taken && (r.version ?: 0) <= (versions[id] ?: 0)) {
                 setHolder(id, deviceId)
                 confirmedAt[id] = System.currentTimeMillis()
@@ -695,13 +696,22 @@ object Sync {
         try {
             val asker = c.beat(id) ?: return
             Log.i(TAG, "$id asked for by $asker: handing over")
-            // Another device asked for it: save, upload, step back.
-            Gallery.stopForSync(d)
-            upload(d)
-            runCatching { c.release(id) }
-            setHolder(id, asker)
-            if (d.family == Family.TOMOMIX) TomomixNotifications.cancel()
+            // Another device asked for it: save, upload, step back. The page says so first:
+            // stopping the pet re-creates its page, and a page with no status starts the pet again,
+            // which took it back from the server before the asker could (the hand-off that never
+            // arrived).
             setStatus(id, PageStatus.Elsewhere(nameOf(asker)))
+            setHolder(id, asker)
+            Gallery.stopForSync(d)
+            val uploaded = upload(d)
+            setHolder(id, asker)
+            try {
+                c.release(id)
+                Log.i(TAG, "$id handed over: uploaded=$uploaded, released")
+            } catch (e: SyncException) {
+                Log.e(TAG, "$id release failed: ${e.message}")
+            }
+            if (d.family == Family.TOMOMIX) TomomixNotifications.cancel()
             banner.value = tr(R.string.sync_x_moved_to_x, d.title, nameOf(asker))
         } catch (e: SyncException) {
             if (e.status == 409) {

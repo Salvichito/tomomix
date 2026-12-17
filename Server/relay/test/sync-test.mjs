@@ -78,6 +78,8 @@ check(r.body.ask === "pixel-5678-efgh", "phone hears pixel asking for it");
 r = await phone("PUT", "/pet/tomomix", new Uint8Array([9, 9]), { "X-Saved-At": "2000" });
 check(r.body.version === 2, "phone uploads its last copy");
 r = await phone("POST", "/pet/tomomix/release");
+r = await phone("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.status === 409 && r.body.taken === false, "after handing over, the phone's own automatic take can't grab it back");
 r = await pixel("POST", "/pet/tomomix/take", { mode: "auto" });
 check(r.body.taken === true && r.body.version === 2, "pixel takes it after the hand-over");
 r = await phone("POST", "/pet/tomomix/beat");
