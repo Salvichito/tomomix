@@ -828,7 +828,7 @@
     <string name="sync_join_heading">Entrar no seu outro dispositivo</string>
     <string name="sync_six_letter_code">Código de 6 letras</string>
     <string name="sync_join">Entrar</string>
-    <string name="sync_join_hint">Num dispositivo que já sincroniza, abra Ajustes > Sincronizar > Adicionar um dispositivo para obter um código. Os bichinhos já sincronizados substituem os daqui do mesmo modelo; os daqui ficam nos Backups.</string>
+    <string name="sync_join_hint">Num dispositivo que já sincroniza, abra Ajustes &gt; Sincronizar &gt; Adicionar um dispositivo para obter um código. Seus bichinhos daqui também entram na sincronização. Se já houver o mesmo, o daqui fica como uma cópia extra.</string>
     <string name="sync_lost_all_heading">Perdeu todos os dispositivos?</string>
     <string name="sync_recovery_code">Código de recuperação</string>
     <string name="sync_restore">Restaurar</string>
@@ -879,6 +879,11 @@
     <string name="sync_keep_open_here">Mantenha o Tomomix aberto aqui até o outro dispositivo entrar.</string>
     <string name="sync_waiting_for_other">Aguardando o outro dispositivo… Mantenha o Tomomix aberto nele, na tela Adicionar um dispositivo.</string>
     <string name="sync_err_no_answer">O outro dispositivo não respondeu. Abra o Tomomix nele, vá em Ajustes > Sincronizar > Adicionar um dispositivo e tente de novo com o novo código.</string>
+    <string name="sync_kept_copies">Os bichinhos que você tinha nos dois dispositivos ficam como cópias extras. Você pode remover os que não quiser.</string>
+    <string name="sync_which_tomomix">Qual Tomomix você quer manter?</string>
+    <string name="sync_the_synced_one">O sincronizado</string>
+    <string name="sync_this_devices">O deste dispositivo</string>
+    <string name="sync_which_tomomix_other_backups">O outro fica em Backups.</string>
     <string name="sync_checking">Verificando a sincronização…</string>
     <string name="sync_cant_reach_may_be_newer">Não foi possível acessar a sincronização. %1$s pode ter progresso mais recente em outro dispositivo.</string>
     <string name="sync_play_this_copy">Jogar esta cópia</string>

@@ -382,12 +382,23 @@ private fun JoinSheet(onDismiss: () -> Unit) {
 @Composable
 private fun SetupProgressContent() {
     val step by Sync.setupStep.collectAsState()
+    val keptCopies by Sync.keptCopies.collectAsState()
+    val askingTomomix by Sync.askingTomomix.collectAsState()
+    // Both this device and Sync have a Tomomix: only one can stay.
+    if (askingTomomix) AlertDialog(onDismissRequest = {},
+        title = { Text(tr(R.string.sync_which_tomomix)) },
+        text = { Text(tr(R.string.sync_which_tomomix_other_backups)) },
+        confirmButton = { TextButton({ Sync.answerTomomix(false) }) { Text(tr(R.string.sync_the_synced_one)) } },
+        dismissButton = { TextButton({ Sync.answerTomomix(true) }) { Text(tr(R.string.sync_this_devices)) } })
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when (val st = step) {
             Sync.SetupStep.Done -> {
                 Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                 Text(tr(R.string.sync_progress_synced), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 Text(tr(R.string.sync_progress_synced_hint), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (keptCopies) {
+                    Text(tr(R.string.sync_kept_copies), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (Sync.missingPets().isNotEmpty()) {
                     Text(tr(R.string.sync_progress_synced_missing), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

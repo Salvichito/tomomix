@@ -828,7 +828,7 @@
     <string name="sync_join_heading">Rejoindre ton autre appareil</string>
     <string name="sync_six_letter_code">Code à 6 lettres</string>
     <string name="sync_join">Rejoindre</string>
-    <string name="sync_join_hint">Sur un appareil déjà synchronisé, ouvre Réglages > Synchro > Ajouter un appareil pour obtenir un code. Les compagnons déjà synchronisés remplacent ceux d’ici du même modèle ; ceux d’ici sont gardés dans les Sauvegardes.</string>
+    <string name="sync_join_hint">Sur un appareil déjà synchronisé, ouvre Réglages &gt; Synchro &gt; Ajouter un appareil pour obtenir un code. Tes compagnons d’ici rejoignent aussi la synchro. Si elle a déjà le même, celui d’ici est gardé comme copie en plus.</string>
     <string name="sync_lost_all_heading">Tu as perdu tous tes appareils ?</string>
     <string name="sync_recovery_code">Code de récupération</string>
     <string name="sync_restore">Restaurer</string>
@@ -879,6 +879,11 @@
     <string name="sync_keep_open_here">Garde Tomomix ouvert ici jusqu’à ce que ton autre appareil rejoigne.</string>
     <string name="sync_waiting_for_other">En attente de ton autre appareil… Garde Tomomix ouvert dessus, sur l’écran Ajouter un appareil.</string>
     <string name="sync_err_no_answer">Ton autre appareil n’a pas répondu. Ouvre Tomomix dessus, va dans Réglages > Synchro > Ajouter un appareil, et réessaie avec le nouveau code.</string>
+    <string name="sync_kept_copies">Les compagnons que tu avais sur les deux appareils sont gardés comme copies en plus. Tu peux retirer ceux que tu ne veux pas.</string>
+    <string name="sync_which_tomomix">Quel Tomomix veux-tu garder ?</string>
+    <string name="sync_the_synced_one">Celui synchronisé</string>
+    <string name="sync_this_devices">Celui de cet appareil</string>
+    <string name="sync_which_tomomix_other_backups">L’autre est gardé dans Sauvegardes.</string>
     <string name="sync_checking">Vérification de la synchro…</string>
     <string name="sync_cant_reach_may_be_newer">Impossible de joindre la synchro. %1$s a peut-être une progression plus récente sur un autre appareil.</string>
     <string name="sync_play_this_copy">Jouer cette copie</string>

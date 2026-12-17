@@ -329,7 +329,7 @@ struct SyncJoinView: View {
                         }
                         .disabled(code.filter(\.isLetter).count != 6)
                     } footer: {
-                        Text("On a device that already syncs, open Settings > Sync > Add a Device to get a code. Pets already in sync replace the ones here with the same model; the ones here are kept in Backups.")
+                        Text("On a device that already syncs, open Settings > Sync > Add a Device to get a code. Your pets here join Sync too. If Sync already has the same one, the one here is kept as an extra copy.")
                     }
                     if let error = sync.lastError {
                         Section { Text(error).foregroundStyle(.red) }
@@ -372,6 +372,11 @@ struct SyncSetupProgressContent: View {
                 Text("Your pets are on all your synced devices now. Open one to play it here.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
+                if sync.keptCopies {
+                    Text("Pets you had on both devices are kept as extra copies. You can remove any you don't want.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                }
                 if !sync.missingPets.isEmpty {
                     Text("Some need a ROM on this device. They show up faded among your pets until you add it.")
                         .multilineTextAlignment(.center)
@@ -398,6 +403,16 @@ struct SyncSetupProgressContent: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .animation(.default, value: sync.setupStep)
+        // Both this device and Sync have a Tomomix: only one can stay.
+        .alert("Which Tomomix do you want to keep?", isPresented: Binding(
+            get: { sync.askingTomomix },
+            set: { _ in }
+        )) {
+            Button("The Synced One") { sync.answerTomomix(keepThisDevices: false) }
+            Button("This Device's") { sync.answerTomomix(keepThisDevices: true) }
+        } message: {
+            Text("The other one is kept in Backups.")
+        }
     }
 }
 

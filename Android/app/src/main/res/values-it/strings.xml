@@ -828,7 +828,7 @@
     <string name="sync_join_heading">Unisciti all’altro dispositivo</string>
     <string name="sync_six_letter_code">Codice di 6 lettere</string>
     <string name="sync_join">Unisciti</string>
-    <string name="sync_join_hint">Su un dispositivo già sincronizzato, apri Impostazioni > Sincronizza > Aggiungi un dispositivo per ottenere un codice. Gli animaletti già sincronizzati sostituiscono quelli qui dello stesso modello; quelli qui restano nei Backup.</string>
+    <string name="sync_join_hint">Su un dispositivo già sincronizzato, apri Impostazioni &gt; Sincronizza &gt; Aggiungi un dispositivo per ottenere un codice. Anche i tuoi animaletti qui entrano nella sincronizzazione. Se c’è già lo stesso, quello qui resta come copia in più.</string>
     <string name="sync_lost_all_heading">Hai perso tutti i dispositivi?</string>
     <string name="sync_recovery_code">Codice di recupero</string>
     <string name="sync_restore">Ripristina</string>
@@ -879,6 +879,11 @@
     <string name="sync_keep_open_here">Tieni Tomomix aperto qui finché l’altro dispositivo non si unisce.</string>
     <string name="sync_waiting_for_other">In attesa dell’altro dispositivo… Tieni Tomomix aperto lì, nella schermata Aggiungi un dispositivo.</string>
     <string name="sync_err_no_answer">L’altro dispositivo non ha risposto. Apri Tomomix lì, vai su Impostazioni > Sincronizza > Aggiungi un dispositivo e riprova con il nuovo codice.</string>
+    <string name="sync_kept_copies">Gli animaletti che avevi su entrambi i dispositivi restano come copie in più. Puoi rimuovere quelli che non vuoi.</string>
+    <string name="sync_which_tomomix">Quale Tomomix vuoi tenere?</string>
+    <string name="sync_the_synced_one">Quello sincronizzato</string>
+    <string name="sync_this_devices">Quello di questo dispositivo</string>
+    <string name="sync_which_tomomix_other_backups">L’altro resta nei Backup.</string>
     <string name="sync_checking">Controllo della sincronizzazione…</string>
     <string name="sync_cant_reach_may_be_newer">Impossibile raggiungere la sincronizzazione. %1$s potrebbe avere progressi più recenti su un altro dispositivo.</string>
     <string name="sync_play_this_copy">Gioca questa copia</string>

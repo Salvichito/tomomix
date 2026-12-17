@@ -127,6 +127,19 @@ final class SyncManager {
         set { Self.defaults.set(Array(newValue), forKey: Key.playedOffline) }
     }
 
+    /// Joining asks "Which Tomomix do you want to keep?" when both this
+    /// device and the group have one. True while it's asked.
+    private(set) var askingTomomix = false
+    private var tomomixAnswer: CheckedContinuation<Bool, Never>?
+    /// The answer: true keeps this device's Tomomix, false the synced one.
+    func answerTomomix(keepThisDevices: Bool) {
+        askingTomomix = false
+        tomomixAnswer?.resume(returning: keepThisDevices)
+        tomomixAnswer = nil
+    }
+    /// The last join kept some of this device's pets as extra copies.
+    private(set) var keptCopies = false
+
     /// When each pet was last confirmed with the server as this device's,
     /// so swiping back and forth doesn't ask every time.
     private var confirmedAt: [String: Date] = [:]
@@ -230,8 +243,25 @@ final class SyncManager {
             forced = []
             playedOffline = []
             apply(state)
-            if joining { addMissingTomomix() }
+            keptCopies = false
+            var keepOwnTomomix = false
+            if joining {
+                // Every pet here joins too. One the group already has an
+                // id for becomes another copy here, so both are kept.
+                keptCopies = keepBoth(with: state)
+                if gallery?.device(withID: DeviceCatalog.tomomix.id) != nil,
+                   state.pets.contains(where: { $0.id == DeviceCatalog.tomomix.id }) {
+                    keepOwnTomomix = await withCheckedContinuation { answer in
+                        tomomixAnswer = answer
+                        askingTomomix = true
+                    }
+                }
+                addMissingTomomix()
+            }
             await uploadLocalOnlyPets()
+            if keepOwnTomomix, let tomomix = gallery?.device(withID: DeviceCatalog.tomomix.id) {
+                await keepThisDevicesCopy(tomomix)
+            }
             setupStep = .almostDone
             await refresh()
             startBeats()
@@ -243,6 +273,40 @@ final class SyncManager {
             setupStep = lastError == nil ? .done : nil
         } catch {
             setupStep = nil
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Joining: each pet here that has the same id as one in the group
+    /// (same model and copy number) moves to the next free copy number, so
+    /// it's uploaded as a pet of its own instead of being replaced. Tomomix
+    /// isn't moved (there's only one). True if any moved.
+    private func keepBoth(with state: SyncState) -> Bool {
+        guard let gallery else { return false }
+        let onServer = Set(state.pets.map(\.id))
+        var taken = onServer.union(gallery.ownedDevices.map(\.id))
+        var moved = false
+        for device in gallery.ownedDevices where device.family != .tomomix && onServer.contains(device.id) {
+            var number = 2
+            while taken.contains(DeviceCatalog.copy(of: device, number: number).id) { number += 1 }
+            taken.insert(DeviceCatalog.copy(of: device, number: number).id)
+            gallery.renumber(device, toCopy: number)
+            moved = true
+        }
+        return moved
+    }
+
+    /// "This Device's" Tomomix: it replaces the synced one (which the other
+    /// devices keep in Backups when it reaches them).
+    private func keepThisDevicesCopy(_ device: TamaDevice) async {
+        guard let client else { return }
+        gallery?.flushForSync(device)
+        do {
+            _ = try await client.take(device.id, mode: .force)
+            holders[device.id] = Self.deviceID
+            if let version = state?.pets.first(where: { $0.id == device.id })?.version { versions[device.id] = version }
+            await upload(device)
+        } catch {
             lastError = error.localizedDescription
         }
     }

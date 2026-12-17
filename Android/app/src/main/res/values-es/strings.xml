@@ -828,7 +828,7 @@
     <string name="sync_join_heading">Unirse a tu otro dispositivo</string>
     <string name="sync_six_letter_code">Código de 6 letras</string>
     <string name="sync_join">Unirse</string>
-    <string name="sync_join_hint">En un dispositivo que ya sincroniza, abre Ajustes > Sincronizar > Añadir un dispositivo para obtener un código. Las mascotas ya sincronizadas reemplazan a las de aquí del mismo modelo; las de aquí se guardan en Copias de seguridad.</string>
+    <string name="sync_join_hint">En un dispositivo que ya sincroniza, abre Ajustes &gt; Sincronizar &gt; Añadir un dispositivo para obtener un código. Tus mascotas de aquí también se unen a la sincronización. Si ya hay una igual, la de aquí se guarda como copia adicional.</string>
     <string name="sync_lost_all_heading">¿Perdiste todos tus dispositivos?</string>
     <string name="sync_recovery_code">Código de recuperación</string>
     <string name="sync_restore">Restaurar</string>
@@ -879,6 +879,11 @@
     <string name="sync_keep_open_here">Mantén Tomomix abierto aquí hasta que tu otro dispositivo se una.</string>
     <string name="sync_waiting_for_other">Esperando a tu otro dispositivo… Mantén Tomomix abierto en él, en la pantalla Añadir un dispositivo.</string>
     <string name="sync_err_no_answer">Tu otro dispositivo no respondió. Abre Tomomix en él, ve a Ajustes > Sincronizar > Añadir un dispositivo e inténtalo de nuevo con el código nuevo.</string>
+    <string name="sync_kept_copies">Las mascotas que tenías en ambos dispositivos se guardan como copias adicionales. Puedes quitar las que no quieras.</string>
+    <string name="sync_which_tomomix">¿Qué Tomomix quieres conservar?</string>
+    <string name="sync_the_synced_one">El sincronizado</string>
+    <string name="sync_this_devices">El de este dispositivo</string>
+    <string name="sync_which_tomomix_other_backups">El otro se guarda en Copias de seguridad.</string>
     <string name="sync_checking">Comprobando la sincronización…</string>
     <string name="sync_cant_reach_may_be_newer">No se puede conectar con la sincronización. Puede que %1$s tenga progreso más reciente en otro dispositivo.</string>
     <string name="sync_play_this_copy">Jugar esta copia</string>

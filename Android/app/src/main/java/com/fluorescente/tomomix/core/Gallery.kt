@@ -40,7 +40,8 @@ object Gallery {
             if (TomomixStore.exists()) add(Catalog.tomomix)
         }
         val byId = all.associateBy { it.id }.toMutableMap()
-        val ordered = Settings.ownedOrder().mapNotNull { byId.remove(it) } + all.filter { it.id in byId }
+        // Each id once: the pager can't show two pages under one key.
+        val ordered = (Settings.ownedOrder().mapNotNull { byId.remove(it) } + all.filter { it.id in byId }).distinctBy { it.id }
         _owned.value = ordered
         if (_selected.value == null || ordered.none { it.id == _selected.value }) _selected.value = ordered.firstOrNull()?.id
         persist()
@@ -138,6 +139,21 @@ object Gallery {
         started.remove(device.id)
         if (live == device.id) live = null
         (c as? TamaController)?.stopForReplace()
+    }
+
+    /** Sync keeps two of the same pet: [device] becomes copy [number] of its model. Its files,
+     *  settings and page move along; nothing is lost. */
+    suspend fun renumber(device: TamaDevice, number: Int) {
+        val target = Catalog.copyOf(device, number)
+        stopForSync(device)
+        if (live == device.id) live = null
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Paths.move(device.id, target.id) }
+        Settings.moveId(device.id, target.id)
+        val moved = Catalog.copyOf(device, number)
+        _owned.value = _owned.value.map { if (it.id == device.id) moved else it }
+        persist()
+        if (_selected.value == device.id) _selected.value = moved.id
+        syncLive()
     }
 
     fun deviceImported(device: TamaDevice) {

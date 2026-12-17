@@ -48,7 +48,11 @@ object Sync {
         data class Failed(val message: String) : PageStatus()
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Something unexpected in sync work must never take the app down with it: it's shown as an error instead.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        android.util.Log.e("Sync", "sync work failed", e)
+        lastError.value = e.message ?: e.javaClass.simpleName
+    })
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("sync", Context.MODE_PRIVATE) }
     /** The secret lives with the other secrets, out of cloud backups. */
     private val secrets by lazy { TomomixApp.instance.getSharedPreferences("secrets", Context.MODE_PRIVATE) }
@@ -130,6 +134,20 @@ object Sync {
     private var playedOffline: Set<String>
         get() = set("playedOffline")
         set(v) = putSet("playedOffline", v)
+    /** Joining asks "Which Tomomix do you want to keep?" when both this device and the group have one. */
+    private val _askingTomomix = MutableStateFlow(false)
+    val askingTomomix: StateFlow<Boolean> = _askingTomomix.asStateFlow()
+    private var tomomixAnswer: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+    /** The answer: true keeps this device's Tomomix, false the synced one. */
+    fun answerTomomix(keepThisDevices: Boolean) {
+        _askingTomomix.value = false
+        tomomixAnswer?.complete(keepThisDevices)
+        tomomixAnswer = null
+    }
+    /** The last join kept some of this device's pets as extra copies. */
+    private val _keptCopies = MutableStateFlow(false)
+    val keptCopies: StateFlow<Boolean> = _keptCopies.asStateFlow()
+
     /** When each pet was last confirmed with the server as this device's (no asking on every swipe). */
     private val confirmedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -212,8 +230,22 @@ object Sync {
             storeSecret(s)
             versions = emptyMap(); excluded = emptySet(); forced = emptySet(); playedOffline = emptySet()
             apply(st)
-            if (joining) addMissingTomomix()
+            _keptCopies.value = false
+            var keepOwnTomomix = false
+            if (joining) {
+                // Every pet here joins too. One the group already has an id for becomes another
+                // copy here, so both are kept.
+                _keptCopies.value = keepBoth(st)
+                if (Gallery.hasTomomix && st.pets.any { it.id == Catalog.tomomix.id }) {
+                    val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                    tomomixAnswer = answer
+                    _askingTomomix.value = true
+                    keepOwnTomomix = answer.await()
+                }
+                addMissingTomomix()
+            }
             uploadLocalOnlyPets()
+            if (keepOwnTomomix) Gallery.device(Catalog.tomomix.id)?.let { keepThisDevicesCopy(it) }
             _setupStep.value = SetupStep.AlmostDone
             refresh()
             startBeats()
@@ -223,7 +255,45 @@ object Sync {
         } catch (e: SyncException) {
             _setupStep.value = null
             lastError.value = e.message
-        } finally { _working.value = false }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("Sync", "start failed", e)
+            _setupStep.value = null
+            lastError.value = e.message ?: tr(R.string.sync_err_server)
+        } finally { _working.value = false; _askingTomomix.value = false; tomomixAnswer = null }
+    }
+
+    /** Joining: each pet here with the same id as one in the group (same model and copy number)
+     *  moves to the next free copy number, so it's uploaded as a pet of its own instead of being
+     *  replaced. Tomomix isn't moved (there's only one). True if any moved. */
+    private suspend fun keepBoth(st: SyncState): Boolean {
+        val onServer = st.pets.map { it.id }.toSet()
+        val taken = (onServer + Gallery.owned.value.map { it.id }).toMutableSet()
+        var moved = false
+        for (d in Gallery.owned.value.toList()) {
+            if (d.family == Family.TOMOMIX || d.id !in onServer) continue
+            var n = 2
+            while (Catalog.copyOf(d, n).id in taken) n++
+            taken += Catalog.copyOf(d, n).id
+            Gallery.renumber(d, n)
+            moved = true
+        }
+        return moved
+    }
+
+    /** "This Device's" Tomomix: it replaces the synced one (the other devices keep theirs in Backups when it reaches them). */
+    private suspend fun keepThisDevicesCopy(d: TamaDevice) {
+        val c = client ?: return
+        Gallery.flushForSync(d)
+        try {
+            c.take(d.id, SyncClient.TakeMode.FORCE)
+            setHolder(d.id, deviceId)
+            _state.value?.pets?.firstOrNull { it.id == d.id }?.let { setVersion(d.id, it.version) }
+            upload(d)
+        } catch (e: SyncException) {
+            lastError.value = e.message
+        }
     }
 
     fun leave() = scope.launch {
@@ -529,6 +599,11 @@ object Sync {
             if (v != null) { setVersion(id, v); setHolder(id, deviceId); playedOffline = playedOffline - id; true } else { refresh(); false }
         } catch (e: SyncException) {
             lastError.value = e.message; false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("Sync", "upload failed", e)
+            lastError.value = e.message ?: tr(R.string.sync_err_server); false
         }
     }
 

@@ -84,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -141,10 +142,23 @@ fun GalleryScreen(
         return
     }
     // Synced pets whose ROM isn't on this device: faded pages after the others.
-    val syncState by com.fluorescente.tomomix.core.Sync.state.collectAsState()
-    val missing = remember(syncState, owned) { com.fluorescente.tomomix.core.Sync.missingPets() }
+    // One page list, held in snapshot state, that the pager's page count, page keys and pages all
+    // read: a plain list captured by those lambdas let the count (updated first) run ahead of the
+    // keys (still holding the old, empty list) when Sync's state arrived just after launch, which
+    // crashed every launch with an index out of bounds.
+    val syncState = com.fluorescente.tomomix.core.Sync.state.collectAsState()
+    val ownedState = rememberUpdatedState(owned)
+    val missingState = remember {
+        derivedStateOf {
+            syncState.value
+            val ownedIds = ownedState.value.map { it.id }.toSet()
+            // Each id once and never one already owned: two pages under one key would crash the pager.
+            com.fluorescente.tomomix.core.Sync.missingPets().filter { it.device.id !in ownedIds }.distinctBy { it.device.id }
+        }
+    }
+    val missing = missingState.value
     val start = owned.indexOfFirst { it.id == selected }.coerceAtLeast(0)
-    val pager = rememberPagerState(start) { owned.size + missing.size }
+    val pager = rememberPagerState(start) { ownedState.value.size + missingState.value.size }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -268,13 +282,16 @@ fun GalleryScreen(
             HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding())
                     .swipeUpToOpen(enabled = owned.size >= 2) { switcher = true },
                 beyondViewportPageCount = 0,
-                key = { if (it < owned.size) owned[it].id else "sync-missing:" + missing[it - owned.size].device.id }) { i ->
+                key = { i ->
+                    val o = ownedState.value
+                    o.getOrNull(i)?.id ?: missingState.value.getOrNull(i - o.size)?.let { m -> "sync-missing:" + m.device.id } ?: "page-$i"
+                }) { i ->
                 if (i >= owned.size) {
-                    val m = missing[i - owned.size]
+                    val m = missingState.value.getOrNull(i - owned.size) ?: return@HorizontalPager
                     SyncMissingPetPage(m) { Importer.target = m.device; onImport() }
                     return@HorizontalPager
                 }
-                val d = owned[i]
+                val d = owned.getOrNull(i) ?: return@HorizontalPager
                 key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
                     sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size + missing.size), fold = fold,
                     browserTop = if (mixingMeetsFor != null && mixingPanelHeight > 0.dp) maxHeight - mixingPanelHeight else null,

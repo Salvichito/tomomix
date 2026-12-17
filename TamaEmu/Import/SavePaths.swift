@@ -154,6 +154,51 @@ struct SavePaths {
     /// Removes every file this device's ROM/save data occupies, for when the
     /// wrong device was picked at import time and the data underneath it is
     /// simply wrong, not something worth keeping.
+    /// Moves this Tama's files, backups and per-Tama settings over to
+    /// `other` (another id of the same model): Sync keeping two of the same
+    /// pet makes this one another copy. Its engine must be stopped first.
+    func move(to other: SavePaths) {
+        let fm = FileManager.default
+        let gate = EngineGate.gate(for: device)
+        let holdsGate = gate.acquire(timeout: 5)
+        defer { if holdsGate { gate.release() } }
+        let from = [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath,
+                    t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath, j2meClockPath, backupsDir]
+        let to = [other.importedROMPath, other.liveFlashPath, other.stateFilePath, other.stateLockPath, other.v1StatePath,
+                  other.t7StatePath, other.t7EepromPath, other.t18StatePath, other.t18FlashPath, other.v3StatePath,
+                  other.v3EepromPath, other.j2meSavePath, other.j2meClockPath, other.backupsDir]
+        for (source, target) in zip(from, to) where fm.fileExists(atPath: source.path) {
+            try? fm.removeItem(at: target)
+            try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? fm.moveItem(at: source, to: target)
+        }
+        // Backed-up files carry the Tama's id in their names.
+        let oldPrefix = device.id + ".", newPrefix = other.device.id + "."
+        for folder in (try? fm.contentsOfDirectory(at: other.backupsDir, includingPropertiesForKeys: nil)) ?? [] {
+            for file in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where file.lastPathComponent.hasPrefix(oldPrefix) {
+                let name = newPrefix + file.lastPathComponent.dropFirst(oldPrefix.count)
+                try? fm.moveItem(at: file, to: folder.appendingPathComponent(name))
+            }
+        }
+        if let frame = WidgetSharedState.latestFramePath(for: device), let newFrame = WidgetSharedState.latestFramePath(for: other.device),
+           fm.fileExists(atPath: frame.path) {
+            try? fm.removeItem(at: newFrame)
+            try? fm.moveItem(at: frame, to: newFrame)
+        }
+        let prefixes = ["lastSavedAt.", "clockAnchor.", "paused.", "settings.theme.", "settings.stayAwake.",
+                        "settings.speedMultiplier.", "settings.globalClock.ownOffset.", "settings.globalClock.ownOffsetHours.",
+                        "settings.globalClock.usesRealTime.", "settings.globalClock.syncedGeneration.", "figure.plugged.",
+                        "tamaName.", "deviceTitle.", "lastUpdated."]
+        for defaults in [UserDefaults.standard, UserDefaults(suiteName: WidgetSharedState.appGroupID)].compactMap({ $0 }) {
+            for prefix in prefixes {
+                guard let value = defaults.object(forKey: prefix + device.id) else { continue }
+                defaults.set(value, forKey: prefix + other.device.id)
+                defaults.removeObject(forKey: prefix + device.id)
+            }
+        }
+    }
+
     func deleteAll() {
         for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath, j2meClockPath] {
             try? FileManager.default.removeItem(at: url)

@@ -828,7 +828,7 @@
     <string name="sync_join_heading">Join Your Other Device</string>
     <string name="sync_six_letter_code">6-letter code</string>
     <string name="sync_join">Join</string>
-    <string name="sync_join_hint">On a device that already syncs, open Settings > Sync > Add a Device to get a code. Pets already in sync replace the ones here with the same model; the ones here are kept in Backups.</string>
+    <string name="sync_join_hint">On a device that already syncs, open Settings &gt; Sync &gt; Add a Device to get a code. Your pets here join Sync too. If Sync already has the same one, the one here is kept as an extra copy.</string>
     <string name="sync_lost_all_heading">Lost All Your Devices?</string>
     <string name="sync_recovery_code">Recovery code</string>
     <string name="sync_restore">Restore</string>
@@ -879,6 +879,11 @@
     <string name="sync_keep_open_here">Keep Tomomix open here until your other device joins.</string>
     <string name="sync_waiting_for_other">Waiting for your other device… Keep Tomomix open on it, on the Add a Device screen.</string>
     <string name="sync_err_no_answer">Your other device didn\'t answer. Open Tomomix on it, go to Settings > Sync > Add a Device, and try again with the new code.</string>
+    <string name="sync_kept_copies">Pets you had on both devices are kept as extra copies. You can remove any you don’t want.</string>
+    <string name="sync_which_tomomix">Which Tomomix do you want to keep?</string>
+    <string name="sync_the_synced_one">The Synced One</string>
+    <string name="sync_this_devices">This Device’s</string>
+    <string name="sync_which_tomomix_other_backups">The other one is kept in Backups.</string>
     <string name="sync_checking">Checking Sync…</string>
     <string name="sync_cant_reach_may_be_newer">Can’t reach Sync. %1$s may have newer progress on another device.</string>
     <string name="sync_play_this_copy">Play This Copy</string>

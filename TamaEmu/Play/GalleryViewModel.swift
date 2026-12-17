@@ -396,6 +396,20 @@ final class GalleryViewModel {
         j2meViewModels[device.id] = nil
     }
 
+    /// Sync keeps two of the same pet: this one becomes copy `number` of its
+    /// model. Its files, settings and page move along; nothing is lost.
+    func renumber(_ device: TamaDevice, toCopy number: Int) {
+        let target = DeviceCatalog.copy(of: device, number: number)
+        stopForSync(device)
+        SavePaths(device: device).move(to: SavePaths(device: target))
+        let moved = DeviceCatalog.copy(of: device, number: number)
+        if let index = ownedDevices.firstIndex(where: { $0.id == device.id }) {
+            ownedDevices[index] = moved
+        }
+        WidgetSharedState.publishOwnedDevices(ownedDevices)
+        if selectedPage == device.id { selectedPage = moved.id }
+    }
+
     /// The player gave this Tama a name of its own (nil or blank: back to
     /// its model's name). Keeps its page, engine and saves; only the name
     /// shown everywhere changes.

@@ -26,6 +26,23 @@ object Paths {
     val frames: File get() = File(root, "frames").apply { mkdirs() }
     fun rom(id: String) = File(roms, "$id.bin")
     fun backups(id: String) = File(File(root, "backups"), id)
+
+    /** Moves a Tama's firmware, saves, backups and last frame to another id. Its engine must be stopped. */
+    fun move(from: String, to: String) {
+        val pairs = listOf(rom(from) to rom(to), frame(from) to frame(to), backups(from) to backups(to)) +
+            saveFiles(from).zip(saveFiles(to))
+        for ((a, b) in pairs) if (a.exists()) {
+            b.deleteRecursively()
+            b.parentFile?.mkdirs()
+            if (!a.renameTo(b)) { a.copyRecursively(b, overwrite = true); a.deleteRecursively() }
+        }
+        // Backed-up files carry the Tama's id in their names.
+        backups(to).listFiles()?.forEach { folder ->
+            folder.listFiles()?.filter { it.name.startsWith("$from.") }?.forEach { f ->
+                f.renameTo(File(folder, to + f.name.removePrefix(from)))
+            }
+        }
+    }
     fun frame(id: String) = File(frames, "$id.png")
 
     /** Every save file a device of any family may have. */
@@ -178,6 +195,26 @@ object Settings {
     fun ownedOrder(): List<String> =
         prefs.getString("owned", "")!!.split(',').filter { it.isNotBlank() }
     fun setOwnedOrder(ids: List<String>) { prefs.edit { putString("owned", ids.joinToString(",")) } }
+
+    /** Moves a Tama's own settings to another id (Sync keeping two of the same pet). */
+    fun moveId(from: String, to: String) {
+        val all = prefs.all
+        prefs.edit {
+            for (prefix in listOf("theme.", "tamaName.", "paused.", "caughtUpTo.", "stayAwake.", "speed.", "figure.plugged.",
+                "globalClock.ownOffset.", "globalClock.ownOffsetHours.", "globalClock.syncedGeneration.", "globalClock.usesRealTime.")) {
+                when (val v = all[prefix + from] ?: continue) {
+                    is String -> putString(prefix + to, v)
+                    is Boolean -> putBoolean(prefix + to, v)
+                    is Long -> putLong(prefix + to, v)
+                    is Int -> putInt(prefix + to, v)
+                    is Float -> putFloat(prefix + to, v)
+                    else -> continue
+                }
+                remove(prefix + from)
+            }
+        }
+        bump()
+    }
 
     fun clearDevice(id: String) = prefs.edit {
         remove("paused.$id"); remove("caughtUpTo.$id"); remove("speed.$id"); remove("stayAwake.$id")

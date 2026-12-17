@@ -828,7 +828,7 @@
     <string name="sync_join_heading">ほかのデバイスに参加</string>
     <string name="sync_six_letter_code">6文字のコード</string>
     <string name="sync_join">参加</string>
-    <string name="sync_join_hint">すでに同期しているデバイスで、設定 > 同期 > デバイスを追加 を開いてコードを取得してください。同期中のペットは、ここにある同じ機種のペットと置き換わります。ここのペットはバックアップに残ります。</string>
+    <string name="sync_join_hint">すでに同期しているデバイスで、設定 &gt; 同期 &gt; デバイスを追加 を開いてコードを取得してください。ここにあるペットも同期に加わります。同じペットがすでに同期にある場合、ここのペットは追加のコピーとして残ります。</string>
     <string name="sync_lost_all_heading">すべてのデバイスをなくしましたか？</string>
     <string name="sync_recovery_code">復元コード</string>
     <string name="sync_restore">復元</string>
@@ -879,6 +879,11 @@
     <string name="sync_keep_open_here">ほかのデバイスが参加するまで、ここで Tomomix を開いたままにしてください。</string>
     <string name="sync_waiting_for_other">ほかのデバイスを待っています… そのデバイスで Tomomix の「デバイスを追加」画面を開いたままにしてください。</string>
     <string name="sync_err_no_answer">ほかのデバイスから応答がありませんでした。そのデバイスで Tomomix を開き、設定 > 同期 > デバイスを追加 に進んで、新しいコードでもう一度お試しください。</string>
+    <string name="sync_kept_copies">両方のデバイスにあったペットは、追加のコピーとして残ります。いらないものは削除できます。</string>
+    <string name="sync_which_tomomix">どちらのTomomixを残しますか？</string>
+    <string name="sync_the_synced_one">同期中のもの</string>
+    <string name="sync_this_devices">このデバイスのもの</string>
+    <string name="sync_which_tomomix_other_backups">もう一方はバックアップに残ります。</string>
     <string name="sync_checking">同期を確認中…</string>
     <string name="sync_cant_reach_may_be_newer">同期に接続できません。%1$sは別のデバイスでもっと新しい進行状況があるかもしれません。</string>
     <string name="sync_play_this_copy">このコピーで遊ぶ</string>
