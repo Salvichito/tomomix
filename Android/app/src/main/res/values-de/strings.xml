@@ -824,7 +824,6 @@
     <string name="sync_remove_x">%1$s entfernen?</string>
     <string name="sync_lost_message">Es wird aus Sync entfernt und seine Haustiere können hier gespielt werden. Taucht es wieder auf, kann es mit einem neuen Code beitreten.</string>
     <string name="sync_this_device_is_lost">Dieses Gerät ist verloren</string>
-    <string name="sync_turn_on">Sync einschalten</string>
     <string name="sync_off_explainer">Hab deine Haustiere auf all deinen Geräten. Jedes Haustier läuft auf einem Gerät zur Zeit und wechselt zu dem, auf dem du es öffnest. Spielstände werden auf deinem Gerät verschlüsselt, bevor sie hochgeladen werden; deine Firmware wird nie hochgeladen.</string>
     <string name="sync_join_heading">Deinem anderen Gerät beitreten</string>
     <string name="sync_six_letter_code">6-stelliger Code</string>
@@ -844,7 +843,7 @@
     <string name="sync_saved_x">Gespeichert %1$s</string>
     <string name="sync_device_added">Gerät hinzugefügt</string>
     <string name="sync_device_added_hint">Deine Haustiere erscheinen dort. Öffne dort ein Haustier, um es hinüberzuholen.</string>
-    <string name="sync_type_this_code">Öffne auf deinem anderen Gerät Tomomix > Einstellungen > Sync > Beitreten und gib ein:</string>
+    <string name="sync_type_this_code">Öffne auf deinem anderen Gerät Tomomix > Einstellungen > Sync, tippe auf „Sync einrichten“ oder „Einem anderen Gerät beitreten“ und gib ein:</string>
     <string name="sync_code_lasts">Der Code funktioniert einmal, 10 Minuten lang.</string>
     <string name="sync_recovery_explainer">Wenn du alle Geräte verlierst, holt dieser Code deine synchronisierten Haustiere auf ein neues zurück. Bewahre ihn sicher auf, z. B. in deinem Passwort-Manager. Wer ihn hat, kann deine synchronisierten Haustiere abrufen.</string>
     <string name="sync_copy">Kopieren</string>
@@ -875,4 +874,12 @@
     <string name="sync_err_removed">Dieses Gerät wurde aus Sync entfernt.</string>
     <string name="sync_err_damaged">Die synchronisierte Kopie konnte nicht gelesen werden.</string>
     <string name="sync_err_expired">Der Code ist abgelaufen. Erstelle einen neuen.</string>
+    <string name="sync_set_up">Sync einrichten</string>
+    <string name="sync_already_on_question">Ist Sync auf einem deiner anderen Geräte schon eingeschaltet?</string>
+    <string name="sync_yes_join_it">Ja, beitreten</string>
+    <string name="sync_no_this_is_my_first">Nein, das ist mein erstes</string>
+    <string name="sync_join_another">Einem anderen Gerät beitreten…</string>
+    <string name="sync_keep_open_here">Lass Tomomix hier geöffnet, bis dein anderes Gerät beigetreten ist.</string>
+    <string name="sync_waiting_for_other">Warte auf dein anderes Gerät… Lass Tomomix dort auf dem Bildschirm „Gerät hinzufügen“ geöffnet.</string>
+    <string name="sync_err_no_answer">Dein anderes Gerät hat nicht geantwortet. Öffne dort Tomomix, geh zu Einstellungen > Sync > Gerät hinzufügen und versuch es mit dem neuen Code noch einmal.</string>
 </resources>

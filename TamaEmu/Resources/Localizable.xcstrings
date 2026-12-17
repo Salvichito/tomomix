@@ -2853,6 +2853,366 @@
         }
       }
     },
+    "Is Sync already on on another of your devices?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ist Sync auf einem deiner anderen Geräte schon eingeschaltet?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ya tienes la sincronización activada en otro de tus dispositivos?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchro est-elle déjà activée sur un autre de tes appareils ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sincronizzazione è già attiva su un altro dei tuoi dispositivi?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのデバイスで同期がすでにオンになっていますか？"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sincronização já está ativada em outro dos seus dispositivos?"
+          }
+        }
+      }
+    },
+    "Join Another Device…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einem anderen Gerät beitreten…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unirse a otro dispositivo…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoindre un autre appareil…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unisciti a un altro dispositivo…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのデバイスに参加…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrar em outro dispositivo…"
+          }
+        }
+      }
+    },
+    "Keep Tomomix open here until your other device joins." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lass Tomomix hier geöffnet, bis dein anderes Gerät beigetreten ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén Tomomix abierto aquí hasta que tu otro dispositivo se una."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garde Tomomix ouvert ici jusqu’à ce que ton autre appareil rejoigne."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tieni Tomomix aperto qui finché l’altro dispositivo non si unisce."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのデバイスが参加するまで、ここで Tomomix を開いたままにしてください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenha o Tomomix aberto aqui até o outro dispositivo entrar."
+          }
+        }
+      }
+    },
+    "No, This Is My First" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nein, das ist mein erstes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No, este es el primero"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non, c’est le premier"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No, è il primo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいえ、これが最初です"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não, este é o primeiro"
+          }
+        }
+      }
+    },
+    "On your other device, open Tomomix > Settings > Sync, tap Set Up Sync or Join Another Device, and type:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne auf deinem anderen Gerät Tomomix > Einstellungen > Sync, tippe auf „Sync einrichten“ oder „Einem anderen Gerät beitreten“ und gib ein:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En tu otro dispositivo, abre Tomomix > Ajustes > Sincronizar, toca Configurar sincronización o Unirse a otro dispositivo y escribe:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ton autre appareil, ouvre Tomomix > Réglages > Synchro, touche Configurer la synchro ou Rejoindre un autre appareil, et saisis :"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sull’altro dispositivo, apri Tomomix > Impostazioni > Sincronizza, tocca Configura sincronizzazione o Unisciti a un altro dispositivo e digita:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのデバイスで Tomomix > 設定 > 同期 を開き、「同期を設定」または「ほかのデバイスに参加」をタップして、次を入力してください："
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No outro dispositivo, abra Tomomix > Ajustes > Sincronizar, toque em Configurar sincronização ou Entrar em outro dispositivo e digite:"
+          }
+        }
+      }
+    },
+    "Set Up Sync" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync einrichten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar sincronización"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurer la synchro"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configura sincronizzazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期を設定"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar sincronização"
+          }
+        }
+      }
+    },
+    "Waiting for your other device… Keep Tomomix open on it, on the Add a Device screen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warte auf dein anderes Gerät… Lass Tomomix dort auf dem Bildschirm „Gerät hinzufügen“ geöffnet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando a tu otro dispositivo… Mantén Tomomix abierto en él, en la pantalla Añadir un dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de ton autre appareil… Garde Tomomix ouvert dessus, sur l’écran Ajouter un appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In attesa dell’altro dispositivo… Tieni Tomomix aperto lì, nella schermata Aggiungi un dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのデバイスを待っています… そのデバイスで Tomomix の「デバイスを追加」画面を開いたままにしてください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aguardando o outro dispositivo… Mantenha o Tomomix aberto nele, na tela Adicionar um dispositivo."
+          }
+        }
+      }
+    },
+    "Yes, Join It" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ja, beitreten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sí, unirme"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oui, le rejoindre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sì, unisciti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はい、参加する"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sim, entrar"
+          }
+        }
+      }
+    },
+    "Your other device didn't answer. Open Tomomix on it, go to Settings > Sync > Add a Device, and try again with the new code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein anderes Gerät hat nicht geantwortet. Öffne dort Tomomix, geh zu Einstellungen > Sync > Gerät hinzufügen und versuch es mit dem neuen Code noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu otro dispositivo no respondió. Abre Tomomix en él, ve a Ajustes > Sincronizar > Añadir un dispositivo e inténtalo de nuevo con el código nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton autre appareil n’a pas répondu. Ouvre Tomomix dessus, va dans Réglages > Synchro > Ajouter un appareil, et réessaie avec le nouveau code."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’altro dispositivo non ha risposto. Apri Tomomix lì, vai su Impostazioni > Sincronizza > Aggiungi un dispositivo e riprova con il nuovo codice."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのデバイスから応答がありませんでした。そのデバイスで Tomomix を開き、設定 > 同期 > デバイスを追加 に進んで、新しいコードでもう一度お試しください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O outro dispositivo não respondeu. Abra o Tomomix nele, vá em Ajustes > Sincronizar > Adicionar um dispositivo e tente de novo com o novo código."
+          }
+        }
+      }
+    },
     "−%lld h" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -33879,46 +34239,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ペットがそのデバイスに表示されます。そこでペットを開くと移動します。"
-          }
-        }
-      }
-    },
-    "On your other device, open Tomomix > Settings > Sync > Join, and type:" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En tu otro dispositivo, abre Tomomix > Ajustes > Sincronizar > Unirse y escribe:"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur ton autre appareil, ouvre Tomomix > Réglages > Synchro > Rejoindre, et saisis :"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffne auf deinem anderen Gerät Tomomix > Einstellungen > Sync > Beitreten und gib ein:"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sull’altro dispositivo, apri Tomomix > Impostazioni > Sincronizza > Unisciti e digita:"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No outro dispositivo, abra Tomomix > Ajustes > Sincronizar > Entrar e digite:"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかのデバイスで Tomomix > 設定 > 同期 > 参加 を開き、次を入力してください："
           }
         }
       }

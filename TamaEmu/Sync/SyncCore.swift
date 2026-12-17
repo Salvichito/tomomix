@@ -146,6 +146,7 @@ enum SyncError: LocalizedError, Equatable {
     case removed
     case damaged
     case expired
+    case noAnswer
 
     var errorDescription: String? {
         switch self {
@@ -157,6 +158,7 @@ enum SyncError: LocalizedError, Equatable {
         case .removed: return String(localized: "This device was removed from sync.")
         case .damaged: return String(localized: "The synced copy couldn't be read.")
         case .expired: return String(localized: "The code expired. Make a new one.")
+        case .noAnswer: return String(localized: "Your other device didn't answer. Open Tomomix on it, go to Settings > Sync > Add a Device, and try again with the new code.")
         }
     }
 }
@@ -348,9 +350,9 @@ struct SyncClient {
     }
 
     /// The new device's side: send a key under the code, then wait for the
-    /// group device to seal the secret to it. Needs no group yet.
-    static func joinWithCode(_ code: String, server: URL = SyncClient.defaultServer,
-                             shouldStop: @escaping () -> Bool) async throws -> SyncSecret {
+    /// group device to seal the secret to it. Needs no group yet. Cancel the
+    /// task to stop waiting; a dropped connection just retries.
+    static func joinWithCode(_ code: String, server: URL = SyncClient.defaultServer) async throws -> SyncSecret {
         let code = code.uppercased().filter { $0.isLetter }
         guard code.count == 6 else { throw SyncError.wrongCode }
         let mine = P256.KeyAgreement.PrivateKey()
@@ -363,14 +365,19 @@ struct SyncClient {
         } catch SyncError.server(404, _) {
             throw SyncError.wrongCode
         }
-        let deadline = Date().addingTimeInterval(5 * 60)
+        let deadline = Date().addingTimeInterval(2 * 60)
         while Date() < deadline {
-            if shouldStop() { throw CancellationError() }
+            try Task.checkCancellation()
             let r: Response
             do {
                 r = try await withServer.call("POST", "pair/\(code)/sealed", json: ["pub": pub], signed: false)
             } catch SyncError.server(404, _) {
                 throw SyncError.expired
+            } catch SyncError.offline {
+                // The app was in the background or the network blinked: keep waiting.
+                try Task.checkCancellation()
+                try await Task.sleep(for: .seconds(2))
+                continue
             }
             let body = (try? JSONSerialization.jsonObject(with: r.body) as? [String: Any]) ?? [:]
             if let theirs = body["pub"] as? String, let box = (body["box"] as? String).flatMap({ Data(base64Encoded: $0) }) {
@@ -381,7 +388,7 @@ struct SyncClient {
             }
             try await Task.sleep(for: .seconds(2))
         }
-        throw SyncError.expired
+        throw SyncError.noAnswer
     }
 }
 

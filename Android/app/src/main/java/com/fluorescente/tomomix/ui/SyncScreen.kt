@@ -50,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -105,7 +107,7 @@ fun SyncScreen(onBack: () -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (secret == null) {
-                    item { OffContent(working) }
+                    item { OffContent(working, onSetUp = { dialog = "setup" }) }
                 } else {
                     item { Heading(tr(R.string.sync_this_device)) }
                     item {
@@ -116,6 +118,11 @@ fun SyncScreen(onBack: () -> Unit) {
                     item {
                         Button({ dialog = "add" }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Icon(Icons.Rounded.Add, null); Text(tr(R.string.sync_add_a_device), Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    if (state != null && Sync.isAlone()) item {
+                        OutlinedButton({ dialog = "join" }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(tr(R.string.sync_join_another))
                         }
                     }
                     state?.let { st ->
@@ -142,6 +149,13 @@ fun SyncScreen(onBack: () -> Unit) {
 
     when (dialog) {
         "add" -> AddDeviceSheet { dialog = null }
+        "join" -> JoinSheet { dialog = null }
+        "setup" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            text = { Text(tr(R.string.sync_already_on_question), style = MaterialTheme.typography.titleMedium) },
+            confirmButton = { TextButton({ dialog = "join" }) { Text(tr(R.string.sync_yes_join_it)) } },
+            dismissButton = { TextButton({ dialog = null; Sync.turnOn() }) { Text(tr(R.string.sync_no_this_is_my_first)) } },
+        )
         "recovery" -> RecoveryCodeSheet { dialog = null }
         "leave" -> AlertDialog(
             onDismissRequest = { dialog = null },
@@ -172,21 +186,13 @@ fun SyncScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun OffContent(working: Boolean) {
-    var joinCode by remember { mutableStateOf("") }
+private fun OffContent(working: Boolean, onSetUp: () -> Unit) {
     var recovery by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ Sync.turnOn() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !working) {
-            Icon(Icons.Rounded.Sync, null); Text(tr(R.string.sync_turn_on), Modifier.padding(start = 8.dp))
+        Button(onSetUp, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !working) {
+            Icon(Icons.Rounded.Sync, null); Text(tr(R.string.sync_set_up), Modifier.padding(start = 8.dp))
         }
         Note(tr(R.string.sync_off_explainer))
-        Heading(tr(R.string.sync_join_heading))
-        OutlinedTextField(joinCode, { joinCode = it.uppercase().filter { c -> c.isLetter() }.take(6) }, Modifier.fillMaxWidth(),
-            label = { Text(tr(R.string.sync_six_letter_code)) }, singleLine = true,
-            textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false))
-        OutlinedButton({ Sync.join(joinCode) }, Modifier.fillMaxWidth(), enabled = joinCode.length == 6 && !working) { Text(tr(R.string.sync_join)) }
-        Note(tr(R.string.sync_join_hint))
         Heading(tr(R.string.sync_lost_all_heading))
         OutlinedTextField(recovery, { recovery = it }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.sync_recovery_code)) },
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
@@ -267,6 +273,12 @@ private fun AddDeviceSheet(onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
     var closed by remember { mutableStateOf(false) }
+    // The screen staying on keeps Tomomix in front, so it can hand over the group the moment the other device joins.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
     LaunchedEffect(attempt) {
         try {
             val c = Sync.pairingCode()
@@ -292,6 +304,7 @@ private fun AddDeviceSheet(onDismiss: () -> Unit) {
                     Text(tr(R.string.sync_type_this_code), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(code!!, fontSize = 44.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 6.sp)
                     CircularProgressIndicator()
+                    Text(tr(R.string.sync_keep_open_here), textAlign = TextAlign.Center)
                     Text(tr(R.string.sync_code_lasts), style = MaterialTheme.typography.bodySmall)
                 }
                 error != null -> {
@@ -299,6 +312,39 @@ private fun AddDeviceSheet(onDismiss: () -> Unit) {
                     Button({ error = null; attempt++ }) { Text(tr(R.string.try_again_2)) }
                 }
                 else -> CircularProgressIndicator()
+            }
+        }
+    }
+}
+
+/** Types the code another device shows, then waits for it to hand over the group. Cancel leaves this device as it was. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun JoinSheet(onDismiss: () -> Unit) {
+    val joining by Sync.joining.collectAsState()
+    val error by Sync.lastError.collectAsState()
+    var code by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { Sync.lastError.value = null }
+    val close = { Sync.cancelJoin(); onDismiss() }
+    ModalBottomSheet(close, sheetState = rememberFullSheetState()) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(tr(R.string.sync_join_heading), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            if (joining) {
+                CircularProgressIndicator()
+                Text(tr(R.string.sync_waiting_for_other), textAlign = TextAlign.Center)
+                OutlinedButton({ Sync.cancelJoin() }, Modifier.fillMaxWidth()) { Text(tr(R.string.cancel)) }
+            } else {
+                OutlinedTextField(code, { code = it.uppercase().filter { c -> c.isLetter() }.take(6) }, Modifier.fillMaxWidth(),
+                    label = { Text(tr(R.string.sync_six_letter_code)) }, singleLine = true,
+                    textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false))
+                Button({ Sync.join(code) { ok -> if (ok) onDismiss() } }, Modifier.fillMaxWidth(), enabled = code.length == 6) {
+                    Text(tr(R.string.sync_join))
+                }
+                Note(tr(R.string.sync_join_hint))
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+                TextButton(close) { Text(tr(R.string.cancel)) }
             }
         }
     }

@@ -12,7 +12,9 @@ import com.fluorescente.tomomix.tomomix.TomomixExport
 import com.fluorescente.tomomix.tomomix.TomomixStore
 import com.fluorescente.tomomix.tomomix.TomomixTransfer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -151,7 +153,7 @@ object SyncCrypto {
 }
 
 class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = null) : Exception() {
-    enum class Kind { OFFLINE, SERVER, WRONG_CODE, TOO_MANY_TRIES, TOO_MANY_DEVICES, REMOVED, DAMAGED, EXPIRED }
+    enum class Kind { OFFLINE, SERVER, WRONG_CODE, TOO_MANY_TRIES, TOO_MANY_DEVICES, REMOVED, DAMAGED, EXPIRED, NO_ANSWER }
 
     override val message: String get() = when (kind) {
         Kind.OFFLINE -> tr(R.string.sync_err_offline)
@@ -162,6 +164,7 @@ class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = n
         Kind.REMOVED -> tr(R.string.sync_err_removed)
         Kind.DAMAGED -> tr(R.string.sync_err_damaged)
         Kind.EXPIRED -> tr(R.string.sync_err_expired)
+        Kind.NO_ANSWER -> tr(R.string.sync_err_no_answer)
     }
 }
 
@@ -187,8 +190,9 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
         private val JSON_TYPE = "application/json".toMediaType()
         private val BYTES_TYPE = "application/octet-stream".toMediaType()
 
-        /** The new device's side of pairing: leave a key under the code, wait for the secret sealed to it. */
-        suspend fun joinWithCode(code: String, shouldStop: () -> Boolean = { false }): SyncSecret {
+        /** The new device's side of pairing: leave a key under the code, wait for the secret sealed to it.
+         *  Cancel the coroutine to stop waiting; a dropped connection just retries. */
+        suspend fun joinWithCode(code: String): SyncSecret {
             val c = code.uppercase().filter { it.isLetter() }
             if (c.length != 6) throw SyncException(SyncException.Kind.WRONG_CODE)
             val mine = SyncCrypto.newKeyPair()
@@ -198,11 +202,14 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
             try { anon.call("POST", "pair/$c/join", body) } catch (e: SyncException) {
                 if (e.status == 404) throw SyncException(SyncException.Kind.WRONG_CODE) else throw e
             }
-            val deadline = System.currentTimeMillis() + 5 * 60_000
+            val deadline = System.currentTimeMillis() + 2 * 60_000
             while (System.currentTimeMillis() < deadline) {
-                if (shouldStop()) throw kotlinx.coroutines.CancellationException()
+                currentCoroutineContext().ensureActive()
                 val r = try { anon.call("POST", "pair/$c/sealed", body) } catch (e: SyncException) {
-                    if (e.status == 404) throw SyncException(SyncException.Kind.EXPIRED) else throw e
+                    if (e.status == 404) throw SyncException(SyncException.Kind.EXPIRED)
+                    // The app was in the background or the network blinked: keep waiting.
+                    if (e.kind == SyncException.Kind.OFFLINE) { delay(2000); continue }
+                    throw e
                 }
                 val o = json.parseToJsonElement(r.text()) as JsonObject
                 val theirs = o["pub"]?.jsonPrimitive?.content
@@ -215,7 +222,7 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
                 }
                 delay(2000)
             }
-            throw SyncException(SyncException.Kind.EXPIRED)
+            throw SyncException(SyncException.Kind.NO_ANSWER)
         }
     }
 

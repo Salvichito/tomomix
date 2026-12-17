@@ -824,7 +824,6 @@
     <string name="sync_remove_x">%1$sを削除しますか？</string>
     <string name="sync_lost_message">同期から削除され、そのペットをここで遊べるようになります。見つかった場合は、新しいコードで参加できます。</string>
     <string name="sync_this_device_is_lost">このデバイスを紛失した</string>
-    <string name="sync_turn_on">同期をオンにする</string>
     <string name="sync_off_explainer">すべてのデバイスでペットを育てられます。ペットは一度に1台のデバイスで遊べて、開いたデバイスへ移動します。セーブはアップロード前にデバイス上で暗号化され、ファームウェアはアップロードされません。</string>
     <string name="sync_join_heading">ほかのデバイスに参加</string>
     <string name="sync_six_letter_code">6文字のコード</string>
@@ -844,7 +843,7 @@
     <string name="sync_saved_x">%1$sに保存</string>
     <string name="sync_device_added">デバイスを追加しました</string>
     <string name="sync_device_added_hint">ペットがそのデバイスに表示されます。そこでペットを開くと移動します。</string>
-    <string name="sync_type_this_code">ほかのデバイスで Tomomix > 設定 > 同期 > 参加 を開き、次を入力してください：</string>
+    <string name="sync_type_this_code">ほかのデバイスで Tomomix > 設定 > 同期 を開き、「同期を設定」または「ほかのデバイスに参加」をタップして、次を入力してください：</string>
     <string name="sync_code_lasts">コードは1回だけ、10分間有効です。</string>
     <string name="sync_recovery_explainer">すべてのデバイスをなくしても、このコードで同期したペットを新しいデバイスに戻せます。パスワードマネージャーなど安全な場所に保管してください。このコードを持つ人は誰でも同期したペットを取得できます。</string>
     <string name="sync_copy">コピー</string>
@@ -875,4 +874,12 @@
     <string name="sync_err_removed">このデバイスは同期から削除されました。</string>
     <string name="sync_err_damaged">同期コピーを読み込めませんでした。</string>
     <string name="sync_err_expired">コードの有効期限が切れました。新しいコードを作成してください。</string>
+    <string name="sync_set_up">同期を設定</string>
+    <string name="sync_already_on_question">ほかのデバイスで同期がすでにオンになっていますか？</string>
+    <string name="sync_yes_join_it">はい、参加する</string>
+    <string name="sync_no_this_is_my_first">いいえ、これが最初です</string>
+    <string name="sync_join_another">ほかのデバイスに参加…</string>
+    <string name="sync_keep_open_here">ほかのデバイスが参加するまで、ここで Tomomix を開いたままにしてください。</string>
+    <string name="sync_waiting_for_other">ほかのデバイスを待っています… そのデバイスで Tomomix の「デバイスを追加」画面を開いたままにしてください。</string>
+    <string name="sync_err_no_answer">ほかのデバイスから応答がありませんでした。そのデバイスで Tomomix を開き、設定 > 同期 > デバイスを追加 に進んで、新しいコードでもう一度お試しください。</string>
 </resources>

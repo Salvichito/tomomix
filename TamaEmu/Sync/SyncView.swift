@@ -5,9 +5,10 @@ import TamaCore
 /// and leave or delete. Premium only (Settings opens the paywall first).
 struct SyncView: View {
     @State private var sync = SyncManager.shared
-    @State private var joinCode = ""
     @State private var recoveryCode = ""
     @State private var showingAddDevice = false
+    @State private var showingSetUp = false
+    @State private var showingJoin = false
     @State private var showingRecovery = false
     @State private var showingLeaveConfirm = false
     @State private var showingDeleteConfirm = false
@@ -32,6 +33,12 @@ struct SyncView: View {
         .task { await sync.refresh() }
         .refreshable { await sync.refresh() }
         .sheet(isPresented: $showingAddDevice) { SyncAddDeviceView() }
+        .sheet(isPresented: $showingJoin) { SyncJoinView() }
+        .confirmationDialog("Is Sync already on on another of your devices?", isPresented: $showingSetUp, titleVisibility: .visible) {
+            Button("Yes, Join It") { showingJoin = true }
+            Button("No, This Is My First") { Task { await sync.turnOn() } }
+            Button("Cancel", role: .cancel) {}
+        }
         .sheet(isPresented: $showingRecovery) { SyncRecoveryCodeView() }
         .confirmationDialog("Leave sync on this device?", isPresented: $showingLeaveConfirm, titleVisibility: .visible) {
             Button("Leave Sync", role: .destructive) { Task { await sync.leave() } }
@@ -60,24 +67,12 @@ struct SyncView: View {
     private var offSections: some View {
         Section {
             Button {
-                Task { await sync.turnOn() }
+                showingSetUp = true
             } label: {
-                Label("Turn On Sync", systemImage: "arrow.triangle.2.circlepath")
+                Label("Set Up Sync", systemImage: "arrow.triangle.2.circlepath")
             }
         } footer: {
             Text("Keep your pets on all your devices. Each pet plays on one device at a time and moves to whichever one you open it on. Saves are encrypted on your device before they're uploaded; your firmware is never uploaded.")
-        }
-        Section {
-            TextField("6-letter code", text: $joinCode)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .font(.body.monospaced())
-            Button("Join") { Task { await sync.join(code: joinCode) } }
-                .disabled(joinCode.filter(\.isLetter).count != 6)
-        } header: {
-            Text("Join Your Other Device")
-        } footer: {
-            Text("On a device that already syncs, open Settings > Sync > Add a Device to get a code. Pets already in sync replace the ones here with the same model; the ones here are kept in Backups.")
         }
         Section {
             TextField("Recovery code", text: $recoveryCode)
@@ -104,6 +99,13 @@ struct SyncView: View {
                 showingAddDevice = true
             } label: {
                 Label("Add a Device…", systemImage: "plus")
+            }
+            if sync.isAlone {
+                Button {
+                    showingJoin = true
+                } label: {
+                    Label("Join Another Device…", systemImage: "arrow.triangle.merge")
+                }
             }
         } header: {
             Text("This Device")
@@ -224,7 +226,7 @@ struct SyncAddDeviceView: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                 } else if let code {
-                    Text("On your other device, open Tomomix > Settings > Sync > Join, and type:")
+                    Text("On your other device, open Tomomix > Settings > Sync, tap Set Up Sync or Join Another Device, and type:")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                     Text(code)
@@ -233,6 +235,8 @@ struct SyncAddDeviceView: View {
                         .textSelection(.enabled)
                         .accessibilityLabel(code.map(String.init).joined(separator: " "))
                     ProgressView()
+                    Text("Keep Tomomix open here until your other device joins.")
+                        .multilineTextAlignment(.center)
                     Text("The code works once, for 10 minutes.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -255,7 +259,13 @@ struct SyncAddDeviceView: View {
                 }
             }
             .task { await start() }
-            .onDisappear { closed = true }
+            // The screen staying on keeps Tomomix in front, so it can hand
+            // over the group the moment the other device joins.
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear {
+                closed = true
+                UIApplication.shared.isIdleTimerDisabled = false
+            }
         }
     }
 
@@ -269,6 +279,62 @@ struct SyncAddDeviceView: View {
         } catch {
             self.code = nil
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Types the code another device shows, then waits for it to hand over the
+/// group. Cancel leaves this device as it was.
+struct SyncJoinView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var sync = SyncManager.shared
+    @State private var code = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if sync.isJoining {
+                    Section {
+                        VStack(spacing: 16) {
+                            ProgressView()
+                            Text("Waiting for your other device… Keep Tomomix open on it, on the Add a Device screen.")
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        Button("Cancel", role: .cancel) { sync.cancelJoin() }
+                            .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    Section {
+                        TextField("6-letter code", text: $code)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .font(.body.monospaced())
+                        Button("Join") {
+                            Task { if await sync.join(code: code) { dismiss() } }
+                        }
+                        .disabled(code.filter(\.isLetter).count != 6)
+                    } footer: {
+                        Text("On a device that already syncs, open Settings > Sync > Add a Device to get a code. Pets already in sync replace the ones here with the same model; the ones here are kept in Backups.")
+                    }
+                    if let error = sync.lastError {
+                        Section { Text(error).foregroundStyle(.red) }
+                    }
+                }
+            }
+            .navigationTitle("Join Your Other Device")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        sync.cancelJoin()
+                        dismiss()
+                    }
+                }
+            }
+            .interactiveDismissDisabled(sync.isJoining)
+            .onAppear { sync.lastError = nil }
         }
     }
 }

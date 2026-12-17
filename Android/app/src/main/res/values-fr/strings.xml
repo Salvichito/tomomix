@@ -824,7 +824,6 @@
     <string name="sync_remove_x">Retirer %1$s ?</string>
     <string name="sync_lost_message">Il est retiré de la synchro, et ses compagnons peuvent être joués ici. S’il réapparaît, il pourra rejoindre avec un nouveau code.</string>
     <string name="sync_this_device_is_lost">Cet appareil est perdu</string>
-    <string name="sync_turn_on">Activer la synchro</string>
     <string name="sync_off_explainer">Garde tes compagnons sur tous tes appareils. Chaque compagnon se joue sur un appareil à la fois et passe sur celui où tu l’ouvres. Les sauvegardes sont chiffrées sur ton appareil avant l’envoi ; ton firmware n’est jamais envoyé.</string>
     <string name="sync_join_heading">Rejoindre ton autre appareil</string>
     <string name="sync_six_letter_code">Code à 6 lettres</string>
@@ -844,7 +843,7 @@
     <string name="sync_saved_x">Sauvegardé %1$s</string>
     <string name="sync_device_added">Appareil ajouté</string>
     <string name="sync_device_added_hint">Tes compagnons y apparaîtront. Ouvre un compagnon là-bas pour l’y amener.</string>
-    <string name="sync_type_this_code">Sur ton autre appareil, ouvre Tomomix > Réglages > Synchro > Rejoindre, et saisis :</string>
+    <string name="sync_type_this_code">Sur ton autre appareil, ouvre Tomomix > Réglages > Synchro, touche Configurer la synchro ou Rejoindre un autre appareil, et saisis :</string>
     <string name="sync_code_lasts">Le code fonctionne une seule fois, pendant 10 minutes.</string>
     <string name="sync_recovery_explainer">Si tu perds tous tes appareils, ce code ramène tes compagnons synchronisés sur un nouveau. Garde-le en lieu sûr, comme ton gestionnaire de mots de passe. Toute personne qui l’a peut obtenir tes compagnons synchronisés.</string>
     <string name="sync_copy">Copier</string>
@@ -875,4 +874,12 @@
     <string name="sync_err_removed">Cet appareil a été retiré de la synchro.</string>
     <string name="sync_err_damaged">Impossible de lire la copie synchronisée.</string>
     <string name="sync_err_expired">Le code a expiré. Crées-en un nouveau.</string>
+    <string name="sync_set_up">Configurer la synchro</string>
+    <string name="sync_already_on_question">La synchro est-elle déjà activée sur un autre de tes appareils ?</string>
+    <string name="sync_yes_join_it">Oui, le rejoindre</string>
+    <string name="sync_no_this_is_my_first">Non, c’est le premier</string>
+    <string name="sync_join_another">Rejoindre un autre appareil…</string>
+    <string name="sync_keep_open_here">Garde Tomomix ouvert ici jusqu’à ce que ton autre appareil rejoigne.</string>
+    <string name="sync_waiting_for_other">En attente de ton autre appareil… Garde Tomomix ouvert dessus, sur l’écran Ajouter un appareil.</string>
+    <string name="sync_err_no_answer">Ton autre appareil n’a pas répondu. Ouvre Tomomix dessus, va dans Réglages > Synchro > Ajouter un appareil, et réessaie avec le nouveau code.</string>
 </resources>

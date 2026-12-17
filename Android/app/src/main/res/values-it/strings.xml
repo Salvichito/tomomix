@@ -824,7 +824,6 @@
     <string name="sync_remove_x">Rimuovere %1$s?</string>
     <string name="sync_lost_message">Viene rimosso dalla sincronizzazione e i suoi animaletti si possono giocare qui. Se ricompare, può unirsi con un nuovo codice.</string>
     <string name="sync_this_device_is_lost">Questo dispositivo è perso</string>
-    <string name="sync_turn_on">Attiva sincronizzazione</string>
     <string name="sync_off_explainer">Tieni i tuoi animaletti su tutti i tuoi dispositivi. Ogni animaletto gioca su un dispositivo alla volta e passa a quello su cui lo apri. I salvataggi vengono cifrati sul tuo dispositivo prima del caricamento; il tuo firmware non viene mai caricato.</string>
     <string name="sync_join_heading">Unisciti all’altro dispositivo</string>
     <string name="sync_six_letter_code">Codice di 6 lettere</string>
@@ -844,7 +843,7 @@
     <string name="sync_saved_x">Salvato %1$s</string>
     <string name="sync_device_added">Dispositivo aggiunto</string>
     <string name="sync_device_added_hint">I tuoi animaletti appariranno lì. Apri un animaletto lì per portarlo.</string>
-    <string name="sync_type_this_code">Sull’altro dispositivo, apri Tomomix > Impostazioni > Sincronizza > Unisciti e digita:</string>
+    <string name="sync_type_this_code">Sull’altro dispositivo, apri Tomomix > Impostazioni > Sincronizza, tocca Configura sincronizzazione o Unisciti a un altro dispositivo e digita:</string>
     <string name="sync_code_lasts">Il codice funziona una volta sola, per 10 minuti.</string>
     <string name="sync_recovery_explainer">Se perdi tutti i dispositivi, questo codice riporta i tuoi animaletti sincronizzati su uno nuovo. Conservalo in un posto sicuro, come il tuo gestore di password. Chiunque lo abbia può ottenere i tuoi animaletti sincronizzati.</string>
     <string name="sync_copy">Copia</string>
@@ -875,4 +874,12 @@
     <string name="sync_err_removed">Questo dispositivo è stato rimosso dalla sincronizzazione.</string>
     <string name="sync_err_damaged">Impossibile leggere la copia sincronizzata.</string>
     <string name="sync_err_expired">Il codice è scaduto. Creane uno nuovo.</string>
+    <string name="sync_set_up">Configura sincronizzazione</string>
+    <string name="sync_already_on_question">La sincronizzazione è già attiva su un altro dei tuoi dispositivi?</string>
+    <string name="sync_yes_join_it">Sì, unisciti</string>
+    <string name="sync_no_this_is_my_first">No, è il primo</string>
+    <string name="sync_join_another">Unisciti a un altro dispositivo…</string>
+    <string name="sync_keep_open_here">Tieni Tomomix aperto qui finché l’altro dispositivo non si unisce.</string>
+    <string name="sync_waiting_for_other">In attesa dell’altro dispositivo… Tieni Tomomix aperto lì, nella schermata Aggiungi un dispositivo.</string>
+    <string name="sync_err_no_answer">L’altro dispositivo non ha risposto. Apri Tomomix lì, vai su Impostazioni > Sincronizza > Aggiungi un dispositivo e riprova con il nuovo codice.</string>
 </resources>

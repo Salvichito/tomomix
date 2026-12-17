@@ -824,7 +824,6 @@
     <string name="sync_remove_x">Remove %1$s?</string>
     <string name="sync_lost_message">It’s removed from sync, and its pets can be played here. If it turns up again, it can join with a new code.</string>
     <string name="sync_this_device_is_lost">This Device Is Lost</string>
-    <string name="sync_turn_on">Turn On Sync</string>
     <string name="sync_off_explainer">Keep your pets on all your devices. Each pet plays on one device at a time and moves to whichever one you open it on. Saves are encrypted on your device before they’re uploaded; your firmware is never uploaded.</string>
     <string name="sync_join_heading">Join Your Other Device</string>
     <string name="sync_six_letter_code">6-letter code</string>
@@ -844,7 +843,7 @@
     <string name="sync_saved_x">Saved %1$s</string>
     <string name="sync_device_added">Device added</string>
     <string name="sync_device_added_hint">Your pets will show up on it. Open a pet there to bring it over.</string>
-    <string name="sync_type_this_code">On your other device, open Tomomix > Settings > Sync > Join, and type:</string>
+    <string name="sync_type_this_code">On your other device, open Tomomix > Settings > Sync, tap Set Up Sync or Join Another Device, and type:</string>
     <string name="sync_code_lasts">The code works once, for 10 minutes.</string>
     <string name="sync_recovery_explainer">If you lose every device, this code brings your synced pets back on a new one. Keep it somewhere safe, like your password manager. Anyone with it can get your synced pets.</string>
     <string name="sync_copy">Copy</string>
@@ -875,4 +874,12 @@
     <string name="sync_err_removed">This device was removed from sync.</string>
     <string name="sync_err_damaged">The synced copy couldn’t be read.</string>
     <string name="sync_err_expired">The code expired. Make a new one.</string>
+    <string name="sync_set_up">Set Up Sync</string>
+    <string name="sync_already_on_question">Is Sync already on on another of your devices?</string>
+    <string name="sync_yes_join_it">Yes, Join It</string>
+    <string name="sync_no_this_is_my_first">No, This Is My First</string>
+    <string name="sync_join_another">Join Another Device…</string>
+    <string name="sync_keep_open_here">Keep Tomomix open here until your other device joins.</string>
+    <string name="sync_waiting_for_other">Waiting for your other device… Keep Tomomix open on it, on the Add a Device screen.</string>
+    <string name="sync_err_no_answer">Your other device didn\'t answer. Open Tomomix on it, go to Settings > Sync > Add a Device, and try again with the new code.</string>
 </resources>

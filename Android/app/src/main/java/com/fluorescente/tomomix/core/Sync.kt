@@ -9,6 +9,7 @@ import com.fluorescente.tomomix.ui.Premium
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,11 +130,45 @@ object Sync {
 
     fun turnOn() = scope.launch { start(SyncSecret.random(), joining = false) }
 
-    fun join(code: String) = scope.launch {
-        _working.value = true; lastError.value = null
-        try { start(SyncClient.joinWithCode(code), joining = true) } catch (e: SyncException) { lastError.value = e.message }
-        finally { _working.value = false }
+    private val _joining = MutableStateFlow(false)
+    /** Waiting for the other device to hand over the group (Join). */
+    val joining: StateFlow<Boolean> = _joining.asStateFlow()
+    private var joinJob: Job? = null
+
+    /** Joins the group of the device showing [code]; [onDone] gets true once this device is in it.
+     *  If this device was syncing on its own (a group with only itself in it), that group is
+     *  deleted after the switch. [cancelJoin] leaves everything as it was. */
+    fun join(code: String, onDone: (Boolean) -> Unit = {}) {
+        if (_joining.value) return
+        _joining.value = true; lastError.value = null
+        joinJob = scope.launch {
+            var ok = false
+            try {
+                val newSecret = SyncClient.joinWithCode(code)
+                val previous = client
+                // Past this point Cancel no longer applies: finish switching over.
+                withContext(NonCancellable) {
+                    start(newSecret, joining = true)
+                    ok = lastError.value == null && _secret.value?.groupId == newSecret.groupId
+                    if (ok && previous != null && previous.secret?.groupId != newSecret.groupId) {
+                        runCatching { previous.deleteEverything() }
+                    }
+                }
+            } catch (e: SyncException) {
+                lastError.value = e.message
+            } finally {
+                _joining.value = false
+                joinJob = null
+                onDone(ok)
+            }
+        }
     }
+
+    /** Stops waiting for the other device. Nothing on this device changes. */
+    fun cancelJoin() { joinJob?.cancel() }
+
+    /** This device is in a group with no other device: it may join another group without leaving first. */
+    fun isAlone(): Boolean = _state.value?.devices?.all { it.id == deviceId } ?: false
 
     fun recover(code: String) = scope.launch {
         val s = SyncSecret.fromRecoveryCode(code)
@@ -189,13 +224,22 @@ object Sync {
     suspend fun waitForPairing(code: String, shouldStop: () -> Boolean) {
         val c = client ?: throw SyncException(SyncException.Kind.REMOVED)
         val deadline = System.currentTimeMillis() + 10 * 60_000
+        var triedSeal = false
         while (System.currentTimeMillis() < deadline) {
             if (shouldStop()) throw kotlinx.coroutines.CancellationException()
             val key = try { c.joinerKey(code) } catch (e: SyncException) {
-                if (e.status == 404) throw SyncException(SyncException.Kind.EXPIRED) else throw e
+                // Gone right after a seal whose answer got lost: the new device collected it.
+                if (e.status == 404) { if (triedSeal) { refresh(); return }; throw SyncException(SyncException.Kind.EXPIRED) }
+                // The app was in the background or the network blinked: keep waiting until the code runs out.
+                if (e.kind == SyncException.Kind.OFFLINE) { delay(2000); continue }
+                throw e
             }
             if (key != null) {
-                c.seal(code, key)
+                triedSeal = true
+                try { c.seal(code, key) } catch (e: SyncException) {
+                    if (e.kind == SyncException.Kind.OFFLINE) { delay(2000); continue }
+                    throw e
+                }
                 delay(4000)
                 refresh()
                 return

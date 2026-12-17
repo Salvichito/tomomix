@@ -35,6 +35,9 @@ final class SyncManager {
     private(set) var state: SyncState?
     private(set) var pageStatus: [String: PageStatus] = [:]
     private(set) var isWorking = false
+    /// Waiting for the other device to hand over the group (Join).
+    private(set) var isJoining = false
+    private var joinTask: Task<SyncSecret, Error>?
     var lastError: String?
     /// A one-time message for the gallery ("Brought Tomo over from …").
     var banner: String?
@@ -130,17 +133,44 @@ final class SyncManager {
         await start(with: .random(), joining: false)
     }
 
-    /// Joins the group of the device showing `code`.
-    func join(code: String) async {
-        isWorking = true
+    /// Joins the group of the device showing `code`. Returns true once this
+    /// device is in that group. If this device was syncing on its own (a
+    /// group with only itself in it), that group is deleted after the switch.
+    /// Cancelling (`cancelJoin`) leaves everything as it was.
+    @discardableResult
+    func join(code: String) async -> Bool {
+        guard !isJoining else { return false }
+        isJoining = true
         lastError = nil
-        defer { isWorking = false }
+        defer { isJoining = false; joinTask = nil }
+        let task = Task { try await SyncClient.joinWithCode(code) }
+        joinTask = task
+        let newSecret: SyncSecret
         do {
-            let secret = try await SyncClient.joinWithCode(code, shouldStop: { false })
-            await start(with: secret, joining: true)
+            newSecret = try await task.value
         } catch {
-            lastError = error.localizedDescription
+            if !task.isCancelled { lastError = error.localizedDescription }
+            return false
         }
+        let previous = client
+        await start(with: newSecret, joining: true)
+        guard lastError == nil, secret?.groupID == newSecret.groupID else { return false }
+        if let previous, previous.secret.groupID != newSecret.groupID {
+            try? await previous.deleteEverything()
+        }
+        return true
+    }
+
+    /// Stops waiting for the other device. Nothing on this device changes.
+    func cancelJoin() {
+        joinTask?.cancel()
+    }
+
+    /// This device is in a group with no other device: it may join another
+    /// group without leaving first.
+    var isAlone: Bool {
+        guard let state else { return false }
+        return state.devices.allSatisfy { $0.id == Self.deviceID }
     }
 
     /// Comes back to a group with its recovery code (every device lost).
@@ -236,12 +266,31 @@ final class SyncManager {
     func waitForPairing(code: String, shouldStop: @escaping () -> Bool) async throws {
         guard let client else { throw SyncError.removed }
         let deadline = Date().addingTimeInterval(10 * 60)
+        var triedSeal = false
         while Date() < deadline {
             if shouldStop() { throw CancellationError() }
             let key: String?
-            do { key = try await client.joinerKey(code: code) } catch SyncError.server(404, _) { throw SyncError.expired }
+            do {
+                key = try await client.joinerKey(code: code)
+            } catch SyncError.server(404, _) {
+                // Gone right after a seal whose answer got lost: the new
+                // device collected it.
+                if triedSeal { await refresh(); return }
+                throw SyncError.expired
+            } catch SyncError.offline {
+                // The app was in the background or the network blinked: keep
+                // waiting until the code runs out.
+                try await Task.sleep(for: .seconds(2))
+                continue
+            }
             if let key {
-                try await client.seal(code: code, joinerKey: key)
+                do {
+                    triedSeal = true
+                    try await client.seal(code: code, joinerKey: key)
+                } catch SyncError.offline {
+                    try await Task.sleep(for: .seconds(2))
+                    continue
+                }
                 // Give the new device a moment to say hello, then show it.
                 try? await Task.sleep(for: .seconds(4))
                 await refresh()
