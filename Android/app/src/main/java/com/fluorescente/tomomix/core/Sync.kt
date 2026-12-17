@@ -312,6 +312,22 @@ object Sync {
     /** Pets in the group that this device doesn't have. */
     fun missingHere(): List<SyncPetInfo> = _state.value?.pets?.filter { Gallery.device(it.id) == null } ?: emptyList()
 
+    /** A synced pet whose ROM isn't on this device: a faded page in the gallery. ROMs are never synced. */
+    data class MissingPet(val device: TamaDevice, val title: String)
+
+    fun missingPets(): List<MissingPet> {
+        if (!isActive) return emptyList()
+        val ex = excluded
+        return missingHere().mapNotNull { info ->
+            if (info.id == Catalog.tomomix.id || info.id in ex) return@mapNotNull null
+            val d = Catalog.find(info.id)?.takeIf { it.family != Family.TOMOMIX } ?: return@mapNotNull null
+            MissingPet(d, decodeMeta(info.meta)?.title ?: d.title)
+        }
+    }
+
+    /** The synced pet of this model a freshly imported ROM should become, if one isn't here yet. */
+    fun syncedCopy(model: TamaDevice): TamaDevice? = missingPets().firstOrNull { it.device.modelID == model.modelID }?.device
+
     fun addMissingTomomix() {
         if (Gallery.hasTomomix || _state.value?.pets?.any { it.id == Catalog.tomomix.id } != true) return
         Gallery.addTomomix()

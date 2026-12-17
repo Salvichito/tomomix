@@ -372,6 +372,11 @@ struct SyncSetupProgressContent: View {
                 Text("Your pets are on all your synced devices now. Open one to play it here.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
+                if !sync.missingPets.isEmpty {
+                    Text("Some need a ROM on this device. They show up faded among your pets until you add it.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                }
                 Button("Done", action: onDone)
                     .buttonStyle(.borderedProminent)
             case .uploading(let done, let total):
@@ -444,6 +449,59 @@ struct SyncRecoveryCodeView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+    }
+}
+
+/// A synced pet whose ROM isn't on this device: a faded screen with its
+/// name, a "Needs ROM" badge and a way to add the ROM. ROMs are never synced.
+struct SyncMissingPetPage: View {
+    let missing: SyncManager.MissingPet
+    var onAddROM: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 28)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                    .foregroundStyle(.secondary)
+                    .background(RoundedRectangle(cornerRadius: 28).fill(.secondary.opacity(0.08)))
+                    .overlay {
+                        VStack(spacing: 8) {
+                            Image(systemName: "externaldrive.badge.questionmark")
+                                .font(.system(size: 44))
+                            Text(missing.title)
+                                .font(.title3.bold())
+                            Text(missing.device.modelTitle)
+                                .font(.subheadline)
+                        }
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding()
+                    }
+                Text("Needs ROM")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.orange.opacity(0.9), in: Capsule())
+                    .foregroundStyle(.white)
+                    .padding(12)
+            }
+            .frame(width: 260, height: 260)
+            .opacity(0.85)
+            Text("\(missing.title) is synced, but this device doesn't have the \(missing.device.modelTitle) ROM yet. Add it to play here. ROMs stay on each device.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 340)
+            Button(action: onAddROM) {
+                Label("Add ROM…", systemImage: "plus")
+            }
+            .buttonStyle(.borderedProminent)
+            Spacer()
+            Spacer()
+        }
+        .padding()
+        .accessibilityElement(children: .contain)
     }
 }
 

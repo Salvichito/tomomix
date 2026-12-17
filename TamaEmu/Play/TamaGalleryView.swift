@@ -945,7 +945,9 @@ struct TamaGalleryView: View {
                         FirmwareImportView(devices: DeviceCatalog.all(), onImported: { device, _ in
                             gallery.deviceImported(device)
                             gallery.showingImport = false
-                        }, beforeReplace: { gallery.stopForReplace($0) })
+                        }, beforeReplace: { gallery.stopForReplace($0) },
+                        syncedCopy: { gallery.syncedCopy(for: $0) },
+                        target: gallery.importTarget)
                         .navigationTitle("Add a Device")
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -1008,6 +1010,11 @@ struct TamaGalleryView: View {
                         // While a synced pet is on another device.
                         .overlay { SyncPageOverlay(device: device) }
                         .tag(device.id)
+                }
+                // Synced pets whose ROM isn't on this device: faded pages.
+                ForEach(SyncManager.shared.missingPets) { missing in
+                    SyncMissingPetPage(missing: missing) { gallery.importROM(for: missing) }
+                        .tag(missing.id)
                 }
             }
             // Wider than tall, each page goes side by side (PlayPageStack);

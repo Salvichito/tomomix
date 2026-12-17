@@ -359,6 +359,26 @@ final class SyncManager {
         self.excluded = excluded
     }
 
+    /// A synced pet whose ROM isn't on this device: the gallery shows it as
+    /// a faded page until the ROM is added. Firmware is never synced.
+    struct MissingPet: Identifiable, Equatable {
+        static let pagePrefix = "sync-missing:"
+        /// The Tama it becomes once its ROM is imported (same id as in sync).
+        let device: TamaDevice
+        let title: String
+        var id: String { Self.pagePrefix + device.id }
+    }
+
+    var missingPets: [MissingPet] {
+        guard isActive else { return [] }
+        return missingHere.compactMap { entry in
+            let id = entry.info.id
+            guard id != DeviceCatalog.tomomix.id, !excluded.contains(id),
+                  let device = DeviceCatalog.find(name: id), device.family != .tomomix else { return nil }
+            return MissingPet(device: device, title: entry.meta?.title ?? device.title)
+        }
+    }
+
     /// Pets in the group that this device doesn't have.
     var missingHere: [(info: SyncPetInfo, meta: SyncPetMeta?)] {
         guard let state, let gallery else { return [] }

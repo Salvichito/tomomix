@@ -83,6 +83,46 @@
         }
       }
     },
+    "%@ is synced, but this device doesn't have the %@ ROM yet. Add it to play here. ROMs stay on each device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ist in Sync, aber auf diesem Gerät fehlt noch das ROM für %2$@. Füge es hinzu, um hier zu spielen. ROMs bleiben auf jedem Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ está en Sync, pero este dispositivo aún no tiene la ROM de %2$@. Añádela para jugar aquí. Las ROM se quedan en cada dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ est dans Sync, mais cet appareil n’a pas encore la ROM %2$@. Ajoute-la pour jouer ici. Les ROM restent sur chaque appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ è in Sync, ma questo dispositivo non ha ancora la ROM di %2$@. Aggiungila per giocare qui. Le ROM restano su ogni dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@はSyncにありますが、このデバイスにはまだ%2$@のROMがありません。ここで遊ぶにはROMを追加してください。ROMは各デバイスに残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ está no Sync, mas este dispositivo ainda não tem a ROM de %2$@. Adicione-a para jogar aqui. As ROMs ficam em cada dispositivo."
+          }
+        }
+      }
+    },
     "? box" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2853,6 +2893,46 @@
         }
       }
     },
+    "Add ROM…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ROM hinzufügen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir ROM…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter la ROM…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi ROM…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ROMを追加…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar ROM…"
+          }
+        }
+      }
+    },
     "Almost done…" : {
       "localizations" : {
         "de" : {
@@ -3093,6 +3173,46 @@
         }
       }
     },
+    "Needs ROM" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ROM fehlt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta la ROM"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ROM requise"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manca la ROM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ROMが必要"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta a ROM"
+          }
+        }
+      }
+    },
     "No, This Is My First" : {
       "localizations" : {
         "de" : {
@@ -3249,6 +3369,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Configurando a sincronização…"
+          }
+        }
+      }
+    },
+    "Some need a ROM on this device. They show up faded among your pets until you add it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige brauchen ein ROM auf diesem Gerät. Sie erscheinen blass bei deinen Haustieren, bis du es hinzufügst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunas necesitan una ROM en este dispositivo. Aparecen atenuadas entre tus mascotas hasta que la añadas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certains ont besoin d’une ROM sur cet appareil. Ils apparaissent estompés parmi tes compagnons jusqu’à ce que tu l’ajoutes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcuni hanno bisogno di una ROM su questo dispositivo. Appaiono sbiaditi tra i tuoi animaletti finché non la aggiungi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部はこのデバイスにROMが必要です。ROMを追加するまで、ペットの中に薄く表示されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alguns precisam de uma ROM neste dispositivo. Eles aparecem esmaecidos entre seus bichinhos até você adicioná-la."
           }
         }
       }

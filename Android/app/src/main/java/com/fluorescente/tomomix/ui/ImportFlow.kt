@@ -56,9 +56,15 @@ object Importer {
         }
     }
 
+    /** Set by a synced pet's "Add ROM" page: the ROM becomes that pet (same id, so its synced save follows). */
+    var target: TamaDevice? = null
+
     fun confirmOrBlock(rom: ByteArray, device: TamaDevice): ImportStep {
         val model = Catalog.findModel(device.modelID) ?: device
         val owned = Catalog.owned(model)
+        val target = target.also { target = null }
+        if (target != null && target.modelID == model.modelID && Gallery.device(target.id) == null) return ImportStep.Confirm(rom, target)
+        if (owned.isEmpty()) com.fluorescente.tomomix.core.Sync.syncedCopy(model)?.let { return ImportStep.Confirm(rom, it) }
         // Already has this model: ask whether to add another or replace one.
         if (owned.isNotEmpty()) return ImportStep.Confirm(rom, model, owned)
         if (Gallery.emulatedCount >= 1 && !Premium.isPremium) return ImportStep.Blocked(rom, model)
@@ -67,6 +73,7 @@ object Importer {
 
     /** "Add Another": a new Tama of a model the player already has, next to the others. */
     fun addAnother(rom: ByteArray, model: TamaDevice): ImportStep {
+        com.fluorescente.tomomix.core.Sync.syncedCopy(model)?.let { return ImportStep.Confirm(rom, it) }
         if (Gallery.emulatedCount >= 1 && !Premium.isPremium) return ImportStep.Blocked(rom, model, adding = true)
         return ImportStep.Confirm(rom, Catalog.nextCopy(model))
     }

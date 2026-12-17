@@ -882,6 +882,10 @@
     <string name="sync_keep_open_here">Mantenha o Tomomix aberto aqui até o outro dispositivo entrar.</string>
     <string name="sync_waiting_for_other">Aguardando o outro dispositivo… Mantenha o Tomomix aberto nele, na tela Adicionar um dispositivo.</string>
     <string name="sync_err_no_answer">O outro dispositivo não respondeu. Abra o Tomomix nele, vá em Ajustes > Sincronizar > Adicionar um dispositivo e tente de novo com o novo código.</string>
+    <string name="sync_needs_rom">Falta a ROM</string>
+    <string name="sync_add_rom">Adicionar ROM…</string>
+    <string name="sync_missing_pet_body">%1$s está no Sync, mas este dispositivo ainda não tem a ROM de %2$s. Adicione-a para jogar aqui. As ROMs ficam em cada dispositivo.</string>
+    <string name="sync_progress_synced_missing">Alguns precisam de uma ROM neste dispositivo. Eles aparecem esmaecidos entre seus bichinhos até você adicioná-la.</string>
     <string name="sync_progress_connecting">Conectando ao outro dispositivo…</string>
     <string name="sync_progress_setting_up">Configurando a sincronização…</string>
     <string name="sync_progress_uploading_x_of_x">Enviando os seus bichinhos (%1$d de %2$d)…</string>

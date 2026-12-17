@@ -38,7 +38,28 @@ final class GalleryViewModel {
 
     private(set) var ownedDevices: [TamaDevice]
     var selectedPage: TamaDevice.ID?
-    var showingImport = false
+    var showingImport = false {
+        didSet { if !showingImport { importTarget = nil } }
+    }
+    /// The synced pet a faded "needs a ROM" page asked to import for: a
+    /// matching ROM becomes that pet (same id, so its synced save follows).
+    var importTarget: TamaDevice?
+
+    /// Opens the import for a synced pet whose ROM isn't here yet.
+    func importROM(for missing: SyncManager.MissingPet) {
+        importTarget = missing.device
+        showingImport = true
+    }
+
+    /// Which Tama a freshly imported ROM of `model` should become, when sync
+    /// has one of that model this device doesn't have yet: the page's own
+    /// target first, then the first synced one missing here.
+    func syncedCopy(for model: TamaDevice) -> TamaDevice? {
+        if let target = importTarget, target.modelID == model.modelID, device(withID: target.id) == nil {
+            return target
+        }
+        return SyncManager.shared.missingPets.first { $0.device.modelID == model.modelID }?.device
+    }
     var showingReorder = false
 
     private var viewModels: [TamaDevice.ID: PlayViewModel] = [:]

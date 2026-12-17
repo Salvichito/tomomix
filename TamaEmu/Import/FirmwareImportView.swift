@@ -18,6 +18,11 @@ struct FirmwareImportView: View {
     /// must be stopped first, or its next save would write the old game
     /// back over the new one.
     var beforeReplace: (TamaDevice) -> Void = { _ in }
+    /// A synced Tama of this model that isn't on this device yet: a new ROM
+    /// becomes it (same id, so its synced save follows) instead of a fresh one.
+    var syncedCopy: (TamaDevice) -> TamaDevice? = { _ in nil }
+    /// Imported from that synced pet's own page: no Add Another/Replace question.
+    var target: TamaDevice?
 
     @State private var showingPicker = false
     @State private var errorMessage: String?
@@ -171,6 +176,14 @@ struct FirmwareImportView: View {
         // The player then chooses: add another of the same model as a
         // Tama of its own, or replace one they have.
         let owned = ActiveDeviceLookup.owned(of: device)
+        if let target, target.modelID == device.modelID, !owned.contains(where: { $0.id == target.id }) {
+            performImport(url: url, device: target)
+            return
+        }
+        if owned.isEmpty, let synced = syncedCopy(device) {
+            performImport(url: url, device: synced)
+            return
+        }
         if !owned.isEmpty {
             pendingOverwrite = PendingOverwrite(url: url, model: device, owned: owned)
             errorMessage = nil
@@ -189,7 +202,8 @@ struct FirmwareImportView: View {
     private func confirmAddAnother() {
         guard let pending = pendingOverwrite else { return }
         pendingOverwrite = nil
-        performImport(url: pending.url, device: ActiveDeviceLookup.nextCopy(of: pending.model))
+        let synced = syncedCopy(pending.model).flatMap { copy in pending.owned.contains { $0.id == copy.id } ? nil : copy }
+        performImport(url: pending.url, device: synced ?? ActiveDeviceLookup.nextCopy(of: pending.model))
     }
 
     private func cancelOverwrite() {

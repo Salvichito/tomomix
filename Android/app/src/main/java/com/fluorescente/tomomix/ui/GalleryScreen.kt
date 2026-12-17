@@ -140,8 +140,11 @@ fun GalleryScreen(
         WelcomeScreen(onAddTomomix = onAddTomomix, onImport = onImport)
         return
     }
+    // Synced pets whose ROM isn't on this device: faded pages after the others.
+    val syncState by com.fluorescente.tomomix.core.Sync.state.collectAsState()
+    val missing = remember(syncState, owned) { com.fluorescente.tomomix.core.Sync.missingPets() }
     val start = owned.indexOfFirst { it.id == selected }.coerceAtLeast(0)
-    val pager = rememberPagerState(start) { owned.size }
+    val pager = rememberPagerState(start) { owned.size + missing.size }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -252,8 +255,10 @@ fun GalleryScreen(
                     FilledTonalIconButton(onClick = onSettings, colors = glassIconColors()) {
                         Icon(Icons.Rounded.Settings, tr(R.string.settings))
                     }
-                    PageDotsRow(owned.size, pager.currentPage) { switcher = true }
-                    OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
+                    PageDotsRow(owned.size + missing.size, pager.currentPage) { switcher = true }
+                    // A "Needs ROM" page has no device to act on yet.
+                    if (pager.currentPage >= owned.size) Box(Modifier.size(48.dp))
+                    else OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
                         onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
                         onMarriage = { marriageFor = controller as? TamaController },
                         onMixingMeets = { mixingMeetsFor = controller as? TamaController }, onPremium = onPremium)
@@ -262,10 +267,16 @@ fun GalleryScreen(
         ) { pad ->
             HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding())
                     .swipeUpToOpen(enabled = owned.size >= 2) { switcher = true },
-                beyondViewportPageCount = 0, key = { owned[it].id }) { i ->
+                beyondViewportPageCount = 0,
+                key = { if (it < owned.size) owned[it].id else "sync-missing:" + missing[it - owned.size].device.id }) { i ->
+                if (i >= owned.size) {
+                    val m = missing[i - owned.size]
+                    SyncMissingPetPage(m) { Importer.target = m.device; onImport() }
+                    return@HorizontalPager
+                }
                 val d = owned[i]
                 key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
-                    sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size), fold = fold,
+                    sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size + missing.size), fold = fold,
                     browserTop = if (mixingMeetsFor != null && mixingPanelHeight > 0.dp) maxHeight - mixingPanelHeight else null,
                     onPicture = { pc ->
                         scope.launch {

@@ -882,6 +882,10 @@
     <string name="sync_keep_open_here">Lass Tomomix hier geöffnet, bis dein anderes Gerät beigetreten ist.</string>
     <string name="sync_waiting_for_other">Warte auf dein anderes Gerät… Lass Tomomix dort auf dem Bildschirm „Gerät hinzufügen“ geöffnet.</string>
     <string name="sync_err_no_answer">Dein anderes Gerät hat nicht geantwortet. Öffne dort Tomomix, geh zu Einstellungen > Sync > Gerät hinzufügen und versuch es mit dem neuen Code noch einmal.</string>
+    <string name="sync_needs_rom">ROM fehlt</string>
+    <string name="sync_add_rom">ROM hinzufügen…</string>
+    <string name="sync_missing_pet_body">%1$s ist in Sync, aber auf diesem Gerät fehlt noch das ROM für %2$s. Füge es hinzu, um hier zu spielen. ROMs bleiben auf jedem Gerät.</string>
+    <string name="sync_progress_synced_missing">Einige brauchen ein ROM auf diesem Gerät. Sie erscheinen blass bei deinen Haustieren, bis du es hinzufügst.</string>
     <string name="sync_progress_connecting">Verbinde mit deinem anderen Gerät…</string>
     <string name="sync_progress_setting_up">Sync wird eingerichtet…</string>
     <string name="sync_progress_uploading_x_of_x">Deine Haustiere werden hochgeladen (%1$d von %2$d)…</string>
