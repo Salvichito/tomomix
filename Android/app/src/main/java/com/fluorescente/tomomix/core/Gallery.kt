@@ -156,6 +156,16 @@ object Gallery {
         syncLive()
     }
 
+    /** A synced pet of a model this device has a ROM for: copies that ROM over and adds the pet
+     *  (its synced save comes over when its page opens), without picking a file. iOS: addSyncedPetHere. */
+    suspend fun addSyncedPetHere(device: TamaDevice) {
+        val source = Catalog.owned(device).firstOrNull() ?: return
+        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.fluorescente.tomomix.data.Paths.rom(source.id).copyTo(com.fluorescente.tomomix.data.Paths.rom(device.id), overwrite = true) }.isSuccess
+        }
+        if (ok) deviceImported(device)
+    }
+
     fun deviceImported(device: TamaDevice) {
         controllers.remove(device.id)?.disappear()
         started.remove(device.id)

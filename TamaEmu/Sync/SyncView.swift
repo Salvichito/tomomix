@@ -13,6 +13,7 @@ struct SyncView: View {
     @State private var showingLeaveConfirm = false
     @State private var showingDeleteConfirm = false
     @State private var lostDevice: SyncDeviceInfo?
+    @State private var removingPet: SyncPetInfo?
     @State private var name = SyncManager.shared.deviceName
 
     var body: some View {
@@ -49,7 +50,17 @@ struct SyncView: View {
         .confirmationDialog("Leave sync on this device?", isPresented: $showingLeaveConfirm, titleVisibility: .visible) {
             Button("Leave Sync", role: .destructive) { Task { await sync.leave() } }
         } message: {
-            Text("Your pets stay on this device but stop syncing. Your other devices keep syncing.")
+            Text("Your pets stay on this device but stop syncing. Pets from this device stay in Sync for your other devices.")
+        }
+        .confirmationDialog(
+            "Remove \(removingPet.map(petTitle) ?? "") from Sync?",
+            isPresented: Binding(get: { removingPet != nil }, set: { if !$0 { removingPet = nil } }),
+            titleVisibility: .visible,
+            presenting: removingPet
+        ) { pet in
+            Button("Remove from Sync", role: .destructive) { Task { await sync.removeFromSync(pet.id) } }
+        } message: { _ in
+            Text("Its synced save is deleted from the Tomomix server. Devices that have it keep their own copy.")
         }
         .confirmationDialog("Delete your synced data?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
             Button("Delete Synced Data", role: .destructive) { Task { await sync.deleteEverything() } }
@@ -131,6 +142,9 @@ struct SyncView: View {
             Section {
                 ForEach(state.pets) { pet in
                     petRow(pet, now: state.now)
+                        .swipeActions {
+                            Button("Remove", role: .destructive) { removingPet = pet }
+                        }
                 }
             } header: {
                 Text("Pets")
@@ -167,6 +181,10 @@ struct SyncView: View {
                 Button("Lost", role: .destructive) { lostDevice = device }
             }
         }
+    }
+
+    private func petTitle(_ pet: SyncPetInfo) -> String {
+        sync.gallery?.device(withID: pet.id)?.title ?? sync.decodeMeta(pet.meta)?.title ?? pet.id
     }
 
     @ViewBuilder
@@ -472,8 +490,12 @@ struct SyncRecoveryCodeView: View {
 struct SyncMissingPetPage: View {
     let missing: SyncManager.MissingPet
     var onAddROM: () -> Void
+    /// This device has a ROM of the same model: add it without a file.
+    var onAddHere: () -> Void = {}
+    @State private var confirmingRemove = false
 
     var body: some View {
+        let romHere = missing.hasROMHere
         VStack(spacing: 18) {
             Spacer()
             ZStack(alignment: .topTrailing) {
@@ -483,7 +505,7 @@ struct SyncMissingPetPage: View {
                     .background(RoundedRectangle(cornerRadius: 28).fill(.secondary.opacity(0.08)))
                     .overlay {
                         VStack(spacing: 8) {
-                            Image(systemName: "externaldrive.badge.questionmark")
+                            Image(systemName: romHere ? "plus.circle" : "externaldrive.badge.questionmark")
                                 .font(.system(size: 44))
                             Text(missing.title)
                                 .font(.title3.bold())
@@ -494,29 +516,52 @@ struct SyncMissingPetPage: View {
                         .foregroundStyle(.secondary)
                         .padding()
                     }
-                Text("Needs ROM")
-                    .font(.caption.bold())
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.orange.opacity(0.9), in: Capsule())
-                    .foregroundStyle(.white)
-                    .padding(12)
+                if !romHere {
+                    Text("Needs ROM")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.orange.opacity(0.9), in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(12)
+                }
             }
             .frame(width: 260, height: 260)
             .opacity(0.85)
-            Text("\(missing.title) is synced, but this device doesn't have the \(missing.device.modelTitle) ROM yet. Add it to play here. ROMs stay on each device.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 340)
-            Button(action: onAddROM) {
-                Label("Add ROM…", systemImage: "plus")
+            Group {
+                if romHere {
+                    Text("\(missing.title) is in Sync but not on this device yet. Add it here to play it on this device too.")
+                } else {
+                    Text("\(missing.title) is synced, but this device doesn't have the \(missing.device.modelTitle) ROM yet. Add it to play here. ROMs stay on each device.")
+                }
             }
-            .buttonStyle(.borderedProminent)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: 340)
+            if romHere {
+                Button(action: onAddHere) {
+                    Label("Add Here", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Button(action: onAddROM) {
+                    Label("Add ROM…", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            Button("Remove from Sync…", role: .destructive) { confirmingRemove = true }
             Spacer()
             Spacer()
         }
         .padding()
         .accessibilityElement(children: .contain)
+        .confirmationDialog("Remove \(missing.title) from Sync?", isPresented: $confirmingRemove, titleVisibility: .visible) {
+            Button("Remove from Sync", role: .destructive) {
+                Task { await SyncManager.shared.removeFromSync(missing.device.id) }
+            }
+        } message: {
+            Text("Its synced save is deleted from the Tomomix server. Devices that have it keep their own copy.")
+        }
     }
 }
 

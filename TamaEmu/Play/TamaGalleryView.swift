@@ -911,10 +911,15 @@ struct TamaGalleryView: View {
                 }) {
                     DeviceSwitcherView(
                         devices: gallery.ownedDevices,
+                        missing: SyncManager.shared.missingPets,
                         selectedID: gallery.selectedPage,
                         onPick: { device in
                             showingSwitcher = false
                             withAnimation { gallery.selectedPage = device.id }
+                        },
+                        onPickMissing: { missing in
+                            showingSwitcher = false
+                            withAnimation { gallery.selectedPage = missing.id }
                         },
                         onRearrange: {
                             rearrangeAfterSwitcher = true
@@ -994,6 +999,16 @@ struct TamaGalleryView: View {
     /// chain (adding the paywall sheet to it did, briefly) is enough to
     /// push the type checker past "reasonable time"; two separate `some
     /// View` properties keep each chain's inference small.
+    /// Every page: the devices here, then synced pets that need a ROM.
+    private var pageCount: Int { gallery.ownedDevices.count + SyncManager.shared.missingPets.count }
+
+    /// The page dots are drawn by hand from 5 pages up (with the grid
+    /// button) and whenever there are faded "Needs ROM" pages (hollow dots
+    /// for those): one dot per page either way, the same rule as Android.
+    private var usesOwnDots: Bool {
+        pageCount >= deviceSwitcherThreshold || (pageCount >= 2 && !SyncManager.shared.missingPets.isEmpty)
+    }
+
     private var tabViewWithToolbar: some View {
         TabView(selection: Binding(
                 // Not ownedDevices[0] — removing the last Tama can leave
@@ -1013,7 +1028,8 @@ struct TamaGalleryView: View {
                 }
                 // Synced pets whose ROM isn't on this device: faded pages.
                 ForEach(SyncManager.shared.missingPets) { missing in
-                    SyncMissingPetPage(missing: missing) { gallery.importROM(for: missing) }
+                    SyncMissingPetPage(missing: missing, onAddROM: { gallery.importROM(for: missing) },
+                                       onAddHere: { gallery.addSyncedPetHere(missing) })
                         .tag(missing.id)
                 }
             }
@@ -1034,12 +1050,12 @@ struct TamaGalleryView: View {
             } action: { updatePlayLayout($0) }
             // From 5 devices the dots are drawn by hand (below), with the
             // "All Devices" grid button after them; the system's are hidden.
-            .tabViewStyle(.page(indexDisplayMode: gallery.ownedDevices.count >= deviceSwitcherThreshold ? .never : .automatic))
+            .tabViewStyle(.page(indexDisplayMode: usesOwnDots ? .never : .automatic))
             .indexViewStyle(.page(backgroundDisplayMode: .never))
             .scrollContentBackground(.hidden)
             // Swipe up: all devices at a glance (needs 2 or more).
             .gesture(SwipeUpGesture {
-                if gallery.ownedDevices.count >= 2 { showingSwitcher = true }
+                if pageCount >= 2 { showingSwitcher = true }
             })
             .background {
                 if let model = selectedTomomix {
@@ -1065,10 +1081,12 @@ struct TamaGalleryView: View {
             // the LCD it's floating over is whichever one is currently on
             // screen, which is always the one being recorded.
             .overlay(alignment: .bottom) {
-                if gallery.ownedDevices.count >= deviceSwitcherThreshold {
+                if usesOwnDots {
                     PageDotsWithSwitcher(
                         devices: gallery.ownedDevices,
+                        missingIDs: SyncManager.shared.missingPets.map(\.id),
                         selectedID: gallery.selectedPage ?? gallery.ownedDevices.first?.id,
+                        showsSwitcher: pageCount >= deviceSwitcherThreshold,
                         onOpenSwitcher: { showingSwitcher = true }
                     )
                     .padding(.bottom, 2)

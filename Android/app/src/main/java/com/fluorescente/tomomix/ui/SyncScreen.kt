@@ -24,6 +24,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Memory
@@ -257,10 +259,26 @@ private fun DeviceRow(d: SyncDeviceInfo, now: Double, onLost: () -> Unit) {
     )
 }
 
+/** "Remove <pet> from Sync?": deletes its synced save from the server, for every device. iOS: same dialog. */
+@Composable
+fun RemoveFromSyncDialog(id: String, title: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.sync_remove_pet_title, title)) },
+        text = { Text(tr(R.string.sync_remove_pet_message)) },
+        confirmButton = {
+            TextButton({ onDismiss(); Sync.removeFromSync(id) }) { Text(tr(R.string.sync_remove_from_sync), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
+    )
+}
+
 @Composable
 private fun PetRow(p: SyncPetInfo, now: Double) {
     val local = Gallery.device(p.id)
     val title = local?.title ?: Sync.decodeMeta(p.meta)?.title ?: p.id
+    var removing by remember { mutableStateOf(false) }
+    if (removing) RemoveFromSyncDialog(p.id, title) { removing = false }
     val where = when {
         local == null && p.id == Catalog.tomomix.id -> null
         local == null -> tr(R.string.sync_not_on_this_device)
@@ -275,6 +293,11 @@ private fun PetRow(p: SyncPetInfo, now: Double) {
                 if (where != null) Text(where)
                 else TextButton({ Sync.addMissingTomomix() }, contentPadding = PaddingValues(0.dp)) { Text(tr(R.string.sync_add_it_here)) }
                 p.savedAt?.let { Text(tr(R.string.sync_saved_x, ago(it, now))) }
+            }
+        },
+        trailingContent = {
+            IconButton({ removing = true }) {
+                Icon(Icons.Rounded.RemoveCircleOutline, tr(R.string.sync_remove_from_sync), tint = MaterialTheme.colorScheme.error)
             }
         },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
@@ -453,8 +476,11 @@ private fun RecoveryCodeSheet(onDismiss: () -> Unit) {
  * faded screen with its name, a "Needs ROM" badge and a way to add the ROM.
  */
 @Composable
-fun SyncMissingPetPage(missing: Sync.MissingPet, onAddRom: () -> Unit) {
+fun SyncMissingPetPage(missing: Sync.MissingPet, onAddHere: () -> Unit = {}, onAddRom: () -> Unit) {
     val faded = MaterialTheme.colorScheme.onSurfaceVariant
+    val romHere = missing.hasRomHere
+    var removing by remember { mutableStateOf(false) }
+    if (removing) RemoveFromSyncDialog(missing.device.id, missing.title) { removing = false }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
         Box(Modifier.size(240.dp).alpha(0.85f)
@@ -465,22 +491,27 @@ fun SyncMissingPetPage(missing: Sync.MissingPet, onAddRom: () -> Unit) {
             }) {
             Column(Modifier.align(Alignment.Center).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Memory, null, Modifier.size(44.dp), tint = faded)
+                Icon(if (romHere) Icons.Rounded.AddCircleOutline else Icons.Rounded.Memory, null, Modifier.size(44.dp), tint = faded)
                 Text(missing.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     color = faded, textAlign = TextAlign.Center)
                 Text(missing.device.modelTitle, style = MaterialTheme.typography.bodyMedium, color = faded, textAlign = TextAlign.Center)
             }
-            Surface(Modifier.align(Alignment.TopEnd).padding(12.dp), shape = RoundedCornerShape(50), color = Color(0xFFFF9500)) {
+            if (!romHere) Surface(Modifier.align(Alignment.TopEnd).padding(12.dp), shape = RoundedCornerShape(50), color = Color(0xFFFF9500)) {
                 Text(tr(R.string.sync_needs_rom), Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
-        Text(tr(R.string.sync_missing_pet_body, missing.title, missing.device.modelTitle),
+        Text(if (romHere) tr(R.string.sync_missing_pet_rom_here_body, missing.title)
+             else tr(R.string.sync_missing_pet_body, missing.title, missing.device.modelTitle),
             Modifier.widthIn(max = 340.dp), textAlign = TextAlign.Center, color = faded)
-        Button(onAddRom) {
+        if (romHere) Button(onAddHere) {
+            Icon(Icons.Rounded.Add, null)
+            Text(tr(R.string.sync_add_here), Modifier.padding(start = 8.dp))
+        } else Button(onAddRom) {
             Icon(Icons.Rounded.Add, null)
             Text(tr(R.string.sync_add_rom), Modifier.padding(start = 8.dp))
         }
+        TextButton({ removing = true }) { Text(tr(R.string.sync_remove_from_sync_ellipsis), color = MaterialTheme.colorScheme.error) }
     }
 }
 

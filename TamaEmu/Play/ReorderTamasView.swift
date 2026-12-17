@@ -43,17 +43,26 @@ let deviceSwitcherThreshold = 5
 /// `pageDotOther`).
 struct PageDotsWithSwitcher: View {
     let devices: [TamaDevice]
+    /// Synced pets that need a ROM here (faded pages after the others):
+    /// hollow dots.
+    var missingIDs: [String] = []
     let selectedID: TamaDevice.ID?
     var showsSwitcher = true
     let onOpenSwitcher: () -> Void
 
     var body: some View {
         // Smaller dots once there are many, so the row still fits a phone.
-        let dot: CGFloat = devices.count > 12 ? 5 : 7
-        HStack(spacing: devices.count > 12 ? 6 : 9) {
+        let count = devices.count + missingIDs.count
+        let dot: CGFloat = count > 12 ? 5 : 7
+        HStack(spacing: count > 12 ? 6 : 9) {
             ForEach(devices) { device in
                 Circle()
                     .fill(Color(uiColor: device.id == selectedID ? .pageDotCurrent : .pageDotOther))
+                    .frame(width: dot, height: dot)
+            }
+            ForEach(missingIDs, id: \.self) { id in
+                Circle()
+                    .strokeBorder(Color(uiColor: id == selectedID ? .pageDotCurrent : .pageDotOther), lineWidth: 1.5)
                     .frame(width: dot, height: dot)
             }
             if showsSwitcher { Button(action: onOpenSwitcher) {
@@ -115,8 +124,11 @@ struct SwipeUpGesture: UIGestureRecognizerRepresentable {
 /// adds no per-frame work.
 struct DeviceSwitcherView: View {
     let devices: [TamaDevice]
+    /// Synced pets that aren't playable here yet, as faded cards.
+    var missing: [SyncManager.MissingPet] = []
     let selectedID: TamaDevice.ID?
     let onPick: (TamaDevice) -> Void
+    var onPickMissing: (SyncManager.MissingPet) -> Void = { _ in }
     let onRearrange: () -> Void
 
     @State private var frames: [TamaDevice.ID: UIImage] = [:]
@@ -139,6 +151,12 @@ struct DeviceSwitcherView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(device.title)
                                 .accessibilityAddTraits(device.id == selectedID ? .isSelected : [])
+                        }
+                        ForEach(missing) { pet in
+                            Button { onPickMissing(pet) } label: { missingCard(pet) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(pet.title)
+                                .accessibilityValue(pet.hasROMHere ? String(localized: "Not on this device") : String(localized: "Needs ROM"))
                         }
                     }
                     .padding(.vertical, 16)
@@ -186,6 +204,42 @@ struct DeviceSwitcherView: View {
             Button("Rearrange", action: onRearrange).buttonStyle(.glass)
         } else {
             Button("Rearrange", action: onRearrange).buttonStyle(.bordered)
+        }
+    }
+
+    /// A synced pet that isn't playable here yet: faded, dashed, with a
+    /// "Needs ROM" badge when this device doesn't have its ROM.
+    private func missingCard(_ pet: SyncManager.MissingPet) -> some View {
+        let current = pet.id == selectedID
+        return VStack(spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(style: StrokeStyle(lineWidth: current ? 3 : 1.5, dash: [6, 4]))
+                    .foregroundStyle(current ? Color.accentColor : Color.secondary)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.secondary.opacity(0.08)))
+                    .overlay {
+                        Image(systemName: pet.hasROMHere ? "plus.circle" : "externaldrive.badge.questionmark")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                    }
+                if !pet.hasROMHere {
+                    Text("Needs ROM")
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.orange.opacity(0.9), in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(6)
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .opacity(0.8)
+            Text(pet.title)
+                .font(.system(.footnote, design: .rounded, weight: current ? .bold : .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2, reservesSpace: true)
+                .minimumScaleFactor(0.8)
         }
     }
 

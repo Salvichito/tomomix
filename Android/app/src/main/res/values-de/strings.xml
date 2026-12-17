@@ -816,7 +816,7 @@
     <string name="sync_delete_data">Synchronisierte Daten löschen…</string>
     <string name="sync_recovery_hint">Wenn du alle Geräte verlierst, holt der Wiederherstellungscode deine Haustiere auf ein neues Gerät zurück.</string>
     <string name="sync_leave_title">Sync auf diesem Gerät verlassen?</string>
-    <string name="sync_leave_message">Deine Haustiere bleiben auf diesem Gerät, werden aber nicht mehr synchronisiert. Deine anderen Geräte synchronisieren weiter.</string>
+    <string name="sync_leave_message">Deine Haustiere bleiben auf diesem Gerät, werden aber nicht mehr synchronisiert. Haustiere von diesem Gerät bleiben in Sync für deine anderen Geräte.</string>
     <string name="sync_leave_button">Sync verlassen</string>
     <string name="sync_delete_title">Deine synchronisierten Daten löschen?</string>
     <string name="sync_delete_message">Alle synchronisierten Spielstände werden vom Tomomix-Server gelöscht und Sync wird auf all deinen Geräten ausgeschaltet. Deine Haustiere bleiben auf jedem Gerät so, wie sie jetzt sind.</string>
@@ -879,6 +879,12 @@
     <string name="sync_keep_open_here">Lass Tomomix hier geöffnet, bis dein anderes Gerät beigetreten ist.</string>
     <string name="sync_waiting_for_other">Warte auf dein anderes Gerät… Lass Tomomix dort auf dem Bildschirm „Gerät hinzufügen“ geöffnet.</string>
     <string name="sync_err_no_answer">Dein anderes Gerät hat nicht geantwortet. Öffne dort Tomomix, geh zu Einstellungen > Sync > Gerät hinzufügen und versuch es mit dem neuen Code noch einmal.</string>
+    <string name="sync_remove_pet_message">Sein synchronisierter Spielstand wird vom Tomomix-Server gelöscht. Geräte, die es haben, behalten ihre eigene Kopie.</string>
+    <string name="sync_remove_pet_title">%1$s aus Sync entfernen?</string>
+    <string name="sync_remove_from_sync">Aus Sync entfernen</string>
+    <string name="sync_remove_from_sync_ellipsis">Aus Sync entfernen…</string>
+    <string name="sync_add_here">Hier hinzufügen</string>
+    <string name="sync_missing_pet_rom_here_body">%1$s ist in Sync, aber noch nicht auf diesem Gerät. Füge es hier hinzu, um es auch auf diesem Gerät zu spielen.</string>
     <string name="sync_kept_copies">Haustiere, die du auf beiden Geräten hattest, bleiben als zusätzliche Kopien. Du kannst die entfernen, die du nicht willst.</string>
     <string name="sync_which_tomomix">Welchen Tomomix möchtest du behalten?</string>
     <string name="sync_the_synced_one">Den synchronisierten</string>

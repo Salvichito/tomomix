@@ -180,8 +180,16 @@ fun GalleryScreen(
         // the Tama the app just selected.
         snapshotFlow { pager.settledPage }.drop(1).collect { i -> owned.getOrNull(i)?.let { Gallery.select(it.id) } }
     }
-    LaunchedEffect(selected, owned) {
-        val i = owned.indexOfFirst { it.id == selected }
+    // Keyed on ids, not the list: a fresh copy of the same list (sync refreshing) must not pull the
+    // pager off a faded "Needs ROM" page back to the selected Tama. Those pages leave `selected`
+    // as it was, so only a real change of selection moves the pager there.
+    val ownedIds = owned.map { it.id }
+    var scrolledFor by remember { mutableStateOf(selected) }
+    LaunchedEffect(selected, ownedIds) {
+        val onMissingPage = pager.currentPage >= ownedIds.size
+        if (onMissingPage && selected == scrolledFor) return@LaunchedEffect
+        scrolledFor = selected
+        val i = ownedIds.indexOf(selected)
         if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
     }
 
@@ -219,7 +227,13 @@ fun GalleryScreen(
     if (switcher) DeviceSwitcherSheet(owned, current.id,
         onPick = { d -> switcher = false; Gallery.select(d.id) },
         onRearrange = { switcher = false; reorder = true },
-        onDismiss = { switcher = false })
+        onDismiss = { switcher = false },
+        missing = missing,
+        onPickMissing = { m ->
+            switcher = false
+            val i = owned.size + missing.indexOf(m)
+            scope.launch { pager.animateScrollToPage(i) }
+        })
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Wider than tall (landscape, square-ish screens like the AYN Thor,
@@ -269,7 +283,7 @@ fun GalleryScreen(
                     FilledTonalIconButton(onClick = onSettings, colors = glassIconColors()) {
                         Icon(Icons.Rounded.Settings, tr(R.string.settings))
                     }
-                    PageDotsRow(owned.size + missing.size, pager.currentPage) { switcher = true }
+                    PageDotsRow(owned.size + missing.size, pager.currentPage, hollowFrom = owned.size) { switcher = true }
                     // A "Needs ROM" page has no device to act on yet.
                     if (pager.currentPage >= owned.size) Box(Modifier.size(48.dp))
                     else OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
@@ -280,7 +294,7 @@ fun GalleryScreen(
             },
         ) { pad ->
             HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding())
-                    .swipeUpToOpen(enabled = owned.size >= 2) { switcher = true },
+                    .swipeUpToOpen(enabled = owned.size + missing.size >= 2) { switcher = true },
                 beyondViewportPageCount = 0,
                 key = { i ->
                     val o = ownedState.value
@@ -288,7 +302,7 @@ fun GalleryScreen(
                 }) { i ->
                 if (i >= owned.size) {
                     val m = missingState.value.getOrNull(i - owned.size) ?: return@HorizontalPager
-                    SyncMissingPetPage(m) { Importer.target = m.device; onImport() }
+                    SyncMissingPetPage(m, onAddHere = { scope.launch { Gallery.addSyncedPetHere(m.device) } }) { Importer.target = m.device; onImport() }
                     return@HorizontalPager
                 }
                 val d = owned.getOrNull(i) ?: return@HorizontalPager

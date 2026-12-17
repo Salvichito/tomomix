@@ -6,6 +6,7 @@ import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.TomomixApp
 import com.fluorescente.tomomix.tomomix.TomomixNotifications
 import com.fluorescente.tomomix.ui.Premium
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,8 +50,11 @@ object Sync {
     }
 
     // Something unexpected in sync work must never take the app down with it: it's shown as an error instead.
+    /** Log tag: `adb logcat -s TomoSync` shows what Sync did. */
+    private const val TAG = "TomoSync"
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
-        android.util.Log.e("Sync", "sync work failed", e)
+        Log.e(TAG, "sync work failed", e)
         lastError.value = e.message ?: e.javaClass.simpleName
     })
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("sync", Context.MODE_PRIVATE) }
@@ -229,13 +233,19 @@ object Sync {
             val st = SyncClient(s, deviceId).createOrJoinGroup(deviceName)
             storeSecret(s)
             versions = emptyMap(); excluded = emptySet(); forced = emptySet(); playedOffline = emptySet()
-            apply(st)
             _keptCopies.value = false
-            var keepOwnTomomix = false
             if (joining) {
                 // Every pet here joins too. One the group already has an id for becomes another
-                // copy here, so both are kept.
-                _keptCopies.value = keepBoth(st)
+                // copy here, so both are kept -- before anything can be brought over it. Pets this
+                // device synced in this same group before leaving are the same pets, not clashes.
+                val samePets = if (prefs.getString("leftGroup", null) == s.groupId)
+                    prefs.getStringSet("leftPets", emptySet()).orEmpty() else emptySet()
+                _keptCopies.value = keepBoth(st, samePets)
+            }
+            prefs.edit().remove("leftGroup").remove("leftPets").apply()
+            apply(st)
+            var keepOwnTomomix = false
+            if (joining) {
                 if (Gallery.hasTomomix && st.pets.any { it.id == Catalog.tomomix.id }) {
                     val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
                     tomomixAnswer = answer
@@ -258,7 +268,7 @@ object Sync {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.e("Sync", "start failed", e)
+            Log.e(TAG, "start failed", e)
             _setupStep.value = null
             lastError.value = e.message ?: tr(R.string.sync_err_server)
         } finally { _working.value = false; _askingTomomix.value = false; tomomixAnswer = null }
@@ -267,12 +277,13 @@ object Sync {
     /** Joining: each pet here with the same id as one in the group (same model and copy number)
      *  moves to the next free copy number, so it's uploaded as a pet of its own instead of being
      *  replaced. Tomomix isn't moved (there's only one). True if any moved. */
-    private suspend fun keepBoth(st: SyncState): Boolean {
+    private suspend fun keepBoth(st: SyncState, samePets: Set<String>): Boolean {
         val onServer = st.pets.map { it.id }.toSet()
         val taken = (onServer + Gallery.owned.value.map { it.id }).toMutableSet()
         var moved = false
         for (d in Gallery.owned.value.toList()) {
-            if (d.family == Family.TOMOMIX || d.id !in onServer) continue
+            if (d.family == Family.TOMOMIX || d.id !in onServer || d.id in samePets) continue
+            Log.i(TAG, "join: ${d.id} is in the group too, keeping both")
             var n = 2
             while (Catalog.copyOf(d, n).id in taken) n++
             taken += Catalog.copyOf(d, n).id
@@ -296,9 +307,22 @@ object Sync {
         }
     }
 
+    /** Takes a pet out of Sync for every device: its synced save is deleted from the server.
+     *  Devices that have it keep their own copy, unsynced; faded "Needs ROM" pages for it go. */
+    fun removeFromSync(id: String) = scope.launch {
+        val c = client ?: return@launch
+        try {
+            c.forget(id)
+            Log.i(TAG, "removed $id from sync")
+            refresh()
+        } catch (e: SyncException) { lastError.value = e.message }
+    }
+
     fun leave() = scope.launch {
         _working.value = true
         runCatching { client?.leave() }
+        // Rejoining this group later: these are the same pets, not clashes.
+        _secret.value?.let { prefs.edit().putString("leftGroup", it.groupId).putStringSet("leftPets", versions.keys.toSet()).apply() }
         forget()
         _working.value = false
     }
@@ -396,7 +420,10 @@ object Sync {
     fun missingHere(): List<SyncPetInfo> = _state.value?.pets?.filter { Gallery.device(it.id) == null } ?: emptyList()
 
     /** A synced pet whose ROM isn't on this device: a faded page in the gallery. ROMs are never synced. */
-    data class MissingPet(val device: TamaDevice, val title: String)
+    data class MissingPet(val device: TamaDevice, val title: String) {
+        /** This device already has a ROM of the same model (another copy), so it can be added here without a file. */
+        val hasRomHere: Boolean get() = Catalog.owned(device).isNotEmpty()
+    }
 
     fun missingPets(): List<MissingPet> {
         if (!isActive) return emptyList()
@@ -491,11 +518,14 @@ object Sync {
         _bringing.update { it + (id to Bringing(fromName, null)) }
         try {
             var r = c.take(id, mode)
+            Log.i(TAG, "take $id $mode: taken=${r.taken} holder=${r.holder}")
             if (!r.taken && mode == SyncClient.TakeMode.ASK) {
-                repeat(12) {
+                // The holder hands it over at its next heartbeat (every 10 s while it's open there): wait up to a minute.
+                repeat(24) {
                     if (!r.taken) { delay(2500); r = c.take(id, SyncClient.TakeMode.AUTO) }
                 }
                 if (!r.taken) {
+                    Log.i(TAG, "$id: no answer from ${r.holder}")
                     val savedAt = _state.value?.pets?.firstOrNull { it.id == id }?.savedAt?.toLong()
                     setStatus(id, PageStatus.NoAnswer(nameOf(r.holder ?: previous), savedAt))
                     return
@@ -602,7 +632,7 @@ object Sync {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.e("Sync", "upload failed", e)
+            Log.e(TAG, "upload failed", e)
             lastError.value = e.message ?: tr(R.string.sync_err_server); false
         }
     }
@@ -646,9 +676,12 @@ object Sync {
 
     fun startBeats() {
         beatJob?.cancel()
-        if (!isActive) return
+        // Runs even if Premium isn't known yet (it's checked a moment after the app opens): each
+        // beat checks for itself. Every 10 s, so a device asking for the pet on screen here gets
+        // it quickly. delay() ends the loop when the job is cancelled.
+        if (_secret.value == null) return
         beatJob = scope.launch {
-            while (isActive) { beatOnce(); delay(30_000) }
+            while (true) { if (Sync.isActive) beatOnce(); delay(10_000) }
         }
     }
 
@@ -661,6 +694,7 @@ object Sync {
         if (!isSynced(id) || _pageStatus.value[id] != null || holders[id] != deviceId) return
         try {
             val asker = c.beat(id) ?: return
+            Log.i(TAG, "$id asked for by $asker: handing over")
             // Another device asked for it: save, upload, step back.
             Gallery.stopForSync(d)
             upload(d)

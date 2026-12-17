@@ -297,6 +297,9 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
 
     suspend fun release(pet: String) { call("POST", "pet/$pet/release") }
 
+    /** Deletes a pet and its saves from the group, for every device. */
+    suspend fun forget(pet: String) { call("DELETE", "pet/$pet") }
+
     /** The new version, or null when another device holds it now. */
     suspend fun upload(pet: String, sealed: ByteArray, savedAt: Long, meta: String, baseVersion: Int?): Int? {
         val h = mutableMapOf("X-Saved-At" to savedAt.toString(), "X-Meta" to meta)

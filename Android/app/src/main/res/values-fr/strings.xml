@@ -816,7 +816,7 @@
     <string name="sync_delete_data">Supprimer les données synchronisées…</string>
     <string name="sync_recovery_hint">Si tu perds tous tes appareils, le code de récupération ramène tes compagnons sur un nouvel appareil.</string>
     <string name="sync_leave_title">Quitter la synchro sur cet appareil ?</string>
-    <string name="sync_leave_message">Tes compagnons restent sur cet appareil, mais ne sont plus synchronisés. Tes autres appareils continuent la synchro.</string>
+    <string name="sync_leave_message">Tes compagnons restent sur cet appareil, mais ne sont plus synchronisés. Les compagnons de cet appareil restent dans la synchro pour tes autres appareils.</string>
     <string name="sync_leave_button">Quitter la synchro</string>
     <string name="sync_delete_title">Supprimer tes données synchronisées ?</string>
     <string name="sync_delete_message">Toutes les sauvegardes synchronisées sont supprimées du serveur Tomomix et la synchro se désactive sur tous tes appareils. Tes compagnons restent sur chaque appareil tels qu’ils sont maintenant.</string>
@@ -879,6 +879,12 @@
     <string name="sync_keep_open_here">Garde Tomomix ouvert ici jusqu’à ce que ton autre appareil rejoigne.</string>
     <string name="sync_waiting_for_other">En attente de ton autre appareil… Garde Tomomix ouvert dessus, sur l’écran Ajouter un appareil.</string>
     <string name="sync_err_no_answer">Ton autre appareil n’a pas répondu. Ouvre Tomomix dessus, va dans Réglages > Synchro > Ajouter un appareil, et réessaie avec le nouveau code.</string>
+    <string name="sync_remove_pet_message">Sa sauvegarde synchronisée est supprimée du serveur Tomomix. Les appareils qui l’ont gardent leur propre copie.</string>
+    <string name="sync_remove_pet_title">Retirer %1$s de la synchro ?</string>
+    <string name="sync_remove_from_sync">Retirer de la synchro</string>
+    <string name="sync_remove_from_sync_ellipsis">Retirer de la synchro…</string>
+    <string name="sync_add_here">Ajouter ici</string>
+    <string name="sync_missing_pet_rom_here_body">%1$s est dans la synchro, mais pas encore sur cet appareil. Ajoute-le ici pour y jouer aussi sur cet appareil.</string>
     <string name="sync_kept_copies">Les compagnons que tu avais sur les deux appareils sont gardés comme copies en plus. Tu peux retirer ceux que tu ne veux pas.</string>
     <string name="sync_which_tomomix">Quel Tomomix veux-tu garder ?</string>
     <string name="sync_the_synced_one">Celui synchronisé</string>

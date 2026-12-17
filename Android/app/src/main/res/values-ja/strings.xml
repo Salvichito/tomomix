@@ -816,7 +816,7 @@
     <string name="sync_delete_data">同期データを削除…</string>
     <string name="sync_recovery_hint">すべてのデバイスをなくしても、復元コードで新しいデバイスにペットを戻せます。</string>
     <string name="sync_leave_title">このデバイスで同期をやめますか？</string>
-    <string name="sync_leave_message">ペットはこのデバイスに残りますが、同期されなくなります。ほかのデバイスは同期を続けます。</string>
+    <string name="sync_leave_message">ペットはこのデバイスに残りますが、同期されなくなります。このデバイスのペットは、ほかのデバイスのために同期に残ります。</string>
     <string name="sync_leave_button">同期をやめる</string>
     <string name="sync_delete_title">同期データを削除しますか？</string>
     <string name="sync_delete_message">同期したセーブはすべてTomomixのサーバーから削除され、すべてのデバイスで同期がオフになります。ペットは各デバイスに今のまま残ります。</string>
@@ -879,6 +879,12 @@
     <string name="sync_keep_open_here">ほかのデバイスが参加するまで、ここで Tomomix を開いたままにしてください。</string>
     <string name="sync_waiting_for_other">ほかのデバイスを待っています… そのデバイスで Tomomix の「デバイスを追加」画面を開いたままにしてください。</string>
     <string name="sync_err_no_answer">ほかのデバイスから応答がありませんでした。そのデバイスで Tomomix を開き、設定 > 同期 > デバイスを追加 に進んで、新しいコードでもう一度お試しください。</string>
+    <string name="sync_remove_pet_message">同期されたセーブデータがTomomixのサーバーから削除されます。持っているデバイスには、それぞれのコピーが残ります。</string>
+    <string name="sync_remove_pet_title">%1$sを同期から削除しますか？</string>
+    <string name="sync_remove_from_sync">同期から削除</string>
+    <string name="sync_remove_from_sync_ellipsis">同期から削除…</string>
+    <string name="sync_add_here">ここに追加</string>
+    <string name="sync_missing_pet_rom_here_body">%1$sは同期にありますが、まだこのデバイスにはありません。ここに追加すると、このデバイスでも遊べます。</string>
     <string name="sync_kept_copies">両方のデバイスにあったペットは、追加のコピーとして残ります。いらないものは削除できます。</string>
     <string name="sync_which_tomomix">どちらのTomomixを残しますか？</string>
     <string name="sync_the_synced_one">同期中のもの</string>

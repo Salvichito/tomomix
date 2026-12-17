@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import TamaCore
 import UIKit
+import os
 
 /// Tomomix Sync on this device: turning it on, pairing, and moving each
 /// pet between the player's devices. Premium only.
@@ -76,6 +77,8 @@ final class SyncManager {
         static let excluded = "sync.excluded"
         static let forced = "sync.forced"
         static let playedOffline = "sync.playedOffline"
+        static let leftGroup = "sync.leftGroup"
+        static let leftPets = "sync.leftPets"
         static let on = "sync.on"
     }
 
@@ -139,6 +142,9 @@ final class SyncManager {
     }
     /// The last join kept some of this device's pets as extra copies.
     private(set) var keptCopies = false
+
+    /// Sync's log lines: in Console.app, filter on the "TomoSync" category.
+    nonisolated static let log = Logger(subsystem: "com.fluorescente.TamaEmu", category: "TomoSync")
 
     /// When each pet was last confirmed with the server as this device's,
     /// so swiping back and forth doesn't ask every time.
@@ -242,13 +248,22 @@ final class SyncManager {
             excluded = []
             forced = []
             playedOffline = []
-            apply(state)
             keptCopies = false
-            var keepOwnTomomix = false
             if joining {
                 // Every pet here joins too. One the group already has an
-                // id for becomes another copy here, so both are kept.
-                keptCopies = keepBoth(with: state)
+                // id for becomes another copy here, so both are kept --
+                // before anything can be brought over it. Pets this device
+                // synced in this same group before leaving are the same
+                // pets, not clashes.
+                let sameGroup = Self.defaults.string(forKey: Key.leftGroup) == secret.groupID
+                let samePets = sameGroup ? Set(Self.defaults.stringArray(forKey: Key.leftPets) ?? []) : []
+                keptCopies = keepBoth(with: state, samePets: samePets)
+            }
+            Self.defaults.removeObject(forKey: Key.leftGroup)
+            Self.defaults.removeObject(forKey: Key.leftPets)
+            apply(state)
+            var keepOwnTomomix = false
+            if joining {
                 if gallery?.device(withID: DeviceCatalog.tomomix.id) != nil,
                    state.pets.contains(where: { $0.id == DeviceCatalog.tomomix.id }) {
                     keepOwnTomomix = await withCheckedContinuation { answer in
@@ -281,12 +296,14 @@ final class SyncManager {
     /// (same model and copy number) moves to the next free copy number, so
     /// it's uploaded as a pet of its own instead of being replaced. Tomomix
     /// isn't moved (there's only one). True if any moved.
-    private func keepBoth(with state: SyncState) -> Bool {
+    private func keepBoth(with state: SyncState, samePets: Set<String>) -> Bool {
         guard let gallery else { return false }
         let onServer = Set(state.pets.map(\.id))
         var taken = onServer.union(gallery.ownedDevices.map(\.id))
         var moved = false
-        for device in gallery.ownedDevices where device.family != .tomomix && onServer.contains(device.id) {
+        for device in gallery.ownedDevices
+        where device.family != .tomomix && onServer.contains(device.id) && !samePets.contains(device.id) {
+            Self.log.info("join: \(device.id, privacy: .public) is in the group too, keeping both")
             var number = 2
             while taken.contains(DeviceCatalog.copy(of: device, number: number).id) { number += 1 }
             taken.insert(DeviceCatalog.copy(of: device, number: number).id)
@@ -311,11 +328,30 @@ final class SyncManager {
         }
     }
 
+    /// Takes a pet out of Sync for every device: its synced save is deleted
+    /// from the server. Devices that have it keep their own copy, unsynced
+    /// (`apply` moves it to `excluded`); faded "Needs ROM" pages for it go.
+    func removeFromSync(_ id: String) async {
+        guard let client else { return }
+        do {
+            try await client.forget(id)
+            Self.log.info("removed \(id, privacy: .public) from sync")
+            await refresh()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
     /// This device leaves; the others keep syncing. Its pets stay here.
     func leave() async {
         isWorking = true
         defer { isWorking = false }
         try? await client?.leave()
+        // Rejoining this group later: these are the same pets, not clashes.
+        if let secret {
+            Self.defaults.set(secret.groupID, forKey: Key.leftGroup)
+            Self.defaults.set(Array(versions.keys), forKey: Key.leftPets)
+        }
         forget()
     }
 
@@ -448,6 +484,9 @@ final class SyncManager {
         let device: TamaDevice
         let title: String
         var id: String { Self.pagePrefix + device.id }
+        /// This device already has a ROM of the same model (another copy
+        /// of it), so it can be added here without picking a file.
+        var hasROMHere: Bool { !ActiveDeviceLookup.owned(of: device).isEmpty }
     }
 
     var missingPets: [MissingPet] {
@@ -577,13 +616,16 @@ final class SyncManager {
         defer { bringing[id] = nil }
         do {
             var result = try await client.take(id, mode: mode)
+            Self.log.info("take \(id, privacy: .public) \(mode.rawValue, privacy: .public): taken=\(result.taken) holder=\(result.holder ?? "-", privacy: .public)")
             if !result.taken && mode == .ask {
-                // The holder hands it over at its next heartbeat.
-                for _ in 0..<12 where !result.taken {
+                // The holder hands it over at its next heartbeat (every
+                // 10 s while it's open there): wait up to a minute.
+                for _ in 0..<24 where !result.taken {
                     try await Task.sleep(for: .seconds(2.5))
                     result = try await client.take(id, mode: .auto)
                 }
                 if !result.taken {
+                    Self.log.info("\(id, privacy: .public): no answer from \(result.holder ?? "-", privacy: .public)")
                     let savedAt = state?.pets.first { $0.id == id }?.savedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
                     pageStatus[id] = .noAnswer(name(ofDevice: result.holder ?? previous), savedAt)
                     return
@@ -767,11 +809,15 @@ final class SyncManager {
     /// and hands it over when another device asks.
     func startBeats() {
         beatTask?.cancel()
-        guard isActive else { return }
+        // Runs even if sync or Premium isn't ready yet (Premium is checked
+        // a moment after the app opens): each beat checks for itself.
+        guard secret != nil else { return }
         beatTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.beatOnce()
-                try? await Task.sleep(for: .seconds(30))
+                // Every 10 s, so a device asking for the pet on screen
+                // here gets it quickly.
+                try? await Task.sleep(for: .seconds(10))
             }
         }
     }
@@ -787,6 +833,7 @@ final class SyncManager {
               holders[id] == Self.deviceID else { return }
         do {
             if let asker = try await client.beat(id) {
+                Self.log.info("\(id, privacy: .public) asked for by \(asker, privacy: .public): handing over")
                 // Another device asked for it: save, upload, step back.
                 gallery.stopForSync(device)
                 await upload(device)

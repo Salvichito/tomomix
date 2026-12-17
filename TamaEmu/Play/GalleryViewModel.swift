@@ -396,6 +396,19 @@ final class GalleryViewModel {
         j2meViewModels[device.id] = nil
     }
 
+    /// A synced pet of a model this device already has a ROM for: copies
+    /// that ROM over and adds the pet (its synced save comes over when its
+    /// page opens), without picking a file.
+    func addSyncedPetHere(_ missing: SyncManager.MissingPet) {
+        guard let source = ActiveDeviceLookup.owned(of: missing.device).first else { return }
+        let from = SavePaths(device: source).importedROMPath
+        let to = SavePaths(device: missing.device).importedROMPath
+        try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: to)
+        guard (try? FileManager.default.copyItem(at: from, to: to)) != nil else { return }
+        deviceImported(missing.device)
+    }
+
     /// Sync keeps two of the same pet: this one becomes copy `number` of its
     /// model. Its files, settings and page move along; nothing is lost.
     func renumber(_ device: TamaDevice, toCopy number: Int) {

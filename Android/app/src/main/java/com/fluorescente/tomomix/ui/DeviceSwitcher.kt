@@ -26,6 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Pause
@@ -85,7 +92,9 @@ fun pageDotsWidth(count: Int): Dp = when {
  * opens [DeviceSwitcherSheet]. Same colors as the dots; 48 dp touch target.
  */
 @Composable
-fun PageDotsRow(count: Int, current: Int, onOpenSwitcher: () -> Unit) {
+fun PageDotsRow(count: Int, current: Int, hollowFrom: Int = count, onOpenSwitcher: () -> Unit) {
+    // One dot per page. Pages from hollowFrom on are synced pets that need a ROM here: hollow dots
+    // (iOS PageDotsWithSwitcher does the same).
     if (count < 2) { Box(Modifier.size(1.dp)); return }
     val many = count > 12
     val switcher = count >= DEVICE_SWITCHER_THRESHOLD
@@ -96,7 +105,8 @@ fun PageDotsRow(count: Int, current: Int, onOpenSwitcher: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(if (many) 4.dp else 6.dp)) {
             repeat(count) { i ->
                 val dot = if (many) (if (i == current) 6.dp else 4.dp) else (if (i == current) 8.dp else 6.dp)
-                Box(Modifier.align(Alignment.CenterVertically).size(dot).background(pageDotColor(i == current), CircleShape))
+                if (i >= hollowFrom) Box(Modifier.align(Alignment.CenterVertically).size(dot).border(1.5.dp, pageDotColor(i == current), CircleShape))
+                else Box(Modifier.align(Alignment.CenterVertically).size(dot).background(pageDotColor(i == current), CircleShape))
             }
         }
         if (switcher) {
@@ -121,6 +131,8 @@ fun DeviceSwitcherSheet(
     onPick: (TamaDevice) -> Unit,
     onRearrange: () -> Unit,
     onDismiss: () -> Unit,
+    missing: List<com.fluorescente.tomomix.core.Sync.MissingPet> = emptyList(),
+    onPickMissing: (com.fluorescente.tomomix.core.Sync.MissingPet) -> Unit = {},
 ) {
     var frames by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
     LaunchedEffect(devices) {
@@ -146,8 +158,45 @@ fun DeviceSwitcherSheet(
                 items(devices, key = { it.id }) { d ->
                     SwitcherCard(d, frames[d.id], d.id == selectedId) { onPick(d) }
                 }
+                items(missing, key = { "sync-missing:" + it.device.id }) { m ->
+                    MissingSwitcherCard(m) { onPickMissing(m) }
+                }
             }
         }
+    }
+}
+
+/** A synced pet that isn't playable here yet: faded, dashed, "Needs ROM" when this device has no ROM for it. */
+@Composable
+private fun MissingSwitcherCard(m: com.fluorescente.tomomix.core.Sync.MissingPet, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val faded = MaterialTheme.colorScheme.onSurfaceVariant
+    val romHere = m.hasRomHere
+    val label = m.title + ", " + (if (romHere) tr(R.string.sync_not_on_this_device) else tr(R.string.sync_needs_rom))
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).alpha(0.8f)
+                .background(faded.copy(alpha = 0.08f), shape)
+                .drawBehind {
+                    drawRoundRect(faded, cornerRadius = CornerRadius(16.dp.toPx()),
+                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+                },
+        ) {
+            Icon(if (romHere) Icons.Rounded.AddCircleOutline else Icons.Rounded.Memory, null, Modifier.align(Alignment.Center), tint = faded)
+            if (!romHere) Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = RoundedCornerShape(50), color = Color(0xFFFF9500)) {
+                Text(tr(R.string.sync_needs_rom), Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+        Text(
+            m.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
+            color = faded, textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 

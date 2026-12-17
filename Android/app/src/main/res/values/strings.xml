@@ -816,7 +816,7 @@
     <string name="sync_delete_data">Delete Synced Data…</string>
     <string name="sync_recovery_hint">The recovery code brings your pets back on a new device if you lose all of them.</string>
     <string name="sync_leave_title">Leave sync on this device?</string>
-    <string name="sync_leave_message">Your pets stay on this device but stop syncing. Your other devices keep syncing.</string>
+    <string name="sync_leave_message">Your pets stay on this device but stop syncing. Pets from this device stay in Sync for your other devices.</string>
     <string name="sync_leave_button">Leave Sync</string>
     <string name="sync_delete_title">Delete your synced data?</string>
     <string name="sync_delete_message">Every synced save is deleted from the Tomomix server and sync turns off on all your devices. Your pets stay on each device as they are now.</string>
@@ -879,6 +879,12 @@
     <string name="sync_keep_open_here">Keep Tomomix open here until your other device joins.</string>
     <string name="sync_waiting_for_other">Waiting for your other device… Keep Tomomix open on it, on the Add a Device screen.</string>
     <string name="sync_err_no_answer">Your other device didn\'t answer. Open Tomomix on it, go to Settings > Sync > Add a Device, and try again with the new code.</string>
+    <string name="sync_remove_pet_message">Its synced save is deleted from the Tomomix server. Devices that have it keep their own copy.</string>
+    <string name="sync_remove_pet_title">Remove %1$s from Sync?</string>
+    <string name="sync_remove_from_sync">Remove from Sync</string>
+    <string name="sync_remove_from_sync_ellipsis">Remove from Sync…</string>
+    <string name="sync_add_here">Add Here</string>
+    <string name="sync_missing_pet_rom_here_body">%1$s is in Sync but not on this device yet. Add it here to play it on this device too.</string>
     <string name="sync_kept_copies">Pets you had on both devices are kept as extra copies. You can remove any you don’t want.</string>
     <string name="sync_which_tomomix">Which Tomomix do you want to keep?</string>
     <string name="sync_the_synced_one">The Synced One</string>

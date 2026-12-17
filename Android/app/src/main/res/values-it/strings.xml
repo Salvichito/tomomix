@@ -816,7 +816,7 @@
     <string name="sync_delete_data">Elimina dati sincronizzati…</string>
     <string name="sync_recovery_hint">Se perdi tutti i dispositivi, il codice di recupero riporta i tuoi animaletti su uno nuovo.</string>
     <string name="sync_leave_title">Uscire dalla sincronizzazione su questo dispositivo?</string>
-    <string name="sync_leave_message">I tuoi animaletti restano su questo dispositivo ma smettono di sincronizzarsi. Gli altri dispositivi continuano a sincronizzarsi.</string>
+    <string name="sync_leave_message">I tuoi animaletti restano su questo dispositivo ma smettono di sincronizzarsi. Gli animaletti di questo dispositivo restano nella sincronizzazione per gli altri dispositivi.</string>
     <string name="sync_leave_button">Esci dalla sincronizzazione</string>
     <string name="sync_delete_title">Eliminare i tuoi dati sincronizzati?</string>
     <string name="sync_delete_message">Tutti i salvataggi sincronizzati vengono eliminati dal server di Tomomix e la sincronizzazione si disattiva su tutti i tuoi dispositivi. I tuoi animaletti restano su ogni dispositivo così come sono ora.</string>
@@ -879,6 +879,12 @@
     <string name="sync_keep_open_here">Tieni Tomomix aperto qui finché l’altro dispositivo non si unisce.</string>
     <string name="sync_waiting_for_other">In attesa dell’altro dispositivo… Tieni Tomomix aperto lì, nella schermata Aggiungi un dispositivo.</string>
     <string name="sync_err_no_answer">L’altro dispositivo non ha risposto. Apri Tomomix lì, vai su Impostazioni > Sincronizza > Aggiungi un dispositivo e riprova con il nuovo codice.</string>
+    <string name="sync_remove_pet_message">Il suo salvataggio sincronizzato viene eliminato dal server di Tomomix. I dispositivi che ce l’hanno tengono la propria copia.</string>
+    <string name="sync_remove_pet_title">Rimuovere %1$s dalla sincronizzazione?</string>
+    <string name="sync_remove_from_sync">Rimuovi dalla sincronizzazione</string>
+    <string name="sync_remove_from_sync_ellipsis">Rimuovi dalla sincronizzazione…</string>
+    <string name="sync_add_here">Aggiungi qui</string>
+    <string name="sync_missing_pet_rom_here_body">%1$s è nella sincronizzazione, ma non ancora su questo dispositivo. Aggiungilo qui per giocarci anche su questo dispositivo.</string>
     <string name="sync_kept_copies">Gli animaletti che avevi su entrambi i dispositivi restano come copie in più. Puoi rimuovere quelli che non vuoi.</string>
     <string name="sync_which_tomomix">Quale Tomomix vuoi tenere?</string>
     <string name="sync_the_synced_one">Quello sincronizzato</string>

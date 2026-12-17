@@ -83,6 +83,46 @@
         }
       }
     },
+    "%@ is in Sync but not on this device yet. Add it here to play it on this device too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist in Sync, aber noch nicht auf diesem Gerät. Füge es hier hinzu, um es auch auf diesem Gerät zu spielen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está en la sincronización, pero aún no en este dispositivo. Añádelo aquí para jugar también en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est dans la synchro, mais pas encore sur cet appareil. Ajoute-le ici pour y jouer aussi sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ è nella sincronizzazione, ma non ancora su questo dispositivo. Aggiungilo qui per giocarci anche su questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は同期にありますが、まだこのデバイスにはありません。ここに追加すると、このデバイスでも遊べます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está na sincronização, mas ainda não neste dispositivo. Adicione aqui para jogar também neste dispositivo."
+          }
+        }
+      }
+    },
     "? box" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3136,6 +3176,86 @@
         }
       }
     },
+    "Add Here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir aquí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter ici"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi qui"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここに追加"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar aqui"
+          }
+        }
+      }
+    },
+    "Its synced save is deleted from the Tomomix server. Devices that have it keep their own copy." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sein synchronisierter Spielstand wird vom Tomomix-Server gelöscht. Geräte, die es haben, behalten ihre eigene Kopie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su partida sincronizada se borra del servidor de Tomomix. Los dispositivos que la tienen conservan su propia copia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa sauvegarde synchronisée est supprimée du serveur Tomomix. Les appareils qui l’ont gardent leur propre copie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il suo salvataggio sincronizzato viene eliminato dal server di Tomomix. I dispositivi che ce l’hanno tengono la propria copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期されたセーブデータがTomomixのサーバーから削除されます。持っているデバイスには、それぞれのコピーが残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O progresso sincronizado é apagado do servidor do Tomomix. Os dispositivos que o têm ficam com a própria cópia."
+          }
+        }
+      }
+    },
     "On a device that already syncs, open Settings > Sync > Add a Device to get a code. Your pets here join Sync too. If Sync already has the same one, the one here is kept as an extra copy." : {
       "localizations" : {
         "de" : {
@@ -3212,6 +3332,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os bichinhos que você tinha nos dois dispositivos ficam como cópias extras. Você pode remover os que não quiser."
+          }
+        }
+      }
+    },
+    "Remove %@ from Sync?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aus Sync entfernen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar %@ de la sincronización?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer %@ de la synchro ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere %@ dalla sincronizzazione?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を同期から削除しますか？"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover %@ da sincronização?"
+          }
+        }
+      }
+    },
+    "Remove from Sync" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Sync entfernen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar de la sincronización"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer de la synchro"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi dalla sincronizzazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期から削除"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover da sincronização"
+          }
+        }
+      }
+    },
+    "Remove from Sync…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Sync entfernen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar de la sincronización…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer de la synchro…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi dalla sincronizzazione…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期から削除…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover da sincronização…"
           }
         }
       }
@@ -3372,6 +3612,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qual Tomomix você quer manter?"
+          }
+        }
+      }
+    },
+    "Your pets stay on this device but stop syncing. Pets from this device stay in Sync for your other devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Haustiere bleiben auf diesem Gerät, werden aber nicht mehr synchronisiert. Haustiere von diesem Gerät bleiben in Sync für deine anderen Geräte."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus mascotas se quedan en este dispositivo, pero dejan de sincronizarse. Las mascotas de este dispositivo siguen en la sincronización para tus otros dispositivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes compagnons restent sur cet appareil, mais ne sont plus synchronisés. Les compagnons de cet appareil restent dans la synchro pour tes autres appareils."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi animaletti restano su questo dispositivo ma smettono di sincronizzarsi. Gli animaletti di questo dispositivo restano nella sincronizzazione per gli altri dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペットはこのデバイスに残りますが、同期されなくなります。このデバイスのペットは、ほかのデバイスのために同期に残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os seus bichinhos ficam neste dispositivo, mas deixam de ser sincronizados. Os bichinhos deste dispositivo continuam na sincronização para os outros dispositivos."
           }
         }
       }
@@ -36035,46 +36315,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os seus bichinhos agora estão em todos os seus dispositivos sincronizados. Abra um para jogar com ele aqui."
-          }
-        }
-      }
-    },
-    "Your pets stay on this device but stop syncing. Your other devices keep syncing." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Haustiere bleiben auf diesem Gerät, werden aber nicht mehr synchronisiert. Deine anderen Geräte synchronisieren weiter."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus mascotas se quedan en este dispositivo, pero dejan de sincronizarse. Tus otros dispositivos siguen sincronizando."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tes compagnons restent sur cet appareil, mais ne sont plus synchronisés. Tes autres appareils continuent la synchro."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I tuoi animaletti restano su questo dispositivo ma smettono di sincronizzarsi. Gli altri dispositivi continuano a sincronizzarsi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ペットはこのデバイスに残りますが、同期されなくなります。ほかのデバイスは同期を続けます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os seus bichinhos ficam neste dispositivo, mas deixam de ser sincronizados. Os outros dispositivos continuam a sincronizar."
           }
         }
       }
