@@ -889,4 +889,7 @@
     <string name="sync_progress_synced">Sync ist eingerichtet</string>
     <string name="sync_progress_synced_hint">Deine Haustiere sind jetzt auf all deinen synchronisierten Geräten. Öffne eins, um hier damit zu spielen.</string>
     <string name="sync_bringing_x_from_x">%1$s wird von %2$s hergeholt…</string>
+    <string name="sync_clock_to_shifted_time">Uhr auf verschobene Zeit stellen</string>
+    <string name="set_the_clock_to_the_shifted_time">Uhr auf die verschobene Zeit stellen?</string>
+    <string name="this_also_resumes_the_paused_device">Das pausierte Gerät läuft dabei weiter.</string>
 </resources>

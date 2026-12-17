@@ -889,4 +889,7 @@
     <string name="sync_progress_synced">La synchro est en place</string>
     <string name="sync_progress_synced_hint">Tes compagnons sont maintenant sur tous tes appareils synchronisés. Ouvres-en un pour jouer avec ici.</string>
     <string name="sync_bringing_x_from_x">%1$s arrive depuis %2$s…</string>
+    <string name="sync_clock_to_shifted_time">Régler sur l\'heure décalée</string>
+    <string name="set_the_clock_to_the_shifted_time">Régler l\'horloge sur l\'heure décalée ?</string>
+    <string name="this_also_resumes_the_paused_device">L\'appareil en pause reprendra aussi.</string>
 </resources>

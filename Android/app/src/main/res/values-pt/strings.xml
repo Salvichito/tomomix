@@ -889,4 +889,7 @@
     <string name="sync_progress_synced">Sincronização pronta</string>
     <string name="sync_progress_synced_hint">Os seus bichinhos agora estão em todos os seus dispositivos sincronizados. Abra um para jogar com ele aqui.</string>
     <string name="sync_bringing_x_from_x">Trazendo %1$s de %2$s…</string>
+    <string name="sync_clock_to_shifted_time">Sincronizar com a hora deslocada</string>
+    <string name="set_the_clock_to_the_shifted_time">Acertar o relógio para a hora deslocada?</string>
+    <string name="this_also_resumes_the_paused_device">O dispositivo em pausa também será retomado.</string>
 </resources>

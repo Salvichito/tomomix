@@ -470,23 +470,74 @@ struct TamaGalleryView: View {
     private func v1ToolbarContent(viewModel: V1PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            if viewModel.canSyncClock { syncClockButton(isPaused: viewModel.isPaused) }
+            if viewModel.canSyncClock { syncClockButton(device: viewModel.selectedDevice) }
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
 
     /// Same item on every model whose clock can be set; the confirmation
-    /// dialog decides which page it applies to. The clock is set by
-    /// restarting the running engine, so it's greyed out while paused
-    /// (like Game Menu) rather than a tap that silently does nothing.
-    private func syncClockButton(isPaused: Bool) -> some View {
+    /// dialog decides which page it applies to. Worded for the device's
+    /// time: its shifted time while a Clock shift applies to it. A paused
+    /// device resumes, and its clock is set as it starts.
+    private func syncClockButton(device: TamaDevice) -> some View {
         Button {
             showingSetClockConfirm = true
         } label: {
-            Label("Sync Clock to Now", systemImage: "clock.arrow.2.circlepath")
+            Label(GlobalClock.offset(for: device) != 0
+                  ? String(localized: "Sync Clock to Shifted Time")
+                  : String(localized: "Sync Clock to Now"),
+                  systemImage: "clock.arrow.2.circlepath")
         }
-        .disabled(isPaused)
+    }
+
+    /// Whether the page on screen is paused (Sync Clock then resumes it).
+    private var selectedIsPaused: Bool {
+        if let viewModel = selectedViewModel { return viewModel.isPaused }
+        if let viewModel = selectedV1ViewModel { return viewModel.isPaused }
+        if let device = selectedDevice, device.family == .t7 { return gallery.t7ViewModel(for: device).isPaused }
+        if let viewModel = selectedT18ViewModel { return viewModel.isPaused }
+        if let viewModel = selectedV3ViewModel { return viewModel.isPaused }
+        return false
+    }
+
+    /// The shift the page on screen follows, in seconds (0: real time).
+    private var selectedClockShift: TimeInterval {
+        selectedDevice.map(GlobalClock.offset(for:)) ?? 0
+    }
+
+    /// Sync Clock's confirmation: sets the clock of the page on screen to
+    /// its time. A paused one resumes and takes it as its engine starts.
+    private func setSelectedClock() {
+        guard let device = selectedDevice else { return }
+        func run(paused: Bool, resume: () -> Void, sync: () -> Void) {
+            if paused {
+                GlobalClock.requestSync(for: device)
+                resume()
+            } else {
+                sync()
+            }
+        }
+        if let viewModel = selectedViewModel {
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        } else if let viewModel = selectedV1ViewModel {
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        } else if device.family == .t7 {
+            let viewModel = gallery.t7ViewModel(for: device)
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        } else if let viewModel = selectedT18ViewModel {
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        } else if let viewModel = selectedV3ViewModel {
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        }
+    }
+
+    private var setClockMessage: String {
+        let shift = selectedClockShift
+        let jump = shift != 0
+            ? String(localized: "This jumps straight to this device's time (\(GlobalClock.describe(hours: Int(shift / 3600)))), unlike normal catch-up which ages through every second in between.")
+            : String(localized: "This jumps straight to the current time, unlike normal catch-up which ages through every second in between.")
+        return selectedIsPaused ? jump + "\n\n" + String(localized: "This also resumes the paused device.") : jump
     }
 
     /// Connect Nearby, for the models that have been seen to link.
@@ -508,7 +559,7 @@ struct TamaGalleryView: View {
     private func t7ToolbarContent(viewModel: T7PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton(isPaused: viewModel.isPaused)
+            syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             if viewModel.supportsFigures {
                 figureMenu(viewModel: viewModel)
@@ -522,7 +573,7 @@ struct TamaGalleryView: View {
     private func t18ToolbarContent(viewModel: T18PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton(isPaused: viewModel.isPaused)
+            syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             Button {
                 showingMarriage = true
@@ -561,7 +612,7 @@ struct TamaGalleryView: View {
     private func v3ToolbarContent(viewModel: V3PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton(isPaused: viewModel.isPaused)
+            syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             setPointsButton
         }
@@ -650,7 +701,7 @@ struct TamaGalleryView: View {
     private func topToolbarContent(viewModel: PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton(isPaused: viewModel.isPaused)
+            syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             if EmulatorEngine.supportsPoints(viewModel.selectedDevice.modelID) {
                 setPointsButton
@@ -761,30 +812,16 @@ struct TamaGalleryView: View {
                     }
                 }
                 .confirmationDialog(
-                    "Set the clock to the current time?",
+                    selectedClockShift != 0
+                        ? String(localized: "Set the clock to the shifted time?")
+                        : String(localized: "Set the clock to the current time?"),
                     isPresented: $showingSetClockConfirm,
                     titleVisibility: .visible
                 ) {
-                    Button("Set clock", role: .destructive) {
-                        if let viewModel = selectedViewModel {
-                            viewModel.syncClockToNow()
-                        } else if let viewModel = selectedV1ViewModel {
-                            viewModel.syncClockToNow()
-                        } else if let device = selectedDevice, device.family == .t7 {
-                            gallery.t7ViewModel(for: device).syncClockToNow()
-                        } else if let viewModel = selectedT18ViewModel {
-                            viewModel.syncClockToNow()
-                        } else if let viewModel = selectedV3ViewModel {
-                            viewModel.syncClockToNow()
-                        }
-                    }
+                    Button("Set clock", role: .destructive) { setSelectedClock() }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    if let device = selectedDevice, GlobalClock.offset(for: device) != 0 {
-                        Text("This jumps straight to this device's time (\(GlobalClock.describe(hours: Int(GlobalClock.offset(for: device) / 3600)))), unlike normal catch-up which ages through every second in between.")
-                    } else {
-                        Text("This jumps straight to the current time, unlike normal catch-up which ages through every second in between.")
-                    }
+                    Text(setClockMessage)
                 }
                 .alert("Get Gotchi Points", isPresented: $showingSetPointsPrompt) {
                     TextField("e.g. 5000", text: $pointsInputText)

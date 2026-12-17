@@ -889,4 +889,7 @@
     <string name="sync_progress_synced">You\'re synced</string>
     <string name="sync_progress_synced_hint">Your pets are on all your synced devices now. Open one to play it here.</string>
     <string name="sync_bringing_x_from_x">Bringing %1$s over from %2$s…</string>
+    <string name="sync_clock_to_shifted_time">Sync Clock to Shifted Time</string>
+    <string name="set_the_clock_to_the_shifted_time">Set the clock to the shifted time?</string>
+    <string name="this_also_resumes_the_paused_device">This also resumes the paused device.</string>
 </resources>

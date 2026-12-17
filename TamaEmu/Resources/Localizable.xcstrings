@@ -24619,6 +24619,46 @@
         }
       }
     },
+    "Set the clock to the shifted time?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uhr auf die verschobene Zeit stellen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Poner el reloj en la hora desplazada?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler l'horloge sur l'heure décalée ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impostare l'orologio sull'ora spostata?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時計をずらした時刻に合わせますか？"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acertar o relógio para a hora deslocada?"
+          }
+        }
+      }
+    },
     "Set the clock to the current time?" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -26048,6 +26088,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Surpreenda-me"
+          }
+        }
+      }
+    },
+    "Sync Clock to Shifted Time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uhr auf verschobene Zeit stellen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar el reloj con la hora desplazada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler sur l'heure décalée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizza con l'ora spostata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時計をずらした時刻に合わせる"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar com a hora deslocada"
           }
         }
       }
@@ -28376,6 +28456,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível ler este item."
+          }
+        }
+      }
+    },
+    "This also resumes the paused device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das pausierte Gerät läuft dabei weiter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También reanuda el dispositivo en pausa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'appareil en pause reprendra aussi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprende anche il dispositivo in pausa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止中のデバイスも再開します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O dispositivo em pausa também será retomado."
           }
         }
       }

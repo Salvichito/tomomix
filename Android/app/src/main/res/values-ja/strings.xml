@@ -889,4 +889,7 @@
     <string name="sync_progress_synced">同期の準備ができました</string>
     <string name="sync_progress_synced_hint">ペットは同期しているすべてのデバイスにあります。開くと、ここで遊べます。</string>
     <string name="sync_bringing_x_from_x">%2$sから%1$sを移動中…</string>
+    <string name="sync_clock_to_shifted_time">時計をずらした時刻に合わせる</string>
+    <string name="set_the_clock_to_the_shifted_time">時計をずらした時刻に合わせますか？</string>
+    <string name="this_also_resumes_the_paused_device">一時停止中のデバイスも再開します。</string>
 </resources>

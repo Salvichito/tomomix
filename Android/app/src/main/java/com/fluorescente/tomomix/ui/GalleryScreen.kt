@@ -329,12 +329,15 @@ private fun OverflowMenu(
                     if (tomomix.brain.phase == com.fluorescente.tomomix.tomomix.TomoBrain.Phase.departed) tomomix.newStar() else confirmNewStar = true
                 },
             )
-            // The clock is set by restarting the running core, so it needs the
-            // Tama running: greyed out while paused (like Game Menu), not a
-            // tap that silently does nothing.
+            // Worded for the device's time: its shifted time while a Clock
+            // shift applies to it. A paused Tama resumes, and its clock is
+            // set as it starts.
             if (tc != null && canSyncClock(device)) DropdownMenuItem(
-                text = { Text(tr(R.string.sync_clock_to_now)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
-                enabled = !paused,
+                text = {
+                    Text(if (com.fluorescente.tomomix.data.GlobalClock.offsetMs(device) != 0L) tr(R.string.sync_clock_to_shifted_time)
+                    else tr(R.string.sync_clock_to_now))
+                },
+                leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
                 onClick = { open = false; confirmClock = true },
             )
             if (tc != null && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
@@ -378,14 +381,25 @@ private fun OverflowMenu(
     }
     if (confirmClock) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmClock = false },
-        title = { Text(tr(R.string.set_the_clock_to_the_current_time)) },
+        title = {
+            Text(if (com.fluorescente.tomomix.data.GlobalClock.offsetMs(device) != 0L) tr(R.string.set_the_clock_to_the_shifted_time)
+            else tr(R.string.set_the_clock_to_the_current_time))
+        },
         text = {
             val shift = com.fluorescente.tomomix.data.GlobalClock.offsetMs(device)
-            Text(if (shift != 0L) tr(R.string.this_jumps_straight_to_this_device_s_time,
+            val jump = if (shift != 0L) tr(R.string.this_jumps_straight_to_this_device_s_time,
                 com.fluorescente.tomomix.data.GlobalClock.describe((shift / 3_600_000).toInt()))
-            else tr(R.string.this_jumps_straight_to_the_current_time))
+            else tr(R.string.this_jumps_straight_to_the_current_time)
+            Text(if (paused) jump + "\n\n" + tr(R.string.this_also_resumes_the_paused_device) else jump)
         },
-        confirmButton = { androidx.compose.material3.TextButton({ confirmClock = false; tc?.syncClockToNow() }) { Text(tr(R.string.set_clock), color = MaterialTheme.colorScheme.error) } },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                confirmClock = false
+                // Paused: it resumes and takes its time as its core starts.
+                if (paused) { com.fluorescente.tomomix.data.GlobalClock.requestSync(device); c.togglePause() }
+                else tc?.syncClockToNow()
+            }) { Text(tr(R.string.set_clock), color = MaterialTheme.colorScheme.error) }
+        },
         dismissButton = { androidx.compose.material3.TextButton({ confirmClock = false }) { Text(tr(R.string.cancel)) } },
     )
     if (confirmNewStar) androidx.compose.material3.AlertDialog(
