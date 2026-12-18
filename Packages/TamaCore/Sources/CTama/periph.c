@@ -1,7 +1,12 @@
 #include "emu.h"
 #include <stdlib.h>
+#include <string.h>
 
 #define CMU_BASE 0x301B00u
+/* P's owner-name damage repair (ps_repair_month). */
+#define PS_RAM_MONTH  0x130Du
+#define PS_RTC_MONTH  0x301920u
+#define PS_NAME_BLANK 108u
 #define IOB(a) e->ioram[(a) - e->dev.io_base]
 
 /* Profiles locate the IR block; the byte pipe remains at 0x301700. */
@@ -105,6 +110,7 @@ void periph_write32(Emu *e, uint32_t a, uint32_t v)
         return;
     }
     ioram_w32(e, a, v);
+    if (a == PS_RTC_MONTH) ps_repair_month(e);
 }
 
 uint32_t periph_read32(Emu *e, uint32_t a)
@@ -652,6 +658,34 @@ void periph_nfc_field_edge(Emu *e)
 {
     IOB(0x3002A9) |= 0x10;
     itc_scan(e);
+}
+
+/* iOS/Android port: undo damage from the apps' old P's "Your Name" write.
+ * The P's keeps its owner name in A0 RAM 0x1307-0x130B (5 letters, 108 =
+ * blank) and its clock's month, as a plain number, right after it at
+ * 0x130D (then day, hour, minute). The apps wrote the name 2 bytes too far
+ * on, so a short name's blank padding (108) landed in the month. When the
+ * firmware next set its clock from those bytes it stored month 108 in the
+ * RTC (BCD 0xA8), and its seasonal artwork lookups then drew nothing: the
+ * outdoor scene showed as a flat green screen. Only the exact signature
+ * (month byte 108) is touched; the month comes back from the RTC when that
+ * still holds a valid one, else January. Run after a state loads and
+ * whenever the firmware sets the RTC month, so a reboot that reloads the
+ * damaged byte from the flash save is caught too. */
+void ps_repair_month(Emu *e)
+{
+    if (!e->dev.name || strcmp(e->dev.name, "ps") != 0) return;
+    if (PS_RAM_MONTH >= e->dev.a0ram_size) return;
+    uint8_t *month = &e->a0ram[PS_RAM_MONTH - e->dev.a0ram_base];
+    if (*month != PS_NAME_BLANK) return;
+    uint8_t *rtc = &e->ioram[PS_RTC_MONTH - e->dev.io_base];
+    int lo = *rtc & 0xF, hi = *rtc >> 4;
+    int m = (hi <= 1 && lo <= 9) ? hi * 10 + lo : 0;
+    if (m < 1 || m > 12) {
+        m = 1;
+        *rtc = 0x01;
+    }
+    *month = (uint8_t)m;
 }
 
 /* RTC uses BCD 24-hour counters and cyclic interrupt vector 65. */
