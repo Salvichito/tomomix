@@ -57,6 +57,22 @@ object Sync {
         Log.e(TAG, "sync work failed", e)
         lastError.value = e.message ?: e.javaClass.simpleName
     })
+    init {
+        SyncClient.onGone = { group, removed -> scope.launch { groupGone(group, removed) } }
+    }
+
+    /** Shown once when sync was turned off on another device (or this one removed there). */
+    val goneNotice = MutableStateFlow<String?>(null)
+
+    /** The server says this device's group is gone: sync turns off here just like leaving (every
+     *  pet stays and plays here), and says why. iOS: SyncManager.groupGone. */
+    private fun groupGone(group: String, removed: Boolean) {
+        if (_secret.value?.groupId != group) return
+        Log.i(TAG, "group gone (${if (removed) "this device removed" else "deleted"}): turning sync off")
+        forget()
+        goneNotice.value = tr(if (removed) R.string.sync_err_removed else R.string.sync_err_deleted)
+    }
+
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("sync", Context.MODE_PRIVATE) }
     /** The secret lives with the other secrets, out of cloud backups. */
     private val secrets by lazy { TomomixApp.instance.getSharedPreferences("secrets", Context.MODE_PRIVATE) }
@@ -418,7 +434,7 @@ object Sync {
             apply(c.state()); lastError.value = null
         } catch (e: SyncException) {
             when {
-                e.kind == SyncException.Kind.REMOVED -> { lastError.value = e.message; forget() }
+                e.kind == SyncException.Kind.REMOVED || e.kind == SyncException.Kind.DELETED -> Unit  // groupGone turned sync off
                 e.status == 401 -> runCatching { apply(c.hello(deviceName)) }
                 else -> lastError.value = e.message
             }

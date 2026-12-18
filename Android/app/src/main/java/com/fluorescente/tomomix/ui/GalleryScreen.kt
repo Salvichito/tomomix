@@ -137,6 +137,15 @@ fun GalleryScreen(
     @Suppress("UNUSED_VARIABLE") val tick by Settings.changes.collectAsState()
     // A replaced firmware swaps the page's controller: read again when it does.
     val controllersVersion by Gallery.controllersVersion.collectAsState()
+    // Sync was turned off on another device (or this one removed there). iOS: same alert.
+    val syncGone by com.fluorescente.tomomix.core.Sync.goneNotice.collectAsState()
+    syncGone?.let { text ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { com.fluorescente.tomomix.core.Sync.goneNotice.value = null },
+            text = { Text(text) },
+            confirmButton = { androidx.compose.material3.TextButton({ com.fluorescente.tomomix.core.Sync.goneNotice.value = null }) { Text(tr(R.string.ok)) } },
+        )
+    }
     if (owned.isEmpty()) {
         WelcomeScreen(onAddTomomix = onAddTomomix, onImport = onImport)
         return

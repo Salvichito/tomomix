@@ -866,7 +866,8 @@
     <string name="sync_err_wrong_code">Ese código no funcionó. Revísalo e inténtalo de nuevo, o crea uno nuevo.</string>
     <string name="sync_err_too_many_tries">Demasiados códigos incorrectos. Inténtalo de nuevo en una hora.</string>
     <string name="sync_err_too_many_devices">Esta sincronización ya tiene 5 dispositivos. Quita uno primero.</string>
-    <string name="sync_err_removed">Este dispositivo se quitó de la sincronización.</string>
+    <string name="sync_err_removed">Este dispositivo se quitó de la sincronización desde otro dispositivo. Tus mascotas se quedan aquí.</string>
+    <string name="sync_err_deleted">La sincronización se desactivó en otro dispositivo. Tus mascotas se quedan en este dispositivo.</string>
     <string name="sync_err_damaged">No se pudo leer la copia sincronizada.</string>
     <string name="sync_err_expired">El código caducó. Crea uno nuevo.</string>
     <string name="sync_set_up">Configurar sincronización</string>

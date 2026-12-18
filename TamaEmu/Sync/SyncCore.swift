@@ -144,6 +144,8 @@ enum SyncError: LocalizedError, Equatable {
     case tooManyTries
     case tooManyDevices
     case removed
+    /// The group was deleted on another of its devices.
+    case deleted
     case damaged
     case expired
     case noAnswer
@@ -155,7 +157,8 @@ enum SyncError: LocalizedError, Equatable {
         case .wrongCode: return String(localized: "That code didn't work. Check it and try again, or make a new one.")
         case .tooManyTries: return String(localized: "Too many wrong codes. Try again in an hour.")
         case .tooManyDevices: return String(localized: "This sync already has 5 devices. Remove one first.")
-        case .removed: return String(localized: "This device was removed from sync.")
+        case .removed: return String(localized: "This device was removed from Sync on another device. Your pets stay here.")
+        case .deleted: return String(localized: "Sync was turned off on another device. Your pets stay on this device.")
         case .damaged: return String(localized: "The synced copy couldn't be read.")
         case .expired: return String(localized: "The code expired. Make a new one.")
         case .noAnswer: return String(localized: "Your other device didn't answer. Open Tomomix on it, go to Settings > Sync > Add a Device, and try again with the new code.")
@@ -203,6 +206,17 @@ struct SyncClient {
     let secret: SyncSecret
     let deviceID: String
     var server: URL = SyncClient.defaultServer
+
+    /// Posted (any thread) when the server says this device's group is gone:
+    /// deleted on another device, or this device removed from it. userInfo:
+    /// "group" (the group id), "removed" (Bool). SyncManager turns sync off.
+    static let goneNotification = Notification.Name("SyncClient.gone")
+
+    private func gone(_ error: SyncError) -> SyncError {
+        NotificationCenter.default.post(name: Self.goneNotification, object: nil,
+                                        userInfo: ["group": secret.groupID, "removed": error == .removed])
+        return error
+    }
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -254,13 +268,14 @@ struct SyncClient {
         }
         let http = response as? HTTPURLResponse
         let result = Response(status: http?.statusCode ?? 0, body: body, headers: http?.allHeaderFields ?? [:])
+        let message = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? String
         switch result.status {
         case 200..<300, 409: return result
-        case 410: throw SyncError.removed
+        case 410: throw gone(message == "deleted" ? .deleted : .removed)
+        // A server from before "deleted" answers a deleted group this way.
+        case 404 where message == "no such group" && signed: throw gone(.deleted)
         case 429: throw SyncError.tooManyTries
-        default:
-            let message = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? String
-            throw SyncError.server(result.status, message)
+        default: throw SyncError.server(result.status, message)
         }
     }
 
@@ -344,7 +359,7 @@ struct SyncClient {
         let status = http?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             switch status {
-            case 410: throw SyncError.removed
+            case 410: throw gone(.removed)
             case 429: throw SyncError.tooManyTries
             default: throw SyncError.server(status, nil)
             }

@@ -866,7 +866,8 @@
     <string name="sync_err_wrong_code">コードが無効でした。確認してもう一度お試しいただくか、新しいコードを作成してください。</string>
     <string name="sync_err_too_many_tries">間違ったコードが多すぎます。1時間後にもう一度お試しください。</string>
     <string name="sync_err_too_many_devices">この同期にはすでに5台のデバイスがあります。先に1台削除してください。</string>
-    <string name="sync_err_removed">このデバイスは同期から削除されました。</string>
+    <string name="sync_err_removed">このデバイスは別のデバイスで同期から削除されました。ペットはここに残ります。</string>
+    <string name="sync_err_deleted">同期は別のデバイスでオフになりました。ペットはこのデバイスに残ります。</string>
     <string name="sync_err_damaged">同期コピーを読み込めませんでした。</string>
     <string name="sync_err_expired">コードの有効期限が切れました。新しいコードを作成してください。</string>
     <string name="sync_set_up">同期を設定</string>

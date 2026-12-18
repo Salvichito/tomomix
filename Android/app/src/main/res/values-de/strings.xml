@@ -866,7 +866,8 @@
     <string name="sync_err_wrong_code">Der Code hat nicht funktioniert. Prüf ihn und versuch es noch einmal, oder erstelle einen neuen.</string>
     <string name="sync_err_too_many_tries">Zu viele falsche Codes. Versuch es in einer Stunde noch einmal.</string>
     <string name="sync_err_too_many_devices">Dieser Sync hat schon 5 Geräte. Entferne zuerst eines.</string>
-    <string name="sync_err_removed">Dieses Gerät wurde aus Sync entfernt.</string>
+    <string name="sync_err_removed">Dieses Gerät wurde auf einem anderen Gerät aus Sync entfernt. Deine Haustiere bleiben hier.</string>
+    <string name="sync_err_deleted">Sync wurde auf einem anderen Gerät ausgeschaltet. Deine Haustiere bleiben auf diesem Gerät.</string>
     <string name="sync_err_damaged">Die synchronisierte Kopie konnte nicht gelesen werden.</string>
     <string name="sync_err_expired">Der Code ist abgelaufen. Erstelle einen neuen.</string>
     <string name="sync_set_up">Sync einrichten</string>

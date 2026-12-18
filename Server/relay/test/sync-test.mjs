@@ -99,7 +99,12 @@ check(r.body.taken === true, "phone takes over the lost device's pet");
 // Delete everything.
 r = await phone("DELETE", "/group");
 r = await phone("GET", "/state");
-check(r.status === 404, "delete my synced data wipes the group");
+check(r.status === 410 && r.body.error === "deleted", "delete my synced data wipes the group; its devices hear 'deleted'");
+r = await phone("POST", "/pet/tomomix/beat");
+check(r.status === 410 && r.body.error === "deleted", "a heartbeat after the delete hears 'deleted' too");
+r = await phone("POST", "/group", { name: "iPhone", platform: "ios" });
+check(r.status === 200 && r.body.pets.length === 0, "turning sync on again after a delete starts a fresh group");
+r = await phone("DELETE", "/group");
 
 // Guessing codes is limited.
 let limited = false;

@@ -153,7 +153,7 @@ object SyncCrypto {
 }
 
 class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = null) : Exception() {
-    enum class Kind { OFFLINE, SERVER, WRONG_CODE, TOO_MANY_TRIES, TOO_MANY_DEVICES, REMOVED, DAMAGED, EXPIRED, NO_ANSWER }
+    enum class Kind { OFFLINE, SERVER, WRONG_CODE, TOO_MANY_TRIES, TOO_MANY_DEVICES, REMOVED, DELETED, DAMAGED, EXPIRED, NO_ANSWER }
 
     override val message: String get() = when (kind) {
         Kind.OFFLINE -> tr(R.string.sync_err_offline)
@@ -162,6 +162,7 @@ class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = n
         Kind.TOO_MANY_TRIES -> tr(R.string.sync_err_too_many_tries)
         Kind.TOO_MANY_DEVICES -> tr(R.string.sync_err_too_many_devices)
         Kind.REMOVED -> tr(R.string.sync_err_removed)
+        Kind.DELETED -> tr(R.string.sync_err_deleted)
         Kind.DAMAGED -> tr(R.string.sync_err_damaged)
         Kind.EXPIRED -> tr(R.string.sync_err_expired)
         Kind.NO_ANSWER -> tr(R.string.sync_err_no_answer)
@@ -183,12 +184,21 @@ class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = n
 @Serializable data class SyncPetMeta(val model: String, val family: String, val title: String)
 
 class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: String = DEFAULT_SERVER) {
+    private fun gone(kind: SyncException.Kind): SyncException {
+        secret?.let { onGone?.invoke(it.groupId, kind == SyncException.Kind.REMOVED) }
+        return SyncException(kind, 410)
+    }
+
     companion object {
         const val DEFAULT_SERVER = "https://relay.tomomix-relay.workers.dev/sync/v1"
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
         private val JSON_TYPE = "application/json".toMediaType()
         private val BYTES_TYPE = "application/octet-stream".toMediaType()
+
+        /** Called (any thread) when the server says this device's group is gone: deleted on another
+         *  device, or this device removed from it. (group id, removed). Sync turns sync off. */
+        @Volatile var onGone: ((String, Boolean) -> Unit)? = null
 
         /** The new device's side of pairing: leave a key under the code, wait for the secret sealed to it.
          *  Cancel the coroutine to stop waiting; a dropped connection just retries. */
@@ -249,11 +259,15 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
         }
         r.use {
             val res = Response(it.code, it.body.bytes(), it.headers)
+            val error = runCatching { res.obj()["error"]?.jsonPrimitive?.content }.getOrNull()
             when (res.status) {
                 in 200..299, 409 -> res
-                410 -> throw SyncException(SyncException.Kind.REMOVED, 410)
+                410 -> throw gone(if (error == "deleted") SyncException.Kind.DELETED else SyncException.Kind.REMOVED)
+                // A server from before "deleted" answers a deleted group this way.
+                404 -> throw if (error == "no such group" && secret != null) gone(SyncException.Kind.DELETED)
+                    else SyncException(SyncException.Kind.SERVER, 404, error)
                 429 -> throw SyncException(SyncException.Kind.TOO_MANY_TRIES, 429)
-                else -> throw SyncException(SyncException.Kind.SERVER, res.status, res.obj()["error"]?.jsonPrimitive?.content)
+                else -> throw SyncException(SyncException.Kind.SERVER, res.status, error)
             }
         }
     }
@@ -325,7 +339,7 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
         r.use {
             when (it.code) {
                 in 200..299 -> Unit
-                410 -> throw SyncException(SyncException.Kind.REMOVED, 410)
+                410 -> throw gone(SyncException.Kind.REMOVED)
                 429 -> throw SyncException(SyncException.Kind.TOO_MANY_TRIES, 429)
                 else -> throw SyncException(SyncException.Kind.SERVER, it.code)
             }

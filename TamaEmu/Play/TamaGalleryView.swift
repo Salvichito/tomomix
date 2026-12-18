@@ -945,6 +945,12 @@ struct TamaGalleryView: View {
                 .alert(toast ?? "", isPresented: toastIsPresented) {
                     Button("OK") { toast = nil }
                 }
+                // Sync was turned off on another device (or this one removed there).
+                .alert(SyncManager.shared.goneNotice ?? "", isPresented: Binding(
+                    get: { SyncManager.shared.goneNotice != nil },
+                    set: { if !$0 { SyncManager.shared.goneNotice = nil } })) {
+                    Button("OK") { SyncManager.shared.goneNotice = nil }
+                }
                 .sheet(isPresented: $gallery.showingImport) {
                     NavigationStack {
                         FirmwareImportView(devices: DeviceCatalog.all(), onImported: { device, _ in

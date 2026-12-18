@@ -3176,6 +3176,86 @@
         }
       }
     },
+    "Sync was turned off on another device. Your pets stay on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync wurde auf einem anderen Gerät ausgeschaltet. Deine Haustiere bleiben auf diesem Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sincronización se desactivó en otro dispositivo. Tus mascotas se quedan en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchro a été désactivée sur un autre appareil. Tes compagnons restent sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sincronizzazione è stata disattivata su un altro dispositivo. I tuoi animaletti restano su questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期は別のデバイスでオフになりました。ペットはこのデバイスに残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sincronização foi desativada em outro dispositivo. Seus bichinhos ficam neste dispositivo."
+          }
+        }
+      }
+    },
+    "This device was removed from Sync on another device. Your pets stay here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät wurde auf einem anderen Gerät aus Sync entfernt. Deine Haustiere bleiben hier."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo se quitó de la sincronización desde otro dispositivo. Tus mascotas se quedan aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil a été retiré de la synchro depuis un autre appareil. Tes compagnons restent ici."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo è stato rimosso dalla sincronizzazione da un altro dispositivo. I tuoi animaletti restano qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスは別のデバイスで同期から削除されました。ペットはここに残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo foi removido da sincronização em outro dispositivo. Seus bichinhos ficam aqui."
+          }
+        }
+      }
+    },
     "−%lld h" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -31064,47 +31144,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este dispositivo foi perdido"
-          }
-        }
-      }
-    },
-    "This device was removed from sync." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Gerät wurde aus Sync entfernt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo se quitó de la sincronización."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet appareil a été retiré de la synchro."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo dispositivo è stato rimosso dalla sincronizzazione."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスは同期から削除されました。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo foi removido da sincronização."
           }
         }
       }

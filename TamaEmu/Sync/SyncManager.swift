@@ -178,6 +178,24 @@ final class SyncManager {
 
     private init() {
         Self.defaults.set(secret != nil, forKey: Key.on)
+        NotificationCenter.default.addObserver(forName: SyncClient.goneNotification, object: nil, queue: .main) { note in
+            let group = note.userInfo?["group"] as? String
+            let removed = note.userInfo?["removed"] as? Bool ?? false
+            Task { @MainActor in SyncManager.shared.groupGone(group: group, removed: removed) }
+        }
+    }
+
+    /// Shown once when sync was turned off on another device (or this one
+    /// was removed there). nil: nothing to say.
+    var goneNotice: String?
+
+    /// The server says this device's group is gone: sync turns off here
+    /// just like leaving (every pet stays and plays here), and says why.
+    private func groupGone(group: String?, removed: Bool) {
+        guard let secret, group == secret.groupID else { return }
+        Self.log.info("group gone (\(removed ? "this device removed" : "deleted", privacy: .public)): turning sync off")
+        forget()
+        goneNotice = (removed ? SyncError.removed : SyncError.deleted).localizedDescription
     }
 
     func name(ofDevice id: String?) -> String {
@@ -483,9 +501,8 @@ final class SyncManager {
         do {
             apply(try await client.state())
             lastError = nil
-        } catch SyncError.removed {
-            lastError = SyncError.removed.localizedDescription
-            forget()
+        } catch SyncError.removed, SyncError.deleted {
+            // groupGone has turned sync off and says so.
         } catch SyncError.server(401, _) {
             // This device isn't in the group's list (left elsewhere): join again.
             if let state = try? await client.hello(name: deviceName) { apply(state) }

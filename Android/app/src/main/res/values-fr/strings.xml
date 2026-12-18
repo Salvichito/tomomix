@@ -866,7 +866,8 @@
     <string name="sync_err_wrong_code">Ce code n’a pas fonctionné. Vérifie-le et réessaie, ou crée-en un nouveau.</string>
     <string name="sync_err_too_many_tries">Trop de codes erronés. Réessaie dans une heure.</string>
     <string name="sync_err_too_many_devices">Cette synchro compte déjà 5 appareils. Retires-en un d’abord.</string>
-    <string name="sync_err_removed">Cet appareil a été retiré de la synchro.</string>
+    <string name="sync_err_removed">Cet appareil a été retiré de la synchro depuis un autre appareil. Tes compagnons restent ici.</string>
+    <string name="sync_err_deleted">La synchro a été désactivée sur un autre appareil. Tes compagnons restent sur cet appareil.</string>
     <string name="sync_err_damaged">Impossible de lire la copie synchronisée.</string>
     <string name="sync_err_expired">Le code a expiré. Crées-en un nouveau.</string>
     <string name="sync_set_up">Configurer la synchro</string>

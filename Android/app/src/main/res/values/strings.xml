@@ -866,7 +866,8 @@
     <string name="sync_err_wrong_code">That code didn’t work. Check it and try again, or make a new one.</string>
     <string name="sync_err_too_many_tries">Too many wrong codes. Try again in an hour.</string>
     <string name="sync_err_too_many_devices">This sync already has 5 devices. Remove one first.</string>
-    <string name="sync_err_removed">This device was removed from sync.</string>
+    <string name="sync_err_removed">This device was removed from Sync on another device. Your pets stay here.</string>
+    <string name="sync_err_deleted">Sync was turned off on another device. Your pets stay on this device.</string>
     <string name="sync_err_damaged">The synced copy couldn’t be read.</string>
     <string name="sync_err_expired">The code expired. Make a new one.</string>
     <string name="sync_set_up">Set Up Sync</string>

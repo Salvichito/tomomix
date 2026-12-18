@@ -160,11 +160,16 @@ export class SyncGroup {
       if (stored && stored !== authHash) return fail(403, "not your group");
       const old = this.sql.exec(`SELECT lost FROM devices WHERE id = ?`, me).toArray()[0];
       if (old && old.lost) return fail(410, "this device was removed");
-      if (!stored) this.sql.exec(`INSERT INTO info (k, v) VALUES ('auth', ?)`, authHash);
+      if (!stored) {
+        // A group deleted earlier starts over (recovery code, or turning sync on again).
+        this.sql.exec(`DELETE FROM info WHERE k = 'deleted'`);
+        this.sql.exec(`INSERT INTO info (k, v) VALUES ('auth', ?)`, authHash);
+      }
       const body = await readJSON(request);
       return this.hello(me, body, now);
     }
-    if (!stored) return fail(404, "no such group");
+    // Deleted on one of its devices: the others hear "deleted" (not "no such group") and turn sync off.
+    if (!stored) return this.info("deleted") ? fail(410, "deleted") : fail(404, "no such group");
     if (stored !== authHash) return fail(403, "not your group");
     const dev = this.sql.exec(`SELECT lost FROM devices WHERE id = ?`, me).toArray()[0];
     if (dev && dev.lost) return fail(410, "this device was removed");
@@ -183,6 +188,9 @@ export class SyncGroup {
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
       this.setup();
+      // A tombstone (one tiny row) so the group's other devices learn it was deleted; gone after IDLE_DAYS.
+      this.sql.exec(`INSERT INTO info (k, v) VALUES ('deleted', ?)`, String(now));
+      await this.ctx.storage.setAlarm(now + IDLE_DAYS * 86400000);
       return json({ ok: true });
     }
 

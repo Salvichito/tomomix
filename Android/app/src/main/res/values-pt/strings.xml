@@ -866,7 +866,8 @@
     <string name="sync_err_wrong_code">Esse código não funcionou. Confira e tente de novo, ou crie um novo.</string>
     <string name="sync_err_too_many_tries">Códigos incorretos demais. Tente de novo daqui a uma hora.</string>
     <string name="sync_err_too_many_devices">Esta sincronização já tem 5 dispositivos. Remova um primeiro.</string>
-    <string name="sync_err_removed">Este dispositivo foi removido da sincronização.</string>
+    <string name="sync_err_removed">Este dispositivo foi removido da sincronização em outro dispositivo. Seus bichinhos ficam aqui.</string>
+    <string name="sync_err_deleted">A sincronização foi desativada em outro dispositivo. Seus bichinhos ficam neste dispositivo.</string>
     <string name="sync_err_damaged">Não foi possível ler a cópia sincronizada.</string>
     <string name="sync_err_expired">O código expirou. Crie um novo.</string>
     <string name="sync_set_up">Configurar sincronização</string>
