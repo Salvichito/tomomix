@@ -665,6 +665,12 @@ final class SyncManager {
     func bringHere(_ device: TamaDevice, mode: SyncClient.TakeMode) async {
         guard let client, let secret else { return }
         let id = device.id
+        // One at a time per pet: two at once each put a copy in place and started it.
+        guard bringingNow.insert(id).inserted else {
+            Self.log.info("already bringing \(id, privacy: .public)")
+            return
+        }
+        defer { bringingNow.remove(id) }
         let previous = holders[id]
         pageStatus[id] = mode == .ask ? .asking(name(ofDevice: previous)) : .checking
         let fromName = previous.flatMap { $0.isEmpty || $0 == Self.deviceID ? nil : name(ofDevice: $0) }
@@ -759,8 +765,12 @@ final class SyncManager {
         restartIfOnScreen(device)
     }
 
+    /// Pets being brought here right now (bringHere runs once per pet at a time).
+    private var bringingNow: Set<String> = []
+
     func retry(_ device: TamaDevice) {
-        pageStatus[device.id] = nil
+        // Not by clearing the status first: a page whose status clears starts its pet, which
+        // brought it a second time alongside this (two copies running, found by the two-device tests).
         Task { await bringHere(device, mode: .auto) }
     }
 

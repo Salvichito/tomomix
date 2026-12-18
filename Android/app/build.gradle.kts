@@ -73,6 +73,10 @@ android {
     }
 
     packaging { jniLibs { useLegacyPackaging = false } }
+
+    // Sync's two-device tests run the real Sync code on the computer against a local server
+    // (SyncTwoDeviceTest). Android's own calls in it return defaults there instead of failing.
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 
@@ -109,4 +113,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    testImplementation("junit:junit:4.13.2")
 }

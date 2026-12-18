@@ -153,6 +153,12 @@ object SyncCrypto {
 }
 
 class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = null) : Exception() {
+    companion object {
+        /** How an error's text is made (the app's strings; tests swap it). */
+        @Volatile var text: (Int, Array<out Any?>) -> String = { id, args -> tr(id, *args) }
+        private fun tr(id: Int, vararg args: Any?) = text(id, args)
+    }
+
     enum class Kind { OFFLINE, SERVER, WRONG_CODE, TOO_MANY_TRIES, TOO_MANY_DEVICES, REMOVED, DELETED, DAMAGED, EXPIRED, NO_ANSWER }
 
     override val message: String get() = when (kind) {
@@ -183,7 +189,10 @@ class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = n
 /** What a device sees of a pet it may not have (kept encrypted next to the save). */
 @Serializable data class SyncPetMeta(val model: String, val family: String, val title: String)
 
-class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: String = DEFAULT_SERVER) {
+/** [onGone] hears (group id, removed) when the server says this device's group is gone: deleted on
+ *  another device, or this device removed from it (any thread). */
+class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: String = DEFAULT_SERVER,
+                 private val onGone: ((String, Boolean) -> Unit)? = null) {
     private fun gone(kind: SyncException.Kind): SyncException {
         secret?.let { onGone?.invoke(it.groupId, kind == SyncException.Kind.REMOVED) }
         return SyncException(kind, 410)
@@ -196,18 +205,15 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
         private val JSON_TYPE = "application/json".toMediaType()
         private val BYTES_TYPE = "application/octet-stream".toMediaType()
 
-        /** Called (any thread) when the server says this device's group is gone: deleted on another
-         *  device, or this device removed from it. (group id, removed). Sync turns sync off. */
-        @Volatile var onGone: ((String, Boolean) -> Unit)? = null
 
         /** The new device's side of pairing: leave a key under the code, wait for the secret sealed to it.
          *  Cancel the coroutine to stop waiting; a dropped connection just retries. */
-        suspend fun joinWithCode(code: String): SyncSecret {
+        suspend fun joinWithCode(code: String, server: String = DEFAULT_SERVER): SyncSecret {
             val c = code.uppercase().filter { it.isLetter() }
             if (c.length != 6) throw SyncException(SyncException.Kind.WRONG_CODE)
             val mine = SyncCrypto.newKeyPair()
             val pub = SyncCrypto.publicKeyString(mine)
-            val anon = SyncClient(null, "")
+            val anon = SyncClient(null, "", server)
             val body = buildJsonObject { put("pub", pub) }.toString()
             try { anon.call("POST", "pair/$c/join", body) } catch (e: SyncException) {
                 if (e.status == 404) throw SyncException(SyncException.Kind.WRONG_CODE) else throw e
@@ -416,10 +422,10 @@ val Family.syncName: String get() = when (this) {
 }
 
 /** Reads a stopped pet's save as a bundle, and puts one back. Callers make sure the engine is stopped. */
-object SyncPetCodec {
+object SyncPetCodec : SyncPetFiles {
     private val b64 = Base64.getEncoder()
 
-    fun firmwareHash(d: TamaDevice): String? {
+    override fun firmwareHash(d: TamaDevice): String? {
         if (d.family == Family.TOMOMIX) return null
         val rom = Paths.rom(d.id).takeIf { it.exists() } ?: return null
         val md = MessageDigest.getInstance("SHA-256")
@@ -430,7 +436,7 @@ object SyncPetCodec {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun bundle(d: TamaDevice): SyncBundle? {
+    override fun bundle(d: TamaDevice): SyncBundle? {
         var savedAt = Settings.caughtUpTo(d.id) ?: System.currentTimeMillis()
         var clock: String? = null
         val save: ByteArray = if (d.family == Family.TOMOMIX) {
@@ -452,10 +458,10 @@ object SyncPetCodec {
         )
     }
 
-    fun meta(d: TamaDevice) = SyncPetMeta(d.modelID, d.family.syncName, d.title)
+    override fun meta(d: TamaDevice) = SyncPetMeta(d.modelID, d.family.syncName, d.title)
 
     /** Puts a synced copy in place of this device's own (kept in Backups first). The time since savedAt is lived. */
-    fun apply(b: SyncBundle, d: TamaDevice) {
+    override fun apply(b: SyncBundle, d: TamaDevice) {
         if (b.format != SyncBundle.FORMAT || b.model != d.modelID) throw SyncException(SyncException.Kind.DAMAGED)
         val save = runCatching { Base64.getDecoder().decode(b.save) }.getOrNull() ?: throw SyncException(SyncException.Kind.DAMAGED)
         if (d.family == Family.TOMOMIX) {

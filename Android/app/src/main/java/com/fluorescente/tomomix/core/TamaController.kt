@@ -43,6 +43,12 @@ interface PageController {
     fun backupNow()
     fun restore(backup: SaveBackup)
     fun currentFrameBitmap(): Bitmap?
+    /** Sync puts another device's copy in place: stop for good, saving this copy first. */
+    suspend fun stopForSync() {}
+    /** Saves the running pet without leaving it, for a first upload. */
+    suspend fun flushForSync() {}
+    /** The player renamed this Tama. */
+    fun renamed(device: TamaDevice) {}
 }
 
 /**
@@ -480,6 +486,10 @@ class TamaController(device: TamaDevice) : PageController {
      * time, and only then return, so nothing writes the old game back over the
      * new files afterwards.
      */
+    override suspend fun stopForSync() = stopForReplace()
+    override suspend fun flushForSync() { stopForReplace(); appear() }
+    override fun renamed(device: TamaDevice) { this.device = device }
+
     suspend fun stopForReplace() {
         wantLive = false
         cancelStart = true

@@ -491,6 +491,9 @@ class TomomixController : PageController {
     }
 
     /** Sync is replacing this tomomix with another device's copy: stop and save, no upload, no calls scheduled. */
+    override suspend fun stopForSync() = disappearQuietly()
+    override suspend fun flushForSync() = save()
+
     fun disappearQuietly() {
         loop?.cancel(); loop = null
         isRunning = false

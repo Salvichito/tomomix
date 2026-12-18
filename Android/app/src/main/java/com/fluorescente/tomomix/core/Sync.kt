@@ -1,12 +1,18 @@
 package com.fluorescente.tomomix.core
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
+import android.util.Log
 import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.TomomixApp
+import com.fluorescente.tomomix.core.Sync.Bringing
+import com.fluorescente.tomomix.core.Sync.MissingPet
+import com.fluorescente.tomomix.core.Sync.PageStatus
+import com.fluorescente.tomomix.core.Sync.SetupStep
 import com.fluorescente.tomomix.tomomix.TomomixNotifications
 import com.fluorescente.tomomix.ui.Premium
-import android.util.Log
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +42,7 @@ import java.util.UUID
  * hands it over when one asks. Only the holder catches a pet up in the
  * background, so a call never shows on two phones.
  */
-object Sync {
+object Sync : SyncEngine(AndroidSyncHost) {
     sealed class PageStatus {
         /** A quick look at the server before playing this device's own copy. */
         data object Confirming : PageStatus()
@@ -49,17 +55,35 @@ object Sync {
         data class Failed(val message: String) : PageStatus()
     }
 
+    /** The long steps of turning sync on, joining or restoring, shown as a card with a step and a bar. null: no card. */
+    sealed class SetupStep {
+        data object Connecting : SetupStep()
+        data object SettingUp : SetupStep()
+        data class Uploading(val done: Int, val total: Int) : SetupStep()
+        data object AlmostDone : SetupStep()
+        data object Done : SetupStep()
+    }
+
+    /** A pet on its way here: who from, and how much has arrived (when known). */
+    data class Bringing(val from: String?, val fraction: Float?)
+
+    /** A synced pet whose ROM isn't on this device: a faded page in the gallery. ROMs are never synced. */
+    data class MissingPet(val device: TamaDevice, val title: String) {
+        /** This device already has a ROM of the same model (another copy), so it can be added here without a file. */
+        val hasRomHere: Boolean get() = Catalog.owned(device).isNotEmpty()
+    }
+}
+
+open class SyncEngine(private val host: SyncHost) {
+
     // Something unexpected in sync work must never take the app down with it: it's shown as an error instead.
     /** Log tag: `adb logcat -s TomoSync` shows what Sync did. */
-    private const val TAG = "TomoSync"
+    private val gallery: GalleryCore get() = host.gallery
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
-        Log.e(TAG, "sync work failed", e)
+    private val scope = CoroutineScope(SupervisorJob() + host.main + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        host.logError("sync work failed", e)
         lastError.value = e.message ?: e.javaClass.simpleName
     })
-    init {
-        SyncClient.onGone = { group, removed -> scope.launch { groupGone(group, removed) } }
-    }
 
     /** Shown once when sync was turned off on another device (or this one removed there). */
     val goneNotice = MutableStateFlow<String?>(null)
@@ -68,14 +92,14 @@ object Sync {
      *  pet stays and plays here), and says why. iOS: SyncManager.groupGone. */
     private fun groupGone(group: String, removed: Boolean) {
         if (_secret.value?.groupId != group) return
-        Log.i(TAG, "group gone (${if (removed) "this device removed" else "deleted"}): turning sync off")
+        host.log("group gone (${if (removed) "this device removed" else "deleted"}): turning sync off")
         forget()
-        goneNotice.value = tr(if (removed) R.string.sync_err_removed else R.string.sync_err_deleted)
+        goneNotice.value = host.tr(if (removed) R.string.sync_err_removed else R.string.sync_err_deleted)
     }
 
-    private val prefs by lazy { TomomixApp.instance.getSharedPreferences("sync", Context.MODE_PRIVATE) }
+    private val prefs by lazy { host.prefs("sync") }
     /** The secret lives with the other secrets, out of cloud backups. */
-    private val secrets by lazy { TomomixApp.instance.getSharedPreferences("secrets", Context.MODE_PRIVATE) }
+    private val secrets by lazy { host.prefs("secrets") }
 
     private val _secret = MutableStateFlow(loadSecret())
     val secret: StateFlow<SyncSecret?> = _secret.asStateFlow()
@@ -87,20 +111,10 @@ object Sync {
     val working: StateFlow<Boolean> = _working.asStateFlow()
     val lastError = MutableStateFlow<String?>(null)
 
-    /** The long steps of turning sync on, joining or restoring, shown as a card with a step and a bar. null: no card. */
-    sealed class SetupStep {
-        data object Connecting : SetupStep()
-        data object SettingUp : SetupStep()
-        data class Uploading(val done: Int, val total: Int) : SetupStep()
-        data object AlmostDone : SetupStep()
-        data object Done : SetupStep()
-    }
     private val _setupStep = MutableStateFlow<SetupStep?>(null)
     val setupStep: StateFlow<SetupStep?> = _setupStep.asStateFlow()
     fun closeSetupProgress() { _setupStep.value = null }
 
-    /** A pet on its way here: who from, and how much has arrived (when known). */
-    data class Bringing(val from: String?, val fraction: Float?)
     private val _bringing = MutableStateFlow<Map<String, Bringing>>(emptyMap())
     val bringing: StateFlow<Map<String, Bringing>> = _bringing.asStateFlow()
     /** A one-time message for the gallery ("Brought Tomo over from …"). */
@@ -122,7 +136,7 @@ object Sync {
     val deviceId: String get() = prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() }
 
     var deviceName: String
-        get() = prefs.getString("name", null) ?: Build.MODEL ?: "Android"
+        get() = prefs.getString("name", null) ?: host.model ?: "Android"
         set(v) { prefs.edit().putString("name", v.trim().take(40).ifEmpty { null }).apply() }
 
     private fun map(key: String): MutableMap<String, String> =
@@ -178,25 +192,27 @@ object Sync {
         _pageStatus.update { if (s == null) it - id else it + (id to s) }
         // A page that was waiting on Sync can play now: start it if it's on screen. Whatever path
         // cleared the status, the pet never stays frozen on a page with nothing on it.
-        if (s == null && had && Gallery.selected.value == id) Gallery.ensureLive()
+        if (s == null && had && gallery.selected.value == id) gallery.ensureLive()
     }
 
     /** Sync is on and Premium is unlocked. */
-    val isActive: Boolean get() = _secret.value != null && Premium.isPremium
+    val isActive: Boolean get() = _secret.value != null && host.isPremium
 
     /** For background work and notifications: may this device run this pet while the app is closed? */
     fun mayRunInBackground(id: String): Boolean {
-        if (!prefs.getBoolean("on", false) || !Premium.isPremiumForWidget()) return true
+        if (!prefs.getBoolean("on", false) || !host.isPremiumForWidget()) return true
         val holder = holders[id]
         return holder.isNullOrEmpty() || holder == deviceId
     }
 
-    private val client: SyncClient? get() = _secret.value?.let { SyncClient(it, deviceId) }
+    private val client: SyncClient? get() = _secret.value?.let {
+        SyncClient(it, deviceId, host.server) { group, removed -> scope.launch { groupGone(group, removed) } }
+    }
 
     fun nameOf(id: String?): String = when {
-        id == null -> tr(R.string.sync_another_device)
+        id == null -> host.tr(R.string.sync_another_device)
         id == deviceId -> deviceName
-        else -> _state.value?.devices?.firstOrNull { it.id == id }?.name ?: tr(R.string.sync_another_device)
+        else -> _state.value?.devices?.firstOrNull { it.id == id }?.name ?: host.tr(R.string.sync_another_device)
     }
 
     // ---- Turning it on and off ----
@@ -217,7 +233,7 @@ object Sync {
         joinJob = scope.launch {
             var ok = false
             try {
-                val newSecret = SyncClient.joinWithCode(code)
+                val newSecret = SyncClient.joinWithCode(code, host.server)
                 val previous = client
                 // Past this point Cancel no longer applies: finish switching over.
                 withContext(NonCancellable) {
@@ -245,14 +261,14 @@ object Sync {
 
     fun recover(code: String) = scope.launch {
         val s = SyncSecret.fromRecoveryCode(code)
-        if (s == null) lastError.value = tr(R.string.sync_not_a_recovery_code) else start(s, joining = true, restoring = true)
+        if (s == null) lastError.value = host.tr(R.string.sync_not_a_recovery_code) else start(s, joining = true, restoring = true)
     }
 
     private suspend fun start(s: SyncSecret, joining: Boolean, restoring: Boolean = false) {
         _working.value = true; lastError.value = null
         _setupStep.value = if (joining && !restoring) SetupStep.Connecting else SetupStep.SettingUp
         try {
-            val st = SyncClient(s, deviceId).createOrJoinGroup(deviceName)
+            val st = SyncClient(s, deviceId, host.server).createOrJoinGroup(deviceName)
             storeSecret(s)
             versions = emptyMap(); excluded = emptySet(); forced = emptySet(); playedOffline = emptySet()
             _keptCopies.value = false
@@ -268,7 +284,7 @@ object Sync {
             apply(st)
             var keepOwnTomomix = false
             if (joining) {
-                if (Gallery.hasTomomix && st.pets.any { it.id == Catalog.tomomix.id }) {
+                if (gallery.hasTomomix && st.pets.any { it.id == Catalog.tomomix.id }) {
                     val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
                     tomomixAnswer = answer
                     _askingTomomix.value = true
@@ -277,12 +293,12 @@ object Sync {
                 addMissingTomomix()
             }
             uploadLocalOnlyPets()
-            if (keepOwnTomomix) Gallery.device(Catalog.tomomix.id)?.let { keepThisDevicesCopy(it) }
+            if (keepOwnTomomix) gallery.device(Catalog.tomomix.id)?.let { keepThisDevicesCopy(it) }
             _setupStep.value = SetupStep.AlmostDone
             refresh()
             startBeats()
             // The pet on screen may be one the group has a newer copy of.
-            if (joining) Gallery.restartLive()
+            if (joining) gallery.restartLive()
             _setupStep.value = if (lastError.value == null) SetupStep.Done else null
         } catch (e: SyncException) {
             _setupStep.value = null
@@ -290,9 +306,9 @@ object Sync {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "start failed", e)
+            host.logError("start failed", e)
             _setupStep.value = null
-            lastError.value = e.message ?: tr(R.string.sync_err_server)
+            lastError.value = e.message ?: host.tr(R.string.sync_err_server)
         } finally { _working.value = false; _askingTomomix.value = false; tomomixAnswer = null }
     }
 
@@ -301,15 +317,15 @@ object Sync {
      *  replaced. Tomomix isn't moved (there's only one). True if any moved. */
     private suspend fun keepBoth(st: SyncState, samePets: Set<String>): Boolean {
         val onServer = st.pets.map { it.id }.toSet()
-        val taken = (onServer + Gallery.owned.value.map { it.id }).toMutableSet()
+        val taken = (onServer + gallery.owned.value.map { it.id }).toMutableSet()
         var moved = false
-        for (d in Gallery.owned.value.toList()) {
+        for (d in gallery.owned.value.toList()) {
             if (d.family == Family.TOMOMIX || d.id !in onServer || d.id in samePets) continue
-            Log.i(TAG, "join: ${d.id} is in the group too, keeping both")
+            host.log("join: ${d.id} is in the group too, keeping both")
             var n = 2
-            while (Catalog.copyOf(d, n).id in taken) n++
-            taken += Catalog.copyOf(d, n).id
-            Gallery.renumber(d, n)
+            while (host.copyOf(d, n).id in taken) n++
+            taken += host.copyOf(d, n).id
+            gallery.renumber(d, n)
             moved = true
         }
         return moved
@@ -318,7 +334,7 @@ object Sync {
     /** "This Device's" Tomomix: it replaces the synced one (the other devices keep theirs in Backups when it reaches them). */
     private suspend fun keepThisDevicesCopy(d: TamaDevice) {
         val c = client ?: return
-        Gallery.flushForSync(d)
+        gallery.flushForSync(d)
         try {
             c.take(d.id, SyncClient.TakeMode.FORCE)
             setHolder(d.id, deviceId)
@@ -335,7 +351,7 @@ object Sync {
         val c = client ?: return@launch
         try {
             c.forget(id)
-            Log.i(TAG, "removed $id from sync")
+            host.log("removed $id from sync")
             refresh()
         } catch (e: SyncException) { lastError.value = e.message }
     }
@@ -352,15 +368,15 @@ object Sync {
         _working.value = true
         try {
             if (!anyway) {
-                val held = Gallery.owned.value.filter { isSynced(it.id) && holders[it.id] == deviceId }
-                held.firstOrNull { it.id == Gallery.selected.value }?.let { Gallery.flushForSync(it) }
+                val held = gallery.owned.value.filter { isSynced(it.id) && holders[it.id] == deviceId }
+                held.firstOrNull { it.id == gallery.selected.value }?.let { gallery.flushForSync(it) }
                 leaveProgress.value = 0 to held.size
                 var failed = 0
                 held.forEachIndexed { i, d ->
                     if (!upload(d)) failed++
                     leaveProgress.value = (i + 1) to held.size
                 }
-                Log.i(TAG, "leave: saved ${held.size - failed} of ${held.size} pets")
+                host.log("leave: saved ${held.size - failed} of ${held.size} pets")
                 if (failed > 0) { leaveFailed.value = true; return@launch }
             }
             leaveNow()
@@ -388,7 +404,7 @@ object Sync {
         confirmedAt.clear()
         val waiting = _pageStatus.value.keys
         _pageStatus.value = emptyMap()
-        if (Gallery.selected.value in waiting) Gallery.restartLive()
+        if (gallery.selected.value in waiting) gallery.restartLive()
     }
 
     fun markLost(device: SyncDeviceInfo) = scope.launch {
@@ -464,20 +480,15 @@ object Sync {
     }
 
     /** Pets in the group that this device doesn't have. */
-    fun missingHere(): List<SyncPetInfo> = _state.value?.pets?.filter { Gallery.device(it.id) == null } ?: emptyList()
+    fun missingHere(): List<SyncPetInfo> = _state.value?.pets?.filter { gallery.device(it.id) == null } ?: emptyList()
 
-    /** A synced pet whose ROM isn't on this device: a faded page in the gallery. ROMs are never synced. */
-    data class MissingPet(val device: TamaDevice, val title: String) {
-        /** This device already has a ROM of the same model (another copy), so it can be added here without a file. */
-        val hasRomHere: Boolean get() = Catalog.owned(device).isNotEmpty()
-    }
 
     fun missingPets(): List<MissingPet> {
         if (!isActive) return emptyList()
         val ex = excluded
         return missingHere().mapNotNull { info ->
             if (info.id == Catalog.tomomix.id || info.id in ex) return@mapNotNull null
-            val d = Catalog.find(info.id)?.takeIf { it.family != Family.TOMOMIX } ?: return@mapNotNull null
+            val d = host.find(info.id)?.takeIf { it.family != Family.TOMOMIX } ?: return@mapNotNull null
             MissingPet(d, decodeMeta(info.meta)?.title ?: d.title)
         }
     }
@@ -486,8 +497,8 @@ object Sync {
     fun syncedCopy(model: TamaDevice): TamaDevice? = missingPets().firstOrNull { it.device.modelID == model.modelID }?.device
 
     fun addMissingTomomix() {
-        if (Gallery.hasTomomix || _state.value?.pets?.any { it.id == Catalog.tomomix.id } != true) return
-        Gallery.addTomomix()
+        if (gallery.hasTomomix || _state.value?.pets?.any { it.id == Catalog.tomomix.id } != true) return
+        gallery.addTomomix()
     }
 
     fun isSynced(id: String) = isActive && id !in excluded
@@ -533,7 +544,7 @@ object Sync {
             val pending = scope.async { c.take(id, SyncClient.TakeMode.AUTO) }
             val r = withTimeoutOrNull(4_000) { pending.await() }
             if (r == null) { pending.cancel(); setStatus(id, PageStatus.Offline(null)); return }
-            Log.i(TAG, "confirm $id: taken=${r.taken} holder=${r.holder}")
+            host.log("confirm $id: taken=${r.taken} holder=${r.holder}")
             if (r.taken && (r.version ?: 0) <= (versions[id] ?: 0)) {
                 setHolder(id, deviceId)
                 confirmedAt[id] = System.currentTimeMillis()
@@ -554,7 +565,7 @@ object Sync {
         } catch (e: kotlinx.coroutines.CancellationException) {
             setStatus(id, null); throw e
         } catch (e: Exception) {
-            setStatus(id, PageStatus.Failed(e.message ?: tr(R.string.sync_err_server)))
+            setStatus(id, PageStatus.Failed(e.message ?: host.tr(R.string.sync_err_server)))
         }
     }
 
@@ -564,13 +575,16 @@ object Sync {
         val c = client ?: return
         val s = _secret.value ?: return
         val id = d.id
+        // One at a time per pet: two at once each put a copy in place, and the second dropped the
+        // first one's running page without stopping it (found by SyncTwoDeviceTest).
+        if (!bringingNow.add(id)) { host.log("already bringing $id"); return }
         val previous = holders[id]
         setStatus(id, if (mode == SyncClient.TakeMode.ASK) PageStatus.Asking(nameOf(previous)) else PageStatus.Checking)
         val fromName = previous?.takeIf { it.isNotEmpty() && it != deviceId }?.let { nameOf(it) }
         _bringing.update { it + (id to Bringing(fromName, null)) }
         try {
             var r = c.take(id, mode)
-            Log.i(TAG, "take $id $mode: taken=${r.taken} holder=${r.holder}")
+            host.log("take $id $mode: taken=${r.taken} holder=${r.holder}")
             if (!r.taken && mode == SyncClient.TakeMode.ASK) {
                 // The holder hands it over at its next heartbeat (every 10 s while it's open there). One
                 // that stops beating (closed, in the background) isn't playing it, and the server lets it
@@ -579,7 +593,7 @@ object Sync {
                     if (!r.taken) { delay(2500); r = c.take(id, SyncClient.TakeMode.AUTO) }
                 }
                 if (!r.taken) {
-                    Log.i(TAG, "$id: no answer from ${r.holder}")
+                    host.log("$id: no answer from ${r.holder}")
                     val savedAt = _state.value?.pets?.firstOrNull { it.id == id }?.savedAt?.toLong()
                     setStatus(id, PageStatus.NoAnswer(nameOf(r.holder ?: previous), savedAt))
                     return
@@ -602,25 +616,25 @@ object Sync {
                     _bringing.update { m -> m[id]?.let { m + (id to it.copy(fraction = fraction)) } ?: m }
                 }
                 val bundle = SyncClient.json.decodeFromString(SyncBundle.serializer(), SyncCrypto.open(data, s.key).toString(Charsets.UTF_8))
-                Gallery.stopForSync(d, replacing = true)
+                gallery.stopForSync(d, replacing = true)
                 try {
-                    withContext(Dispatchers.IO) { SyncPetCodec.apply(bundle, d) }
+                    withContext(Dispatchers.IO) { host.codec.apply(bundle, d) }
                 } finally {
-                    Gallery.syncApplied(id)
+                    gallery.syncApplied(id)
                 }
-                Log.i(TAG, "$id: synced copy v$got in place")
+                host.log("$id: synced copy v$got in place")
                 setVersion(id, got)
-                Gallery.device(id)?.let { if (it.family != Family.TOMOMIX) Gallery.rename(it, bundle.name) }
-                val title = Gallery.device(id)?.title ?: d.title
+                gallery.device(id)?.let { if (it.family != Family.TOMOMIX) gallery.rename(it, bundle.name) }
+                val title = gallery.device(id)?.title ?: d.title
                 if (id in playedOffline) {
                     // What was played here offline lost to newer progress.
                     playedOffline = playedOffline - id
-                    val from = previous?.takeIf { it.isNotEmpty() && it != deviceId }?.let { nameOf(it) } ?: tr(R.string.sync_another_device)
-                    banner.value = tr(R.string.sync_replaced_offline_x_from_x, title, from)
-                } else if (!previous.isNullOrEmpty() && previous != deviceId) banner.value = tr(R.string.sync_brought_x_from_x, title, nameOf(previous))
+                    val from = previous?.takeIf { it.isNotEmpty() && it != deviceId }?.let { nameOf(it) } ?: host.tr(R.string.sync_another_device)
+                    banner.value = host.tr(R.string.sync_replaced_offline_x_from_x, title, from)
+                } else if (!previous.isNullOrEmpty() && previous != deviceId) banner.value = host.tr(R.string.sync_brought_x_from_x, title, nameOf(previous))
                 if (d.family == Family.CTAMA && bundle.firmware != null) {
-                    val ours = withContext(Dispatchers.IO) { SyncPetCodec.firmwareHash(d) }
-                    if (ours != null && ours != bundle.firmware) banner.value = tr(R.string.sync_other_firmware_x, title)
+                    val ours = withContext(Dispatchers.IO) { host.codec.firmwareHash(d) }
+                    if (ours != null && ours != bundle.firmware) banner.value = host.tr(R.string.sync_other_firmware_x, title)
                 }
             }
             setStatus(id, null)
@@ -635,9 +649,10 @@ object Sync {
         } catch (e: kotlinx.coroutines.CancellationException) {
             setStatus(id, null); throw e
         } catch (e: Exception) {
-            setStatus(id, PageStatus.Failed(e.message ?: tr(R.string.sync_err_server)))
+            setStatus(id, PageStatus.Failed(e.message ?: host.tr(R.string.sync_err_server)))
         } finally {
             _bringing.update { it - id }
+            bringingNow.remove(id)
         }
     }
 
@@ -651,10 +666,15 @@ object Sync {
         restartIfOnScreen(d.id)
     }
 
-    fun retry(d: TamaDevice) { setStatus(d.id, null); bringHereAsync(d, SyncClient.TakeMode.AUTO) }
+    // Not by clearing the status first: a page whose status clears starts its pet, which brought it
+    // a second time alongside this (two copies running, found by SyncTwoDeviceTest). iOS: same.
+    fun retry(d: TamaDevice) { bringHereAsync(d, SyncClient.TakeMode.AUTO) }
+
+    /** Pets being brought here right now (bringHere runs once per pet at a time). */
+    private val bringingNow = mutableSetOf<String>()
 
     /** Every caller's page is waiting (not started), so this starts it; never restarts a running one. */
-    private fun restartIfOnScreen(id: String) { if (Gallery.selected.value == id) Gallery.ensureLive() }
+    private fun restartIfOnScreen(id: String) { if (gallery.selected.value == id) gallery.ensureLive() }
 
     /** A pet stopped and saved (any thread). Uploads it if this device holds it. */
     fun petStopped(d: TamaDevice) {
@@ -667,11 +687,11 @@ object Sync {
         scope.launch {
             // Going to the background: let go of it too, so another device opening it gets this copy
             // straight away instead of waiting for this one to answer.
-            if (upload(d) && !Gallery.isForeground) {
+            if (upload(d) && !gallery.isForeground) {
                 runCatching { client?.release(id) }
                 // Nobody has it now (no heartbeats for it from here); opening it again takes it back.
                 if (holders[id] == deviceId) setHolder(id, "")
-                Log.i(TAG, "$id: uploaded and released (app in the background)")
+                host.log("$id: uploaded and released (app in the background)")
             }
         }
     }
@@ -684,11 +704,11 @@ object Sync {
         // Tomomix added because Sync has one): its local copy never goes up over the group's.
         val onServer = _state.value?.pets?.any { it.id == id } == true
         if (onServer && versions[id] == null && id !in forced) {
-            Log.i(TAG, "not uploading $id: this device never had its synced copy")
+            host.log("not uploading $id: this device never had its synced copy")
             return false
         }
         return try {
-            val bundle = withContext(Dispatchers.IO) { SyncPetCodec.bundle(d) } ?: return false
+            val bundle = withContext(Dispatchers.IO) { host.codec.bundle(d) } ?: return false
             if (id in forced) {
                 // Played here while sync couldn't be reached. Newer progress from another device
                 // always wins: then this copy isn't sent, and the next open brings the newer one
@@ -701,7 +721,7 @@ object Sync {
             }
             val sealed = SyncCrypto.seal(SyncClient.json.encodeToString(SyncBundle.serializer(), bundle).toByteArray(), s.key)
             val meta = Base64.getEncoder().encodeToString(
-                SyncCrypto.seal(SyncClient.json.encodeToString(SyncPetMeta.serializer(), SyncPetCodec.meta(d)).toByteArray(), s.key))
+                SyncCrypto.seal(SyncClient.json.encodeToString(SyncPetMeta.serializer(), host.codec.meta(d)).toByteArray(), s.key))
             val v = c.upload(id, sealed, bundle.savedAt, meta, versions[id])
             if (v != null) { setVersion(id, v); setHolder(id, deviceId); playedOffline = playedOffline - id; true } else { refresh(); false }
         } catch (e: SyncException) {
@@ -709,8 +729,8 @@ object Sync {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "upload failed", e)
-            lastError.value = e.message ?: tr(R.string.sync_err_server); false
+            host.logError("upload failed", e)
+            lastError.value = e.message ?: host.tr(R.string.sync_err_server); false
         }
     }
 
@@ -718,9 +738,9 @@ object Sync {
      *  has aren't sent again), three at a time. */
     private suspend fun uploadLocalOnlyPets() {
         val onServer = _state.value?.pets?.map { it.id }?.toSet() ?: emptySet()
-        val pets = Gallery.owned.value.filter { it.id !in onServer }
+        val pets = gallery.owned.value.filter { it.id !in onServer }
         if (pets.isEmpty()) return
-        pets.firstOrNull { it.id == Gallery.selected.value }?.let { Gallery.flushForSync(it) }
+        pets.firstOrNull { it.id == gallery.selected.value }?.let { gallery.flushForSync(it) }
         var done = 0
         _setupStep.value = SetupStep.Uploading(0, pets.size)
         val gate = kotlinx.coroutines.sync.Semaphore(3)
@@ -740,11 +760,11 @@ object Sync {
 
     /** Background catch-up (CatchUpWorker) moved the pets held here forward: upload them. */
     suspend fun uploadAfterBackgroundPass() {
-        if (_secret.value == null || !Premium.isPremiumForWidget()) return
-        val ids = com.fluorescente.tomomix.data.Settings.ownedOrder()
+        if (_secret.value == null || !host.isPremiumForWidget()) return
+        val ids = host.ownedOrder()
         for (id in ids) {
             if (id in excluded || holders[id] != deviceId) continue
-            val d = Catalog.find(id) ?: continue
+            val d = host.find(id) ?: continue
             upload(d)
         }
     }
@@ -758,7 +778,7 @@ object Sync {
         // it quickly. delay() ends the loop when the job is cancelled.
         if (_secret.value == null) return
         beatJob = scope.launch {
-            while (true) { if (Sync.isActive) beatOnce(); delay(10_000) }
+            while (true) { if (this@SyncEngine.isActive) beatOnce(); delay(10_000) }
         }
     }
 
@@ -774,38 +794,86 @@ object Sync {
 
     private suspend fun beatOnce() {
         val c = client ?: return
-        val id = Gallery.selected.value ?: return
-        val d = Gallery.device(id) ?: return
+        val id = gallery.selected.value ?: return
+        val d = gallery.device(id) ?: return
         if (!isSynced(id) || _pageStatus.value[id] != null || holders[id] != deviceId) return
         try {
             val asker = c.beat(id) ?: return
-            Log.i(TAG, "$id asked for by $asker: handing over")
+            host.log("$id asked for by $asker: handing over")
             // Another device asked for it: save, upload, step back. The page says so first:
             // stopping the pet re-creates its page, and a page with no status starts the pet again,
             // which took it back from the server before the asker could (the hand-off that never
             // arrived).
             setStatus(id, PageStatus.Elsewhere(nameOf(asker)))
             setHolder(id, asker)
-            Gallery.stopForSync(d)
+            gallery.stopForSync(d)
             val uploaded = upload(d)
             setHolder(id, asker)
             try {
                 c.release(id)
-                Log.i(TAG, "$id handed over: uploaded=$uploaded, released")
+                host.log("$id handed over: uploaded=$uploaded, released")
             } catch (e: SyncException) {
-                Log.e(TAG, "$id release failed: ${e.message}")
+                host.logError("$id release failed: ${e.message}")
             }
-            if (d.family == Family.TOMOMIX) TomomixNotifications.cancel()
-            banner.value = tr(R.string.sync_x_moved_to_x, d.title, nameOf(asker))
+            if (d.family == Family.TOMOMIX) host.cancelTomomixNotifications()
+            banner.value = host.tr(R.string.sync_x_moved_to_x, d.title, nameOf(asker))
         } catch (e: SyncException) {
             if (e.status == 409) {
                 // Another device took it (its automatic take while this one hadn't beaten yet).
-                Log.i(TAG, "$id taken by another device: stopping it here")
+                host.log("$id taken by another device: stopping it here")
                 refresh()
-                Gallery.stopForSync(d)
-                if (d.family == Family.TOMOMIX) TomomixNotifications.cancel()
+                gallery.stopForSync(d)
+                if (d.family == Family.TOMOMIX) host.cancelTomomixNotifications()
                 setStatus(id, PageStatus.Elsewhere(holderName(id) ?: nameOf(null)))
             }
         }
     }
+}
+
+/** What [SyncEngine] needs from the device it runs on: the app's storage, Premium, pets and
+ *  strings, or a test's fakes (two of them make two devices). */
+interface SyncHost {
+    val gallery: GalleryCore
+    val codec: SyncPetFiles
+    fun prefs(name: String): SharedPreferences
+    val isPremium: Boolean
+    fun isPremiumForWidget(): Boolean
+    val model: String?
+    val server: String
+    val main: CoroutineDispatcher
+    fun tr(id: Int, vararg args: Any?): String
+    fun find(id: String): TamaDevice?
+    fun copyOf(model: TamaDevice, number: Int): TamaDevice
+    fun ownedOrder(): List<String>
+    fun cancelTomomixNotifications()
+    fun log(message: String)
+    fun logError(message: String, e: Throwable? = null)
+}
+
+/** A pet's saved files, as Sync sends and receives them. The app's is [SyncPetCodec]. */
+interface SyncPetFiles {
+    fun bundle(d: TamaDevice): SyncBundle?
+    fun apply(b: SyncBundle, d: TamaDevice)
+    fun meta(d: TamaDevice): SyncPetMeta
+    fun firmwareHash(d: TamaDevice): String?
+}
+
+/** The app's own storage, Premium and strings, for the app's [Sync]. */
+object AndroidSyncHost : SyncHost {
+    private const val TAG = "TomoSync"
+    override val gallery: GalleryCore get() = Gallery
+    override val codec: SyncPetFiles get() = SyncPetCodec
+    override fun prefs(name: String): SharedPreferences = TomomixApp.instance.getSharedPreferences(name, Context.MODE_PRIVATE)
+    override val isPremium: Boolean get() = Premium.isPremium
+    override fun isPremiumForWidget() = Premium.isPremiumForWidget()
+    override val model: String? get() = Build.MODEL
+    override val server: String get() = SyncClient.DEFAULT_SERVER
+    override val main: CoroutineDispatcher get() = Dispatchers.Main.immediate
+    override fun tr(id: Int, vararg args: Any?) = com.fluorescente.tomomix.core.tr(id, *args)
+    override fun find(id: String) = Catalog.find(id)
+    override fun copyOf(model: TamaDevice, number: Int) = Catalog.copyOf(model, number)
+    override fun ownedOrder(): List<String> = com.fluorescente.tomomix.data.Settings.ownedOrder()
+    override fun cancelTomomixNotifications() = TomomixNotifications.cancel()
+    override fun log(message: String) { Log.i(TAG, message) }
+    override fun logError(message: String, e: Throwable?) { Log.e(TAG, message, e) }
 }
