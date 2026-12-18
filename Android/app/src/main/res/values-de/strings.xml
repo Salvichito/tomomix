@@ -779,7 +779,7 @@
     <string name="widget_buttons">Tasten</string>
     <string name="widget_refresh">Aktualisieren</string>
     <string name="widget_refresh_button">Aktualisieren-Taste</string>
-    <string name="mixing_meets_beta">Mixing Meets (Beta)</string>
+    <string name="mixing_meets_beta">Mixing Meets Web</string>
     <string name="mm_log_in">Melde dich an und tippe dann auf der Seite auf Connect.</string>
     <string name="mm_open_device">Öffne zuerst ein laufendes Meets oder On und heb die Pause auf.</string>
     <string name="mm_looking">Die Seite sucht dein Gerät: Wähle darauf CONNECTION > APP > VISIT (oder GO BACK).</string>
@@ -791,7 +791,7 @@
     <string name="mm_webview_old">Das Android System WebView dieses Telefons ist zu alt für Mixing Meets. Aktualisiere es in Google Play.</string>
     <string name="mm_reload">Neu laden</string>
     <string name="mm_resize">Größe ändern</string>
-    <string name="sync">Sync</string>
+    <string name="sync">Sync (Beta)</string>
     <string name="keep_your_pets_on_all_your_devices">Hab deine Haustiere auf all deinen Geräten.</string>
     <string name="on">An</string>
     <string name="more_options">Weitere Optionen</string>

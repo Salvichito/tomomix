@@ -779,7 +779,7 @@
     <string name="widget_buttons">ボタン</string>
     <string name="widget_refresh">更新</string>
     <string name="widget_refresh_button">更新ボタン</string>
-    <string name="mixing_meets_beta">Mixing Meets（ベータ版）</string>
+    <string name="mixing_meets_beta">Mixing Meets Web</string>
     <string name="mm_log_in">ログインしてから、サイトの「Connect」をタップしてください。</string>
     <string name="mm_open_device">先に動作中のMeetsまたはOnを開き、一時停止を解除してください。</string>
     <string name="mm_looking">サイトがデバイスを探しています。デバイスで CONNECTION > APP > VISIT（または GO BACK）を選んでください。</string>
@@ -791,7 +791,7 @@
     <string name="mm_webview_old">この端末のAndroid System WebViewが古いため、Mixing Meetsを使えません。Google Playで更新してください。</string>
     <string name="mm_reload">再読み込み</string>
     <string name="mm_resize">サイズを変更</string>
-    <string name="sync">同期</string>
+    <string name="sync">同期（ベータ版）</string>
     <string name="keep_your_pets_on_all_your_devices">すべてのデバイスでペットを育てられます。</string>
     <string name="on">オン</string>
     <string name="more_options">その他のオプション</string>

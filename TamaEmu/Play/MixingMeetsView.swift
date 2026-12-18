@@ -317,7 +317,7 @@ struct MixingMeetsView: View {
                     .padding(.vertical, 6)
                     .background(.bar)
                 }
-                .navigationTitle("Mixing Meets (Beta)")
+                .navigationTitle("Mixing Meets Web")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {

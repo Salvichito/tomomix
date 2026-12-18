@@ -27,7 +27,7 @@ struct SyncView: View {
                 Section { Text(error).foregroundStyle(.red) }
             }
         }
-        .navigationTitle("Sync")
+        .navigationTitle("Sync (Beta)")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(sync.isWorking)
         .overlay {

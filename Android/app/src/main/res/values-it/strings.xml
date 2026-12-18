@@ -779,7 +779,7 @@
     <string name="widget_buttons">Pulsanti</string>
     <string name="widget_refresh">Aggiorna</string>
     <string name="widget_refresh_button">Pulsante Aggiorna</string>
-    <string name="mixing_meets_beta">Mixing Meets (beta)</string>
+    <string name="mixing_meets_beta">Mixing Meets Web</string>
     <string name="mm_log_in">Accedi, poi tocca Connect sul sito.</string>
     <string name="mm_open_device">Prima apri un Meets o un On in funzione e togli la pausa.</string>
     <string name="mm_looking">Il sito sta cercando il tuo dispositivo: scegli CONNECTION > APP > VISIT (o GO BACK) sul dispositivo.</string>
@@ -791,7 +791,7 @@
     <string name="mm_webview_old">L\'Android System WebView di questo telefono è troppo vecchio per Mixing Meets. Aggiornalo da Google Play.</string>
     <string name="mm_reload">Ricarica</string>
     <string name="mm_resize">Ridimensiona</string>
-    <string name="sync">Sincronizza</string>
+    <string name="sync">Sincronizza (beta)</string>
     <string name="keep_your_pets_on_all_your_devices">Tieni i tuoi animaletti su tutti i tuoi dispositivi.</string>
     <string name="on">Attivato</string>
     <string name="more_options">Altre opzioni</string>

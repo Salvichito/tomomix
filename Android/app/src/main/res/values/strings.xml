@@ -779,7 +779,7 @@
     <string name="widget_buttons">Buttons</string>
     <string name="widget_refresh">Refresh</string>
     <string name="widget_refresh_button">Refresh Button</string>
-    <string name="mixing_meets_beta">Mixing Meets (Beta)</string>
+    <string name="mixing_meets_beta">Mixing Meets Web</string>
     <string name="mm_log_in">Log in, then press Connect on the site.</string>
     <string name="mm_open_device">Open a running Meets or On first, and unpause it.</string>
     <string name="mm_looking">The site is looking for your device: choose CONNECTION > APP > VISIT (or GO BACK) on it.</string>
@@ -791,7 +791,7 @@
     <string name="mm_webview_old">This phone\'s Android System WebView is too old for Mixing Meets. Update it in Google Play.</string>
     <string name="mm_reload">Reload</string>
     <string name="mm_resize">Resize</string>
-    <string name="sync">Sync</string>
+    <string name="sync">Sync (Beta)</string>
     <string name="keep_your_pets_on_all_your_devices">Keep your pets on all your devices.</string>
     <string name="on">On</string>
     <string name="more_options">More options</string>

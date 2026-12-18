@@ -605,7 +605,7 @@ struct SettingsView: View {
                     LabeledContent {
                         Text(SyncManager.shared.secret == nil ? String(localized: "Off") : String(localized: "On"))
                     } label: {
-                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                        Label("Sync (Beta)", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
             } else {
@@ -615,7 +615,7 @@ struct SettingsView: View {
                     LabeledContent {
                         Text("Premium")
                     } label: {
-                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                        Label("Sync (Beta)", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
             }

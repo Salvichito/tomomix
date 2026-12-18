@@ -20704,43 +20704,42 @@
         }
       }
     },
-    "Mixing Meets (Beta)" : {
-      "extractionState" : "stale",
+    "Mixing Meets Web" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mixing Meets (Beta)"
+            "value" : "Mixing Meets Web"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mixing Meets (beta)"
+            "value" : "Mixing Meets Web"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mixing Meets (bêta)"
+            "value" : "Mixing Meets Web"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mixing Meets (beta)"
+            "value" : "Mixing Meets Web"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mixing Meets（ベータ版）"
+            "value" : "Mixing Meets Web"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mixing Meets (beta)"
+            "value" : "Mixing Meets Web"
           }
         }
       }
@@ -28785,43 +28784,42 @@
         }
       }
     },
-    "Sync" : {
-      "extractionState" : "stale",
+    "Sync (Beta)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sync"
+            "value" : "Sync (Beta)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincronizar"
+            "value" : "Sincronizar (beta)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchro"
+            "value" : "Synchro (bêta)"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincronizza"
+            "value" : "Sincronizza (beta)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同期"
+            "value" : "同期（ベータ版）"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincronizar"
+            "value" : "Sincronizar (beta)"
           }
         }
       }

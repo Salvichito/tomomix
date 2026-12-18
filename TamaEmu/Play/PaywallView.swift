@@ -33,7 +33,7 @@ struct PaywallView: View {
                         systemImage: "square.grid.2x2.fill"
                     )
                     featureRow(
-                        "Sync",
+                        "Sync (Beta)",
                         subtitle: "Keep your pets on all your devices, and pick up where you left off on any of them.",
                         systemImage: "arrow.triangle.2.circlepath"
                     )
