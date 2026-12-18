@@ -286,3 +286,46 @@ table.results { margin: 0 0 16px; }
   .ch-tier b { font-size: 14px; }
   .ch-cell span { font-size: 11px; }
 }
+
+/* Layered reading: basics first, details behind "Learn more" */
+.basics { padding-bottom: 28px; }
+.quick { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 12px; max-width: 46em; }
+.quick li { display: grid; grid-template-columns: 36px 1fr; gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; box-shadow: var(--shadow); }
+.q-num { width: 36px; height: 36px; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 800; display: grid; place-items: center; }
+.quick b { color: var(--text); }
+.quick div { color: var(--muted); }
+.basics .sub.small { margin-top: 18px; }
+
+.toc { align-items: center; }
+.toc-all { margin-left: auto; font: inherit; font-size: 14px; font-weight: 700; color: var(--link); background: none; border: 0; padding: 6px 4px; cursor: pointer; }
+.toc-all:hover { text-decoration: underline; }
+
+details.more { background: none; border: 0; border-radius: 0; padding: 0; margin: 18px 0 0; }
+details.more > summary {
+  display: inline-flex; align-items: center; gap: 8px; list-style: none;
+  font-size: 15px; font-weight: 700; color: var(--link);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
+}
+.band details.more > summary { background: var(--bg); }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform .2s; }
+details.more[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px); }
+details.more > summary:hover { border-color: var(--brand); }
+details.more[open] > summary { margin-bottom: 18px; }
+details.more p, details.more ul, details.more li { color: inherit; }
+details.more > p { margin: 0 0 1em; }
+details.more .card p, details.more .icon p, details.more .ch-defs p { color: var(--muted); }
+details.more .chart { margin-top: 0; }
+details.more .icons { margin-bottom: 0; }
+details.more .tip { margin-top: 14px; }
+.sub + details.more, .sub.small + details.more { margin-top: 0; }
+#game .sub { margin-bottom: 18px; }
+
+.icon-strip { list-style: none; padding: 0; margin: 0 0 22px; display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; }
+.icon-strip li { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; text-align: center; color: var(--muted); }
+.icon-strip img { width: 48px; height: 48px; background: var(--brand); border-radius: 14px; padding: 8px; }
+@media (max-width: 760px) {
+  .icon-strip { grid-template-columns: repeat(5, 1fr); row-gap: 14px; }
+  .quick li { padding: 12px 14px; gap: 12px; }
+  .toc-all { margin-left: 0; }
+}
