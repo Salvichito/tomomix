@@ -603,9 +603,10 @@ final class SyncManager {
             return false
         }
         if holder == "" && !newer {
-            // No one has it and this copy is current: play, and claim it.
-            Task { _ = try? await client?.take(id, mode: .auto); holders[id] = Self.deviceID; claim(id) }
-            return true
+            // No one had it, as far as this device knows: take it first (another device may have
+            // opened it since), then play. Never plays without the server's yes.
+            Task { await confirm(device) }
+            return false
         }
         Task { await bringHere(device, mode: .auto) }
         return false
@@ -674,8 +675,9 @@ final class SyncManager {
             Self.log.info("take \(id, privacy: .public) \(mode.rawValue, privacy: .public): taken=\(result.taken) holder=\(result.holder ?? "-", privacy: .public)")
             if !result.taken && mode == .ask {
                 // The holder hands it over at its next heartbeat (every
-                // 10 s while it's open there): wait up to a minute.
-                for _ in 0..<24 where !result.taken {
+                // 10 s while it's open there). One that stops beating (closed, in the background)
+                // isn't playing it, and the server lets it go after 25 s: wait 30 s at most.
+                for _ in 0..<12 where !result.taken {
                     try await Task.sleep(for: .seconds(2.5))
                     result = try await client.take(id, mode: .auto)
                 }
@@ -786,7 +788,14 @@ final class SyncManager {
         guard forced.contains(id) || holder == Self.deviceID || holder == nil || (holder == "" && current) else { return }
         let task = UIApplication.shared.beginBackgroundTask(withName: "Sync upload")
         Task {
-            await upload(device)
+            // Going to the background: let go of it too, so another device opening it gets this
+            // copy straight away instead of waiting for this one to answer.
+            if await upload(device), UIApplication.shared.applicationState != .active, let client {
+                try? await client.release(id)
+                // Nobody has it now (no heartbeats for it from here); opening it again takes it back.
+                if holders[id] == Self.deviceID { holders[id] = "" }
+                Self.log.info("\(id, privacy: .public): uploaded and released (app in the background)")
+            }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
     }

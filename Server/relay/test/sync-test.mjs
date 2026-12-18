@@ -111,6 +111,21 @@ r = await phone("POST", "/pet/tomomix/release");
 r = await pixel("POST", "/pet/tomomix/take", { mode: "auto" });
 check(r.body.taken === true, "and back to pixel");
 
+// Nobody waits for a device that isn't playing the pet: going to the background uploads and
+// releases it, so asking for it takes it at once (and one that just stops beating is free
+// after 25 s instead of 90).
+r = await pixel("PUT", "/pet/tomomix", new Uint8Array([9, 9, 9, 9]), { "X-Saved-At": "4000", "X-Base-Version": "3" });
+r = await pixel("POST", "/pet/tomomix/release");
+r = await phone("POST", "/pet/tomomix/take", { mode: "ask" });
+check(r.body.taken === true && r.body.version === 4, "asking for a pet its holder put away takes it at once, with its latest copy");
+r = await pixel("POST", "/pet/tomomix/take", { mode: "ask" });
+r = await phone("POST", "/pet/tomomix/release");
+r = await pixel("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.body.taken === true, "a pet released on going to the background is free for the next device");
+await new Promise((done) => setTimeout(done, 26_000));
+r = await phone("POST", "/pet/tomomix/take", { mode: "ask" });
+check(r.body.taken === true, "a holder that stopped beating 25 s ago (closed app) needs no answer: asking takes it");
+
 // Lost device.
 r = await phone("POST", "/device/pixel-5678-efgh/lost");
 r = await pixel("GET", "/state");

@@ -31,6 +31,7 @@ object Gallery {
 
     private val controllers = mutableMapOf<String, PageController>()
     private var foreground = false
+    val isForeground get() = foreground
     private var live: String? = null
 
     fun load() {

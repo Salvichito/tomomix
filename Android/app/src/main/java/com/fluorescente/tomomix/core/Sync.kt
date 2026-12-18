@@ -514,8 +514,10 @@ object Sync {
             return false
         }
         if (holder == "" && !newer) {
-            scope.launch { runCatching { client?.take(id, SyncClient.TakeMode.AUTO) }; setHolder(id, deviceId); claim(id) }
-            return true
+            // No one had it, as far as this device knows: take it first (another device may have
+            // opened it since), then play. Never plays without the server's yes. iOS: same.
+            scope.launch { confirm(d) }
+            return false
         }
         scope.launch { bringHere(d, SyncClient.TakeMode.AUTO) }
         return false
@@ -570,8 +572,10 @@ object Sync {
             var r = c.take(id, mode)
             Log.i(TAG, "take $id $mode: taken=${r.taken} holder=${r.holder}")
             if (!r.taken && mode == SyncClient.TakeMode.ASK) {
-                // The holder hands it over at its next heartbeat (every 10 s while it's open there): wait up to a minute.
-                repeat(24) {
+                // The holder hands it over at its next heartbeat (every 10 s while it's open there). One
+                // that stops beating (closed, in the background) isn't playing it, and the server lets it
+                // go after 25 s: wait 30 s at most.
+                repeat(12) {
                     if (!r.taken) { delay(2500); r = c.take(id, SyncClient.TakeMode.AUTO) }
                 }
                 if (!r.taken) {
@@ -660,7 +664,16 @@ object Sync {
         val serverVersion = _state.value?.pets?.firstOrNull { it.id == id }?.version
         val current = serverVersion == null || serverVersion == versions[id]
         if (!(id in forced || holder == deviceId || holder == null || (holder == "" && current))) return
-        scope.launch { upload(d) }
+        scope.launch {
+            // Going to the background: let go of it too, so another device opening it gets this copy
+            // straight away instead of waiting for this one to answer.
+            if (upload(d) && !Gallery.isForeground) {
+                runCatching { client?.release(id) }
+                // Nobody has it now (no heartbeats for it from here); opening it again takes it back.
+                if (holders[id] == deviceId) setHolder(id, "")
+                Log.i(TAG, "$id: uploaded and released (app in the background)")
+            }
+        }
     }
 
     suspend fun upload(d: TamaDevice): Boolean {

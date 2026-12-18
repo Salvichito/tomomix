@@ -34,7 +34,8 @@ const CHUNK = 1024 * 1024;
 const MAX_META = 4096;
 /// A holder that hasn't sent a heartbeat for this long isn't playing
 /// the pet right now, so another device may take it without asking.
-const PLAYING_MS = 90 * 1000;
+// Apps beat every 10 s while a pet is on screen: two missed beats and it isn't being played.
+const PLAYING_MS = 25 * 1000;
 /// A group nobody opens for this long is deleted.
 const IDLE_DAYS = 180;
 const JOIN_FAILURES_PER_HOUR = 12;
@@ -228,7 +229,8 @@ export class SyncGroup {
         const mode = body.mode || "auto";
         const free = !pet.holder || pet.holder === me || this.isGone(pet.holder);
         const idle = !pet.beat || now - pet.beat > PLAYING_MS;
-        if (free || mode === "force" || (mode === "auto" && idle)) {
+        // Asking a device that isn't playing it (closed, in the background) needs no answer.
+        if (free || mode === "force" || idle) {
           // Taken to play it: in use from now (with no beat yet it counted as idle, and another
           // device's automatic take grabbed it straight back).
           this.sql.exec(`UPDATE pets SET holder = ?, beat = ?, ask_by = NULL, ask_at = NULL WHERE id = ?`, me, now, id);
