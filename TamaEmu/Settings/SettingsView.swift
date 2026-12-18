@@ -1057,7 +1057,7 @@ struct SettingsView: View {
             }
             NavigationLink {
                 LogoStylePickerView(theme: AppTheme.stored(themeRaw, for: device)
-                    .effective(isPremium: purchases.isPremium, device: device))
+                    .effective(isPremium: purchases.isPremium, device: device), deviceID: device.id)
             } label: {
                 LabeledContent("Logo", value: (LogoStyle(rawValue: logoStyleRaw) ?? .default).label)
             }

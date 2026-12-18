@@ -73,7 +73,6 @@
     <string name="an_original_little_pet_inspired_by_the_c">Um bichinho original inspirado nos clássicos.</string>
     <string name="another_device">outro dispositivo</string>
     <string name="another_mymeets_folder">Outra pasta do MyMeets…</string>
-    <string name="any_image_it_s_cropped_to_a_square">Qualquer imagem. Ela é recortada em quadrado.</string>
     <string name="api_key">Chave de API</string>
     <string name="app_icon">Ícone do app</string>
     <string name="appearance">Aparência</string>
@@ -555,7 +554,6 @@
     <string name="tomomix_keeps_a_backup_of_x_automaticall">O Tomomix faz backup de %1$s automaticamente, mais ou menos uma vez por hora durante o jogo, e antes de qualquer coisa que substitua os dados salvos. Os 3 mais recentes são mantidos, mais um por dia da última semana.</string>
     <string name="tomomix_premium">Tomomix Premium</string>
     <string name="tomomix_purple">Roxo Tomomix</string>
-    <string name="tomomix_purple_is_always_free_ambient_an">" O roxo Tomomix é sempre grátis. Ambiente e as outras cores vêm com o Premium."</string>
     <string name="tomomix_s_sky_always_fills_your_whole_sc">O céu do Tomomix sempre ocupa a tela inteira, grátis. Tela retrô adiciona pixels grandes e linhas de varredura, como uma tela antiga. Papel recortado faz os personagens parecerem recortados em papel, com sombras suaves.</string>
     <string name="too_many_requests_to_x_wait_a_moment_and">Pedidos demais para %1$s. Aguarde um momento e tente de novo.</string>
     <string name="too_many_snacks_can_make_x_sick">Petiscos demais podem deixar %1$s doente!</string>
@@ -912,4 +910,11 @@
     <string name="sync_clock_to_shifted_time">Sincronizar com a hora deslocada</string>
     <string name="set_the_clock_to_the_shifted_time">Acertar o relógio para a hora deslocada?</string>
     <string name="this_also_resumes_the_paused_device">O dispositivo em pausa também será retomado.</string>
+    <string name="your_photo">A sua foto</string>
+    <string name="photos">Fotos</string>
+    <string name="files">Arquivos</string>
+    <string name="remove_photo">Remover foto</string>
+    <string name="your_photo_uses_any_picture_from_photos">" A sua foto usa qualquer imagem de Fotos ou Arquivos. Toque nela de novo para trocar."</string>
+    <string name="tomomix_purple_is_always_free_ambient_yo">" O roxo Tomomix é sempre grátis. Ambiente, A sua foto e as outras cores vêm com o Premium."</string>
+    <string name="any_image_from_photos_or_files_it_s_crop">Qualquer imagem de Fotos ou Arquivos. Ela é recortada em quadrado.</string>
 </resources>

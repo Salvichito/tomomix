@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -247,7 +249,12 @@ fun ScreenStyleSheet(device: com.fluorescente.tomomix.core.TamaDevice, onDismiss
     }
     val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { apply(it) { u -> art.setBackground(ctx, device.modelID, u) } }
     val sheetPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { apply(it) { u -> art.setIconSheet(ctx, device.modelID, u) } }
+    val bgFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { apply(it) { u -> art.setBackground(ctx, device.modelID, u) } }
+    val sheetFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { apply(it) { u -> art.setIconSheet(ctx, device.modelID, u) } }
     val images = androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+    // Each "Choose…" row asks where the picture comes from: the photo picker or Files (iOS menu).
+    var bgMenu by remember { mutableStateOf(false) }
+    var sheetMenu by remember { mutableStateOf(false) }
     val labels = IconProfiles.v1(device.modelID).map { it.displayLabel }
     val per = (labels.size + 1) / 2
     val order = tr(R.string.x_then_x, labels.take(per).joinToString(", "), labels.drop(per).joinToString(", "))
@@ -256,17 +263,40 @@ fun ScreenStyleSheet(device: com.fluorescente.tomomix.core.TamaDevice, onDismiss
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding()) {
             Text(tr(R.string.screen_style), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             Text(tr(R.string.background), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
-            TomoListItem(headlineContent = { Text(tr(R.string.choose_background)) }, supportingContent = { Text(tr(R.string.any_image_it_s_cropped_to_a_square)) },
-                modifier = Modifier.clickable { bgPicker.launch(images) }, colors = clear)
+            Box {
+                TomoListItem(headlineContent = { Text(tr(R.string.choose_background)) }, supportingContent = { Text(tr(R.string.any_image_from_photos_or_files_it_s_crop)) },
+                    modifier = Modifier.clickable { bgMenu = true }, colors = clear)
+                SourceMenu(bgMenu, { bgMenu = false }, { bgPicker.launch(images) }, { bgFile.launch(arrayOf("image/*")) })
+            }
             if (art.background(device.modelID) != null) TomoListItem(headlineContent = { Text(tr(R.string.reset_background), color = MaterialTheme.colorScheme.error) },
                 modifier = Modifier.clickable { art.resetBackground(device.modelID) }, colors = clear)
             Text(tr(R.string.icons), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
-            TomoListItem(headlineContent = { Text(tr(R.string.choose_icon_sheet)) },
-                supportingContent = { Text(tr(R.string.a_single_image_with_8_equal_slots_4_acro, order)) },
-                modifier = Modifier.clickable { sheetPicker.launch(images) }, colors = clear)
+            Box {
+                TomoListItem(headlineContent = { Text(tr(R.string.choose_icon_sheet)) },
+                    supportingContent = { Text(tr(R.string.a_single_image_with_8_equal_slots_4_acro, order)) },
+                    modifier = Modifier.clickable { sheetMenu = true }, colors = clear)
+                SourceMenu(sheetMenu, { sheetMenu = false }, { sheetPicker.launch(images) }, { sheetFile.launch(arrayOf("image/*")) })
+            }
             if (art.icons(device.modelID) != null) TomoListItem(headlineContent = { Text(tr(R.string.reset_icons), color = MaterialTheme.colorScheme.error) },
                 modifier = Modifier.clickable { art.resetIcons(device.modelID) }, colors = clear)
         }
     }
     error?.let { m -> AlertDialog({ error = null }, confirmButton = { TextButton({ error = null }) { Text(tr(R.string.ok)) } }, text = { Text(m) }) }
+}
+
+/** Photos or Files, for a "Choose…" row in Screen Style. */
+@Composable
+private fun SourceMenu(expanded: Boolean, onDismiss: () -> Unit, onPhotos: () -> Unit, onFiles: () -> Unit) {
+    androidx.compose.material3.DropdownMenu(expanded, onDismiss) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(tr(R.string.photos)) },
+            leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.PhotoLibrary, null) },
+            onClick = { onDismiss(); onPhotos() },
+        )
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(tr(R.string.files)) },
+            leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Folder, null) },
+            onClick = { onDismiss(); onFiles() },
+        )
+    }
 }

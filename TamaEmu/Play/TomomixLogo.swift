@@ -313,6 +313,8 @@ enum LogoStyle: String, CaseIterable, Identifiable {
 /// the live logo in that style over the current Tama's own backdrop.
 struct LogoStylePickerView: View {
     let theme: AppTheme
+    /// Whose photo to show when the theme is Your Photo.
+    var deviceID: String? = nil
     @AppStorage(LogoStyle.key) private var styleRaw = LogoStyle.default.rawValue
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
@@ -341,7 +343,7 @@ struct LogoStylePickerView: View {
             styleRaw = style.rawValue
         } label: {
             VStack(spacing: 6) {
-                ThemeBackground(theme: theme)
+                ThemeBackground(theme: theme, deviceID: deviceID)
                     .frame(height: 90)
                     .overlay {
                         ShellLogo(styleOverride: style)

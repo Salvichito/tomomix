@@ -52,6 +52,9 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.automirrored.rounded.VolumeMute
@@ -402,7 +405,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         Settings.appearance = listOf("system", "light", "dark")[it]
                     }
                 }
-                row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }) }
+                row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }, device?.id) }
                 row {
                     var style by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CaptureStyle.current) }
                     Choice(tr(R.string.photos_videos), CaptureStyle.labels, CaptureStyle.ids.indexOf(style).coerceAtLeast(0)) {
@@ -911,7 +914,8 @@ private fun themeHint(device: TamaDevice): String {
     var text = tr(R.string.theme_is_the_backdrop_behind_x_each_devi, device.title) +
         if (AppTheme.supportsAmbient(device)) tr(R.string.ambient_glows_with_x_s_own_screen_colors, device.title)
         else tr(R.string.ambient_glows_with_a_device_s_own_screen)
-    if (!Premium.isPremium) text += tr(R.string.tomomix_purple_is_always_free_ambient_an)
+    text += tr(R.string.your_photo_uses_any_picture_from_photos)
+    if (!Premium.isPremium) text += tr(R.string.tomomix_purple_is_always_free_ambient_yo)
     return text
 }
 
@@ -927,7 +931,7 @@ private fun greyOf(c: Color): Color {
  * backdrop. Free for everyone.
  */
 @Composable
-private fun LogoPicker(theme: AppTheme?) {
+private fun LogoPicker(theme: AppTheme?, deviceId: String? = null) {
     val current = LogoStyle.current
     val dark = isAppDark()
     val stops = theme?.let { if (dark) it.dark else it.light }
@@ -955,7 +959,7 @@ private fun LogoPicker(theme: AppTheme?) {
                                 .border(if (selected) 3.dp else 1.dp,
                                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                                     RoundedCornerShape(16.dp)),
-                        )
+                        ) { if (theme == AppTheme.PHOTO) PhotoBackdrop(deviceId, dark) }
                         ShellLogo(rowWidth = 120.dp, styleOverride = id)
                     }
                     Text(LogoStyle.label(id), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
@@ -975,6 +979,27 @@ private fun LogoPicker(theme: AppTheme?) {
 private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
     val current = Settings.theme(device).effective(Premium.isPremium, device)
     val dark = isAppDark()
+    // Your Photo: tapping it with no picture yet (or while it's showing)
+    // offers the photo picker, Files, or removing it (iOS confirmation dialog).
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val photos = com.fluorescente.tomomix.core.ThemePhotos
+    @Suppress("UNUSED_VARIABLE") val photoVersion by photos.version.collectAsState()
+    var photoMenu by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+    fun usePhoto(uri: android.net.Uri?) {
+        if (uri == null) return
+        scope.launch {
+            runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { photos.set(ctx, device.id, uri) } }
+                .onSuccess { Settings.setTheme(device, AppTheme.PHOTO) }
+                .onFailure { photoError = it.message ?: tr(R.string.that_image_couldn_t_be_opened) }
+        }
+    }
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { usePhoto(it) }
+    val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { usePhoto(it) }
+    photoError?.let { m -> AlertDialog({ photoError = null }, confirmButton = { TextButton({ photoError = null }) { Text(tr(R.string.ok)) } }, text = { Text(m) }) }
     Item(supporting = {
         LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(AppTheme.entries) { t ->
@@ -985,7 +1010,11 @@ private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp))
                         .selectable(selected, enabled = !unavailable, role = androidx.compose.ui.semantics.Role.RadioButton) {
-                            if (locked) onPremium() else Settings.setTheme(device, t)
+                            when {
+                                locked -> onPremium()
+                                t == AppTheme.PHOTO && !(photos.exists(device.id) && !selected) -> photoMenu = true
+                                else -> Settings.setTheme(device, t)
+                            }
                         }
                         .semantics {
                             when {
@@ -1009,7 +1038,32 @@ private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
                                 .border(if (selected) 3.dp else 1.dp,
                                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                                     RoundedCornerShape(16.dp)),
-                        )
+                        ) { if (t == AppTheme.PHOTO) PhotoBackdrop(device.id, dark) }
+                        if (t == AppTheme.PHOTO) androidx.compose.material3.DropdownMenu(photoMenu, { photoMenu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(tr(R.string.photos)) },
+                                leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
+                                onClick = {
+                                    photoMenu = false
+                                    photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(
+                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(tr(R.string.files)) },
+                                leadingIcon = { Icon(Icons.Rounded.Folder, null) },
+                                onClick = { photoMenu = false; filePicker.launch(arrayOf("image/*")) },
+                            )
+                            if (photos.exists(device.id)) androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(tr(R.string.remove_photo), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    photoMenu = false
+                                    photos.remove(device.id)
+                                    if (Settings.theme(device) == AppTheme.PHOTO) Settings.setTheme(device, AppTheme.defaultFor(device))
+                                },
+                            )
+                        }
                         when {
                             unavailable -> Text(
                                 tr(R.string.color_devices_only), style = MaterialTheme.typography.labelSmall,
@@ -1020,6 +1074,10 @@ private fun ThemePicker(device: TamaDevice, onPremium: () -> Unit) {
                             locked -> Icon(
                                 Icons.Rounded.Lock, null, tint = Color.White,
                                 modifier = Modifier.size(22.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(4.dp),
+                            )
+                            t == AppTheme.PHOTO && !photos.exists(device.id) -> Icon(
+                                Icons.Rounded.AddPhotoAlternate, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(26.dp),
                             )
                             selected -> Icon(
                                 Icons.Rounded.Check, null, tint = Color.White,

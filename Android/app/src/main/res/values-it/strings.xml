@@ -73,7 +73,6 @@
     <string name="an_original_little_pet_inspired_by_the_c">Un piccolo animaletto originale ispirato ai classici.</string>
     <string name="another_device">un altro dispositivo</string>
     <string name="another_mymeets_folder">Un\'altra cartella MyMeets…</string>
-    <string name="any_image_it_s_cropped_to_a_square">Qualsiasi immagine. Viene ritagliata in un quadrato.</string>
     <string name="api_key">Chiave API</string>
     <string name="app_icon">Icona dell\'app</string>
     <string name="appearance">Aspetto</string>
@@ -555,7 +554,6 @@
     <string name="tomomix_keeps_a_backup_of_x_automaticall">Tomomix fa un backup di %1$s in automatico, circa una volta all\'ora mentre giochi, e prima di qualsiasi cosa sostituisca il suo salvataggio. Vengono tenuti i 3 più recenti, più uno al giorno per l\'ultima settimana.</string>
     <string name="tomomix_premium">Tomomix Premium</string>
     <string name="tomomix_purple">Viola Tomomix</string>
-    <string name="tomomix_purple_is_always_free_ambient_an">" Il viola Tomomix è sempre gratis. Ambiente e gli altri colori sono inclusi in Premium."</string>
     <string name="tomomix_s_sky_always_fills_your_whole_sc">Il cielo di Tomomix riempie sempre tutto lo schermo, gratis. Schermo retrò aggiunge pixel grandi e linee di scansione, come un vecchio schermo. Carta ritagliata fa sembrare i personaggi ritagliati nella carta, con ombre morbide.</string>
     <string name="too_many_requests_to_x_wait_a_moment_and">Troppe richieste a %1$s. Aspetta un momento e riprova.</string>
     <string name="too_many_snacks_can_make_x_sick">Troppe merende possono far ammalare %1$s!</string>
@@ -912,4 +910,11 @@
     <string name="sync_clock_to_shifted_time">Sincronizza con l\'ora spostata</string>
     <string name="set_the_clock_to_the_shifted_time">Impostare l\'orologio sull\'ora spostata?</string>
     <string name="this_also_resumes_the_paused_device">Riprende anche il dispositivo in pausa.</string>
+    <string name="your_photo">La tua foto</string>
+    <string name="photos">Foto</string>
+    <string name="files">File</string>
+    <string name="remove_photo">Rimuovi foto</string>
+    <string name="your_photo_uses_any_picture_from_photos">" La tua foto usa qualsiasi immagine da Foto o File. Toccala di nuovo per cambiarla."</string>
+    <string name="tomomix_purple_is_always_free_ambient_yo">" Il viola Tomomix è sempre gratis. Ambiente, La tua foto e gli altri colori sono inclusi in Premium."</string>
+    <string name="any_image_from_photos_or_files_it_s_crop">Qualsiasi immagine da Foto o File. Viene ritagliata in un quadrato.</string>
 </resources>

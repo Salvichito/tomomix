@@ -2,6 +2,7 @@ import CTamaLib
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// The P1-era screen: icons and the pixel matrix sit directly on a
 /// background, no separate boxed panel for either. Square overall
@@ -599,7 +600,7 @@ struct V1IconProfile {
 // MARK: - User-supplied artwork
 
 /// The user's own background image and icon sheet for each first-gen
-/// model, picked from their photo library in P1ScreenStyleView. Kept as
+/// model, picked from Photos or Files in P1ScreenStyleView. Kept as
 /// PNGs in Application Support and loaded once; P1ScreenView reads them
 /// straight off `shared`, so the play screen, screenshots and recordings
 /// all pick up a change immediately.
@@ -786,15 +787,19 @@ struct P1ScreenStyleView: View {
     /// The model whose art this edits (a `TamaDevice.id`).
     let deviceID: String
     @Environment(\.dismiss) private var dismiss
-    @State private var backgroundPick: PhotosPickerItem?
-    @State private var iconSheetPick: PhotosPickerItem?
+    /// Which picture the open picker is for.
+    private enum Target { case background, iconSheet }
+    @State private var target = Target.background
+    @State private var showingPhotos = false
+    @State private var showingFiles = false
+    @State private var pick: PhotosPickerItem?
     @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    PhotosPicker(selection: $backgroundPick, matching: .images) {
+                    sourceMenu(for: .background) {
                         Label("Choose Background", systemImage: "photo")
                     }
                     if P1CustomArt.shared.background(for: deviceID) != nil {
@@ -803,10 +808,10 @@ struct P1ScreenStyleView: View {
                 } header: {
                     Text("Background")
                 } footer: {
-                    Text("Any image from your photo library. It's cropped to a square.")
+                    Text("Any image from Photos or Files. It's cropped to a square.")
                 }
                 Section {
-                    PhotosPicker(selection: $iconSheetPick, matching: .images) {
+                    sourceMenu(for: .iconSheet) {
                         Label("Choose Icon Sheet", systemImage: "square.grid.2x2")
                     }
                     if P1CustomArt.shared.icons(for: deviceID) != nil {
@@ -825,13 +830,21 @@ struct P1ScreenStyleView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .onChange(of: backgroundPick) { _, item in
-                load(item) { [deviceID] in try P1CustomArt.shared.setBackground(from: $0, for: deviceID) }
-                backgroundPick = nil
+            .photosPicker(isPresented: $showingPhotos, selection: $pick, matching: .images)
+            .onChange(of: pick) { _, item in
+                guard let item else { return }
+                pick = nil
+                load(item)
             }
-            .onChange(of: iconSheetPick) { _, item in
-                load(item) { [deviceID] in try P1CustomArt.shared.setIconSheet(from: $0, for: deviceID) }
-                iconSheetPick = nil
+            .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image]) { result in
+                do {
+                    let url = try result.get()
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    try apply(Data(contentsOf: url))
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
             }
             .alert(
                 errorMessage ?? "",
@@ -842,8 +855,34 @@ struct P1ScreenStyleView: View {
         }
     }
 
-    private func load(_ item: PhotosPickerItem?, apply: @escaping @MainActor (Data) throws -> Void) {
-        guard let item else { return }
+    /// A button that asks where the picture comes from: Photos or Files.
+    private func sourceMenu<L: View>(for target: Target, @ViewBuilder label: () -> L) -> some View {
+        Menu {
+            Button {
+                self.target = target
+                showingPhotos = true
+            } label: {
+                Label("Photos", systemImage: "photo.on.rectangle")
+            }
+            Button {
+                self.target = target
+                showingFiles = true
+            } label: {
+                Label("Files", systemImage: "folder")
+            }
+        } label: {
+            label()
+        }
+    }
+
+    private func apply(_ data: Data) throws {
+        switch target {
+        case .background: try P1CustomArt.shared.setBackground(from: data, for: deviceID)
+        case .iconSheet: try P1CustomArt.shared.setIconSheet(from: data, for: deviceID)
+        }
+    }
+
+    private func load(_ item: PhotosPickerItem) {
         Task { @MainActor in
             do {
                 guard let data = try await item.loadTransferable(type: Data.self) else {

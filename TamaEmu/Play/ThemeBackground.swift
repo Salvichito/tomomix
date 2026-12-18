@@ -1,6 +1,9 @@
+import ImageIO
+import PhotosUI
 import SwiftUI
 import TamaCore
 import UIKit
+import UniformTypeIdentifiers
 
 /// The play screen's backdrop, chosen per Tama. `ambient` is the live
 /// blurred glow of the Tama's own screen (BlurredLCDBackground) — color
@@ -16,8 +19,14 @@ import UIKit
 ///
 /// Each gradient has a light and a dark pair of colors (top → bottom), so
 /// it follows the app's Appearance setting.
+///
+/// `photo` is the user's own picture from Photos or Files, kept per device
+/// by ThemePhotos (Premium, like the colors). The picture itself stays on
+/// this device: Sync only carries the theme's name, so a device without
+/// the picture shows the default instead.
 enum AppTheme: String, CaseIterable, Identifiable {
     case ambient
+    case photo
     case tomomix
     case gameboy
     case cottonCandy
@@ -34,7 +43,8 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Tomomix Purple is free; Ambient and the other colors are Premium.
+    /// Tomomix Purple is free; Ambient, Your Photo and the other colors
+    /// are Premium.
     var isPremium: Bool { self != .tomomix }
 
     /// Only color Tamas have screen colors to glow with.
@@ -61,12 +71,14 @@ enum AppTheme: String, CaseIterable, Identifiable {
     func effective(isPremium premium: Bool, device: TamaDevice) -> AppTheme {
         if isPremium && !premium { return .default }
         if self == .ambient && !Self.supportsAmbient(device) { return .default }
+        if self == .photo && !ThemePhotos.exists(for: device.id) { return .default }
         return self
     }
 
     var label: String {
         switch self {
         case .ambient: String(localized: "Ambient")
+        case .photo: String(localized: "Your Photo")
         case .tomomix: String(localized: "Tomomix Purple")
         case .gameboy: String(localized: "Handheld Grey")
         case .cottonCandy: String(localized: "Cotton Candy")
@@ -82,11 +94,12 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 
     /// Top and bottom colors of the gradient, as hex, for each scheme.
-    /// `nil` for `ambient`, which is drawn live rather than as a gradient.
+    /// `nil` for `ambient`, which is drawn live rather than as a gradient,
+    /// and for `photo`.
     private func stops(for scheme: ColorScheme) -> (top: UInt32, bottom: UInt32)? {
         let light = scheme == .light
         switch self {
-        case .ambient: return nil
+        case .ambient, .photo: return nil
         // The landing page / screenshot lavender.
         case .tomomix: return light ? (0xD9D1FA, 0x9F90E2) : (0x2E2658, 0x16132C)
         // A classic grey handheld's warm plastic shell.
@@ -122,6 +135,9 @@ enum AppTheme: String, CaseIterable, Identifiable {
 /// surface rather than a flat fill.
 struct ThemeBackground: View {
     let theme: AppTheme
+    /// Whose picture to show for `photo` (a `TamaDevice.id`). Without one,
+    /// or before a picture is picked, `photo` shows its placeholder.
+    var deviceID: String? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -129,7 +145,20 @@ struct ThemeBackground: View {
             let size = geo.size
             let longSide = max(size.width, size.height)
             ZStack {
-                if let colors = theme.colors(for: scheme) {
+                if theme == .photo {
+                    if let photo = deviceID.flatMap({ ThemePhotos.shared.image(for: $0) }) {
+                        Image(uiImage: photo)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                        // A light wash so the logo, name and buttons on
+                        // top stay readable over any picture.
+                        (scheme == .light ? Color.white.opacity(0.12) : Color.black.opacity(0.30))
+                    } else {
+                        PhotoSwatch()
+                    }
+                } else if let colors = theme.colors(for: scheme) {
                     LinearGradient(
                         colors: [colors.top, colors.bottom],
                         startPoint: .top,
@@ -209,6 +238,11 @@ struct ThemePickerView: View {
     @AppStorage private var themeRaw: String?
     @Environment(PurchaseManager.self) private var purchases
     @State private var showingPaywall = false
+    @State private var showingPhotoChoices = false
+    @State private var showingPhotoLibrary = false
+    @State private var showingFiles = false
+    @State private var photoPick: PhotosPickerItem?
+    @State private var errorMessage: String?
 
     /// The highlighted tile: what's actually showing, not a locked pick.
     private var selected: AppTheme {
@@ -243,14 +277,65 @@ struct ThemePickerView: View {
         .sheet(isPresented: $showingPaywall) {
             PaywallView()
         }
+        .confirmationDialog("Your Photo", isPresented: $showingPhotoChoices, titleVisibility: .visible) {
+            Button("Photos") { showingPhotoLibrary = true }
+            Button("Files") { showingFiles = true }
+            if ThemePhotos.exists(for: device.id) {
+                Button("Remove Photo", role: .destructive) { removePhoto() }
+            }
+        }
+        .photosPicker(isPresented: $showingPhotoLibrary, selection: $photoPick, matching: .images)
+        .onChange(of: photoPick) { _, item in
+            guard let item else { return }
+            photoPick = nil
+            Task { @MainActor in
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        throw P1CustomArt.ImportError.unreadable
+                    }
+                    try usePhoto(data)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+        .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image]) { result in
+            do {
+                let url = try result.get()
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                try usePhoto(Data(contentsOf: url))
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        .alert(
+            errorMessage ?? "",
+            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+        ) {
+            Button("OK") { errorMessage = nil }
+        }
+    }
+
+    private func usePhoto(_ data: Data) throws {
+        try ThemePhotos.shared.set(data, for: device.id)
+        themeRaw = AppTheme.photo.rawValue
+    }
+
+    private func removePhoto() {
+        ThemePhotos.shared.remove(for: device.id)
+        if themeRaw == AppTheme.photo.rawValue {
+            themeRaw = AppTheme.defaultTheme(for: device).rawValue
+        }
     }
 
     private var footer: String {
         var text = AppTheme.supportsAmbient(device)
             ? String(localized: "Ambient glows with \(device.title)'s own screen colors.")
             : String(localized: "Ambient glows with a device's own screen colors, so it only works on color devices.")
+        text += String(localized: " Your Photo uses any picture from Photos or Files. Tap it again to change it.")
         if !purchases.isPremium {
-            text += String(localized: " Tomomix Purple is always free. Ambient and the other colors come with Premium.")
+            text += String(localized: " Tomomix Purple is always free. Ambient, Your Photo and the other colors come with Premium.")
         }
         return text
     }
@@ -262,12 +347,20 @@ struct ThemePickerView: View {
         return Button {
             if locked {
                 showingPaywall = true
+            } else if theme == .photo {
+                // First tap on a picked photo uses it; otherwise (no photo
+                // yet, or it's already showing) offer to pick or remove.
+                if ThemePhotos.exists(for: device.id) && !isSelected {
+                    themeRaw = theme.rawValue
+                } else {
+                    showingPhotoChoices = true
+                }
             } else {
                 themeRaw = theme.rawValue
             }
         } label: {
             VStack(spacing: 6) {
-                ThemeBackground(theme: theme)
+                ThemeBackground(theme: theme, deviceID: device.id)
                     .frame(height: 120)
                     .saturation(unavailable ? 0 : 1)
                     .opacity(unavailable ? 0.45 : 1)
@@ -347,6 +440,85 @@ struct AmbientSwatch: View {
     }
 }
 
+/// The Your Photo tile before a picture is picked.
+struct PhotoSwatch: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: scheme == .light
+                    ? [Color(hex: 0xE9E6F2), Color(hex: 0xC9C4D8)]
+                    : [Color(hex: 0x2C2A35), Color(hex: 0x17161C)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Image(systemName: "photo.badge.plus")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Each device's Your Photo picture, picked from Photos or Files. Saved
+/// once, downscaled (longest side 2048 px) and upright, as a JPEG in
+/// Application Support/ThemePhotos/<device id>.jpg.
+@MainActor
+@Observable
+final class ThemePhotos {
+    static let shared = ThemePhotos()
+
+    /// Bumped on every change so views showing a picture redraw; the cache
+    /// itself isn't observed, since it fills in lazily while views draw.
+    private var version = 0
+    @ObservationIgnored private var cache: [String: UIImage?] = [:]
+
+    private static let maxPixels = 2048
+
+    nonisolated static func url(for deviceID: String) -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ThemePhotos", isDirectory: true)
+            .appendingPathComponent("\(deviceID).jpg")
+    }
+
+    nonisolated static func exists(for deviceID: String) -> Bool {
+        FileManager.default.fileExists(atPath: url(for: deviceID).path)
+    }
+
+    func image(for deviceID: String) -> UIImage? {
+        _ = version
+        if let cached = cache[deviceID] { return cached }
+        let image = UIImage(contentsOfFile: Self.url(for: deviceID).path)
+        cache[deviceID] = .some(image)
+        return image
+    }
+
+    func set(_ data: Data, for deviceID: String) throws {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Self.maxPixels,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            throw P1CustomArt.ImportError.unreadable
+        }
+        let image = UIImage(cgImage: cgImage)
+        guard let jpeg = image.jpegData(compressionQuality: 0.85) else { throw P1CustomArt.ImportError.unreadable }
+        let url = Self.url(for: deviceID)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try jpeg.write(to: url, options: .atomic)
+        cache[deviceID] = .some(image)
+        version += 1
+    }
+
+    func remove(for deviceID: String) {
+        try? FileManager.default.removeItem(at: Self.url(for: deviceID))
+        cache[deviceID] = .some(nil)
+        version += 1
+    }
+}
+
 private extension Color {
     init(hex: UInt32) {
         self.init(
@@ -379,7 +551,7 @@ struct DeviceThemeBackground<Ambient: View>: View {
         if theme == .ambient {
             ambient()
         } else {
-            ThemeBackground(theme: theme)
+            ThemeBackground(theme: theme, deviceID: device.id)
         }
     }
 }

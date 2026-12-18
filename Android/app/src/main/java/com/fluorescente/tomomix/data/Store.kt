@@ -242,9 +242,14 @@ object Settings {
         set(v) { prefs.edit { putBoolean("welcomed", v) } }
 }
 
-/** The per-Tama backdrop. Same set and colours as the iOS AppTheme. */
+/**
+ * The per-Tama backdrop. Same set and colours as the iOS AppTheme. PHOTO is
+ * the player's own picture (core/ThemePhotos), Premium like the colours; a
+ * device without the picture (e.g. after Sync) shows the default instead.
+ */
 enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Long>?, val dark: Pair<Long, Long>?) {
     AMBIENT("ambient", tr(R.string.ambient), null, null),
+    PHOTO("photo", tr(R.string.your_photo), null, null),
     TOMOMIX("tomomix", tr(R.string.tomomix_purple), 0xD9D1FAL to 0x9F90E2L, 0x2E2658L to 0x16132CL),
     GAMEBOY("gameboy", tr(R.string.handheld_grey), 0xDEDBD5L to 0xB3AEA6L, 0x3B3A3FL to 0x1F1E22L),
     COTTON_CANDY("cottonCandy", tr(R.string.cotton_candy), 0xF6C3E8L to 0xA9D2F6L, 0x4C2549L to 0x1B2F4CL),
@@ -262,6 +267,7 @@ enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Lon
     fun effective(premium: Boolean, d: TamaDevice): AppTheme = when {
         isPremium && !premium -> TOMOMIX
         this == AMBIENT && !supportsAmbient(d) -> TOMOMIX
+        this == PHOTO && !com.fluorescente.tomomix.core.ThemePhotos.exists(d.id) -> TOMOMIX
         else -> this
     }
 

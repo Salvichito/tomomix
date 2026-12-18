@@ -89,6 +89,7 @@ struct CaptureFrame {
 
         let layout = CaptureFrameLayout(
             theme: theme,
+            deviceID: device.id,
             sky: sky,
             ambientSample: theme == .ambient ? sample : nil,
             title: device.title,
@@ -195,6 +196,7 @@ private struct CaptureFrameLayout {
     }
 
     let theme: AppTheme
+    let deviceID: String
     let sky: Sky?
     let ambientSample: CGImage?
     let title: String
@@ -264,7 +266,7 @@ private struct CaptureFrameLayout {
             BlurredLCDBackground(image: ambientSample)
                 .frame(width: canvas.width, height: canvas.height)
         } else {
-            ThemeBackground(theme: theme)
+            ThemeBackground(theme: theme, deviceID: deviceID)
                 .frame(width: canvas.width, height: canvas.height)
         }
     }

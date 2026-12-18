@@ -73,7 +73,6 @@
     <string name="an_original_little_pet_inspired_by_the_c">An original little pet inspired by the classics.</string>
     <string name="another_device">another device</string>
     <string name="another_mymeets_folder">Another MyMeets Folder…</string>
-    <string name="any_image_it_s_cropped_to_a_square">Any image. It\'s cropped to a square.</string>
     <string name="api_key">API Key</string>
     <string name="app_icon">App Icon</string>
     <string name="appearance">Appearance</string>
@@ -555,7 +554,6 @@
     <string name="tomomix_keeps_a_backup_of_x_automaticall">Tomomix keeps a backup of %1$s automatically, about once an hour while you play, and before anything that replaces its save. The 3 most recent are kept, plus one per day for the last week.</string>
     <string name="tomomix_premium">Tomomix Premium</string>
     <string name="tomomix_purple">Tomomix Purple</string>
-    <string name="tomomix_purple_is_always_free_ambient_an">" Tomomix Purple is always free. Ambient and the other colors come with Premium."</string>
     <string name="tomomix_s_sky_always_fills_your_whole_sc">Tomomix\'s sky always fills your whole screen, free. Retro Screen adds big pixels and scan lines, like an old screen. Paper Cut makes the characters look cut out of paper, with soft shadows.</string>
     <string name="too_many_requests_to_x_wait_a_moment_and">Too many requests to %1$s. Wait a moment and try again.</string>
     <string name="too_many_snacks_can_make_x_sick">Too many snacks can make %1$s sick!</string>
@@ -912,4 +910,11 @@
     <string name="sync_clock_to_shifted_time">Sync Clock to Shifted Time</string>
     <string name="set_the_clock_to_the_shifted_time">Set the clock to the shifted time?</string>
     <string name="this_also_resumes_the_paused_device">This also resumes the paused device.</string>
+    <string name="your_photo">Your Photo</string>
+    <string name="photos">Photos</string>
+    <string name="files">Files</string>
+    <string name="remove_photo">Remove Photo</string>
+    <string name="your_photo_uses_any_picture_from_photos">" Your Photo uses any picture from Photos or Files. Tap it again to change it."</string>
+    <string name="tomomix_purple_is_always_free_ambient_yo">" Tomomix Purple is always free. Ambient, Your Photo and the other colors come with Premium."</string>
+    <string name="any_image_from_photos_or_files_it_s_crop">Any image from Photos or Files. It\'s cropped to a square.</string>
 </resources>

@@ -264,7 +264,7 @@ fun GalleryScreen(
             // Tomomix: its own sky, edge to edge, free (iOS TomoAmbientSky).
             val tomomix = owned.firstOrNull { it.id == id }?.let { Gallery.controller(it) } as? TomomixController
             if (tomomix != null) TomoSkyBackdrop(tomomix)
-            else ThemeBackdrop(t, if (t == AppTheme.AMBIENT) ambientSource else null)
+            else ThemeBackdrop(t, if (t == AppTheme.AMBIENT) ambientSource else null, deviceId = id)
         }
         Scaffold(
             containerColor = Color.Transparent,

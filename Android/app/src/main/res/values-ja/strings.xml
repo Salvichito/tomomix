@@ -73,7 +73,6 @@
     <string name="an_original_little_pet_inspired_by_the_c">名作にインスパイアされた、オリジナルの小さなペット。</string>
     <string name="another_device">別のデバイス</string>
     <string name="another_mymeets_folder">別のMyMeetsフォルダ…</string>
-    <string name="any_image_it_s_cropped_to_a_square">好きな画像。正方形に切り抜かれます。</string>
     <string name="api_key">APIキー</string>
     <string name="app_icon">アプリアイコン</string>
     <string name="appearance">外観</string>
@@ -555,7 +554,6 @@
     <string name="tomomix_keeps_a_backup_of_x_automaticall">Tomomixは、プレイ中に約1時間ごと、またセーブが置き換わる操作の前に、%1$sを自動でバックアップします。最新の3つと、過去1週間の1日1つずつが保存されます。</string>
     <string name="tomomix_premium">Tomomix Premium</string>
     <string name="tomomix_purple">Tomomixパープル</string>
-    <string name="tomomix_purple_is_always_free_ambient_an">" Tomomixパープルはいつでも無料です。アンビエントとほかの色はPremiumで使えます。"</string>
     <string name="tomomix_s_sky_always_fills_your_whole_sc">Tomomixの空はいつでも無料で画面いっぱいに広がります。「レトロ画面」は昔の画面のような大きなドットと走査線を加えます。「切り絵」はキャラクターを紙から切り抜いたように見せ、やわらかい影をつけます。</string>
     <string name="too_many_requests_to_x_wait_a_moment_and">%1$sへのリクエストが多すぎます。少し待ってから、もう一度お試しください。</string>
     <string name="too_many_snacks_can_make_x_sick">おやつのあげすぎで%1$sが病気になっちゃう！</string>
@@ -912,4 +910,11 @@
     <string name="sync_clock_to_shifted_time">時計をずらした時刻に合わせる</string>
     <string name="set_the_clock_to_the_shifted_time">時計をずらした時刻に合わせますか？</string>
     <string name="this_also_resumes_the_paused_device">一時停止中のデバイスも再開します。</string>
+    <string name="your_photo">マイフォト</string>
+    <string name="photos">写真</string>
+    <string name="files">ファイル</string>
+    <string name="remove_photo">写真を削除</string>
+    <string name="your_photo_uses_any_picture_from_photos">" マイフォトには写真やファイルの好きな画像を使えます。もう一度タップすると変更できます。"</string>
+    <string name="tomomix_purple_is_always_free_ambient_yo">" Tomomixパープルはいつでも無料です。アンビエント、マイフォト、ほかの色はPremiumで使えます。"</string>
+    <string name="any_image_from_photos_or_files_it_s_crop">写真やファイルの好きな画像。正方形に切り抜かれます。</string>
 </resources>

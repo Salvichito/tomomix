@@ -73,7 +73,6 @@
     <string name="an_original_little_pet_inspired_by_the_c">Ein originelles kleines Haustier, inspiriert von den Klassikern.</string>
     <string name="another_device">ein anderes Gerät</string>
     <string name="another_mymeets_folder">Anderer MyMeets-Ordner…</string>
-    <string name="any_image_it_s_cropped_to_a_square">Ein beliebiges Bild. Es wird quadratisch zugeschnitten.</string>
     <string name="api_key">API-Schlüssel</string>
     <string name="app_icon">App-Symbol</string>
     <string name="appearance">Darstellung</string>
@@ -555,7 +554,6 @@
     <string name="tomomix_keeps_a_backup_of_x_automaticall">Tomomix sichert %1$s automatisch, etwa einmal pro Stunde, während du spielst, und vor allem, was seinen Spielstand ersetzt. Die 3 neuesten bleiben erhalten, dazu eine pro Tag für die letzte Woche.</string>
     <string name="tomomix_premium">Tomomix Premium</string>
     <string name="tomomix_purple">Tomomix-Lila</string>
-    <string name="tomomix_purple_is_always_free_ambient_an">" Tomomix-Lila ist immer kostenlos. Ambiente und die anderen Farben gibt es mit Premium."</string>
     <string name="tomomix_s_sky_always_fills_your_whole_sc">Der Himmel von Tomomix füllt immer deinen ganzen Bildschirm, kostenlos. Retro-Bildschirm fügt große Pixel und Scanlines hinzu, wie bei einem alten Bildschirm. Scherenschnitt lässt die Figuren wie aus Papier ausgeschnitten aussehen, mit weichen Schatten.</string>
     <string name="too_many_requests_to_x_wait_a_moment_and">Zu viele Anfragen an %1$s. Warte kurz und versuch es noch einmal.</string>
     <string name="too_many_snacks_can_make_x_sick">Zu viele Snacks können %1$s krank machen!</string>
@@ -912,4 +910,11 @@
     <string name="sync_clock_to_shifted_time">Uhr auf verschobene Zeit stellen</string>
     <string name="set_the_clock_to_the_shifted_time">Uhr auf die verschobene Zeit stellen?</string>
     <string name="this_also_resumes_the_paused_device">Das pausierte Gerät läuft dabei weiter.</string>
+    <string name="your_photo">Dein Foto</string>
+    <string name="photos">Fotos</string>
+    <string name="files">Dateien</string>
+    <string name="remove_photo">Foto entfernen</string>
+    <string name="your_photo_uses_any_picture_from_photos">" Dein Foto nutzt ein beliebiges Bild aus Fotos oder Dateien. Tippe erneut darauf, um es zu ändern."</string>
+    <string name="tomomix_purple_is_always_free_ambient_yo">" Tomomix-Lila ist immer kostenlos. Ambiente, Dein Foto und die anderen Farben gibt es mit Premium."</string>
+    <string name="any_image_from_photos_or_files_it_s_crop">Ein beliebiges Bild aus Fotos oder Dateien. Es wird quadratisch zugeschnitten.</string>
 </resources>

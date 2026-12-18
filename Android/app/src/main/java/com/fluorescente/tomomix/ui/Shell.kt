@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,12 +73,19 @@ object ScreenSize {
     const val cornerRatio = 0.08f
 }
 
-/** The per-Tama backdrop (iOS ThemeBackground / BlurredLCDBackground). */
+/**
+ * The per-Tama backdrop (iOS ThemeBackground / BlurredLCDBackground).
+ * [deviceId] is whose picture to show for Your Photo.
+ */
 @Composable
-fun ThemeBackdrop(theme: AppTheme, ambient: Bitmap?, modifier: Modifier = Modifier) {
+fun ThemeBackdrop(theme: AppTheme, ambient: Bitmap?, modifier: Modifier = Modifier, deviceId: String? = null) {
     val dark = isAppDark()
     if (theme == AppTheme.AMBIENT) {
         AmbientBackdrop(ambient, dark, modifier)
+        return
+    }
+    if (theme == AppTheme.PHOTO) {
+        PhotoBackdrop(deviceId, dark, modifier)
         return
     }
     val stops = (if (dark) theme.dark else theme.light) ?: return
@@ -93,6 +101,26 @@ fun ThemeBackdrop(theme: AppTheme, ambient: Bitmap?, modifier: Modifier = Modifi
             0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = if (dark) 0.30f else 0.10f),
             center = Offset(size.width * 0.5f, size.height * 0.4f), radius = long * 0.85f,
         ))
+    }
+}
+
+/**
+ * Your Photo: the picture filling the page, with a light wash so the logo,
+ * name and buttons on top stay readable (iOS ThemeBackground). Before a
+ * picture is picked, a soft grey placeholder.
+ */
+@Composable
+fun PhotoBackdrop(deviceId: String?, dark: Boolean, modifier: Modifier = Modifier) {
+    val version by com.fluorescente.tomomix.core.ThemePhotos.version.collectAsState()
+    val photo = remember(deviceId, version) { deviceId?.let { com.fluorescente.tomomix.core.ThemePhotos.image(it)?.asImageBitmap() } }
+    Box(modifier.fillMaxSize()) {
+        if (photo != null) {
+            androidx.compose.foundation.Image(photo, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(if (dark) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f)))
+        } else {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                if (dark) listOf(Color(0xFF2C2A35), Color(0xFF17161C)) else listOf(Color(0xFFE9E6F2), Color(0xFFC9C4D8)))))
+        }
     }
 }
 

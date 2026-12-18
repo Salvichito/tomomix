@@ -140,7 +140,7 @@ class CaptureFrame private constructor(
 
             val back = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
             val k = Canvas(back)
-            background(k, theme, dark, sample, c as? TomomixController)
+            background(k, theme, dark, sample, c as? TomomixController, device.id)
             // The logo comes back with room for its shadows around it.
             logo(ctx, dark, logoW.roundToInt(), logoH.roundToInt())?.let { k.drawBitmap(it, (W - it.width) / 2f + LogoArt.shift(row), top - (it.height - logoH.roundToInt()) / 2f, null) }
             frosted(k, rim, corner + bezel, dark)
@@ -179,7 +179,7 @@ class CaptureFrame private constructor(
         private fun argb(alpha: Float, white: Int) = Color.argb((alpha * 255).roundToInt(), white * 255, white * 255, white * 255)
 
         /** The page's backdrop (ThemeBackdrop / AmbientBackdrop / TomoSkyBackdrop), frozen. */
-        private fun background(c: Canvas, theme: AppTheme, dark: Boolean, sample: Bitmap?, tomomix: TomomixController?) {
+        private fun background(c: Canvas, theme: AppTheme, dark: Boolean, sample: Bitmap?, tomomix: TomomixController?, deviceId: String) {
             val w = W.toFloat(); val h = H.toFloat()
             if (tomomix != null) {
                 TomoSceneRenderer().backdrop(c, w, h, tomomix, System.currentTimeMillis())
@@ -199,6 +199,15 @@ class CaptureFrame private constructor(
                     if (!dark) c.drawPaint(Paint().apply { color = argb(0.5f, 1); xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) })
                     else c.drawColor(argb(0.25f, 0))
                 }
+                return
+            }
+            if (theme == AppTheme.PHOTO) {
+                // Your Photo, centre-cropped to fill, with the page's wash.
+                val photo = com.fluorescente.tomomix.core.ThemePhotos.image(deviceId) ?: return
+                val fill = max(w / photo.width, h / photo.height)
+                val pw = photo.width * fill; val ph = photo.height * fill
+                c.drawBitmap(photo, null, RectF((w - pw) / 2, (h - ph) / 2, (w + pw) / 2, (h + ph) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+                c.drawColor(if (dark) argb(0.30f, 0) else argb(0.12f, 1))
                 return
             }
             val stops = (if (dark) theme.dark else theme.light) ?: return
