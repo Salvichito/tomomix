@@ -75,7 +75,7 @@ check(r.status === 409 && r.body.taken === false, "pixel can't take it silently 
 r = await pixel("POST", "/pet/tomomix/take", { mode: "ask" });
 r = await phone("POST", "/pet/tomomix/beat");
 check(r.body.ask === "pixel-5678-efgh", "phone hears pixel asking for it");
-r = await phone("PUT", "/pet/tomomix", new Uint8Array([9, 9]), { "X-Saved-At": "2000" });
+r = await phone("PUT", "/pet/tomomix", new Uint8Array([9, 9]), { "X-Saved-At": "2000", "X-Base-Version": "1" });
 check(r.body.version === 2, "phone uploads its last copy");
 r = await phone("POST", "/pet/tomomix/release");
 r = await phone("POST", "/pet/tomomix/take", { mode: "auto" });
@@ -88,6 +88,28 @@ r = await phone("POST", "/pet/tomomix/beat");
 check(r.status === 409, "phone learns it moved");
 r = await phone("PUT", "/pet/tomomix", new Uint8Array([7]), { "X-Base-Version": "2" });
 check(r.status === 409, "phone can't overwrite it now");
+
+// The newborn case: a device that joined without a Tomomix gets an empty one made for it. Even
+// while it holds the pet, that copy never goes up over the group's (no base: it never had it);
+// the hand-off brings the grown one down to it instead.
+r = await pixel("POST", "/pet/tomomix/beat");
+r = await pixel("PUT", "/pet/tomomix", new Uint8Array([0]), { "X-Saved-At": "3000" });
+check(r.status === 409, "a placeholder with no base version can't replace the group's copy, even by its holder");
+r = await pixel("GET", "/pet/tomomix");
+check(r.body.length === 2 && r.body[0] === 9, "the group's copy is still the grown one");
+r = await pixel("PUT", "/pet/tomomix", new Uint8Array([9, 9, 9]), { "X-Saved-At": "3000", "X-Base-Version": "2" });
+check(r.status === 200 && r.body.version === 3, "after downloading it (base 2), the holder uploads normally");
+r = await phone("POST", "/pet/tomomix/take", { mode: "ask" });
+r = await pixel("POST", "/pet/tomomix/beat");
+check(r.body.ask === "phone-1234-abcd", "the other way round: pixel hears the phone asking");
+r = await pixel("POST", "/pet/tomomix/release");
+r = await phone("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.body.taken === true && r.body.version === 3, "the phone gets pixel's latest copy");
+r = await pixel("POST", "/pet/tomomix/take", { mode: "ask" });
+r = await phone("POST", "/pet/tomomix/beat");
+r = await phone("POST", "/pet/tomomix/release");
+r = await pixel("POST", "/pet/tomomix/take", { mode: "auto" });
+check(r.body.taken === true, "and back to pixel");
 
 // Lost device.
 r = await phone("POST", "/device/pixel-5678-efgh/lost");

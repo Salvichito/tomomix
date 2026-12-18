@@ -603,6 +603,22 @@ struct SyncPageOverlay: View {
             .background(.regularMaterial, in: Capsule())
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, 60)
+        } else if case .elsewhere(let other)? = sync.pageStatus[device.id] {
+            // Not a question any more: a calm page saying where the pet is (no second popup).
+            VStack(spacing: 14) {
+                Image(systemName: "iphone.and.arrow.forward")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text("\(device.title) is on \(other) now.")
+                    .font(.headline)
+                Button("Bring It Here") { Task { await sync.bringHere(device, mode: .ask) } }
+                    .buttonStyle(.bordered)
+            }
+            .multilineTextAlignment(.center)
+            .padding(32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Covers the stopped game, so it never looks frozen.
+            .background(.ultraThickMaterial)
         } else if let status = sync.pageStatus[device.id] {
             VStack(spacing: 14) {
                 content(status)
@@ -613,7 +629,9 @@ struct SyncPageOverlay: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black.opacity(0.25))
+            // Covers the stopped game, so it never looks frozen.
+            .background(.ultraThinMaterial)
+            .background(Color.black.opacity(0.35))
         }
     }
 

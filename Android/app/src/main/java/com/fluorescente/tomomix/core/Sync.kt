@@ -598,8 +598,13 @@ object Sync {
                     _bringing.update { m -> m[id]?.let { m + (id to it.copy(fraction = fraction)) } ?: m }
                 }
                 val bundle = SyncClient.json.decodeFromString(SyncBundle.serializer(), SyncCrypto.open(data, s.key).toString(Charsets.UTF_8))
-                Gallery.stopForSync(d)
-                withContext(Dispatchers.IO) { SyncPetCodec.apply(bundle, d) }
+                Gallery.stopForSync(d, replacing = true)
+                try {
+                    withContext(Dispatchers.IO) { SyncPetCodec.apply(bundle, d) }
+                } finally {
+                    Gallery.syncApplied(id)
+                }
+                Log.i(TAG, "$id: synced copy v$got in place")
                 setVersion(id, got)
                 Gallery.device(id)?.let { if (it.family != Family.TOMOMIX) Gallery.rename(it, bundle.name) }
                 val title = Gallery.device(id)?.title ?: d.title
@@ -662,6 +667,13 @@ object Sync {
         val c = client ?: return false
         val s = _secret.value ?: return false
         val id = d.id
+        // A pet the group already has, that this device never got the synced copy of (e.g. a
+        // Tomomix added because Sync has one): its local copy never goes up over the group's.
+        val onServer = _state.value?.pets?.any { it.id == id } == true
+        if (onServer && versions[id] == null && id !in forced) {
+            Log.i(TAG, "not uploading $id: this device never had its synced copy")
+            return false
+        }
         return try {
             val bundle = withContext(Dispatchers.IO) { SyncPetCodec.bundle(d) } ?: return false
             if (id in forced) {

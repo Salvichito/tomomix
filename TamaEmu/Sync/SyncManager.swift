@@ -793,8 +793,15 @@ final class SyncManager {
 
     @discardableResult
     func upload(_ device: TamaDevice) async -> Bool {
-        guard let client, let secret, let bundle = SyncPetCodec.bundle(for: device) else { return false }
         let id = device.id
+        // A pet the group already has, that this device never got the synced
+        // copy of (e.g. a tomomix added because Sync has one): its local copy
+        // never goes up over the group's.
+        if state?.pets.contains(where: { $0.id == id }) == true, versions[id] == nil, !forced.contains(id) {
+            Self.log.info("not uploading \(id, privacy: .public): this device never had its synced copy")
+            return false
+        }
+        guard let client, let secret, let bundle = SyncPetCodec.bundle(for: device) else { return false }
         do {
             if forced.contains(id) {
                 // Played here while sync couldn't be reached. Newer progress

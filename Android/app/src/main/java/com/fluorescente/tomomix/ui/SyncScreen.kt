@@ -562,7 +562,18 @@ fun SyncPageOverlay(device: TamaDevice) {
         }
         return
     }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).clickable(enabled = true, onClick = {}),
+    if (status is Sync.PageStatus.Elsewhere) {
+        // Not a question any more: a calm page saying where the pet is (no second popup). iOS: same.
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clickable(enabled = true, onClick = {}).padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+            Icon(Icons.Rounded.SyncAlt, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr(R.string.sync_x_is_on_x_now, title, status.other), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            OutlinedButton({ Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }) { Text(tr(R.string.sync_bring_it_here)) }
+        }
+        return
+    }
+    // Covers the stopped game, so it never looks frozen.
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)).clickable(enabled = true, onClick = {}),
         contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, modifier = Modifier.padding(24.dp).widthIn(max = 360.dp)) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

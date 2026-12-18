@@ -293,6 +293,9 @@ export class SyncGroup {
       if (count >= MAX_PETS) return fail(409, "too many pets");
     }
     const base = request.headers.get("X-Base-Version");
+    // A device that never had the group's copy of a pet (no base) never uploads over it: a
+    // placeholder made on joining (a newborn Tomomix) once replaced a grown one this way.
+    if (pet && base === null) return json({ error: "newer copy exists", version: pet.version }, 409);
     // A device that doesn't hold the pet may only upload over the copy it
     // last saw (never over a newer one from another device).
     if (pet && pet.holder !== me && (base === null || Number(base) !== pet.version)) {

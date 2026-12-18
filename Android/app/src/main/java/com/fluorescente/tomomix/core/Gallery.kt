@@ -122,14 +122,29 @@ object Gallery {
      * (saving this copy, which becomes a backup) and drop its controller, so
      * the page starts fresh from the synced files.
      */
-    suspend fun stopForSync(device: TamaDevice) {
-        android.util.Log.i("TomoSync", "stopping ${device.id} for sync")
+    suspend fun stopForSync(device: TamaDevice, replacing: Boolean = false) {
+        android.util.Log.i("TomoSync", "stopping ${device.id} for sync${if (replacing) " (its synced copy goes in next)" else ""}")
         started.remove(device.id)
-        when (val c = controllers.remove(device.id)) {
+        // Replacing its files: the stopped controller stays until syncApplied. Dropping it now let
+        // a redraw make a new one from the OLD files while the synced copy was still being written,
+        // and that one later saved the old pet over it (a newborn Tomomix replaced a grown one).
+        val c = if (replacing) controllers[device.id] else controllers.remove(device.id)
+        when (c) {
             is TamaController -> c.stopForReplace()
             is TomomixController -> c.disappearQuietly()
             else -> {}
         }
+        if (replacing) replacingNow += device.id else _controllersVersion.value++
+    }
+
+    /** Pets whose files Sync is replacing right now (between stopForSync(replacing) and syncApplied). */
+    private val replacingNow = mutableSetOf<String>()
+
+    /** Sync finished putting a synced copy in place (or gave up): the page starts fresh from the files. */
+    fun syncApplied(id: String) {
+        replacingNow.remove(id)
+        // Never started, so dropped without saving: it may hold the old files.
+        controllers.remove(id)
         _controllersVersion.value++
     }
 
