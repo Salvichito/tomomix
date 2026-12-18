@@ -48,7 +48,7 @@ enum OwnerName {
         // 32 bytes further on (found headless 2026-12-06: the toy greeted
         // "SALVI", ".!?♥★", "♪~…," and "0129" after a write here).
         case RomLayout.idlEnglish: .latin5(offset: 46117)
-        case "ps": .kana5(offset: 5297)
+        case "ps": .kana5(offset: 5295)  // A0 RAM 0x1307; see state_repair_ps_month
         case "4u": .pairs8(offset: 5044)   // 4U+ (Japanese and English patch)
         case "4u-plain": .pairs8(offset: 5308)
         case "tamago": .tamaGo

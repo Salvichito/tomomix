@@ -192,6 +192,7 @@ StateResult state_decode(Emu *e, const uint8_t *blob, size_t blob_len,
     }
     e->tracef = NULL;
     e->lcd.logf = NULL;
+    ps_repair_month(e);
     state_why(why, whysz, "loaded");
     return STATE_LOADED;
 }

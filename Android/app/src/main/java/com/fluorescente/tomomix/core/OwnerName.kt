@@ -25,7 +25,7 @@ object OwnerName {
         "idl" -> Format.Kana5(46085)
         // English iD L ("IDLE"): its own build, memory 32 bytes further on.
         RomLayout.IDL_ENGLISH -> Format.Latin5(46117)
-        "ps" -> Format.Kana5(5297)
+        "ps" -> Format.Kana5(5295) // A0 RAM 0x1307; see state_repair_ps_month in state.c
         "4u" -> Format.Pairs8(5044)
         "4u-plain" -> Format.Pairs8(5308)
         "tamago" -> Format.TamaGo
