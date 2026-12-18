@@ -329,3 +329,9 @@ details.more .tip { margin-top: 14px; }
   .quick li { padding: 12px 14px; gap: 12px; }
   .toc-all { margin-left: 0; }
 }
+
+/* Salvador's wordmark in the top bar */
+.brand img.logo { width: auto; height: 32px; border-radius: 0; filter: drop-shadow(0 1px 2px rgba(40, 25, 110, 0.25)); }
+@media (max-width: 760px) { .brand img.logo { height: 26px; } }
+.nav a { white-space: nowrap; }
+@media (max-width: 420px) { .nav { gap: 10px; font-size: 13px; } }
