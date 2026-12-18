@@ -918,4 +918,7 @@
     <string name="your_photo_uses_any_picture_from_photos">" Your Photo uses any picture from Photos or Files. Tap it again to change it."</string>
     <string name="tomomix_purple_is_always_free_ambient_yo">" Tomomix Purple is always free. Ambient, Your Photo and the other colors come with Premium."</string>
     <string name="any_image_from_photos_or_files_it_s_crop">Any image from Photos or Files. It\'s cropped to a square.</string>
+    <string name="remove_from_album">Remove from Album</string>
+    <string name="remove_x_from_the_album">Remove %s from the album?</string>
+    <string name="this_can_t_be_undone">This can’t be undone.</string>
 </resources>

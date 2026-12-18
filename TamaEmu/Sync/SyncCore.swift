@@ -581,7 +581,7 @@ enum SyncPetCodec {
             if TomomixStore.exists { paths.makeBackup(reason: .beforeSync) }
             TomomixStore.write(export.save)
             if let player = export.playerName, TomomixViewModel.playerName == nil { TomomixViewModel.playerName = player }
-            TomomixAlbum.merge(export.album ?? [], alive: export.save.brain)
+            TomomixAlbum.replace(with: export.album ?? [], alive: export.save.brain)
             TomomixStore.removedByPlayer = false
             return
         case .ctama:

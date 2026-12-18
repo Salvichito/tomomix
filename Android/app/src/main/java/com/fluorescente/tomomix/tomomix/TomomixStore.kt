@@ -65,9 +65,46 @@ object TomomixAlbum {
         @Serializable enum class Farewell { newStar, ending }
     }
 
-    fun load(): List<Entry> = runCatching {
-        TomomixStore.json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Entry.serializer()), TomomixStore.albumFile.readText())
-    }.getOrDefault(emptyList())
+    fun load(): List<Entry> {
+        val entries = runCatching {
+            TomomixStore.json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Entry.serializer()), TomomixStore.albumFile.readText())
+        }.getOrDefault(emptyList())
+        // Repairs an album that has the same tomomix twice (see key): kept once, written back.
+        val unique = deduped(entries)
+        if (unique.size != entries.size) write(unique)
+        return unique
+    }
+
+    /** Whether two entries' times (their star's landing) are the same tomomix: within a second. A
+     *  copy that went through an iPhone comes back a fraction off (iOS keeps finer times), which
+     *  once showed every grown-up twice after syncing. */
+    fun same(a: Long, b: Long): Boolean = kotlin.math.abs(a - b) < 1000
+
+    /** Each tomomix once, first one kept. */
+    fun deduped(entries: List<Entry>): List<Entry> {
+        val kept = ArrayList<Entry>()
+        for (e in entries) if (kept.none { same(it.id, e.id) }) kept += e
+        return kept
+    }
+
+    /** Sync put another device's copy of this tomomix in place: the album becomes the one that
+     *  came with it (the one here is in the backup made just before). Merging brought in that
+     *  device's other tomomixis, ones that never lived here. */
+    fun replace(incoming: List<Entry>, alive: TomoBrain?) = write(replaced(incoming, aliveSince(alive)))
+
+    /** The album that [replace] writes. [alive]: the living tomomix's birth time (not in the album). */
+    fun replaced(incoming: List<Entry>, alive: Long?): List<Entry> =
+        deduped(incoming).filter { alive == null || !same(it.id, alive) }.sortedByDescending { it.to }
+
+    /** The album that [merge] writes: this one's entries plus the new ones, each tomomix once. */
+    fun merged(existing: List<Entry>, incoming: List<Entry>, alive: Long?): List<Entry> {
+        return deduped(existing + incoming).filter { alive == null || !same(it.id, alive) }.sortedByDescending { it.to }
+    }
+
+    private fun aliveSince(alive: TomoBrain?) = alive?.takeIf { it.phase != TomoBrain.Phase.departed }?.birthTime
+
+    /** The player took this one out of the album. */
+    fun remove(entry: Entry) = write(load().filter { !same(it.id, entry.id) })
 
     private fun write(entries: List<Entry>) {
         val f = TomomixStore.albumFile
@@ -79,7 +116,7 @@ object TomomixAlbum {
     fun add(brain: TomoBrain, name: String?, farewell: Entry.Farewell, at: Long) {
         if (brain.phase == TomoBrain.Phase.star) return
         val entries = load().toMutableList()
-        if (entries.any { it.id == brain.birthTime }) return
+        if (entries.any { same(it.id, brain.birthTime) }) return
         entries.add(0, Entry(brain.birthTime, brain.character, name ?: "", brain.birthTime, brain.departedAt ?: at, brain.ageYears, farewell))
         write(entries)
     }
@@ -111,9 +148,6 @@ object TomomixAlbum {
     }
 
     fun merge(incoming: List<Entry>, alive: TomoBrain?) {
-        val byId = load().associateBy { it.id }.toMutableMap()
-        for (e in incoming) if (e.id !in byId) byId[e.id] = e
-        if (alive != null && alive.phase != TomoBrain.Phase.departed) byId.remove(alive.birthTime)
-        write(byId.values.sortedByDescending { it.to })
+        write(merged(load(), incoming, aliveSince(alive)))
     }
 }

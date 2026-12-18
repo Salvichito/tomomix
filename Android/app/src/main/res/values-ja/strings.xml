@@ -918,4 +918,7 @@
     <string name="your_photo_uses_any_picture_from_photos">" マイフォトには写真やファイルの好きな画像を使えます。もう一度タップすると変更できます。"</string>
     <string name="tomomix_purple_is_always_free_ambient_yo">" Tomomixパープルはいつでも無料です。アンビエント、マイフォト、ほかの色はPremiumで使えます。"</string>
     <string name="any_image_from_photos_or_files_it_s_crop">写真やファイルの好きな画像。正方形に切り抜かれます。</string>
+    <string name="remove_from_album">アルバムから削除</string>
+    <string name="remove_x_from_the_album">%sをアルバムから削除しますか？</string>
+    <string name="this_can_t_be_undone">この操作は取り消せません。</string>
 </resources>

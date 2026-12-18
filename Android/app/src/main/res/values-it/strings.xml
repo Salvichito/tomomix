@@ -918,4 +918,7 @@
     <string name="your_photo_uses_any_picture_from_photos">" La tua foto usa qualsiasi immagine da Foto o File. Toccala di nuovo per cambiarla."</string>
     <string name="tomomix_purple_is_always_free_ambient_yo">" Il viola Tomomix è sempre gratis. Ambiente, La tua foto e gli altri colori sono inclusi in Premium."</string>
     <string name="any_image_from_photos_or_files_it_s_crop">Qualsiasi immagine da Foto o File. Viene ritagliata in un quadrato.</string>
+    <string name="remove_from_album">Rimuovi dall’album</string>
+    <string name="remove_x_from_the_album">Rimuovere %s dall’album?</string>
+    <string name="this_can_t_be_undone">L’operazione non può essere annullata.</string>
 </resources>

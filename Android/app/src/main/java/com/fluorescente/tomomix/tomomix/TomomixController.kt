@@ -905,6 +905,14 @@ class TomomixController : PageController {
         save(); changed()
     }
 
+    /** The player took a tomomix out of the album (long-press, after asking). */
+    fun removeFromAlbum(entry: TomomixAlbum.Entry) {
+        TomomixAlbum.remove(entry)
+        albumEntries = TomomixAlbum.load()
+        albumMissing = TomomixAlbum.missing(albumEntries)
+        changed()
+    }
+
     fun turnAlbum(page: Int) {
         if (inactive()) return
         lastInput = now
@@ -1325,12 +1333,9 @@ class TomomixController : PageController {
     override fun restore(backup: SaveBackup) {
         val wasRunning = isRunning
         if (wasRunning) disappear() else save()
-        val album = TomomixAlbum.load()
+        // The album comes back as it was saved with this backup (iOS: same).
         Backups.restore(device.id, backup)
-        val restored = TomomixAlbum.load()
-        TomomixStore.albumFile.delete()
-        TomomixAlbum.merge(album, null)
-        TomomixAlbum.merge(restored, TomomixStore.load()?.brain)
+        TomomixAlbum.replace(TomomixAlbum.load(), TomomixStore.load()?.brain)
         reloadFromDisk()
         if (wasRunning) appear()
     }

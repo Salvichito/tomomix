@@ -466,7 +466,7 @@ object SyncPetCodec {
             if (TomomixStore.exists()) Backups.make(d.id, SaveBackup.Reason.BEFORE_SYNC)
             TomomixStore.write(export.save)
             if (export.playerName != null && TomomixController.playerName == null) TomomixController.playerName = export.playerName
-            TomomixAlbum.merge(export.album ?: emptyList(), export.save.brain)
+            TomomixAlbum.replace(export.album ?: emptyList(), export.save.brain)
             Settings.tomomixRemovedByPlayer = false
             return
         }

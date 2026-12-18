@@ -423,6 +423,16 @@ private fun AlbumView(m: TomomixController, page: Int) {
     val missing = m.albumMissing
     val total = entries.size + missing.size
     val pages = albumPages(total)
+    var removing by remember { mutableStateOf<TomomixAlbum.Entry?>(null) }
+    removing?.let { e ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(tr(R.string.remove_x_from_the_album, e.name.ifEmpty { "Tomomix" })) },
+            text = { Text(tr(R.string.this_can_t_be_undone)) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { m.removeFromAlbum(e); removing = null }) { Text(tr(R.string.remove_from_album)) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { removing = null }) { Text(tr(R.string.cancel)) } },
+        )
+    }
     Box(Modifier.fillMaxSize().pointerInput(page) {
         detectHorizontalDragGestures { change, drag ->
             if (kotlin.math.abs(drag) > 20) { change.consume(); val next = page + (if (drag < 0) 1 else -1); if (next in 0 until pages) m.turnAlbum(next) }
@@ -439,7 +449,10 @@ private fun AlbumView(m: TomomixController, page: Int) {
             Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
                 for (row in shown.chunked(2)) Row(Modifier.weight(1f)) {
                     for (i in row) {
-                        if (i < entries.size) AlbumCell(entries[i], Modifier.weight(1f))
+                        // Long-press: "Remove from the album?" (iOS: its context menu).
+                        if (i < entries.size) AlbumCell(entries[i], Modifier.weight(1f).pointerInput(entries[i].id) {
+                            detectTapGestures(onLongPress = { removing = entries[i] })
+                        })
                         else AlbumSilhouette(missing[i - entries.size], Modifier.weight(1f))
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))

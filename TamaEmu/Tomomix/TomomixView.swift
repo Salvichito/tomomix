@@ -202,7 +202,8 @@ private struct TomoScreen: View {
                 TomoGameArrows(game: game, side: side, onSide: { model.tapGameSide(right: $0) })
                     .environment(\.tomoPaper, paper)
             } else if case .album(let page) = model.screen {
-                TomoAlbumView(entries: model.albumEntries, missing: model.albumMissing, page: page, onPage: { model.turnAlbum(to: $0) })
+                TomoAlbumView(entries: model.albumEntries, missing: model.albumMissing, page: page, onPage: { model.turnAlbum(to: $0) },
+                              onRemove: { model.removeFromAlbum($0) })
                     .environment(\.tomoPaper, paper)
                     .frame(width: side * 0.92, height: side * 0.66)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))

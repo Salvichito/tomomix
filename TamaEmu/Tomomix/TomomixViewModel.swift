@@ -987,6 +987,13 @@ final class TomomixViewModel {
         save()
     }
 
+    /// The player took a tomomix out of the album (long-press, after asking).
+    func removeFromAlbum(_ entry: TomomixAlbum.Entry) {
+        TomomixAlbum.remove(entry)
+        albumEntries = TomomixAlbum.load()
+        albumMissing = TomomixAlbum.missing(albumEntries)
+    }
+
     func turnAlbum(to page: Int) {
         guard !inactive() else { return }
         lastInput = Date()
@@ -1519,14 +1526,10 @@ extension TomomixViewModel: SaveBackupHost {
         let wasRunning = isRunning
         if wasRunning { stop() } else { save() }
         defer { if wasRunning { start() } }
-        // The album is history: a restore adds the backup's entries to
-        // today's album instead of rolling it back.
-        let album = TomomixAlbum.load()
+        // The album comes back as it was saved with this backup: a backup made
+        // before a synced copy came in undoes what that copy brought.
         try SavePaths(device: DeviceCatalog.tomomix).restore(backup)
-        let restored = TomomixAlbum.load()
-        try? FileManager.default.removeItem(at: TomomixAlbum.url)
-        TomomixAlbum.merge(album, alive: nil)
-        TomomixAlbum.merge(restored, alive: TomomixStore.load()?.brain)
+        TomomixAlbum.replace(with: TomomixAlbum.load(), alive: TomomixStore.load()?.brain)
         reloadFromDisk()
     }
 

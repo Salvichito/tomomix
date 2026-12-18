@@ -918,4 +918,7 @@
     <string name="your_photo_uses_any_picture_from_photos">" Ta photo utilise n\'importe quelle image de Photos ou Fichiers. Touche-la encore pour la changer."</string>
     <string name="tomomix_purple_is_always_free_ambient_yo">" Le violet Tomomix est toujours gratuit. Ambiance, Ta photo et les autres couleurs sont incluses avec Premium."</string>
     <string name="any_image_from_photos_or_files_it_s_crop">N\'importe quelle image de Photos ou Fichiers. Elle est recadrée en carré.</string>
+    <string name="remove_from_album">Retirer de l’album</string>
+    <string name="remove_x_from_the_album">Retirer %s de l’album ?</string>
+    <string name="this_can_t_be_undone">Cette action est irréversible.</string>
 </resources>

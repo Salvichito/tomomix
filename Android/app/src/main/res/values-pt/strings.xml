@@ -918,4 +918,7 @@
     <string name="your_photo_uses_any_picture_from_photos">" A sua foto usa qualquer imagem de Fotos ou Arquivos. Toque nela de novo para trocar."</string>
     <string name="tomomix_purple_is_always_free_ambient_yo">" O roxo Tomomix é sempre grátis. Ambiente, A sua foto e as outras cores vêm com o Premium."</string>
     <string name="any_image_from_photos_or_files_it_s_crop">Qualquer imagem de Fotos ou Arquivos. Ela é recortada em quadrado.</string>
+    <string name="remove_from_album">Remover do álbum</string>
+    <string name="remove_x_from_the_album">Remover %s do álbum?</string>
+    <string name="this_can_t_be_undone">Não é possível desfazer.</string>
 </resources>

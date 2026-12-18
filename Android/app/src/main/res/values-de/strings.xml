@@ -918,4 +918,7 @@
     <string name="your_photo_uses_any_picture_from_photos">" Dein Foto nutzt ein beliebiges Bild aus Fotos oder Dateien. Tippe erneut darauf, um es zu ändern."</string>
     <string name="tomomix_purple_is_always_free_ambient_yo">" Tomomix-Lila ist immer kostenlos. Ambiente, Dein Foto und die anderen Farben gibt es mit Premium."</string>
     <string name="any_image_from_photos_or_files_it_s_crop">Ein beliebiges Bild aus Fotos oder Dateien. Es wird quadratisch zugeschnitten.</string>
+    <string name="remove_from_album">Aus dem Album entfernen</string>
+    <string name="remove_x_from_the_album">%s aus dem Album entfernen?</string>
+    <string name="this_can_t_be_undone">Das kann nicht rückgängig gemacht werden.</string>
 </resources>

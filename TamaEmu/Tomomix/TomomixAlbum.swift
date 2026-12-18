@@ -29,7 +29,36 @@ enum TomomixAlbum {
     static func load() -> [Entry] {
         guard let data = try? Data(contentsOf: url),
               let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
-        return entries
+        // Repairs an album that has the same tomomix twice (see key): kept once, written back.
+        let unique = deduped(entries)
+        if unique.count != entries.count { write(unique) }
+        return unique
+    }
+
+    /// Whether two entries' times (their star's landing) are the same tomomix: within a
+    /// second. A copy that went through an Android device comes back a fraction of a second
+    /// off (whole milliseconds there), which once showed every grown-up twice after syncing.
+    static func same(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) < 1 }
+
+    /// Each tomomix once, first one kept.
+    static func deduped(_ entries: [Entry]) -> [Entry] {
+        var kept: [Entry] = []
+        for entry in entries where !kept.contains(where: { same($0.id, entry.id) }) { kept.append(entry) }
+        return kept
+    }
+
+    /// Sync put another device's copy of this tomomix in place: the album becomes the one that
+    /// came with it (the one here is in the backup made just before). Merging brought in that
+    /// device's other tomomixis, ones that never lived here.
+    static func replace(with incoming: [Entry], alive: TomoBrain?) {
+        var entries = deduped(incoming)
+        if let alive, alive.phase != .departed { entries.removeAll { same($0.id, alive.birthTime) } }
+        write(entries.sorted { $0.to > $1.to })
+    }
+
+    /// The player took this one out of the album.
+    static func remove(_ entry: Entry) {
+        write(load().filter { !same($0.id, entry.id) })
     }
 
     /// Adds this tomomix (once). Only one that was really born: a star
@@ -37,7 +66,7 @@ enum TomomixAlbum {
     static func add(_ brain: TomoBrain, name: String?, farewell: Entry.Farewell, at date: Date) {
         guard brain.phase != .star else { return }
         var entries = load()
-        guard !entries.contains(where: { $0.id == brain.birthTime }) else { return }
+        guard !entries.contains(where: { same($0.id, brain.birthTime) }) else { return }
         entries.insert(Entry(id: brain.birthTime, character: brain.character, name: name ?? "",
                              from: brain.birthTime, to: brain.departedAt ?? date,
                              ageYears: brain.ageYears, farewell: farewell), at: 0)
@@ -55,10 +84,9 @@ enum TomomixAlbum {
     /// without the tomomix that's alive now: after a restore or import it
     /// may be one that had left, and it'll go back in when it leaves again.
     static func merge(_ incoming: [Entry], alive: TomoBrain?) {
-        var byID = Dictionary(load().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for entry in incoming where byID[entry.id] == nil { byID[entry.id] = entry }
-        if let alive, alive.phase != .departed { byID[alive.birthTime] = nil }
-        write(byID.values.sorted { $0.to > $1.to })
+        var entries = deduped(load() + incoming)
+        if let alive, alive.phase != .departed { entries.removeAll { same($0.id, alive.birthTime) } }
+        write(entries.sorted { $0.to > $1.to })
     }
 
     // MARK: Forms still to collect (silhouettes)
@@ -100,6 +128,9 @@ struct TomoAlbumView: View {
     var missing: [TomoCharacter] = []
     let page: Int
     let onPage: (Int) -> Void
+    /// Long-press "Remove from Album…" (asks first).
+    var onRemove: ((TomomixAlbum.Entry) -> Void)?
+    @State private var removing: TomomixAlbum.Entry?
 
     static let perPage = 4
     static func pages(_ count: Int) -> Int { max(1, (count + perPage - 1) / perPage) }
@@ -131,6 +162,11 @@ struct TomoAlbumView: View {
                         ForEach(shown, id: \.self) { i in
                             if i < entries.count {
                                 cell(entries[i], width: w / 2, height: cellH)
+                                    .contextMenu {
+                                        if onRemove != nil {
+                                            Button("Remove from Album…", systemImage: "trash", role: .destructive) { removing = entries[i] }
+                                        }
+                                    }
                             } else {
                                 silhouette(missing[i - entries.count], width: w / 2, height: cellH)
                             }
@@ -150,6 +186,13 @@ struct TomoAlbumView: View {
             }
             .foregroundStyle(Self.ink)
             .frame(width: w, height: h)
+            .confirmationDialog(removing.map { "Remove \($0.name.isEmpty ? "Tomomix" : $0.name) from the album?" } ?? "",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible, presenting: removing) { entry in
+                Button("Remove from Album", role: .destructive) { onRemove?(entry); removing = nil }
+            } message: { _ in
+                Text("This can't be undone.")
+            }
             .contentShape(Rectangle())
             // Like a book: tap the right half for the next page, the left
             // half for the one before.
