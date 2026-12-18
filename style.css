@@ -331,7 +331,15 @@ details.more .tip { margin-top: 14px; }
 }
 
 /* Salvador's wordmark in the top bar */
-.brand img.logo { width: auto; height: 32px; border-radius: 0; filter: drop-shadow(0 1px 2px rgba(40, 25, 110, 0.25)); }
-@media (max-width: 760px) { .brand img.logo { height: 26px; } }
+.brand img.logo { width: auto; height: 28px; border-radius: 0; filter: drop-shadow(0 1px 2px rgba(40, 25, 110, 0.25)); }
+@media (max-width: 760px) { .brand img.logo { height: 22px; } }
+@media (max-width: 420px) { .brand { gap: 7px; } .brand img:not(.logo) { width: 28px; height: 28px; } .brand img.logo { height: 18px; } }
 .nav a { white-space: nowrap; }
 @media (max-width: 420px) { .nav { gap: 10px; font-size: 13px; } }
+
+/* Home cards: the whole phone rises from the bottom of the panel, no odd crops */
+.shot { height: 250px; background: var(--brand) url("img/pattern.svg") center / 360px 360px; }
+.shot.device { display: flex; justify-content: center; align-items: flex-start; padding-top: 22px; }
+.shot.device img { width: 150px; height: auto; object-fit: initial; border-radius: 24px 24px 0 0; box-shadow: 0 0 0 4px rgba(255,255,255,0.45), 0 10px 30px rgba(30, 20, 90, 0.35); }
+.shot.sils { align-items: flex-end; }
+.shot.sils img { height: 170px; }
