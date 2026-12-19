@@ -35,7 +35,7 @@ import java.util.zip.ZipInputStream
  *   First-gen:    "TAMAV1S" 01, id length, id, CPU state (.v1save)
  *   Tama-Go/Friends, Meets/On, Connection V3: magic 01, id length, id,
  *     u32le length + game save, u32le length + CPU state (0 = none)
- *     (.t7save "TAMAT7SV", .t18save "TAMAT18S", .v3save "TAMAV3SV")
+ *     (.t7save "TAMAT7SV", .t18save "TAMAT18S", .v3save "TAMAV3SV", .mixsave "TAMAMXSV")
  *   Phone games:  the record store as is ("RMS1", .j2me)
  *
  * Files from earlier Android test builds (a zip with device.txt) still import.
@@ -50,6 +50,7 @@ object SaveTransfer {
         Family.T7 to Format("t7save", "TAMAT7SV", ".t7eeprom", ".t7state"),
         Family.T18 to Format("t18save", "TAMAT18S", ".t18flash", ".t18state"),
         Family.V3 to Format("v3save", "TAMAV3SV", ".v3eeprom", ".v3state"),
+        Family.MIX to Format("mixsave", "TAMAMXSV", ".mixsav", ".mixstate"),
     )
 
     private fun file(d: TamaDevice, ext: String) = File(Paths.saves, d.id + ext)

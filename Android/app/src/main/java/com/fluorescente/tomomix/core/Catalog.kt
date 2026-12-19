@@ -2,7 +2,7 @@ package com.fluorescente.tomomix.core
 
 /** Which emulator core plays a device (the iOS TamaDeviceFamily). */
 enum class Family(val code: Int, val hasColorScreen: Boolean) {
-    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), TOMOMIX(9, true);
+    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), MIX(6, true), TOMOMIX(9, true);
 
     /** Settings → Speed runs the whole device faster (up to 60×) rather than just its clock. */
     val hasWholeDeviceSpeed: Boolean get() = this == V1 || this == T7 || this == V3 || this == J2ME
@@ -74,6 +74,8 @@ object Catalog {
         0x28AD63C34FA9E369uL.toLong() to "meets-sweets", 0xEA187BF0CBFA04F3uL.toLong() to "meets-fantasy",
     )
     private val v3 = listOf(TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3))
+    /** Tamagotchi m!x (TryTheSauceBoss's tamagotchi-libretro core): 8 MB, told apart by content ([isMix]). */
+    private val mix = listOf(TamaDevice("mix", "Tamagotchi m!x", 0x800000, Family.MIX))
 
     /** Old-phone Java games (.jar), told apart by their MIDlet-Name. */
     private val j2me = listOf(TamaDevice("tamagotchi-monster", "Tamagotchi Monster", 0, Family.J2ME))
@@ -104,7 +106,7 @@ object Catalog {
     }
 
     /** Devices a firmware can be imported for. */
-    fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3 + j2me
+    fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3 + mix + j2me
 
     /** Between a model's id and the copy number in a later copy's id ("idl~2"). */
     const val COPY_SEPARATOR = "~"
@@ -172,6 +174,17 @@ object Catalog {
         rom[0] == 0x53.toByte() && rom[1] == 0x50.toByte() && rom[2] == 0x49.toByte() && rom[3] == 0x49.toByte() &&
         rom[4] == 0x0C.toByte() && rom[5] == 0.toByte() && rom[6] == 0.toByte() && rom[7] == 0x20.toByte()
 
+    /** An 8 MB m!x flash dump: vectors at the start of the flash (0x2000000), not at
+     *  0x400000 as on the iD / P's / 4U. Same as iOS DeviceCatalog.isMixFirmware. */
+    private fun isMix(rom: ByteArray): Boolean {
+        if (rom.size != 0x800000) return false
+        fun le32(o: Int): Long = (0 until 4).fold(0L) { a, i -> a or ((rom[o + i].toLong() and 0xFF) shl (8 * i)) }
+        val idReset = le32(0x400000); val idDefault = le32(0x400004)
+        if (idReset in 0x2400000L until 0x2800000L && idReset and 1L == 0L && idDefault in 0x2400000L until 0x2800000L) return false
+        val reset = le32(0); val fallback = le32(4)
+        return reset in 0x2000000L until 0x2800000L && reset and 1L == 0L && fallback in 0x2000000L until 0x2800000L
+    }
+
     private fun isV3(rom: ByteArray): Boolean {
         if (rom.size != 0x80000) return false
         val reset = (rom[0x7FFC].toInt() and 0xFF) or ((rom[0x7FFD].toInt() and 0xFF) shl 8)
@@ -214,6 +227,10 @@ object Catalog {
             return Detection(listOfNotNull(d), d != null)
         }
         var bySize = all().filter { it.romSize == rom.size }
+        if (bySize.any { it.family == Family.MIX }) {
+            if (isMix(rom)) return Detection(bySize.filter { it.family == Family.MIX }, true)
+            bySize = bySize.filter { it.family != Family.MIX }
+        }
         if (bySize.any { it.family == Family.T18 }) {
             if (isT18(rom)) {
                 val editions = bySize.filter { it.family == Family.T18 }

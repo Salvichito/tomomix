@@ -19,6 +19,7 @@ extension V1PlayViewModel: EngineLifecycle {}
 extension T7PlayViewModel: EngineLifecycle {}
 extension T18PlayViewModel: EngineLifecycle {}
 extension V3PlayViewModel: EngineLifecycle {}
+extension MixPlayViewModel: EngineLifecycle {}
 extension J2MEPlayViewModel: EngineLifecycle {}
 extension TomomixViewModel: EngineLifecycle {}
 
@@ -67,6 +68,7 @@ final class GalleryViewModel {
     private var t7ViewModels: [TamaDevice.ID: T7PlayViewModel] = [:]
     private var t18ViewModels: [TamaDevice.ID: T18PlayViewModel] = [:]
     private var v3ViewModels: [TamaDevice.ID: V3PlayViewModel] = [:]
+    private var mixViewModels: [TamaDevice.ID: MixPlayViewModel] = [:]
     private var j2meViewModels: [TamaDevice.ID: J2MEPlayViewModel] = [:]
     /// There's only ever one tomomix.
     private var tomomix: TomomixViewModel?
@@ -170,6 +172,13 @@ final class GalleryViewModel {
         return vm
     }
 
+    func mixViewModel(for device: TamaDevice) -> MixPlayViewModel {
+        if let existing = mixViewModels[device.id] { return existing }
+        let vm = MixPlayViewModel(device: device)
+        mixViewModels[device.id] = vm
+        return vm
+    }
+
     /// Already-cached view-model for a device, regardless of family — for
     /// the lifecycle calls below, which don't need to know which kind it
     /// is, and shouldn't create one on demand the way the typed accessors
@@ -178,6 +187,7 @@ final class GalleryViewModel {
         (viewModels[id] as EngineLifecycle?) ?? (v1ViewModels[id] as EngineLifecycle?) ?? (t7ViewModels[id] as EngineLifecycle?)
             ?? (t18ViewModels[id] as EngineLifecycle?)
             ?? (v3ViewModels[id] as EngineLifecycle?)
+            ?? (mixViewModels[id] as EngineLifecycle?)
             ?? (j2meViewModels[id] as EngineLifecycle?)
             ?? (id == DeviceCatalog.tomomix.id ? tomomix : nil)
     }
@@ -191,6 +201,7 @@ final class GalleryViewModel {
         case .t7: return t7ViewModel(for: device)
         case .t18: return t18ViewModel(for: device)
         case .v3: return v3ViewModel(for: device)
+        case .mix: return mixViewModel(for: device)
         case .j2me: return j2meViewModel(for: device)
         case .tomomix: return tomomixViewModel()
         }
@@ -226,6 +237,7 @@ final class GalleryViewModel {
         case .t7: return t7ViewModel(for: device)
         case .t18: return t18ViewModel(for: device)
         case .v3: return v3ViewModel(for: device)
+        case .mix: return mixViewModel(for: device)
         case .j2me: return j2meViewModel(for: device)
         case .tomomix: return tomomixViewModel()
         }
@@ -461,6 +473,7 @@ final class GalleryViewModel {
         case .t7: T7PlayViewModel.removeDeviceData(device)
         case .t18: T18PlayViewModel.removeDeviceData(device)
         case .v3: V3PlayViewModel.removeDeviceData(device)
+        case .mix: MixPlayViewModel.removeDeviceData(device)
         case .j2me: J2MEPlayViewModel.removeDeviceData(device)
         case .tomomix:
             TomomixStore.remove()

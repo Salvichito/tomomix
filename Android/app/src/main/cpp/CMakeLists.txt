@@ -31,9 +31,14 @@ add_library(v3 STATIC ${V3_SRC})
 target_include_directories(v3 PUBLIC ${PKG}/V3EmuCore/Sources/CV3Emu/include)
 target_compile_definitions(v3 PRIVATE V3_TMFAST)
 
+# Tamagotchi m!x: TryTheSauceBoss's tamagotchi-libretro colour core (see its CREDITS.md).
+file(GLOB MIX_SRC CONFIGURE_DEPENDS ${PKG}/MixEmuCore/Sources/CMixEmu/*.c)
+add_library(mix STATIC ${MIX_SRC})
+target_include_directories(mix PUBLIC ${PKG}/MixEmuCore/Sources/CMixEmu/include PRIVATE ${PKG}/MixEmuCore/Sources/CMixEmu)
+
 file(GLOB J2ME_SRC CONFIGURE_DEPENDS ${PKG}/J2MECore/Sources/CJ2ME/*.c)
 add_library(j2me STATIC ${J2ME_SRC})
 target_include_directories(j2me PUBLIC ${PKG}/J2MECore/Sources/CJ2ME/include PRIVATE ${PKG}/J2MECore/Sources/CJ2ME)
 
-add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c call_detect.c dlc_jni.c marry_jni.c web_ble.c)
-target_link_libraries(tomomix ctama tamalib t7 t18 v3 j2me aaudio log m z)
+add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c fam_mix.c call_detect.c dlc_jni.c marry_jni.c web_ble.c)
+target_link_libraries(tomomix ctama tamalib t7 t18 v3 mix j2me aaudio log m z)

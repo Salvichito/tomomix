@@ -338,7 +338,7 @@ class TamaController(device: TamaDevice) : PageController {
     /** Battery out and in: drops the CPU snapshot, keeps the game's own save. */
     fun restartTama() = withStopped(discardingGap = true) {
         Backups.make(device.id, SaveBackup.Reason.BEFORE_RESTART)
-        listOf(".state", ".lock", ".v1state", ".t7state", ".t18state", ".v3state").forEach {
+        listOf(".state", ".lock", ".v1state", ".t7state", ".t18state", ".v3state", ".mixstate").forEach {
             File(Paths.saves, device.id + it).delete()
         }
     }

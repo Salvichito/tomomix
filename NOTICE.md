@@ -44,6 +44,12 @@ statically-linked package under the same GPLv3 terms:
   Connection V3, itself ported from BrickEmuPy by azya52, CC0), under that
   repository's license, GPL-3.0-or-later. See
   [`Packages/V3EmuCore/CREDITS.md`](Packages/V3EmuCore/CREDITS.md).
+- [`Packages/MixEmuCore/`](Packages/MixEmuCore/) vendors the colour Tamagotchi core
+  (Epson S1C33 CPU and the m!x S1C33L27 board model) from
+  [TryTheSauceBoss/tamagotchi-libretro](https://github.com/TryTheSauceBoss/tamagotchi-libretro)
+  by TryTheSauceBoss and the tamagotchi-libretro authors (Tamagotchi m!x), under that
+  repository's license, GPL-3.0. See
+  [`Packages/MixEmuCore/CREDITS.md`](Packages/MixEmuCore/CREDITS.md).
 
 ## Bundled artwork
 

@@ -302,6 +302,35 @@ enum BackgroundRefresh {
             return V3EmulatorEngine.peekScreen(romData: romData, eepromData: result.eeprom ?? savedEeprom, state: result.state)
                 .map { .v3(device, $0) }
 
+        case .mix:
+            // Tamagotchi m!x: the game save and the session, like .t18's
+            // two files, and a plain bitmap published right here.
+            guard let romData = try? Data(contentsOf: paths.importedROMPath),
+                  let savedState = try? Data(contentsOf: paths.mixStatePath),
+                  let caughtUpTo = paths.lastSavedAt else { return nil }
+            let savedGame = try? Data(contentsOf: paths.mixGamePath)
+            let owed = Date().timeIntervalSince(caughtUpTo)
+            guard owed > 1 else { return nil }
+            let result = MixEmulatorEngine.catchUp(
+                romData: romData,
+                gameData: savedGame,
+                from: savedState,
+                backlogSeconds: owed,
+                wallClockBudget: budget,
+                shouldAbort: shouldAbort
+            )
+            guard result.advancedSeconds > 0 else { return nil }
+            try? paths.ensureDirectoriesExist()
+            if (try? result.state.write(to: paths.mixStatePath, options: .atomic)) != nil {
+                paths.lastSavedAt = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+            }
+            if let game = result.game {
+                try? game.write(to: paths.mixGamePath, options: .atomic)
+            }
+            if let image = MixEmulatorEngine.peekScreen(romData: romData, gameData: result.game ?? savedGame, state: result.state)?.makeImage() {
+                WidgetSharedState.publish(image: image, device: device)
+            }
+
         case .j2me:
             // A phone game works out the time away itself when it starts,
             // so there's nothing to catch up: Tamagotchi Monster is booted
@@ -383,6 +412,7 @@ final class EngineGate: @unchecked Sendable {
         case .t7: key = "t7"
         case .t18: key = "t18"
         case .v3: key = "v3"
+        case .mix: key = "mix"
         case .j2me: key = "j2me"
         case .tomomix: key = "tomomix"
         }

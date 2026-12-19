@@ -221,7 +221,7 @@
     <string name="food">Food</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">For a friend who isn\'t close by, on Android or iPhone. Send them your invite link, and you play over the internet.</string>
     <string name="for_getting_through_a_phase_quickly_like">For getting through a phase quickly, like the baby stage. On %1$s the whole device speeds up, animations and buttons too, so set it back to 1× to play. Its clock runs ahead too. Sound is off above 2×. Speed applies to %1$s only.</string>
-    <string name="free_software_under_the_gnu_gpl_v3_emula">Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu and V3Emu by their authors; Nunito font under the SIL Open Font License.</string>
+    <string name="free_software_under_the_gnu_gpl_v3_emula">Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu and tamagotchi-libretro (Tamagotchi m!x, by TryTheSauceBoss) by their authors; Nunito font under the SIL Open Font License.</string>
     <string name="fuchsia">Fuchsia</string>
     <string name="full_remove_one_to_add_another">Full — remove one to add another</string>
     <string name="game_menu">Game Menu</string>

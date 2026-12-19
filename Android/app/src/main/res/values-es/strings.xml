@@ -221,7 +221,7 @@
     <string name="food">Alimentos</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">Para un amigo que no está cerca, en Android o iPhone. Envíale tu enlace de invitación y juegan por internet.</string>
     <string name="for_getting_through_a_phase_quickly_like">Para pasar rápido una etapa, como la de bebé. En %1$s todo el dispositivo se acelera, también las animaciones y los botones, así que vuelve a 1× para jugar. Su reloj también se adelanta. Por encima de 2× no hay sonido. La velocidad solo se aplica a %1$s.</string>
-    <string name="free_software_under_the_gnu_gpl_v3_emula">Software libre bajo la GNU GPL v3. Núcleos de emulación: tamaemu, TamaLib, T7Emu, T18Emu y V3Emu, de sus autores; fuente Nunito bajo la SIL Open Font License.</string>
+    <string name="free_software_under_the_gnu_gpl_v3_emula">Software libre bajo la GNU GPL v3. Núcleos de emulación: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu y tamagotchi-libretro (Tamagotchi m!x, de TryTheSauceBoss), de sus autores; fuente Nunito bajo la SIL Open Font License.</string>
     <string name="fuchsia">Fucsia</string>
     <string name="full_remove_one_to_add_another">Lleno: quita uno para añadir otro</string>
     <string name="game_menu">Menú del juego</string>

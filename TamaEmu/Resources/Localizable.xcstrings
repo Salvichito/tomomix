@@ -15761,42 +15761,42 @@
         }
       }
     },
-    "Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu and V3Emu by their authors; Nunito font under the SIL Open Font License." : {
+    "Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu and tamagotchi-libretro (Tamagotchi m!x, by TryTheSauceBoss) by their authors; Nunito font under the SIL Open Font License." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Freie Software unter der GNU GPL v3. Emulatorkerne: tamaemu, TamaLib, T7Emu, T18Emu und V3Emu von ihren Autoren; Schriftart Nunito unter der SIL Open Font License."
+            "value" : "Freie Software unter der GNU GPL v3. Emulatorkerne: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu und tamagotchi-libretro (Tamagotchi m!x, von TryTheSauceBoss) von ihren Autoren; Schriftart Nunito unter der SIL Open Font License."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Software libre bajo la GNU GPL v3. Núcleos de emulación: tamaemu, TamaLib, T7Emu, T18Emu y V3Emu, de sus autores; fuente Nunito bajo la SIL Open Font License."
+            "value" : "Software libre bajo la GNU GPL v3. Núcleos de emulación: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu y tamagotchi-libretro (Tamagotchi m!x, de TryTheSauceBoss), de sus autores; fuente Nunito bajo la SIL Open Font License."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logiciel libre sous licence GNU GPL v3. Cœurs d'émulation : tamaemu, TamaLib, T7Emu, T18Emu et V3Emu par leurs auteurs ; police Nunito sous licence SIL Open Font License."
+            "value" : "Logiciel libre sous licence GNU GPL v3. Cœurs d'émulation : tamaemu, TamaLib, T7Emu, T18Emu, V3Emu et tamagotchi-libretro (Tamagotchi m!x, par TryTheSauceBoss) par leurs auteurs ; police Nunito sous licence SIL Open Font License."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Software libero con licenza GNU GPL v3. Core di emulazione: tamaemu, TamaLib, T7Emu, T18Emu e V3Emu dei rispettivi autori; font Nunito con licenza SIL Open Font License."
+            "value" : "Software libero con licenza GNU GPL v3. Core di emulazione: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu e tamagotchi-libretro (Tamagotchi m!x, di TryTheSauceBoss) dei rispettivi autori; font Nunito con licenza SIL Open Font License."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GNU GPL v3のフリーソフトウェアです。エミュレータコア：tamaemu、TamaLib、T7Emu、T18Emu、V3Emu（各作者）。NunitoフォントはSIL Open Font Licenseです。"
+            "value" : "GNU GPL v3のフリーソフトウェアです。エミュレータコア：tamaemu、TamaLib、T7Emu、T18Emu、V3Emu、tamagotchi-libretro（Tamagotchi m!x：TryTheSauceBoss）（各作者）。NunitoフォントはSIL Open Font Licenseです。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Software livre sob a GNU GPL v3. Núcleos de emulação: tamaemu, TamaLib, T7Emu, T18Emu e V3Emu, pelos seus autores; fonte Nunito sob a SIL Open Font License."
+            "value" : "Software livre sob a GNU GPL v3. Núcleos de emulação: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu e tamagotchi-libretro (Tamagotchi m!x, por TryTheSauceBoss), pelos seus autores; fonte Nunito sob a SIL Open Font License."
           }
         }
       }
@@ -32114,6 +32114,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este não é um arquivo de dados salvos de Tama-Go ou Tamagotchi Friends."
+          }
+        }
+      }
+    },
+    "This isn't a Tamagotchi m!x save file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist keine Tamagotchi-m!x-Spielstanddatei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este no es un archivo de partida de Tamagotchi m!x."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n'est pas un fichier de sauvegarde Tamagotchi m!x."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo non è un file di salvataggio di Tamagotchi m!x."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamagotchi m!xのセーブファイルではありません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este não é um arquivo de dados salvos de Tamagotchi m!x."
           }
         }
       }

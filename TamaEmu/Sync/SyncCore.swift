@@ -501,6 +501,7 @@ extension TamaDeviceFamily {
         case .t7: return "t7"
         case .t18: return "t18"
         case .v3: return "v3"
+        case .mix: return "mix"
         case .j2me: return "j2me"
         case .tomomix: return "tomomix"
         }
@@ -546,6 +547,10 @@ enum SyncPetCodec {
         case .v3:
             save = (try? Data(contentsOf: paths.v3EepromPath)).map {
                 V3SaveFile.encode(deviceID: device.modelID, eeprom: $0, state: try? Data(contentsOf: paths.v3StatePath))
+            }
+        case .mix:
+            save = (try? Data(contentsOf: paths.mixGamePath)).map {
+                MixSaveFile.encode(deviceID: device.modelID, game: $0, state: try? Data(contentsOf: paths.mixStatePath))
             }
         case .j2me:
             save = try? Data(contentsOf: paths.j2meSavePath)
@@ -615,6 +620,12 @@ enum SyncPetCodec {
             try save.eeprom.write(to: paths.v3EepromPath, options: .atomic)
             if let state = save.state { try state.write(to: paths.v3StatePath, options: .atomic) }
             else { try? fm.removeItem(at: paths.v3StatePath) }
+        case .mix:
+            let save = try MixSaveFile.decode(bundle.save)
+            paths.makeBackup(reason: .beforeSync)
+            try save.game.write(to: paths.mixGamePath, options: .atomic)
+            if let state = save.state { try state.write(to: paths.mixStatePath, options: .atomic) }
+            else { try? fm.removeItem(at: paths.mixStatePath) }
         case .j2me:
             guard bundle.save.count >= 8, bundle.save.prefix(4) == Data("RMS1".utf8) else { throw SyncError.damaged }
             paths.makeBackup(reason: .beforeSync)

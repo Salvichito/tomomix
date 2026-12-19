@@ -155,6 +155,7 @@ fun familyLabel(f: Family) = when (f) {
     Family.T7 -> tr(R.string.tama_go_friends)
     Family.T18 -> tr(R.string.meets_on)
     Family.V3 -> tr(R.string.connection_2)
+    Family.MIX -> "m!x" // the toy's own name, not translated
     Family.J2ME -> tr(R.string.phone_game)
     Family.TOMOMIX -> tr(R.string.built_in)
 }

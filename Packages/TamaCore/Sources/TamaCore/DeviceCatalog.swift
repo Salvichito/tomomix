@@ -13,6 +13,9 @@ public enum TamaDeviceFamily: Hashable, Sendable {
     case t18
     /// Tamagotchi Connection V3 (V3Emu, via V3EmuCore).
     case v3
+    /// Tamagotchi m!x (TryTheSauceBoss's tamagotchi-libretro colour core,
+    /// via MixEmuCore).
+    case mix
     /// Old-phone Java games (.jar), played by the J2ME core
     /// (Packages/J2MECore). The player supplies the .jar.
     case j2me
@@ -225,6 +228,12 @@ private let v3Devices: [TamaDevice] = [
     TamaDevice(id: "connection-v3", title: "Tamagotchi Connection V3", romSize: 0x80000, family: .v3),
 ]
 
+/// Tamagotchi m!x (via MixEmuCore). 8 MB like the color Tamas and the
+/// Meets/On, so the import tells it apart by content (`isMixFirmware`).
+private let mixDevices: [TamaDevice] = [
+    TamaDevice(id: "mix", title: "Tamagotchi m!x", romSize: 0x800000, family: .mix),
+]
+
 public enum DeviceCatalog {
     /// The built-in pet. Not part of `all()`, which lists devices a ROM
     /// can be imported for.
@@ -243,6 +252,7 @@ public enum DeviceCatalog {
         }
         result.append(contentsOf: t18Devices)
         result.append(contentsOf: v3Devices)
+        result.append(contentsOf: mixDevices)
         result.append(contentsOf: j2meDevices)
         return result
     }
@@ -289,6 +299,9 @@ public enum DeviceCatalog {
         }
         if let v3 = v3Devices.first(where: { $0.id == name }) {
             return v3
+        }
+        if let mix = mixDevices.first(where: { $0.id == name }) {
+            return mix
         }
         if let game = j2meDevices.first(where: { $0.id == name }) {
             return game
@@ -344,6 +357,24 @@ public enum DeviceCatalog {
         let at = rom.startIndex + 0x7FFC
         let reset = Int(rom[at]) | Int(rom[at + 1]) << 8
         return reset >= 0xC000 && reset < 0xFFFA
+    }
+
+    /// An 8 MB Tamagotchi m!x flash dump (mx29lv640et.u4): its vectors sit
+    /// at the start of the flash (CPU 0x2000000), not at 0x400000 as on the
+    /// iD / P's / 4U. Same test as ios_mix_is_firmware.
+    public static func isMixFirmware(_ rom: Data) -> Bool {
+        guard rom.count == 0x800000 else { return false }
+        func le32(_ o: Int) -> UInt32 {
+            let i = rom.startIndex + o
+            return UInt32(rom[i]) | UInt32(rom[i + 1]) << 8 | UInt32(rom[i + 2]) << 16 | UInt32(rom[i + 3]) << 24
+        }
+        let idReset = le32(0x400000), idDefault = le32(0x400004)
+        if (0x2400000..<0x2800000).contains(idReset), idReset & 1 == 0, (0x2400000..<0x2800000).contains(idDefault) {
+            return false
+        }
+        let reset = le32(0), fallback = le32(4)
+        let flash: Range<UInt32> = 0x2000000..<0x2800000
+        return flash.contains(reset) && reset & 1 == 0 && flash.contains(fallback)
     }
 
     /// The phone game a .jar's MIDlet-Name belongs to, or nil if unknown.

@@ -80,6 +80,13 @@ enum DeviceDetector {
             return Result(candidates: [], isCertain: false)
         }
         var bySize = candidates(forFileSize: size, in: devices)
+        // Tamagotchi m!x: 8 MB too, told apart by where its vectors sit.
+        if let rom, bySize.contains(where: { $0.family == .mix }) {
+            if DeviceCatalog.isMixFirmware(rom) {
+                return Result(candidates: bySize.filter { $0.family == .mix }, isCertain: true)
+            }
+            bySize.removeAll { $0.family == .mix }
+        }
         // Meets/On firmwares are 8 MB too, but carry their own header, so
         // they're told apart from the color Tamas before anything else.
         if let rom, bySize.contains(where: { $0.family == .t18 }) {

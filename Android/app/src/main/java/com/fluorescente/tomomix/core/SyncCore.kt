@@ -421,7 +421,7 @@ data class SyncBundle(
 
 val Family.syncName: String get() = when (this) {
     Family.CTAMA -> "ctama"; Family.V1 -> "v1"; Family.T7 -> "t7"; Family.T18 -> "t18"
-    Family.V3 -> "v3"; Family.J2ME -> "j2me"; Family.TOMOMIX -> "tomomix"
+    Family.V3 -> "v3"; Family.MIX -> "mix"; Family.J2ME -> "j2me"; Family.TOMOMIX -> "tomomix"
 }
 
 /** Reads a stopped pet's save as a bundle, and puts one back. Callers make sure the engine is stopped. */

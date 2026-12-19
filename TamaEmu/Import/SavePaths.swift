@@ -61,6 +61,14 @@ struct SavePaths {
     /// t7EepromPath, the part the real toy keeps through a battery change.
     var v3EepromPath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("v3eeprom") }
 
+    /// The Tamagotchi m!x family's session: CPU, chips, RAM and its save
+    /// area (`ios_mix_save_state`'s format).
+    var mixStatePath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("mixstate") }
+
+    /// The m!x game's own save: the flash sectors it rewrote
+    /// (`ios_mix_save_game`'s format), what survives a battery change.
+    var mixGamePath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("mixsav") }
+
     /// A phone game's own save: its record store (`j2me_save`'s format).
     var j2meSavePath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("j2me") }
 
@@ -163,10 +171,10 @@ struct SavePaths {
         let holdsGate = gate.acquire(timeout: 5)
         defer { if holdsGate { gate.release() } }
         let from = [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath,
-                    t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath, j2meClockPath, backupsDir]
+                    t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, mixStatePath, mixGamePath, j2meSavePath, j2meClockPath, backupsDir]
         let to = [other.importedROMPath, other.liveFlashPath, other.stateFilePath, other.stateLockPath, other.v1StatePath,
                   other.t7StatePath, other.t7EepromPath, other.t18StatePath, other.t18FlashPath, other.v3StatePath,
-                  other.v3EepromPath, other.j2meSavePath, other.j2meClockPath, other.backupsDir]
+                  other.v3EepromPath, other.mixStatePath, other.mixGamePath, other.j2meSavePath, other.j2meClockPath, other.backupsDir]
         for (source, target) in zip(from, to) where fm.fileExists(atPath: source.path) {
             try? fm.removeItem(at: target)
             try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -200,7 +208,7 @@ struct SavePaths {
     }
 
     func deleteAll() {
-        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath, j2meClockPath] {
+        for url in [importedROMPath, liveFlashPath, stateFilePath, stateLockPath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, mixStatePath, mixGamePath, j2meSavePath, j2meClockPath] {
             try? FileManager.default.removeItem(at: url)
         }
         try? FileManager.default.removeItem(at: backupsDir)
@@ -246,7 +254,7 @@ struct SavePaths {
         // (TomomixViewModel.restoreBackup); formerly merged, so the album
         // never loses anyone.
         if device.family == .tomomix { return [TomomixStore.saveURL, TomomixAlbum.url] }
-        return [liveFlashPath, stateFilePath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, j2meSavePath]
+        return [liveFlashPath, stateFilePath, v1StatePath, t7StatePath, t7EepromPath, t18StatePath, t18FlashPath, v3StatePath, v3EepromPath, mixStatePath, mixGamePath, j2meSavePath]
     }
 
     private var backupsDir: URL {

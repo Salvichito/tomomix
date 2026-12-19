@@ -95,6 +95,7 @@ struct TamaGalleryView: View {
         case .t7: .t7(gallery.t7ViewModel(for: device))
         case .t18: .t18(gallery.t18ViewModel(for: device))
         case .v3: .v3(gallery.v3ViewModel(for: device))
+        case .mix: .mix(gallery.mixViewModel(for: device))
         case .j2me: .j2me(gallery.j2meViewModel(for: device))
         case .tomomix: .tomomix(gallery.tomomixViewModel())
         }
@@ -110,6 +111,12 @@ struct TamaGalleryView: View {
     private var selectedV3ViewModel: V3PlayViewModel? {
         guard let device = selectedDevice, device.family == .v3 else { return nil }
         return gallery.v3ViewModel(for: device)
+    }
+
+    /// A Tamagotchi m!x page's view model.
+    private var selectedMixViewModel: MixPlayViewModel? {
+        guard let device = selectedDevice, device.family == .mix else { return nil }
+        return gallery.mixViewModel(for: device)
     }
 
     /// A phone game's page view model.
@@ -265,6 +272,8 @@ struct TamaGalleryView: View {
                 viewModel: gallery.v3ViewModel(for: device),
                 ambientBackgroundEnabled: purchases.isPremium
             )
+        case .mix:
+            MixPageView(viewModel: gallery.mixViewModel(for: device))
         case .j2me:
             J2MEPageView(viewModel: gallery.j2meViewModel(for: device))
         case .tomomix:
@@ -498,6 +507,7 @@ struct TamaGalleryView: View {
         if let device = selectedDevice, device.family == .t7 { return gallery.t7ViewModel(for: device).isPaused }
         if let viewModel = selectedT18ViewModel { return viewModel.isPaused }
         if let viewModel = selectedV3ViewModel { return viewModel.isPaused }
+        if let viewModel = selectedMixViewModel { return viewModel.isPaused }
         return false
     }
 
@@ -604,6 +614,14 @@ struct TamaGalleryView: View {
                 Label("Game Menu", systemImage: "list.bullet")
             }
             .disabled(viewModel.isPaused)
+        }
+        captureButtons(recordable: viewModel) { viewModel.screenshot() }
+    }
+
+    @ToolbarContentBuilder
+    private func mixToolbarContent(viewModel: MixPlayViewModel) -> some ToolbarContent {
+        topBar {
+            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
@@ -1137,6 +1155,8 @@ struct TamaGalleryView: View {
                     t18ToolbarContent(viewModel: viewModel)
                 } else if let viewModel = selectedV3ViewModel {
                     v3ToolbarContent(viewModel: viewModel)
+                } else if let viewModel = selectedMixViewModel {
+                    mixToolbarContent(viewModel: viewModel)
                 } else if let viewModel = selectedJ2MEViewModel {
                     j2meToolbarContent(viewModel: viewModel)
                 }
