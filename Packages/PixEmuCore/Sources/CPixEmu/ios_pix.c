@@ -271,7 +271,11 @@ uint32_t ios_pix_run_frames(uint32_t frames, uint32_t max_ms) {
         phase += 75;
         while (phase >= 60) {
             phase -= 60;
-            pix_buttons(contacts());
+            int pressed = contacts();
+            /* Tomomix: keep the screen on while the page is shown. The toy switches itself off when idle and a
+               button press wakes it; give it that press for one frame (released before it reads the buttons). */
+            if (!pressed && !pix_power()) pressed = PIX_BUTTON_A;
+            pix_buttons(pressed);
             if (pix_frame()) return i;
             push_frame_sound();
             uint64_t count = pix_stat(PIX_STAT_CAMERA_FRAMES);
