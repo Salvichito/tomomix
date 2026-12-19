@@ -195,11 +195,9 @@ final class LogoTilt {
     private func refresh() {
         let want = users > 0 && appActive && !UIAccessibility.isReduceMotionEnabled
         let hub = DeviceMotionHub.shared
-        #if targetEnvironment(simulator)
-        let useMotion = false
-        #else
+        // Device motion is never available in the Simulator, so this
+        // also picks the idle drift there.
         let useMotion = hub.isAvailable
-        #endif
         if want, useMotion, motionToken == nil {
             smoothed = nil
             samples = 0
