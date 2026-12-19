@@ -155,23 +155,26 @@ object SyncCrypto {
 class SyncException(val kind: Kind, val status: Int = 0, val detail: String? = null) : Exception() {
     companion object {
         /** How an error's text is made (the app's strings; tests swap it). */
-        @Volatile var text: (Int, Array<out Any?>) -> String = { id, args -> tr(id, *args) }
-        private fun tr(id: Int, vararg args: Any?) = text(id, args)
+        // The app's strings: the top-level tr, named in full. Inside this class a bare `tr` meant
+        // the helper below, which calls this again: a crash (stack overflow) on any error message.
+        val appText: (Int, Array<out Any?>) -> String = { id, args -> com.fluorescente.tomomix.core.tr(id, *args) }
+        @Volatile var text: (Int, Array<out Any?>) -> String = appText
+        private fun say(id: Int, vararg args: Any?) = text(id, args)
     }
 
     enum class Kind { OFFLINE, SERVER, WRONG_CODE, TOO_MANY_TRIES, TOO_MANY_DEVICES, REMOVED, DELETED, DAMAGED, EXPIRED, NO_ANSWER }
 
     override val message: String get() = when (kind) {
-        Kind.OFFLINE -> tr(R.string.sync_err_offline)
-        Kind.SERVER -> detail?.let { tr(R.string.sync_err_server_x, it) } ?: tr(R.string.sync_err_server)
-        Kind.WRONG_CODE -> tr(R.string.sync_err_wrong_code)
-        Kind.TOO_MANY_TRIES -> tr(R.string.sync_err_too_many_tries)
-        Kind.TOO_MANY_DEVICES -> tr(R.string.sync_err_too_many_devices)
-        Kind.REMOVED -> tr(R.string.sync_err_removed)
-        Kind.DELETED -> tr(R.string.sync_err_deleted)
-        Kind.DAMAGED -> tr(R.string.sync_err_damaged)
-        Kind.EXPIRED -> tr(R.string.sync_err_expired)
-        Kind.NO_ANSWER -> tr(R.string.sync_err_no_answer)
+        Kind.OFFLINE -> say(R.string.sync_err_offline)
+        Kind.SERVER -> detail?.let { say(R.string.sync_err_server_x, it) } ?: say(R.string.sync_err_server)
+        Kind.WRONG_CODE -> say(R.string.sync_err_wrong_code)
+        Kind.TOO_MANY_TRIES -> say(R.string.sync_err_too_many_tries)
+        Kind.TOO_MANY_DEVICES -> say(R.string.sync_err_too_many_devices)
+        Kind.REMOVED -> say(R.string.sync_err_removed)
+        Kind.DELETED -> say(R.string.sync_err_deleted)
+        Kind.DAMAGED -> say(R.string.sync_err_damaged)
+        Kind.EXPIRED -> say(R.string.sync_err_expired)
+        Kind.NO_ANSWER -> say(R.string.sync_err_no_answer)
     }
 }
 
