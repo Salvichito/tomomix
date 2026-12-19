@@ -1806,7 +1806,10 @@ void co_state_save(uint8_t *out)
 
 static int get_one(const uint8_t **in, int which)
 {
-  co_state_t tmp;
+  /* Tomomix: static, not on the stack. The struct is larger than a
+   * background thread's 512 KB stack, so loading crashed there. The
+   * core is global and only one thread uses it at a time (the gate). */
+  static co_state_t tmp;
   int was = cur;
   memcpy(&tmp, *in, sizeof(tmp));
   if (tmp.magic != CO_MAGIC || !flash_[which])
@@ -1827,9 +1830,9 @@ int co_state_load(const uint8_t *in, size_t len)
   if (!flash || len < ST_ONE)
     return 0;
   {
-    co_state_t tmp;
-    memcpy(&tmp, in, sizeof(tmp));
-    if (tmp.magic != CO_MAGIC)
+    uint32_t magic;
+    memcpy(&magic, in + offsetof(co_state_t, magic), sizeof(magic));
+    if (magic != CO_MAGIC)
       return 0;
   }
   if (len >= ST_ONE + 12) {

@@ -15,5 +15,11 @@ No firmware is part of this repository: the user imports their own 8 MB m!x flas
 
 Not vendored: the libretro frontend (`src/core.c`) and the other models' backends.
 
-Added for this port (not upstream source): `ios_mix_compat.c`, `include/ios_mix.h`. The upstream
+Added for this port (not upstream source): `ios_mix_compat.c`, `include/ios_mix.h`.
+
+Changed from upstream: one fix in `colour.c` (marked "Tomomix"). Loading a saved state copied the
+whole ~700 KB machine state into a temporary on the stack, twice (`co_state_load` and `get_one`).
+Tomomix loads saves on Swift background threads, whose stacks are 512 KB, so opening an m!x with a
+save crashed the app. The magic check now reads only the magic number, and the copy in `get_one`
+uses a static buffer (the core is global and used by one thread at a time). The other upstream
 files are unchanged, so later upstream fixes can be copied in as they are.
