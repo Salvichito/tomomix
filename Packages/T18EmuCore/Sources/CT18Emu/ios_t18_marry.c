@@ -329,10 +329,14 @@ static const uint8_t DNA[4][4][8] = {
     {{0,1,10,11,12,1,2,11},{8,1,2,11,4,9,10,3},{0,1,10,11,12,9,2,3},{8,9,2,3,4,1,10,11}},
     {{0,9,10,3,8,1,6,11},{8,1,2,11,0,9,14,3},{0,1,10,11,8,9,6,3},{8,9,2,3,0,1,14,11}},
 };
-/* CharacterDNA.GetDNAFromType(type, 0): 0 marry (neutral), 1 get character (a random pattern of the tables),
- * 2 random genes */
+/* CharacterDNA.GetDNAFromType: the genes the toy gets with the partner.
+ * 0 marry like the toy's own marriages: a pattern of the toy's tables (each part's shape and colour from one of the
+ *   two sides, so the baby grows into a mix), with its group;
+ * 1 get character: every byte 8, the baby grows into this partner exactly (seen on the toy: before the fix
+ *   "Like a normal marriage" sent this and players got their designed partner back);
+ * 2 random genes. */
 static uint8_t dna_for(int type, uint8_t pat[8]) {
-    if (type == 1) {
+    if (type == 0) {
         int r = rnd(0, 100), g = r < 25 ? 0 : r < 50 ? 1 : r < 75 ? 2 : 3, s = r % 10 > 3 ? (r % 10) % 3 + 1 : 0;
         memcpy(pat, DNA[g][s], 8); return (uint8_t)g;
     }
@@ -377,7 +381,7 @@ static bool marriage_packet(uint8_t *p, const ios_t18_mm_spec *s, uint8_t tama_s
     uint8_t partner = (uint8_t)(1 - tama_sex);
     uint8_t colors[3] = { (uint8_t)s->palette[0], (uint8_t)s->palette[2], (uint8_t)s->palette[3] };   /* B, A, K */
     uint8_t vis_pat[8], pk_pat[8];
-    dna_for(0, vis_pat);
+    memset(vis_pat, 8, 8);   /* the partner itself: pure, its own character */
     uint8_t pk_dna = dna_for(s->dna_type, pk_pat);
     if (!partner) memset(pk_pat, 0, 8);
     static const uint8_t NAME[8] = { 8, 0xF3, 8, 0xE0, 8, 0xEC, 8, 0xE0 };   /* "TAMA" */
