@@ -830,59 +830,25 @@ private fun EmulatedScreen(
         Box(
             Modifier.size(side).onGloballyPositioned { screenSpot.coords = it }.pointerInput(c) {
                 if (device.family == Family.SMART) {
-                    // Own touches that begin on the LCD. A quick lift is one tap on
-                    // that corner, a finger that rests still holds the corner until
-                    // it lifts, and a drag is one swipe, even after a hold began.
-                    // Same as iOS.
+                    // Own touches that begin on the LCD. Like the toy, the screen is
+                    // four touch pads, one per quarter: report the quarter under the
+                    // finger as it moves, and 0 when it lifts. Same as iOS.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
-                        val moveSlop = 10.dp.toPx()
-                        val threshold = maxOf(16.dp.toPx(), size.width * 0.06f)
-                        val corner = 1 + (if (down.position.x >= size.width / 2f) 1 else 0) +
-                            (if (down.position.y >= size.height / 2f) 2 else 0)
-                        val holdAt = down.uptimeMillis + 300L
-                        fun swipe(d: Offset) = if (kotlin.math.abs(d.x) > kotlin.math.abs(d.y)) {
-                            if (d.x > 0) 5 else 6
-                        } else { if (d.y > 0) 7 else 8 }
-                        var swiped = false
-                        var holding = false
-                        var moved = false
-                        var last = down.position
-                        var lastTime = down.uptimeMillis
+                        fun quarter(p: Offset) = 1 + (if (p.x >= size.width / 2f) 1 else 0) +
+                            (if (p.y >= size.height / 2f) 2 else 0)
+                        var current = quarter(down.position)
+                        c.smartTouch(current)
                         while (true) {
-                            val waitHold = !swiped && !holding && !moved
-                            val event = if (waitHold) {
-                                withTimeoutOrNull(maxOf(1L, holdAt - lastTime)) { awaitPointerEvent() }
-                            } else awaitPointerEvent()
-                            if (event == null) {
-                                // Resting finger: hold the corner down.
-                                c.smartGesture(8 + corner)
-                                holding = true
-                                lastTime = holdAt
-                                continue
-                            }
+                            val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || event.changes.size > 1 || change.isConsumed) break
+                            if (change == null || !change.pressed || change.isConsumed) break
                             change.consume()
-                            last = change.position
-                            lastTime = change.uptimeMillis
-                            val delta = last - down.position
-                            if (!moved && delta.getDistance() >= moveSlop) moved = true
-                            if (!swiped && delta.getDistance() >= threshold) {
-                                if (holding) { c.smartGesture(13); holding = false }
-                                c.smartGesture(swipe(delta))
-                                swiped = true
-                            }
-                            if (!change.pressed) {
-                                if (!swiped && !holding) {
-                                    // A short flick that lifted before the swipe distance.
-                                    c.smartGesture(if (moved) swipe(delta) else corner)
-                                }
-                                break
-                            }
+                            val next = quarter(change.position)
+                            if (next != current) { current = next; c.smartTouch(next) }
                         }
-                        if (holding) c.smartGesture(13)
+                        c.smartTouch(0)
                     }
                     return@pointerInput
                 }

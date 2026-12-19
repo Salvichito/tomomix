@@ -251,7 +251,7 @@ final class SmartEmulatorEngine {
 }
 
 extension SmartEmulatorEngine {
-    func gesture(_ code: Int) { ios_smart_gesture(Int32(code)) }
+    func touch(_ quarter: Int) { ios_smart_touch(Int32(quarter)) }
 
     /// Advance the RTC once. A few frames let the firmware poll its alarm.
     static func catchUp(

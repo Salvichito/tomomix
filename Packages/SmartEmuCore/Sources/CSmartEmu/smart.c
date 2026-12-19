@@ -956,6 +956,7 @@ void sm_run_frame(void)
      toy's pace: the listener's patience between words is counted in passes
      of its main loop, and links reliably between 80% and 88%. */
   unsp_set_speed(84);
+  unsp_set_loop_boost(4); /* Tomomix: see unsp.c */
 #ifdef SM_DEBUG
   if (getenv("SMTR")) M.cpu.trace = sm_trace;
   if (getenv("SM_SPEED")) unsp_set_speed(atoi(getenv("SM_SPEED")));

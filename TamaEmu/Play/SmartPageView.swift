@@ -95,7 +95,7 @@ private struct SmartLiveLCD: View {
         let framed = LCDView(image: viewModel.screenImage)
             .frame(maxWidth: Self.width)
             .overlay {
-                SmartTouchLayer { viewModel.gesture($0) }
+                SmartTouchLayer { viewModel.touch($0) }
                     .allowsHitTesting(!viewModel.isPaused && !viewModel.isLoading)
             }
             .glassScreenFrame(cornerRadius: Self.corner)
@@ -114,105 +114,29 @@ private struct SmartTouchLayer: UIViewRepresentable {
 }
 
 /// Claim the touch on contact, before the enclosing TabView starts scrolling.
-/// A quick lift is one tap on that corner. A finger that rests still holds the
-/// corner down until it lifts. A drag is one swipe, even after a hold began.
+/// Like the toy, the screen is four touch pads, one per quarter: report the
+/// quarter under the finger as it moves, and 0 when it lifts.
 final class SmartTouchSurface: UIView {
     var send: ((Int) -> Void)?
-    private var start = CGPoint.zero
-    private var swiped = false
-    private var holding = false
-    private var moved = false
-    private var pendingCorner = 0
-    private var lockedScrollViews: [UIScrollView] = []
+    private var quarter = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         let press = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
         press.minimumPressDuration = 0
         press.allowableMovement = .greatestFiniteMagnitude
-        press.cancelsTouchesInView = false
         addGestureRecognizer(press)
     }
     required init?(coder: NSCoder) { nil }
 
-    override func willMove(toWindow newWindow: UIWindow?) {
-        super.willMove(toWindow: newWindow)
-        if newWindow == nil { lockPaging(false) }
-    }
-
-    private func corner(_ point: CGPoint) -> Int {
-        1 + (point.x >= bounds.midX ? 1 : 0) + (point.y >= bounds.midY ? 2 : 0)
-    }
-
-    /// A slightly diagonal swipe used to start the page scroll, which
-    /// cancelled the touch and lost the swipe. The LCD keeps the finger.
-    private func lockPaging(_ lock: Bool) {
-        if lock {
-            var view = superview
-            while let v = view {
-                if let scroll = v as? UIScrollView, scroll.isScrollEnabled {
-                    scroll.isScrollEnabled = false
-                    lockedScrollViews.append(scroll)
-                }
-                view = v.superview
-            }
-        } else {
-            lockedScrollViews.forEach { $0.isScrollEnabled = true }
-            lockedScrollViews.removeAll()
-        }
-    }
-
     @objc private func track(_ press: UILongPressGestureRecognizer) {
-        let point = press.location(in: self)
-        switch press.state {
-        case .began:
-            start = point
-            swiped = false
-            holding = false
-            moved = false
-            pendingCorner = corner(point)
-            lockPaging(true)
-            NSObject.cancelPreviousPerformRequests(withTarget: self)
-            perform(#selector(beginHold), with: nil, afterDelay: 0.3)
-        case .changed:
-            guard !swiped else { return }
-            let dx = point.x - start.x, dy = point.y - start.y
-            let distance = hypot(dx, dy)
-            if !moved && distance >= 10 {
-                // A moving finger is a swipe on its way, never a hold.
-                moved = true
-                if !holding { NSObject.cancelPreviousPerformRequests(withTarget: self) }
-            }
-            if distance >= max(16, bounds.width * 0.06) {
-                NSObject.cancelPreviousPerformRequests(withTarget: self)
-                if holding { send?(13); holding = false }
-                let horizontal = abs(dx) > abs(dy)
-                send?(horizontal ? (dx > 0 ? 5 : 6) : (dy > 0 ? 7 : 8))
-                swiped = true
-            }
-        case .ended, .cancelled, .failed:
-            NSObject.cancelPreviousPerformRequests(withTarget: self)
-            lockPaging(false)
-            if holding {
-                send?(13)
-            } else if !swiped && press.state == .ended {
-                if moved {
-                    // A short flick that lifted before the swipe distance.
-                    let dx = point.x - start.x, dy = point.y - start.y
-                    send?(abs(dx) > abs(dy) ? (dx > 0 ? 5 : 6) : (dy > 0 ? 7 : 8))
-                } else {
-                    send?(corner(start))
-                }
-            }
-            swiped = true
-            holding = false
-        default: break
+        var next = 0
+        if press.state == .began || press.state == .changed {
+            let point = press.location(in: self)
+            next = 1 + (point.x >= bounds.midX ? 1 : 0) + (point.y >= bounds.midY ? 2 : 0)
         }
-    }
-
-    @objc private func beginHold() {
-        guard !swiped, !moved else { return }
-        holding = true
-        send?(8 + pendingCorner)
+        guard next != quarter else { return }
+        quarter = next
+        send?(next)
     }
 }

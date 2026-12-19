@@ -25,7 +25,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun releaseCore() = nReleaseCore(handle)
     fun destroy() = nDestroy(handle)
 
-    fun smartGesture(gesture: Int) = nSmartGesture(handle, gesture)
+    fun smartTouch(quarter: Int) = nSmartTouch(handle, quarter)
     fun button(index: Int, down: Boolean) = nButton(handle, index, down)
     fun setFastForward(on: Boolean) = nSetFastForward(handle, on)
     fun copyFrame(out: ByteArray): Int = nCopyFrame(handle, out)
@@ -81,7 +81,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSetGameLanguage(h: Long, lang: Int)
     private external fun nReleaseCore(h: Long)
     private external fun nDestroy(h: Long)
-    private external fun nSmartGesture(h: Long, gesture: Int)
+    private external fun nSmartTouch(h: Long, quarter: Int)
     private external fun nButton(h: Long, b: Int, down: Boolean)
     private external fun nSetFastForward(h: Long, on: Boolean)
     private external fun nCopyFrame(h: Long, out: ByteArray): Int

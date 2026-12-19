@@ -38,4 +38,5 @@ int unsp_run(unsp_t *c, int cycles);
 uint32_t unsp_pc(const unsp_t *c);
 /* instruction cycles run per 100 clock cycles, for every core (default 100) */
 void unsp_set_speed(int percent);
+void unsp_set_loop_boost(int factor); /* Tomomix */
 #endif

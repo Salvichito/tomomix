@@ -350,9 +350,9 @@ JNIEXPORT void JNICALL FN(nPixCamera)(JNIEnv *env, jclass cls, jbyteArray frame,
     (*env)->ReleaseByteArrayElements(env,frame,p,JNI_ABORT);
 }
 
-JNIEXPORT void JNICALL FN(nSmartGesture)(JNIEnv *env, jobject self, jlong h, jint gesture) {
+JNIEXPORT void JNICALL FN(nSmartTouch)(JNIEnv *env, jobject self, jlong h, jint quarter) {
     Eng *e = H(h);
-    if (e->family == FAM_SMART && e->priv) ios_smart_gesture(gesture);
+    if (e->family == FAM_SMART && e->priv) ios_smart_touch(quarter);
 }
 
 JNIEXPORT void JNICALL FN(nButton)(JNIEnv *env, jobject self, jlong h, jint b, jboolean down) {

@@ -2015,17 +2015,49 @@ uint32_t unsp_pc(const unsp_t *U) { return UNSP_LPC; }
 static int unsp_speed = 100;
 void unsp_set_speed(int percent) { unsp_speed = percent > 0 ? percent : 100; }
 
+/* Tomomix: the toy runs a tight loop out of its code cache, much faster than
+   code it fetches from flash, so a long busy-wait (the firmware counts to a
+   million while a menu fades) took seconds here. A loop of under 32 words
+   that calls nothing runs this many times faster once it has made 20000
+   passes. 1 (off) by default. */
+static int unsp_loop_boost = 1;
+void unsp_set_loop_boost(int factor) { unsp_loop_boost = factor > 1 ? factor : 1; }
+
 int unsp_run(unsp_t *U, int cycles)
 {
   /* cycles stays current after every instruction, so I/O reads see the time */
   const uint64_t base = U->cycles;
   const int sp = unsp_speed, budget = cycles * sp / 100;
+  static uint32_t loop_lo = 1, loop_hi = 0, loop_runs = 0;
+  static uint64_t loop_seen = 0;
   U->m_icount = budget;
   while (U->m_icount >= 0) {
-    const uint32_t op = read16(U, UNSP_LPC);
-    if (U->trace) U->trace(U->user, UNSP_LPC);
+    const uint32_t pc = UNSP_LPC;
+    const uint32_t op = read16(U, pc);
+    const int before = U->m_icount;
+    if (U->trace) U->trace(U->user, pc);
     add_lpc(U, 1);
     execute_one(U, op);
+    if (unsp_loop_boost > 1) {
+      /* The hot loop survives interrupts: another loop takes its place
+         only once it has gone 10000 cycles without a pass. */
+      const uint32_t next = UNSP_LPC;
+      if (next <= pc && pc - next < 32) {
+        if (next == loop_lo && pc == loop_hi) {
+          if (loop_runs < 0xffffffffu) loop_runs++;
+          loop_seen = U->cycles;
+        } else if (U->cycles - loop_seen > 10000) {
+          loop_lo = next; loop_hi = pc; loop_runs = 0; loop_seen = U->cycles;
+        }
+      }
+      if (pc >= loop_lo && pc <= loop_hi) {
+        if ((op & 0xffc0) == 0xf040) loop_runs = 0; /* calls out: real work */
+        else if (loop_runs > 20000) {
+          const int used = before - U->m_icount;
+          U->m_icount += used - used / unsp_loop_boost;
+        }
+      }
+    }
     U->cycles = base + (uint64_t)(budget - U->m_icount) * 100 / sp;
     if (op != 0x9a98) check_irqs(U);
   }

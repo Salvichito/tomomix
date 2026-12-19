@@ -125,10 +125,11 @@ class TamaController(device: TamaDevice) : PageController {
             NativeEngine.nPixGesture(code)
     }
 
-    fun smartGesture(gesture: Int) {
-        // A lifted finger (13) always gets through, so a corner is never left held.
-        if (device.family == Family.SMART && (gesture == 13 || (!_state.value.paused && !_state.value.loading)))
-            engine?.smartGesture(gesture)
+    /** The screen quarter under the finger (1..4), or 0 when it lifts. */
+    fun smartTouch(quarter: Int) {
+        // A lifted finger always gets through, so a pad is never left pressed.
+        if (device.family == Family.SMART && (quarter == 0 || (!_state.value.paused && !_state.value.loading)))
+            engine?.smartTouch(quarter)
     }
 
     fun press(button: Int) { engine?.button(button, true) }

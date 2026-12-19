@@ -250,10 +250,11 @@ final class SmartPlayViewModel: SaveBackupHost {
 
     func screenshot() -> CGImage? { renderLCDSnapshot(image: screenImage, side: 512) }
 
-    func gesture(_ code: Int) {
-        // A lifted finger (13) always gets through, so a corner is never left held.
-        guard code == 13 || (!isLoading && !isPaused) else { return }
-        engine?.gesture(code)
+    /// The screen quarter under the finger (1...4), or 0 when it lifts.
+    func touch(_ quarter: Int) {
+        // A lifted finger always gets through, so a pad is never left pressed.
+        guard quarter == 0 || (!isLoading && !isPaused) else { return }
+        engine?.touch(quarter)
     }
 
     func pressButton(_ button: InputController.Button) {

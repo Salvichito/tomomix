@@ -78,12 +78,15 @@ uint32_t ios_smart_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
 }
 
 /* ---- life cycle ---- */
-/* The same input sequencer runs on iOS and Android. The host only reports
- * completed gestures. Lengths are in emulated frames, including at 2x.
- * Never send a speculative tap when a swipe begins. */
-static pthread_mutex_t queue_lock = PTHREAD_MUTEX_INITIALIZER;
-static uint8_t queue[4], queued, active, age, home_frames;
-static uint8_t hold_quad, hold_frames; /* a finger resting on a corner */
+/* The toy's screen is four touch pads, one per quarter. The host reports the
+ * quarter under the finger as it moves; that pad is pressed while the finger
+ * is on it, and only that one: two pads at once lose the stroke when petting.
+ * A tap shorter than 12 frames is held for 12 after the finger lifts: the
+ * firmware scans the pads in turn and misses shorter ones (as in
+ * tamagotchi-libretro's core.c). */
+static pthread_mutex_t touch_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint8_t finger, last_quad; /* last_quad: the last quarter touched since the previous frame */
+static uint8_t pad, pad_frames, home_frames; /* the pressed pad (quarter), for how long */
 static bool home_down;
 static uint32_t firmware_id;
 static uint32_t fingerprint(const uint8_t *data, uint32_t n) {
@@ -92,18 +95,12 @@ static uint32_t fingerprint(const uint8_t *data, uint32_t n) {
     return h;
 }
 
-/* 1..4 tap a corner, 5..8 swipe, 9..12 finger down and held on a corner,
- * 13 finger up. */
-void ios_smart_gesture(int gesture) {
-    if (gesture < 1 || gesture > 13) return;
-    pthread_mutex_lock(&queue_lock);
-    if (gesture >= 9) {
-        hold_quad = gesture == 13 ? 0 : (uint8_t)(gesture - 8);
-        if (hold_quad) hold_frames = 0;
-    } else if (queued < sizeof queue) {
-        queue[queued++] = (uint8_t)gesture;
-    }
-    pthread_mutex_unlock(&queue_lock);
+void ios_smart_touch(int quad) {
+    if (quad < 0 || quad > 4) return;
+    pthread_mutex_lock(&touch_lock);
+    finger = (uint8_t)quad;
+    if (quad) last_quad = (uint8_t)quad;
+    pthread_mutex_unlock(&touch_lock);
 }
 
 void ios_smart_set_buttons(int mask) {
@@ -111,40 +108,20 @@ void ios_smart_set_buttons(int mask) {
     home_down = (mask & 2) != 0;
 }
 
-/* Same timings as tamagotchi-libretro's core.c. The firmware scans the pads
- * in turn and misses a touch shorter than about 10 frames, so a tap is held
- * for 12. A swipe is 4 frames on the first pad, one frame off, then 16 on
- * the second: a longer first contact is taken as a tap. */
 static void step_input(void) {
-    unsigned pads = 0;
-    pthread_mutex_lock(&queue_lock);
-    uint8_t q = hold_quad;
-    if (!active && !q && !hold_frames && queued) {
-        active = queue[0];
-        queued--;
-        memmove(queue, queue + 1, queued);
-        age = 0;
+    pthread_mutex_lock(&touch_lock);
+    uint8_t q = finger ? finger : last_quad; /* a tap that came and went within a frame still counts */
+    last_quad = 0;
+    pthread_mutex_unlock(&touch_lock);
+    if (q) {
+        if (q != pad) { pad = q; pad_frames = 0; }
+        if (pad_frames < 255) pad_frames++;
+    } else if (pad && pad_frames < 12) {
+        pad_frames++;
+    } else {
+        pad = 0;
     }
-    pthread_mutex_unlock(&queue_lock);
-    if (q || hold_frames) {
-        /* Held while the finger is down, and at least 12 frames in all. */
-        static uint8_t last_quad;
-        if (q) last_quad = q;
-        pads = 1u << (last_quad - 1);
-        if (hold_frames < 255) hold_frames++;
-        if (!q && hold_frames >= 12) hold_frames = 0;
-    } else if (active) {
-        if (active <= 4) {
-            if (age < 12) pads = 1u << (active - 1);
-            if (++age >= 18) active = 0;
-        } else {
-            static const uint8_t from[] = {1, 2, 2, 8}, to[] = {2, 1, 8, 2};
-            if (age < 4) pads = from[active - 5];
-            else if (age >= 5 && age < 21) pads = to[active - 5];
-            if (++age >= 27) active = 0;
-        }
-    }
-    sm_set_input(pads, home_down || home_frames);
+    sm_set_input(pad ? 1u << (pad - 1) : 0, home_down || home_frames);
     if (home_frames) home_frames--;
 }
 
@@ -163,10 +140,12 @@ bool ios_smart_start(const uint8_t *rom, uint32_t len) {
 void ios_smart_stop(void) {
     if (running) sm_deinit();
     running = false;
-    pthread_mutex_lock(&queue_lock);
-    queued = active = age = home_frames = hold_quad = hold_frames = 0;
+    pthread_mutex_lock(&touch_lock);
+    finger = last_quad = 0;
+    pthread_mutex_unlock(&touch_lock);
+    pad = pad_frames = 0;
+    home_frames = 0;
     home_down = false;
-    pthread_mutex_unlock(&queue_lock);
 }
 
 uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {

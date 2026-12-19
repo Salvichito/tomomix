@@ -15,9 +15,9 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms);
 uint32_t ios_smart_get_frame_rgba(uint8_t *out);
 void ios_smart_catch_up(int64_t seconds);
 
-/* UI thread. Taps on quadrants 1..4 in reading order, swipes 5..8
- * right/left/down/up, 9..12 finger held on quadrant 1..4, 13 finger up. */
-void ios_smart_gesture(int gesture);
+/* UI thread. The screen quarter under the finger, 1..4 in reading order,
+ * or 0 when it lifts. Call again whenever it changes. */
+void ios_smart_touch(int quad);
 
 /* Sound for live play, same scheme as ios_v3 (a ring the audio thread pulls
  * from, resampled to sample_rate). speed: fast-forward factor; only one in
