@@ -531,8 +531,12 @@ static void lcd_cmd(uint8_t c)
 
 static void lcd_pixel(uint16_t c)
 {
-  if (s.lc_cy < CO_LCD_H && s.lc_cx < CO_LCD_W)
-    s.fb[s.lc_cy][s.lc_cx] = c;
+  /* Tomomix: the panel's visible 128x128 starts at column 2, row 1 of the
+     controller's memory (the firmware draws to x 2-129, y 1-128), which left
+     black bars along the left and top */
+  unsigned px = (unsigned)s.lc_cx - 2, py = (unsigned)s.lc_cy - 1;
+  if (py < CO_LCD_H && px < CO_LCD_W)
+    s.fb[py][px] = c;
   if (++s.lc_cx > s.lc_xe) {
     s.lc_cx = s.lc_xs;
     if (++s.lc_cy > s.lc_ye)

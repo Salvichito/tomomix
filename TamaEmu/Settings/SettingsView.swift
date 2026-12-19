@@ -149,6 +149,7 @@ struct SettingsView: View {
     @AppStorage(CaptureStyle.key) private var captureStyleRaw = CaptureStyle.default.rawValue
     @AppStorage(LogoStyle.key) private var logoStyleRaw = LogoStyle.default.rawValue
     @AppStorage(AppSettings.Keys.sharpPixels) private var sharpPixels = true
+    @AppStorage(AppSettings.Keys.smartSkipFades) private var smartSkipFades = false
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
     @AppStorage(AppSettings.Keys.reminderNotificationsEnabled) private var reminderNotificationsEnabled = false
@@ -1094,6 +1095,9 @@ struct SettingsView: View {
                     get: { lcdEffectEnabled },
                     set: { lcdEffectEnabled = $0; WidgetSharedState.requestWidgetRefresh() }
                 ))
+            }
+            if case .smart = target {
+                Toggle("Skip fades", isOn: $smartSkipFades)
             }
             if AppIconChoice.isSupported {
                 NavigationLink {

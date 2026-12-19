@@ -469,6 +469,7 @@
     <string name="set_up_your_controls">Configure tes commandes</string>
     <string name="settings">Réglages</string>
     <string name="sharp_pixels">Pixels nets</string>
+    <string name="skip_fades">Passer les fondus</string>
     <string name="shh_sleeping">Chut… il dort</string>
     <string name="silver">Argent</string>
     <string name="silver_sparkly">Argent pailleté</string>
@@ -932,8 +933,6 @@
     <string name="smart_home">Accueil</string>
     <string name="smart_bad_rom">Firmware Tamagotchi Smart invalide. Vérifiez que le fichier de 16 Mo est complet et intact.</string>
     <string name="pix_shutter">Déclencheur</string>
-    <string name="pix_live">Utiliser la caméra du téléphone</string>
-    <string name="pix_colors">Utiliser des couleurs simulées</string>
     <string name="pix_switch">Changer de caméra</string>
     <string name="pix_fallback">Caméra indisponible. Pix utilisera des couleurs simulées.</string>
     <string name="extract_firmware">Décompressez le firmware, puis sélectionnez le fichier .bin ou .u5.</string>

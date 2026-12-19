@@ -135,8 +135,11 @@ private struct PixLiveLCD: View {
     private static let corner = width * LCDView.cornerRadiusRatio
 
     var body: some View {
+        // Square like the other screens: the shutter row above takes height,
+        // which squeezed the frame wider than tall around the picture.
         let framed = LCDView(image: viewModel.screenImage)
             .frame(maxWidth: Self.width)
+            .aspectRatio(1, contentMode: .fit)
             .glassScreenFrame(cornerRadius: Self.corner)
         if glow {
             framed.rimGlow(color: viewModel.glowColor, cornerRadius: Self.corner + GlassScreenFrame.bezel)
@@ -241,13 +244,8 @@ private struct PixShutter: View {
     var body: some View {
         HStack(spacing: 8) {
             if viewModel.cameraActive {
-                Button {
-                    if live { stop() } else { enable() }
-                } label: {
-                    Image(systemName: live ? "video.fill" : "video.slash")
-                        .frame(width: 44, height: 40)
-                }
-                .accessibilityLabel(live ? Text("Use simulated colors") : Text("Use phone camera"))
+                // Keeps the shutter centered against the switch button.
+                Color.clear.frame(width: 44, height: 40)
             }
             Button { viewModel.gesture(8) } label: {
                 Image(systemName: "camera.fill")
@@ -269,7 +267,10 @@ private struct PixShutter: View {
         }
         .frame(height: 44)
         .buttonStyle(.plain)
-        .onChange(of: active) { _, value in if !value { stop() } }
+        // The game's camera shows the phone's camera live; the simulated
+        // colors are only the fallback when the camera can't be used.
+        .onChange(of: active) { _, value in if value { enable() } else { stop() } }
+        .onAppear { if active { enable() } }
         .onDisappear { stop() }
         .alert("Camera unavailable. Pix will use simulated colors.", isPresented: $unavailable) {
             Button("OK", role: .cancel) {}

@@ -335,6 +335,10 @@ JNIEXPORT void JNICALL FN(nPixGesture)(JNIEnv *env, jclass cls, jint code) {
     ios_pix_gesture(code);
 }
 
+JNIEXPORT void JNICALL FN(nSmartSkipFades)(JNIEnv *env, jclass cls, jboolean on) {
+    ios_smart_skip_fades(on);
+}
+
 JNIEXPORT jboolean JNICALL FN(nPixCameraActive)(JNIEnv *env, jclass cls) {
     return ios_pix_camera_active();
 }

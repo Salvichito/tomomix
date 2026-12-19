@@ -198,8 +198,17 @@ final class SmartEmulatorEngine {
         var lastSeq: UInt32 = .max
         var soundFast = false
         var rgba = [UInt8](repeating: 0, count: SmartScreenState.byteCount)
+        var skipFades = AppSettings.smartSkipFades
+        var tick = 0
+        ios_smart_skip_fades(skipFades)
 
         while true {
+            // The Settings switch, picked up within half a second.
+            tick += 1
+            if tick % 30 == 0, AppSettings.smartSkipFades != skipFades {
+                skipFades.toggle()
+                ios_smart_skip_fades(skipFades)
+            }
             stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
             if stop { break }
 

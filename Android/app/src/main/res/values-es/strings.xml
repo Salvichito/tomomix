@@ -469,6 +469,7 @@
     <string name="set_up_your_controls">Configura tus controles</string>
     <string name="settings">Ajustes</string>
     <string name="sharp_pixels">Píxeles nítidos</string>
+    <string name="skip_fades">Omitir fundidos</string>
     <string name="shh_sleeping">Shh… está durmiendo</string>
     <string name="silver">Plata</string>
     <string name="silver_sparkly">Plata brillante</string>
@@ -932,8 +933,6 @@
     <string name="smart_home">Inicio</string>
     <string name="smart_bad_rom">El firmware de Tamagotchi Smart no es válido. Comprueba que el archivo de 16 MB esté completo y sin daños.</string>
     <string name="pix_shutter">Obturador</string>
-    <string name="pix_live">Usar cámara del teléfono</string>
-    <string name="pix_colors">Usar colores simulados</string>
     <string name="pix_switch">Cambiar de cámara</string>
     <string name="pix_fallback">Cámara no disponible. Pix usará colores simulados.</string>
     <string name="extract_firmware">Extrae el firmware y selecciona el archivo .bin o .u5.</string>

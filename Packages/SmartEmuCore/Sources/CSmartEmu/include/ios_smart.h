@@ -11,7 +11,10 @@
 bool ios_smart_start(const uint8_t *rom, uint32_t len);
 void ios_smart_stop(void);
 void ios_smart_set_buttons(int mask); /* B is Home */
+/* Returns the frames run: more than asked while a skipped fade is hidden. */
 uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms);
+/* Setting: hide the game's fade to black between scenes (see ios_smart_compat.c). */
+void ios_smart_skip_fades(bool on);
 uint32_t ios_smart_get_frame_rgba(uint8_t *out);
 void ios_smart_catch_up(int64_t seconds);
 

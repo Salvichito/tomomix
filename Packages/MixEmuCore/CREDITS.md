@@ -17,7 +17,10 @@ Not vendored: the libretro frontend (`src/core.c`) and the other models' backend
 
 Added for this port (not upstream source): `ios_mix_compat.c`, `include/ios_mix.h`.
 
-Changed from upstream: one fix in `colour.c` (marked "Tomomix"). Loading a saved state copied the
+Changed from upstream: two fixes in `colour.c` (marked "Tomomix"). First, the panel's visible
+128x128 starts at column 2, row 1 of the LCD controller's memory (the firmware draws to x 2-129,
+y 1-128), so the picture is now placed from there; before, it left black bars along the left and
+top. Second, loading a saved state copied the
 whole ~700 KB machine state into a temporary on the stack, twice (`co_state_load` and `get_one`).
 Tomomix loads saves on Swift background threads, whose stacks are 512 KB, so opening an m!x with a
 save crashed the app. The magic check now reads only the magic number, and the copy in `get_one`

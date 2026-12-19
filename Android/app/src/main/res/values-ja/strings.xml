@@ -469,6 +469,7 @@
     <string name="set_up_your_controls">操作を設定する</string>
     <string name="settings">設定</string>
     <string name="sharp_pixels">くっきりピクセル</string>
+    <string name="skip_fades">フェードをスキップ</string>
     <string name="shh_sleeping">しーっ…ねています</string>
     <string name="silver">シルバー</string>
     <string name="silver_sparkly">シルバー キラキラ</string>
@@ -932,8 +933,6 @@
     <string name="smart_home">ホーム</string>
     <string name="smart_bad_rom">たまごっちスマートのファームウェアが無効です。16 MBのファイルが完全で破損していないことを確認してください。</string>
     <string name="pix_shutter">シャッター</string>
-    <string name="pix_live">スマホのカメラを使う</string>
-    <string name="pix_colors">シミュレートした色を使う</string>
     <string name="pix_switch">カメラを切り替える</string>
     <string name="pix_fallback">カメラを使用できないため、Pixではシミュレートした色を使います。</string>
     <string name="extract_firmware">ファームウェアを解凍してから、.bin または .u5 ファイルを選択してください。</string>

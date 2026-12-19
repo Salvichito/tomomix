@@ -63,10 +63,12 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (mask != m->last_mask) { ios_smart_set_buttons(mask & 7); m->last_mask = mask; }
     /* At most ~12 ms of the 16.7 ms frame, so a slower phone runs the toy
      * a little slower instead of falling behind. */
-    if (ios_smart_run_frames(1, 12)) e->live_secs += 1.0 / 60;
-    if (fast && ios_smart_run_frames(1, 4)) {
-        e->live_secs += 1.0 / 60;
-        e->ff_extra_secs += 1.0 / 60;
+    /* More than one frame while a skipped fade is hidden (Skip fades). */
+    e->live_secs += ios_smart_run_frames(1, 12) / 60.0;
+    if (fast) {
+        double extra = ios_smart_run_frames(1, 4) / 60.0;
+        e->live_secs += extra;
+        e->ff_extra_secs += extra;
     }
     int k = fast ? 2 : 1;
     if (m->sound_fast != k) { ios_smart_sound_speed((uint32_t)k); m->sound_fast = k; }

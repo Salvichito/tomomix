@@ -181,6 +181,7 @@ class TamaController(device: TamaDevice) : PageController {
             if (discardingGap) Settings.markSyncedNow(device.id)
             val e = NativeEngine(device.family, device.id, root)
             e.setOptions(speed(), stayAwake())
+            if (device.family == Family.SMART) NativeEngine.nSmartSkipFades(Settings.smartSkipFades)
             // Global Clock: the shift the core uses when it sets a clock itself
             // (Meets/On cold boot, V3 setup).
             e.setClockShift(com.fluorescente.tomomix.data.GlobalClock.offsetMs(device) / 1000)

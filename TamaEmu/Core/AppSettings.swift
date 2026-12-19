@@ -24,6 +24,7 @@ enum AppSettings {
         static let catchUpCapHours = "settings.catchUpCapHours"
         static let appearanceMode = "settings.appearanceMode"
         static let sharpPixels = "settings.sharpPixels"
+        static let smartSkipFades = "settings.smartSkipFades"
         static let ignoreSilentSwitch = "settings.ignoreSilentSwitch"
         static let pauseOtherAudio = "settings.pauseOtherAudio"
         static let ambientBackgroundEnabled = "settings.ambientBackgroundEnabled"
@@ -174,6 +175,12 @@ enum AppSettings {
     static var sharpPixels: Bool {
         get { UserDefaults.standard.object(forKey: Keys.sharpPixels) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: Keys.sharpPixels) }
+    }
+
+    /// Tamagotchi Smart: hide the game's fade to black between scenes.
+    static var smartSkipFades: Bool {
+        get { UserDefaults.standard.bool(forKey: Keys.smartSkipFades) }
+        set { UserDefaults.standard.set(newValue, forKey: Keys.smartSkipFades) }
     }
 
     static var appearanceMode: AppearanceMode {

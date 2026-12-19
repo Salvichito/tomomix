@@ -119,6 +119,14 @@ object Settings {
         get() = tracked { prefs.getBoolean("sharpPixels", true) }
         set(v) { prefs.edit { putBoolean("sharpPixels", v) }; bump() }
 
+    /** Tamagotchi Smart: hide the game's fade to black between scenes (iOS: same, off by default). */
+    var smartSkipFades: Boolean
+        get() = tracked { prefs.getBoolean("smartSkipFades", false) }
+        set(v) {
+            prefs.edit { putBoolean("smartSkipFades", v) }; bump()
+            com.fluorescente.tomomix.core.NativeEngine.nSmartSkipFades(v)
+        }
+
     /** Scanlines and a glass sheen over the colour screens (iOS: on by default). */
     var lcdEffect: Boolean
         get() = tracked { prefs.getBoolean("lcdEffect", true) }

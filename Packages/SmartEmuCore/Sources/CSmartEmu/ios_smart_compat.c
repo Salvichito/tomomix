@@ -10,6 +10,8 @@
 static bool running;
 static uint16_t g_last[IOS_SMART_LCD_SIDE * IOS_SMART_LCD_SIDE];
 static uint32_t g_seq;
+static bool skip_fades, fade_hold;
+static uint32_t fade_last, fade_ref, fade_steady, fade_frames;
 
 #define CORE_RATE 44100u
 #define FRAME_SAMPLES (CORE_RATE / 60u)
@@ -144,19 +146,61 @@ void ios_smart_stop(void) {
     finger = last_quad = 0;
     pthread_mutex_unlock(&touch_lock);
     pad = pad_frames = 0;
+    fade_hold = false;
+    fade_last = 0;
     home_frames = 0;
     home_down = false;
 }
+
+/* Skip fades (a setting): the game fades the screen out and back in by
+ * darkening its palette around every scene change. When the picture dims, keep
+ * showing the last one, run the toy up to 4x (sound of one frame in 4) until
+ * the new scene has settled, then show that. A scene that really stays dark
+ * (lights off) is shown after half a second. */
+static uint32_t brightness(const uint16_t *fb) {
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < IOS_SMART_LCD_SIDE * IOS_SMART_LCD_SIDE; i += 7) {
+        uint16_t p = fb[i];
+        sum += ((p >> 11) & 31) + ((p >> 6) & 31) + (p & 31);
+    }
+    return sum;
+}
+static void fade_step(void) {
+    uint32_t b = brightness(sm_frame());
+    if (!skip_fades) {
+        fade_hold = false;
+    } else if (!fade_hold) {
+        if (fade_last > 2000 && b * 20 < fade_last * 19) {
+            fade_hold = true;
+            fade_ref = fade_last;
+            fade_steady = fade_frames = 0;
+        }
+    } else {
+        uint32_t d = b > fade_last ? b - fade_last : fade_last - b;
+        fade_steady = d <= fade_last / 64 + 1 ? fade_steady + 1 : 0;
+        fade_frames++;
+        if ((fade_steady >= 2 && b * 2 >= fade_ref) || fade_steady >= 30 || fade_frames >= 300)
+            fade_hold = false;
+    }
+    fade_last = b;
+}
+
+void ios_smart_skip_fades(bool on) { skip_fades = on; }
 
 uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {
     if (!running) return 0;
     clock_t start = clock();
     uint32_t done = 0;
-    while (done < frames) {
-        step_input();
-        sm_run_frame();
-        done++;
-        push_frame_sound();
+    for (uint32_t asked = 0; asked < frames; asked++) {
+        /* While a fade is hidden, up to 3 more frames, without their sound. */
+        for (int extra = 0; extra < 4; extra++) {
+            step_input();
+            sm_run_frame();
+            done++;
+            if (extra == 0) push_frame_sound();
+            fade_step();
+            if (!fade_hold) break;
+        }
         if (max_ms && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC >= max_ms) break;
     }
     return done;
@@ -165,7 +209,7 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {
 uint32_t ios_smart_get_frame_rgba(uint8_t *out) {
     if (!running) return g_seq;
     const uint16_t *fb = sm_frame();
-    if (memcmp(fb, g_last, sizeof g_last) != 0) {
+    if (!fade_hold && memcmp(fb, g_last, sizeof g_last) != 0) {
         memcpy(g_last, fb, sizeof g_last);
         g_seq++;
     }

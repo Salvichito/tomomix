@@ -417,6 +417,9 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
                     row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) { Settings.lcdEffect = it } }
                 }
+                if (device?.family == Family.SMART) {
+                    row { Toggle(tr(R.string.skip_fades), null, Settings.smartSkipFades) { Settings.smartSkipFades = it } }
+                }
                 row {
                     val iconName = androidx.compose.runtime.remember(dialog) { com.fluorescente.tomomix.core.AppIcons.current(ctxT).label }
                     Row2(tr(R.string.app_icon), iconName, chevron = true) { dialog = "appIcon" }

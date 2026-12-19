@@ -24,8 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -107,8 +105,17 @@ internal fun PixShutter(controller: TamaController, enabled: Boolean) {
         live = false
         Toast.makeText(context, R.string.pix_fallback, Toast.LENGTH_SHORT).show()
     }
+    var refused by remember(controller) { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it && sensor && enabled) live = true else if (!it) unavailable()
+        if (it && sensor && enabled) live = true else if (!it) { refused = true; unavailable() }
+    }
+    // The game's camera shows the phone's camera live; the simulated colors
+    // are only the fallback when the camera can't be used. Same as iOS.
+    LaunchedEffect(sensor, enabled) {
+        if (sensor && enabled && !live && !refused) {
+            if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) live = true
+            else permission.launch(Manifest.permission.CAMERA)
+        }
     }
     if (sensor && live && enabled) {
         LifecycleResumeEffect(controller, front) {
@@ -118,14 +125,8 @@ internal fun PixShutter(controller: TamaController, enabled: Boolean) {
         }
     }
     Row(Modifier.height(52.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        if (sensor) IconButton(onClick = {
-            if (live) live = false
-            else if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) live = true
-            else permission.launch(Manifest.permission.CAMERA)
-        }) {
-            Icon(if (live) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                context.getString(if (live) R.string.pix_colors else R.string.pix_live))
-        }
+        // Keeps the shutter centered against the switch button.
+        if (sensor) Spacer(Modifier.size(48.dp))
         FilledTonalIconButton(onClick = { controller.pixGesture(8) }, enabled = enabled,
             modifier = Modifier.width(84.dp), colors = glassIconColors()) {
             Icon(Icons.Rounded.PhotoCamera, context.getString(R.string.pix_shutter))

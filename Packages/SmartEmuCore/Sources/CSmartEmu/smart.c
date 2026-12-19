@@ -904,10 +904,12 @@ static void vblank(void)
   M.ppu.io = S.io;
   memcpy(M.ppu.pal, S.pal, sizeof(S.pal));
   memcpy(M.ppu.spr, S.spr, sizeof(S.spr));
-  ppu_render(&M.ppu, M.line, 320, SM_LCD_H);
+  /* Tomomix: the panel shows PPU lines 1-128 (line 0 is always blank, a
+     black line along the top) */
+  ppu_render(&M.ppu, M.line, 320, SM_LCD_H + 1);
   for (y = 0; y < SM_LCD_H; y++)
     for (x = 0; x < SM_LCD_W; x++) {
-      uint32_t c = M.line[y * 320 + 96 + x];
+      uint32_t c = M.line[(y + 1) * 320 + 96 + x];
       M.fb[y * SM_LCD_W + x] = (uint16_t)(((c >> 8) & 0xf800) | ((c >> 5) & 0x07e0) | ((c >> 3) & 0x1f));
     }
 }

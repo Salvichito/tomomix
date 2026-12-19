@@ -113,6 +113,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         const val EV_CALL = 2
         const val EV_CLOCK = 4
         @JvmStatic external fun nSetVolume(v: Float)
+        @JvmStatic external fun nSmartSkipFades(on: Boolean)
         @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
         @JvmStatic external fun nPixGesture(code: Int)
         @JvmStatic external fun nPixCameraActive(): Boolean
