@@ -34724,6 +34724,9 @@
         }
       }
     },
+    "Up to %@ s" : {
+
+    },
     "Up to %lld s" : {
       "extractionState" : "stale",
       "localizations" : {
