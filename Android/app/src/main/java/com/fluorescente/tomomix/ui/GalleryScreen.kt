@@ -831,37 +831,54 @@ private fun EmulatedScreen(
             Modifier.size(side).onGloballyPositioned { screenSpot.coords = it }.pointerInput(c) {
                 if (device.family == Family.SMART) {
                     // Own touches that begin on the LCD. A quick lift is one tap on
-                    // that corner, a finger that rests holds the corner until it
-                    // lifts, and a drag before that is one swipe. Same as iOS.
+                    // that corner, a finger that rests still holds the corner until
+                    // it lifts, and a drag is one swipe, even after a hold began.
+                    // Same as iOS.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
-                        val threshold = maxOf(viewConfiguration.touchSlop, size.width * 0.09f)
+                        val moveSlop = 10.dp.toPx()
+                        val threshold = maxOf(16.dp.toPx(), size.width * 0.06f)
                         val corner = 1 + (if (down.position.x >= size.width / 2f) 1 else 0) +
                             (if (down.position.y >= size.height / 2f) 2 else 0)
-                        var sent = false
+                        val holdAt = down.uptimeMillis + 300L
+                        fun swipe(d: Offset) = if (kotlin.math.abs(d.x) > kotlin.math.abs(d.y)) {
+                            if (d.x > 0) 5 else 6
+                        } else { if (d.y > 0) 7 else 8 }
+                        var swiped = false
                         var holding = false
+                        var moved = false
+                        var last = down.position
+                        var lastTime = down.uptimeMillis
                         while (true) {
-                            val event = if (sent) awaitPointerEvent() else withTimeoutOrNull(250L) { awaitPointerEvent() }
+                            val waitHold = !swiped && !holding && !moved
+                            val event = if (waitHold) {
+                                withTimeoutOrNull(maxOf(1L, holdAt - lastTime)) { awaitPointerEvent() }
+                            } else awaitPointerEvent()
                             if (event == null) {
                                 // Resting finger: hold the corner down.
                                 c.smartGesture(8 + corner)
-                                sent = true
                                 holding = true
+                                lastTime = holdAt
                                 continue
                             }
                             val change = event.changes.firstOrNull { it.id == down.id }
                             if (change == null || event.changes.size > 1 || change.isConsumed) break
-                            val delta = change.position - down.position
                             change.consume()
-                            if (!sent && delta.getDistance() >= threshold) {
-                                val horizontal = kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)
-                                c.smartGesture(if (horizontal) { if (delta.x > 0) 5 else 6 }
-                                    else { if (delta.y > 0) 7 else 8 })
-                                sent = true
+                            last = change.position
+                            lastTime = change.uptimeMillis
+                            val delta = last - down.position
+                            if (!moved && delta.getDistance() >= moveSlop) moved = true
+                            if (!swiped && delta.getDistance() >= threshold) {
+                                if (holding) { c.smartGesture(13); holding = false }
+                                c.smartGesture(swipe(delta))
+                                swiped = true
                             }
                             if (!change.pressed) {
-                                if (!sent) c.smartGesture(corner)
+                                if (!swiped && !holding) {
+                                    // A short flick that lifted before the swipe distance.
+                                    c.smartGesture(if (moved) swipe(delta) else corner)
+                                }
                                 break
                             }
                         }
