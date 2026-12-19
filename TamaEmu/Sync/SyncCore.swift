@@ -346,7 +346,7 @@ struct SyncClient {
 
     /// Like `download`, reporting how much has arrived (0…1) along the way
     /// when the size is known (from the response, or `expected`).
-    func download(_ pet: String, expected: Int?, progress: @escaping @Sendable (Double) -> Void) async throws -> (data: Data, version: Int) {
+    func download(_ pet: String, expected: Int?, progress: @escaping @Sendable (_ done: Int, _ total: Int) -> Void) async throws -> (data: Data, version: Int) {
         let request = try request("GET", "pet/\(pet)")
         let bytes: URLSession.AsyncBytes
         let response: URLResponse
@@ -375,14 +375,14 @@ struct SyncClient {
                 if buffer.count == 65_536 {
                     data.append(contentsOf: buffer)
                     buffer.removeAll(keepingCapacity: true)
-                    if total > 0 { progress(min(1, Double(data.count) / Double(total))) }
+                    if total > 0 { progress(data.count, total) }
                 }
             }
         } catch {
             throw SyncError.offline
         }
         data.append(contentsOf: buffer)
-        if total > 0 { progress(1) }
+        if total > 0 { progress(data.count, max(total, data.count)) }
         let version = (http?.value(forHTTPHeaderField: "X-Version")).flatMap { Int($0) } ?? 0
         return (data, version)
     }

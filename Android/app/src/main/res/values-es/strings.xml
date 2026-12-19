@@ -921,4 +921,7 @@
     <string name="remove_from_album">Quitar del álbum</string>
     <string name="remove_x_from_the_album">¿Quitar a %s del álbum?</string>
     <string name="this_can_t_be_undone">No se puede deshacer.</string>
+    <string name="sync_putting_x_in_place">Colocando a %s…</string>
+    <string name="sync_downloaded_x_of_x">%1$s de %2$s</string>
+    <string name="sync_up_to_x_s">Hasta %d s</string>
 </resources>

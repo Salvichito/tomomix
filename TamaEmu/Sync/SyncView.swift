@@ -642,8 +642,9 @@ struct SyncPageOverlay: View {
         case .confirming:
             ProgressView()
         case .checking:
+            // The real step, with numbers: downloading (so much of so much), then putting it in place.
             let bringing = sync.bringing[device.id]
-            if let fraction = bringing?.fraction {
+            if let fraction = bringing?.fraction, bringing?.placing != true {
                 ProgressView(value: fraction)
                     .frame(maxWidth: 220)
             } else {
@@ -653,6 +654,13 @@ struct SyncPageOverlay: View {
                 Text("Bringing \(title) over from \(from)…")
             } else {
                 Text("Bringing \(title) here…")
+            }
+            if bringing?.placing == true {
+                Text("Putting \(title) in place…")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if let done = bringing?.done, let total = bringing?.total {
+                Text("\(Int64(done).formatted(.byteCount(style: .file))) of \(Int64(total).formatted(.byteCount(style: .file)))")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         case .busy(let other):
             Image(systemName: "iphone.and.arrow.forward")
@@ -665,6 +673,15 @@ struct SyncPageOverlay: View {
         case .asking(let other):
             ProgressView()
             Text("Asking \(other) to hand \(title) over…")
+            // How long it can still take: the other device answers at its next beat, and one that
+            // isn't using it any more lets it go within this time.
+            if let until = sync.bringing[device.id]?.askUntil {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text("Up to \(max(0, Int(until.timeIntervalSince(context.date)))) s")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
         case .noAnswer(let other, let savedAt):
             Text("\(other) didn't answer.")
                 .font(.headline)

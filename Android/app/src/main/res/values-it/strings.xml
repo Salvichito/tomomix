@@ -921,4 +921,7 @@
     <string name="remove_from_album">Rimuovi dall’album</string>
     <string name="remove_x_from_the_album">Rimuovere %s dall’album?</string>
     <string name="this_can_t_be_undone">L’operazione non può essere annullata.</string>
+    <string name="sync_putting_x_in_place">Sistemo %s…</string>
+    <string name="sync_downloaded_x_of_x">%1$s di %2$s</string>
+    <string name="sync_up_to_x_s">Fino a %d s</string>
 </resources>

@@ -337,9 +337,9 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
         return r.body to (r.headers["X-Version"]?.toIntOrNull() ?: 0)
     }
 
-    /** Like [download], reporting how much has arrived (0…1) along the way when the size is known
-     *  (from the response, or [expected]). */
-    suspend fun download(pet: String, expected: Int?, progress: (Float) -> Unit): Pair<ByteArray, Int> = withContext(Dispatchers.IO) {
+    /** Like [download], reporting how much has arrived (bytes so far, of the total) along the way
+     *  when the size is known (from the response, or [expected]). */
+    suspend fun download(pet: String, expected: Int?, progress: (Long, Long) -> Unit): Pair<ByteArray, Int> = withContext(Dispatchers.IO) {
         val b = Request.Builder().url("$server/pet/$pet").get()
         secret?.let { b.header("X-Sync-Group", it.groupId).header("X-Sync-Auth", it.auth).header("X-Sync-Device", deviceId) }
         val r = try { http.newCall(b.build()).execute() } catch (e: IOException) {
@@ -363,7 +363,7 @@ class SyncClient(val secret: SyncSecret?, val deviceId: String, val server: Stri
                         val n = input.read(buffer)
                         if (n < 0) break
                         out.write(buffer, 0, n)
-                        if (total > 0) progress((out.size().toFloat() / total).coerceAtMost(1f))
+                        if (total > 0) progress(out.size().toLong(), total)
                     }
                 }
             } catch (e: IOException) {

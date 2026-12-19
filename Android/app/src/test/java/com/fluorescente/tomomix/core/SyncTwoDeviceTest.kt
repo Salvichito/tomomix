@@ -252,7 +252,7 @@ class SyncTwoDeviceTest {
     private val p1 = TamaDevice("p1", "Tamagotchi (Original)", 12288, Family.V1)
 
     @get:org.junit.Rule val testName = org.junit.rules.TestName()
-    @Before fun setUp() { phones.clear(); println("==== ${testName.methodName}") }
+    @Before fun setUp() { phones.clear(); offlineCopies.clear(); println("==== ${testName.methodName}") }
     @After fun tearDown() {
         watcher?.cancel(); watcher = null
         phones.forEach { it.close() }
@@ -261,13 +261,24 @@ class SyncTwoDeviceTest {
 
     /** Between the steps too: every 20 ms, no synced pet may run on two devices at once. */
     @Volatile private var violation: String? = null
+    /** Pets a device plays as its own copy while offline ("Play This Copy"): on purpose on two. */
+    private val offlineCopies = java.util.concurrent.CopyOnWriteArraySet<String>()
     private var watcher: Job? = null
     private fun watchContinuously() {
         violation = null
         watcher = CoroutineScope(main).launch {
+            val bareSince = mutableMapOf<String, Long>()
             while (true) {
                 delay(20)
-                val ids = phones.flatMap { p -> p.controllers.map { it.device.id } }.toSet()
+                // A pet on screen that neither runs nor says why (a frozen game) for over 2 s.
+                for (p in phones) {
+                    val id = p.gallery.selected.value
+                    val bare = id != null && p.gallery.isForeground && p.sync.isSynced(id) && !p.running(id) && p.sync.pageStatus.value[id] == null
+                    if (!bare) { bareSince.remove(p.name); continue }
+                    val since = bareSince.getOrPut(p.name) { System.currentTimeMillis() }
+                    if (System.currentTimeMillis() - since > 2000 && violation == null) violation = "${p.name} showed $id stopped with nothing on it"
+                }
+                val ids = phones.flatMap { p -> p.controllers.map { it.device.id } }.toSet() - offlineCopies
                 for (id in ids) {
                     val on = phones.filter { it.running(id) && it.sync.isSynced(id) }.map { it.name }
                     if (on.size > 1 && violation == null) violation = "$id ran on ${on.joinToString()} at once"
@@ -386,9 +397,8 @@ class SyncTwoDeviceTest {
         eventually("B shows it's open on A") { b.status(tomomix.id) != null }
         checkInvariants("B waiting")
         a.background()   // A puts it away: uploads and lets go
-        delay(1500)
-        onMain { b.sync.retry(b.gallery.device(tomomix.id)!!) }
-        eventually("grown Tomomix runs on B", 30) { b.running(tomomix.id) && b.page(tomomix.id)?.memory?.startsWith("Tomo@") == true }
+        // B is still showing it: it comes over by itself (no Try Again, no relaunch).
+        eventually("grown Tomomix runs on B", 15) { b.running(tomomix.id) && b.page(tomomix.id)?.memory?.startsWith("Tomo@") == true }
         b.press(tomomix.id)
         checkInvariants("B plays the grown one")
         a.foreground(); a.show(tomomix)
@@ -432,6 +442,7 @@ class SyncTwoDeviceTest {
         b.serverUrl = OFFLINE
         b.foreground(); b.show(p1)
         eventually("B can't reach Sync") { b.status(p1.id) is Sync.PageStatus.Offline }
+        offlineCopies += p1.id
         onMain { b.sync.playAnyway(b.gallery.device(p1.id)!!) }
         eventually("B plays its copy") { b.running(p1.id) }
         b.press(p1.id)                                       // B's offline copy: P1@9
@@ -443,6 +454,7 @@ class SyncTwoDeviceTest {
         delay(1500)
         b.foreground(); b.show(p1)
         eventually("B gets A's newer copy", 30) { b.running(p1.id) && b.page(p1.id)?.memory == "P1@11" }
+        offlineCopies -= p1.id
         assertTrue("B's offline copy is in Backups", onMain { b.backups.any { it.second == "P1@9" } })
         checkInvariants("after coming back online")
     }
@@ -459,5 +471,51 @@ class SyncTwoDeviceTest {
         b.addHere(p1)
         eventually("B brings A's P1 over") { b.running(p1.id) && b.page(p1.id)?.memory == "A-P1@20" }
         checkInvariants("after joining")
+    }
+
+    // ---- Both apps open at the same time ----
+
+    /** Both apps open on Tomomix: one plays it, the other says where it is. When the one playing
+     *  it moves to another pet, or goes to the background, the other gets it by itself within a
+     *  beat; nobody ever shows a stopped game with nothing on it (checked throughout). */
+    @Test fun bothOpenTomomixFollowsWhoeverShowsIt() = runBlocking {
+        val a = phone("A"); val b = phone("B")
+        a.open(tomomix to "Tomo@10", p1 to "P1@1"); b.open(p1 to null)
+        pair(a, b)
+        eventually("A plays Tomomix") { a.running(tomomix.id) }
+        b.show(tomomix)
+        eventually("B says it's open on A") { b.status(tomomix.id) is Sync.PageStatus.Busy }
+        a.show(p1)                                     // A switches to another pet
+        eventually("Tomomix comes to B by itself", 15) { b.running(tomomix.id) }
+        b.press(tomomix.id)
+        a.show(tomomix)                                // A comes back to it: B has it now
+        eventually("A says it's open on B") { a.status(tomomix.id) is Sync.PageStatus.Busy }
+        b.background()                                 // B goes to the background
+        eventually("Tomomix comes back to A by itself", 15) { a.running(tomomix.id) }
+        assertEquals("A has B's progress", "Tomo@11", onMain { a.page(tomomix.id)!!.memory })
+        b.foreground()                                 // B back, still on Tomomix: A has it
+        eventually("B says it's open on A") { b.status(tomomix.id) is Sync.PageStatus.Busy }
+        a.show(p1); b.addHere(p1)                      // both on P1 now (B adds it)
+        eventually("one of them plays P1") { a.running(p1.id) || b.running(p1.id) }
+        delay(3000)
+        checkInvariants("both on P1")
+    }
+
+    /** Both open, asking back and forth: each ask hands it over, and it stays where it was asked to. */
+    @Test fun bothOpenAskingBackAndForth() = runBlocking {
+        val a = phone("A"); val b = phone("B")
+        a.open(tomomix to "Tomo@1"); b.open(p1 to "P1@1")
+        pair(a, b)
+        b.show(tomomix)
+        repeat(2) { round ->
+            for ((asker, holder) in listOf(b to a, a to b)) {
+                eventually("${holder.name} plays it ($round)", 30) { holder.running(tomomix.id) }
+                eventually("${asker.name} says it's on ${holder.name}") { asker.status(tomomix.id).let { it is Sync.PageStatus.Busy || it is Sync.PageStatus.Elsewhere } }
+                onMain { asker.sync.bringHereAsync(tomomix, SyncClient.TakeMode.ASK) }
+                eventually("${asker.name} gets it ($round)", 30) { asker.running(tomomix.id) }
+                asker.press(tomomix.id)
+            }
+        }
+        assertEquals("every round's progress came along", "Tomo@5", onMain { a.page(tomomix.id)!!.memory })
     }
 }

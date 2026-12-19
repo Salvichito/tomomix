@@ -921,4 +921,7 @@
     <string name="remove_from_album">アルバムから削除</string>
     <string name="remove_x_from_the_album">%sをアルバムから削除しますか？</string>
     <string name="this_can_t_be_undone">この操作は取り消せません。</string>
+    <string name="sync_putting_x_in_place">%sを配置しています…</string>
+    <string name="sync_downloaded_x_of_x">%1$s / %2$s</string>
+    <string name="sync_up_to_x_s">最大%d秒</string>
 </resources>

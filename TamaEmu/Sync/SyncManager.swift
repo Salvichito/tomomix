@@ -60,9 +60,16 @@ final class SyncManager {
     func closeSetupProgress() { setupStep = nil }
 
     /// A pet on its way here: who from, and how much has arrived (when known).
+    /// A pet on its way here: what's happening, with real numbers (never a bare spinner).
+    /// askUntil: when asking stops waiting for the other device; done/total: bytes downloaded;
+    /// placing: downloaded, now being put in place. Android: same.
     struct Bringing: Equatable {
         var from: String?
         var fraction: Double?
+        var done: Int?
+        var total: Int?
+        var placing = false
+        var askUntil: Date?
     }
     private(set) var bringing: [String: Bringing] = [:]
     /// Waiting for the other device to hand over the group (Join).
@@ -674,7 +681,8 @@ final class SyncManager {
         let previous = holders[id]
         pageStatus[id] = mode == .ask ? .asking(name(ofDevice: previous)) : .checking
         let fromName = previous.flatMap { $0.isEmpty || $0 == Self.deviceID ? nil : name(ofDevice: $0) }
-        bringing[id] = Bringing(from: fromName, fraction: nil)
+        // Asking waits for the holder's next beat, 30 s at most (see below).
+        bringing[id] = Bringing(from: fromName, fraction: nil, askUntil: mode == .ask ? Date().addingTimeInterval(31) : nil)
         defer { bringing[id] = nil }
         do {
             var result = try await client.take(id, mode: mode)
@@ -706,11 +714,17 @@ final class SyncManager {
             if let version = result.version, version > (versions[id] ?? 0) {
                 pageStatus[id] = .checking
                 let expected = state?.pets.first { $0.id == id }?.size
-                let (data, got) = try await client.download(id, expected: expected) { fraction in
+                bringing[id]?.askUntil = nil
+                let (data, got) = try await client.download(id, expected: expected) { done, total in
                     Task { @MainActor in
-                        if SyncManager.shared.bringing[id] != nil { SyncManager.shared.bringing[id]?.fraction = fraction }
+                        if SyncManager.shared.bringing[id] != nil {
+                            SyncManager.shared.bringing[id]?.fraction = min(1, Double(done) / Double(total))
+                            SyncManager.shared.bringing[id]?.done = done
+                            SyncManager.shared.bringing[id]?.total = total
+                        }
                     }
                 }
+                bringing[id]?.placing = true
                 let bundle = try JSONDecoder().decode(SyncBundle.self, from: SyncCrypto.open(data, key: secret.key))
                 gallery?.stopForSync(device)
                 try SyncPetCodec.apply(bundle, to: device)
@@ -798,13 +812,16 @@ final class SyncManager {
         guard forced.contains(id) || holder == Self.deviceID || holder == nil || (holder == "" && current) else { return }
         let task = UIApplication.shared.beginBackgroundTask(withName: "Sync upload")
         Task {
-            // Going to the background: let go of it too, so another device opening it gets this
-            // copy straight away instead of waiting for this one to answer.
-            if await upload(device), UIApplication.shared.applicationState != .active, let client {
+            // Stopped here (app in the background, or another pet on screen): let go of it too, so
+            // another device showing it gets it within a beat instead of waiting until this one
+            // stops counting as playing (25 s) or the app is reopened. Not if it's on screen here
+            // again by now (a restart of its page). Android: same.
+            if await upload(device),
+               !(UIApplication.shared.applicationState == .active && gallery?.selectedPage == id), let client {
                 try? await client.release(id)
                 // Nobody has it now (no heartbeats for it from here); opening it again takes it back.
                 if holders[id] == Self.deviceID { holders[id] = "" }
-                Self.log.info("\(id, privacy: .public): uploaded and released (app in the background)")
+                Self.log.info("\(id, privacy: .public): uploaded and released")
             }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
@@ -927,6 +944,17 @@ final class SyncManager {
     }
 
     private func beatOnce() async {
+        // On screen and open on another device: once that device lets it go (closed, in the
+        // background), bring it over by itself, without relaunching the app. Android: same.
+        if isActive, let gallery, let id = gallery.selectedPage, let device = gallery.device(withID: id),
+           isSynced(id), case .busy = pageStatus[id] {
+            await refresh()
+            if let pet = state?.pets.first(where: { $0.id == id }), pet.holder == nil || !pet.playing {
+                Self.log.info("\(id, privacy: .public): no longer open on the other device, bringing it here")
+                await bringHere(device, mode: .auto)
+            }
+            return
+        }
         guard isActive, let client, let gallery, let id = gallery.selectedPage,
               let device = gallery.device(withID: id), isSynced(id), pageStatus[id] == nil,
               holders[id] == Self.deviceID else { return }

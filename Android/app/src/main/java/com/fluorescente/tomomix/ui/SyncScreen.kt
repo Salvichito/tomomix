@@ -580,12 +580,23 @@ fun SyncPageOverlay(device: TamaDevice) {
                 when (status) {
                     Sync.PageStatus.Confirming -> CircularProgressIndicator()
                     Sync.PageStatus.Checking -> {
+                        // The real step, with numbers: downloading (so much of so much), then putting it in place.
                         val b = bringing[device.id]
                         val fraction = b?.fraction
-                        if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth())
+                        val ctx = LocalContext.current
+                        if (fraction != null && b.placing != true) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth())
                         else CircularProgressIndicator()
                         Text(b?.from?.let { tr(R.string.sync_bringing_x_from_x, title, it) } ?: tr(R.string.sync_bringing_x_here, title),
                             textAlign = TextAlign.Center)
+                        val done = b?.done; val total = b?.total
+                        val step = when {
+                            b?.placing == true -> tr(R.string.sync_putting_x_in_place, title)
+                            done != null && total != null -> tr(R.string.sync_downloaded_x_of_x,
+                                android.text.format.Formatter.formatShortFileSize(ctx, done), android.text.format.Formatter.formatShortFileSize(ctx, total))
+                            else -> null
+                        }
+                        if (step != null) Text(step, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     is Sync.PageStatus.Busy -> {
                         Icon(Icons.Rounded.SyncAlt, null)
@@ -596,6 +607,16 @@ fun SyncPageOverlay(device: TamaDevice) {
                     is Sync.PageStatus.Asking -> {
                         CircularProgressIndicator()
                         Text(tr(R.string.sync_asking_x_to_hand_x_over, status.other, title), textAlign = TextAlign.Center)
+                        // How long it can still take: the other device answers at its next beat, and
+                        // one that isn't using it any more lets it go within this time.
+                        val until = bringing[device.id]?.askUntil
+                        if (until != null) {
+                            var now by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+                            LaunchedEffect(until) { while (now < until) { kotlinx.coroutines.delay(500); now = System.currentTimeMillis() } }
+                            val left = ((until - now) / 1000).toInt().coerceAtLeast(0)
+                            Text(tr(R.string.sync_up_to_x_s, left), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     is Sync.PageStatus.NoAnswer -> {
                         Text(tr(R.string.sync_x_didnt_answer, status.other), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)

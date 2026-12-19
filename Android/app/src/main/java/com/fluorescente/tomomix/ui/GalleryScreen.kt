@@ -315,9 +315,14 @@ fun GalleryScreen(
                     return@HorizontalPager
                 }
                 val d = owned.getOrNull(i) ?: return@HorizontalPager
+                // One root for the page: a pager page draws a single layout, so the Sync cover
+                // must share a parent with the pet (as a second sibling it was never drawn, and a
+                // pet on another device showed as a frozen game instead of "open on ...").
+                val windowHeight = maxHeight
+                Box(Modifier.fillMaxSize()) {
                 key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
                     sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size + missing.size), fold = fold,
-                    browserTop = if (mixingMeetsFor != null && mixingPanelHeight > 0.dp) maxHeight - mixingPanelHeight else null,
+                    browserTop = if (mixingMeetsFor != null && mixingPanelHeight > 0.dp) windowHeight - mixingPanelHeight else null,
                     onPicture = { pc ->
                         scope.launch {
                             val ok = Media.savePicture(ctx, d, pc)
@@ -327,6 +332,7 @@ fun GalleryScreen(
                     onRecord = onRecord) }
                 // Sync: this pet is on another device, or being brought here.
                 SyncPageOverlay(d)
+                }
             }
         }
         mixingMeetsFor?.let {

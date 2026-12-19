@@ -65,7 +65,11 @@ object Sync : SyncEngine(AndroidSyncHost) {
     }
 
     /** A pet on its way here: who from, and how much has arrived (when known). */
-    data class Bringing(val from: String?, val fraction: Float?)
+    /** A pet on its way here: what's happening, with real numbers (never a bare spinner). [askUntil]:
+     *  when asking stops waiting for the other device (ms); [done]/[total]: bytes downloaded;
+     *  [placing]: downloaded, now being put in place. iOS: same. */
+    data class Bringing(val from: String?, val fraction: Float?, val done: Long? = null, val total: Long? = null,
+                        val placing: Boolean = false, val askUntil: Long? = null)
 
     /** A synced pet whose ROM isn't on this device: a faded page in the gallery. ROMs are never synced. */
     data class MissingPet(val device: TamaDevice, val title: String) {
@@ -581,7 +585,9 @@ open class SyncEngine(private val host: SyncHost) {
         val previous = holders[id]
         setStatus(id, if (mode == SyncClient.TakeMode.ASK) PageStatus.Asking(nameOf(previous)) else PageStatus.Checking)
         val fromName = previous?.takeIf { it.isNotEmpty() && it != deviceId }?.let { nameOf(it) }
-        _bringing.update { it + (id to Bringing(fromName, null)) }
+        // Asking waits for the holder's next beat, 30 s at most (see below).
+        val askUntil = if (mode == SyncClient.TakeMode.ASK) System.currentTimeMillis() + 31_000 else null
+        _bringing.update { it + (id to Bringing(fromName, null, askUntil = askUntil)) }
         try {
             var r = c.take(id, mode)
             host.log("take $id $mode: taken=${r.taken} holder=${r.holder}")
@@ -612,9 +618,11 @@ open class SyncEngine(private val host: SyncHost) {
             if (version != null && version > (versions[id] ?: 0)) {
                 setStatus(id, PageStatus.Checking)
                 val expected = _state.value?.pets?.firstOrNull { it.id == id }?.size
-                val (data, got) = c.download(id, expected) { fraction ->
-                    _bringing.update { m -> m[id]?.let { m + (id to it.copy(fraction = fraction)) } ?: m }
+                _bringing.update { m -> m[id]?.let { m + (id to it.copy(askUntil = null)) } ?: m }
+                val (data, got) = c.download(id, expected) { done, total ->
+                    _bringing.update { m -> m[id]?.let { m + (id to it.copy(fraction = (done.toFloat() / total).coerceAtMost(1f), done = done, total = total)) } ?: m }
                 }
+                _bringing.update { m -> m[id]?.let { m + (id to it.copy(placing = true)) } ?: m }
                 val bundle = SyncClient.json.decodeFromString(SyncBundle.serializer(), SyncCrypto.open(data, s.key).toString(Charsets.UTF_8))
                 gallery.stopForSync(d, replacing = true)
                 try {
@@ -685,13 +693,15 @@ open class SyncEngine(private val host: SyncHost) {
         val current = serverVersion == null || serverVersion == versions[id]
         if (!(id in forced || holder == deviceId || holder == null || (holder == "" && current))) return
         scope.launch {
-            // Going to the background: let go of it too, so another device opening it gets this copy
-            // straight away instead of waiting for this one to answer.
-            if (upload(d) && !gallery.isForeground) {
+            // Stopped here (app in the background, or another pet on screen): let go of it too, so
+            // another device showing it gets it within a beat instead of waiting until this one
+            // stops counting as playing (25 s) or the app is reopened. Not if it's on screen here
+            // again by now (a restart of its page). iOS: same.
+            if (upload(d) && !(gallery.isForeground && gallery.selected.value == id)) {
                 runCatching { client?.release(id) }
                 // Nobody has it now (no heartbeats for it from here); opening it again takes it back.
                 if (holders[id] == deviceId) setHolder(id, "")
-                host.log("$id: uploaded and released (app in the background)")
+                host.log("$id: uploaded and released (${if (gallery.isForeground) "another pet on screen" else "app in the background"})")
             }
         }
     }
@@ -796,6 +806,17 @@ open class SyncEngine(private val host: SyncHost) {
         val c = client ?: return
         val id = gallery.selected.value ?: return
         val d = gallery.device(id) ?: return
+        // On screen and open on another device: once that device lets it go (closed, in the
+        // background), bring it over by itself, without the player relaunching the app. iOS: same.
+        if (isSynced(id) && _pageStatus.value[id] is PageStatus.Busy && gallery.isForeground) {
+            refresh()
+            val pet = _state.value?.pets?.firstOrNull { it.id == id }
+            if (pet != null && (pet.holder == null || !pet.playing)) {
+                host.log("$id: no longer open on the other device, bringing it here")
+                bringHere(d, SyncClient.TakeMode.AUTO)
+            }
+            return
+        }
         if (!isSynced(id) || _pageStatus.value[id] != null || holders[id] != deviceId) return
         try {
             val asker = c.beat(id) ?: return
