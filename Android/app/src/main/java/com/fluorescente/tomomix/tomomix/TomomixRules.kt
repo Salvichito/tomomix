@@ -92,7 +92,7 @@ object TomoRules {
     const val oldAgeMistakesDeath = 5
     const val oldAgeIntervalFloor = 10
     const val mistakeCap = 15
-    const val yearsPerWake = 3
+    const val minutesPerYear = 240   // §9: 6 years a day
     const val gameRounds = 5
     const val gameIdleSeconds = 5.0
     const val gameResultSeconds = 2.5

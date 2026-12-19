@@ -140,7 +140,7 @@ enum TomoRules {
     static let oldAgeMistakesDeath = 5                         // §12
     static let oldAgeIntervalFloor = 10                        // §12
     static let mistakeCap = 15                                 // §11
-    static let yearsPerWake = 3                                // §9
+    static let minutesPerYear = 240                            // §9: 6 years a day
     static let gameRounds = 5                                  // §6
     static let gameIdleSeconds: TimeInterval = 5               // §6
     static let gameResultSeconds: TimeInterval = 2.5           // §6

@@ -85,6 +85,9 @@ struct TomoBrain: Codable, Sendable {
     private(set) var departedAt: Date?
 
     private(set) var ageYears = 0
+    /// Minutes lived, asleep or awake, toward the next year (§9). Paused
+    /// time is skipped. nil in older saves, which start counting from now.
+    private var yearMinutes: Int?
     /// When it last grew up, on its clock. Lets the app replay a change it
     /// missed while closed (optional, so older saves load as nil).
     private(set) var evolvedAt: Date?
@@ -213,6 +216,7 @@ struct TomoBrain: Codable, Sendable {
         phase = .alive
         character = .baby
         ageYears = 0
+        yearMinutes = 0
         weight = p.weight.lowerBound
         hunger = 0
         happiness = 0
@@ -261,6 +265,10 @@ struct TomoBrain: Codable, Sendable {
     }
 
     private mutating func stepMinute(calendar: Calendar, events: inout [Event]) {
+        // §9: it ages gradually, one year every few hours of its life.
+        let lived = (yearMinutes ?? 0) + 1
+        if lived >= TomoRules.minutesPerYear { ageYears += 1; yearMinutes = 0 } else { yearMinutes = lived }
+
         // Critical condition: nothing else happens, and it ends (§12).
         if let left = criticalLeft {
             criticalLeft = left - 1
@@ -301,7 +309,6 @@ struct TomoBrain: Codable, Sendable {
         asleep = false
         napLeft = nil
         lightsOn = true                                    // §9
-        ageYears += TomoRules.yearsPerWake                 // §9
         if isOld {
             // §12: each interval becomes ¾ of the last, never below 10.
             hungerInterval = max(TomoRules.oldAgeIntervalFloor, hungerInterval - hungerInterval / 4)

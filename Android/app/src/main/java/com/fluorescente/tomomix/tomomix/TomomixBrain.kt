@@ -67,6 +67,9 @@ class TomoBrain(
     var departureCause: DepartureCause? = null; private set
     var departedAt: Long? = null; private set
     var ageYears = 0; private set
+    /** Minutes lived, asleep or awake, toward the next year (§9). Paused
+     *  time is skipped. null in older saves, which start counting from now. */
+    private var yearMinutes: Int? = null
     var evolvedAt: Long? = null; private set
     var evolvedFrom: TomoCharacter? = null; private set
     var weight = 5; private set
@@ -173,6 +176,7 @@ class TomoBrain(
         phase = Phase.alive
         character = TomoCharacter.baby
         ageYears = 0
+        yearMinutes = 0
         weight = p.weight.first
         hunger = 0; happiness = 0; discipline = 0
         hungerInterval = p.hunger; happyInterval = p.happy
@@ -213,6 +217,10 @@ class TomoBrain(
     }
 
     private fun stepMinute(cal: Calendar, ev: MutableList<Event>) {
+        // §9: it ages gradually, one year every few hours of its life.
+        val lived = (yearMinutes ?: 0) + 1
+        if (lived >= TomoRules.minutesPerYear) { ageYears += 1; yearMinutes = 0 } else yearMinutes = lived
+
         criticalLeft?.let { left ->
             criticalLeft = left - 1
             if (left - 1 <= 0) depart(DepartureCause.critical, ev)
@@ -248,7 +256,6 @@ class TomoBrain(
         asleep = false
         napLeft = null
         lightsOn = true
-        ageYears += TomoRules.yearsPerWake
         if (isOld) {
             hungerInterval = maxOf(TomoRules.oldAgeIntervalFloor, hungerInterval - hungerInterval / 4)
             happyInterval = maxOf(TomoRules.oldAgeIntervalFloor, happyInterval - happyInterval / 4)

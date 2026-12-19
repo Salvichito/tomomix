@@ -15,7 +15,7 @@ Every rule carries one tag:
 | **Change** | Deliberately different from the classic rules. |
 | **Phone** | Something a toy never had to deal with, such as the app being closed. |
 
-**Time unit:** unless stated otherwise, "minutes" means **awake minutes**: minutes when the tomomix is alive, born and not asleep. **Exception: lifetime.** The "grows / ages after" timer (§14) counts sleep too, at every stage, like the classic P1/P2. But a tomomix never evolves or grows old while asleep: if the time runs out during sleep, it happens when it wakes up (Salvador, 2026-12-10).
+**Time unit:** unless stated otherwise, "minutes" means **awake minutes**: minutes when the tomomix is alive, born and not asleep. **Exception: lifetime.** The "grows / ages after" timer (§14) counts sleep too, at every stage, like the classic P1/P2. But a tomomix never evolves or grows old while asleep: if the time runs out during sleep, it happens when it wakes up (Salvador, 2026-12-10). Age (§9) counts the same way.
 
 ---
 
@@ -189,7 +189,7 @@ Sometimes the tomomix calls even though it doesn't need anything, or refuses foo
 | Each character has its own bedtime and wake-up time (§14). | Classic `SL01` |
 | Turning the light off doesn't make the tomomix sleep. It's the right response once it's asleep. | Classic `SL02` |
 | The light turns back on automatically when it wakes. | Classic `SL02` |
-| Age goes up **by 3 each time it wakes up**: 1 day = 3 years. Waking from the baby nap makes it 3. | Change (classic: +1 per wake) |
+| Age goes up **gradually: 1 year every 4 hours** of its life, asleep or awake, so 1 day = 6 years. Pause doesn't count. Most tomomixis grow up around 15–18 (Salvador, 2026-12-19). | Change (classic: +1 per wake) |
 | Age has no upper limit. | Change (classic: max 99) |
 
 ## 10. Poop and sickness
