@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -126,6 +127,8 @@ fun SyncScreen(onBack: () -> Unit) {
                         var name by remember { mutableStateOf(Sync.deviceName) }
                         OutlinedTextField(name, { name = it; Sync.deviceName = it }, Modifier.fillMaxWidth(),
                             label = { Text(tr(R.string.sync_name)) }, singleLine = true)
+                        // The other devices learn the new name a moment after typing stops.
+                        LaunchedEffect(name) { kotlinx.coroutines.delay(1500); Sync.refreshSoon() }
                     }
                     item {
                         Button({ dialog = "add" }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -562,21 +565,23 @@ fun SyncPageOverlay(device: TamaDevice) {
         }
         return
     }
-    if (status is Sync.PageStatus.Elsewhere) {
-        // Not a question any more: a calm page saying where the pet is (no second popup). iOS: same.
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clickable(enabled = true, onClick = {}).padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-            Icon(Icons.Rounded.SyncAlt, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(tr(R.string.sync_x_is_on_x_now, title, status.other), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            OutlinedButton({ Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }) { Text(tr(R.string.sync_bring_it_here)) }
-        }
-        return
-    }
-    // Covers the stopped game, so it never looks frozen.
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)).clickable(enabled = true, onClick = {}),
+    // One friendly card for every state, over the pet's own (dimmed) last screen: the page
+    // underneath is the stopped pet, so it still looks like itself. iOS: same.
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(enabled = true, onClick = {}),
         contentAlignment = Alignment.Center) {
-        Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, modifier = Modifier.padding(24.dp).widthIn(max = 360.dp)) {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp, shadowElevation = 8.dp,
+            modifier = Modifier.padding(24.dp).widthIn(max = 330.dp)) {
+            Column(Modifier.padding(horizontal = 22.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                @Composable fun headline(text: String) = Text(text, style = tomoStyle(19f), textAlign = TextAlign.Center)
+                @Composable fun detail(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                @Composable fun pill(text: String, onClick: () -> Unit) = Button(onClick, shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = SYNC_RED, contentColor = Color.White),
+                    modifier = Modifier.widthIn(min = 180.dp).heightIn(min = 48.dp)) { Text(text, style = tomoStyle(16f)) }
+                @Composable fun plain(text: String, onClick: () -> Unit) = TextButton(onClick) {
+                    Text(text, style = tomoStyle(14f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 when (status) {
                     Sync.PageStatus.Confirming -> CircularProgressIndicator()
                     Sync.PageStatus.Checking -> {
@@ -584,67 +589,60 @@ fun SyncPageOverlay(device: TamaDevice) {
                         val b = bringing[device.id]
                         val fraction = b?.fraction
                         val ctx = LocalContext.current
-                        if (fraction != null && b.placing != true) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth())
-                        else CircularProgressIndicator()
-                        Text(b?.from?.let { tr(R.string.sync_bringing_x_from_x, title, it) } ?: tr(R.string.sync_bringing_x_here, title),
-                            textAlign = TextAlign.Center)
+                        headline(b?.from?.let { tr(R.string.sync_bringing_x_from_x, title, it) } ?: tr(R.string.sync_bringing_x_here, title))
+                        if (fraction != null && !b.placing) LinearProgressIndicator(progress = { fraction }, color = SYNC_RED,
+                            modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth())
+                        else CircularProgressIndicator(color = SYNC_RED)
                         val done = b?.done; val total = b?.total
-                        val step = when {
-                            b?.placing == true -> tr(R.string.sync_putting_x_in_place, title)
-                            done != null && total != null -> tr(R.string.sync_downloaded_x_of_x,
-                                android.text.format.Formatter.formatShortFileSize(ctx, done), android.text.format.Formatter.formatShortFileSize(ctx, total))
-                            else -> null
+                        when {
+                            b?.placing == true -> detail(tr(R.string.sync_putting_x_in_place, title))
+                            done != null && total != null -> detail(tr(R.string.sync_downloaded_x_of_x,
+                                android.text.format.Formatter.formatShortFileSize(ctx, done), android.text.format.Formatter.formatShortFileSize(ctx, total)))
                         }
-                        if (step != null) Text(step, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     is Sync.PageStatus.Busy -> {
-                        Icon(Icons.Rounded.SyncAlt, null)
-                        Text(tr(R.string.sync_x_is_open_on_x, title, status.other), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        Button({ Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }, Modifier.fillMaxWidth()) { Text(tr(R.string.sync_bring_it_here)) }
-                        TextButton({ Sync.leaveThere(device) }) { Text(tr(R.string.sync_leave_it_there)) }
+                        headline(tr(R.string.sync_x_is_playing_on_x, title, status.other))
+                        detail(tr(R.string.sync_bring_x_here_to_play, title))
+                        pill(tr(R.string.sync_bring_x_here, title)) { Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }
+                        plain(tr(R.string.sync_leave_it_there)) { Sync.leaveThere(device) }
                     }
                     is Sync.PageStatus.Asking -> {
-                        CircularProgressIndicator()
-                        Text(tr(R.string.sync_asking_x_to_hand_x_over, status.other, title), textAlign = TextAlign.Center)
+                        headline(tr(R.string.sync_asking_x_to_hand_x_over, status.other, title))
+                        CircularProgressIndicator(color = SYNC_RED)
                         // How long it can still take: the other device answers at its next beat, and
                         // one that isn't using it any more lets it go within this time.
                         val until = bringing[device.id]?.askUntil
                         if (until != null) {
                             var now by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
                             LaunchedEffect(until) { while (now < until) { kotlinx.coroutines.delay(500); now = System.currentTimeMillis() } }
-                            val left = ((until - now) / 1000).toInt().coerceAtLeast(0)
-                            Text(tr(R.string.sync_up_to_x_s, left), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            detail(tr(R.string.sync_up_to_x_s, ((until - now) / 1000).toInt().coerceAtLeast(0)))
                         }
                     }
                     is Sync.PageStatus.NoAnswer -> {
-                        Text(tr(R.string.sync_x_didnt_answer, status.other), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        status.savedAt?.let {
-                            Text(tr(R.string.sync_last_copy_from_x, DateUtils.getRelativeTimeSpanString(it).toString(), status.other),
-                                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                        }
-                        Button({ Sync.bringHereAsync(device, SyncClient.TakeMode.FORCE) }, Modifier.fillMaxWidth()) { Text(tr(R.string.sync_play_it_here_anyway)) }
-                        TextButton({ Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }) { Text(tr(R.string.try_again_2)) }
+                        headline(tr(R.string.sync_x_didnt_answer, status.other))
+                        status.savedAt?.let { detail(tr(R.string.sync_last_copy_from_x, DateUtils.getRelativeTimeSpanString(it).toString(), status.other)) }
+                        pill(tr(R.string.sync_play_it_here_anyway)) { Sync.bringHereAsync(device, SyncClient.TakeMode.FORCE) }
+                        plain(tr(R.string.try_again_2)) { Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }
                     }
                     is Sync.PageStatus.Elsewhere -> {
-                        Icon(Icons.Rounded.SyncAlt, null)
-                        Text(tr(R.string.sync_x_is_on_x_now, title, status.other), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        Button({ Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }, Modifier.fillMaxWidth()) { Text(tr(R.string.sync_bring_it_here)) }
+                        headline(tr(R.string.sync_x_is_on_x_now, title, status.other))
+                        detail(tr(R.string.sync_bring_x_here_to_play, title))
+                        pill(tr(R.string.sync_bring_x_here, title)) { Sync.bringHereAsync(device, SyncClient.TakeMode.ASK) }
                     }
                     is Sync.PageStatus.Offline -> {
-                        Icon(Icons.Rounded.CloudOff, null)
-                        Text(tr(R.string.sync_cant_reach_may_be_newer, title),
-                            style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        Button({ Sync.playAnyway(device) }, Modifier.fillMaxWidth()) { Text(tr(R.string.sync_play_this_copy)) }
-                        TextButton({ Sync.retry(device) }) { Text(tr(R.string.try_again_2)) }
+                        headline(tr(R.string.sync_cant_reach_may_be_newer, title))
+                        pill(tr(R.string.sync_play_this_copy)) { Sync.playAnyway(device) }
+                        plain(tr(R.string.try_again_2)) { Sync.retry(device) }
                     }
                     is Sync.PageStatus.Failed -> {
-                        Text(status.message, textAlign = TextAlign.Center)
-                        Button({ Sync.retry(device) }, Modifier.fillMaxWidth()) { Text(tr(R.string.try_again_2)) }
+                        headline(status.message)
+                        pill(tr(R.string.try_again_2)) { Sync.retry(device) }
                     }
                 }
             }
         }
     }
 }
+
+/** The app's brand red, as on Tomomix's own buttons. */
+private val SYNC_RED = Color(0xFFEC4646)

@@ -603,36 +603,56 @@ struct SyncPageOverlay: View {
             .background(.regularMaterial, in: Capsule())
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, 60)
-        } else if case .elsewhere(let other)? = sync.pageStatus[device.id] {
-            // Not a question any more: a calm page saying where the pet is (no second popup).
-            VStack(spacing: 14) {
-                Image(systemName: "iphone.and.arrow.forward")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.secondary)
-                Text("\(device.title) is on \(other) now.")
-                    .font(.headline)
-                Button("Bring It Here") { Task { await sync.bringHere(device, mode: .ask) } }
-                    .buttonStyle(.bordered)
-            }
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Covers the stopped game, so it never looks frozen.
-            .background(.ultraThickMaterial)
         } else if let status = sync.pageStatus[device.id] {
-            VStack(spacing: 14) {
+            // One friendly card for every state, over the pet's own (dimmed) last screen: the
+            // page underneath is the stopped pet, so it still looks like itself. Android: same.
+            VStack(spacing: 12) {
                 content(status)
             }
             .multilineTextAlignment(.center)
-            .padding(24)
-            .frame(maxWidth: 340)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .padding(.horizontal, 22)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 330)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Covers the stopped game, so it never looks frozen.
-            .background(.ultraThinMaterial)
-            .background(Color.black.opacity(0.35))
+            .background(Color.black.opacity(0.4))
+            .contentShape(Rectangle())
         }
+    }
+
+    /// The app's brand red, as on Tomomix's own buttons.
+    static let red = Color(red: 0xEC / 255, green: 0x46 / 255, blue: 0x46 / 255)
+
+    /// The main button: a filled red pill in Tomomix's lettering.
+    private func pill(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.tomo(.headline))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
+                .frame(minWidth: 180)
+                .background(Self.red, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// A quieter second choice.
+    private func plain(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.tomo(.subheadline)).foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func headline(_ text: Text) -> some View {
+        text.font(.tomo(.title3))
+    }
+
+    private func detail(_ text: Text) -> some View {
+        text.font(.system(.subheadline, design: .rounded)).foregroundStyle(.secondary)
     }
 
     @ViewBuilder
@@ -644,74 +664,58 @@ struct SyncPageOverlay: View {
         case .checking:
             // The real step, with numbers: downloading (so much of so much), then putting it in place.
             let bringing = sync.bringing[device.id]
+            if let from = bringing?.from {
+                headline(Text("Bringing \(title) over from \(from)…"))
+            } else {
+                headline(Text("Bringing \(title) here…"))
+            }
             if let fraction = bringing?.fraction, bringing?.placing != true {
                 ProgressView(value: fraction)
+                    .tint(Self.red)
                     .frame(maxWidth: 220)
             } else {
                 ProgressView()
             }
-            if let from = bringing?.from {
-                Text("Bringing \(title) over from \(from)…")
-            } else {
-                Text("Bringing \(title) here…")
-            }
             if bringing?.placing == true {
-                Text("Putting \(title) in place…")
-                    .font(.footnote).foregroundStyle(.secondary)
+                detail(Text("Putting \(title) in place…"))
             } else if let done = bringing?.done, let total = bringing?.total {
-                Text("\(Int64(done).formatted(.byteCount(style: .file))) of \(Int64(total).formatted(.byteCount(style: .file)))")
-                    .font(.footnote).foregroundStyle(.secondary)
+                detail(Text("\(Int64(done).formatted(.byteCount(style: .file))) of \(Int64(total).formatted(.byteCount(style: .file)))"))
+                    .monospacedDigit()
             }
         case .busy(let other):
-            Image(systemName: "iphone.and.arrow.forward")
-                .font(.largeTitle)
-            Text("\(title) is open on \(other).")
-                .font(.headline)
-            Button("Bring It Here") { Task { await sync.bringHere(device, mode: .ask) } }
-                .buttonStyle(.borderedProminent)
-            Button("Leave It There") { sync.leaveThere(device) }
+            headline(Text("\(title) is playing on \(other)"))
+            detail(Text("Bring \(title) here to play on this device."))
+            pill("Bring \(title) Here") { Task { await sync.bringHere(device, mode: .ask) } }
+            plain("Leave It There") { sync.leaveThere(device) }
         case .asking(let other):
+            headline(Text("Asking \(other) to hand \(title) over…"))
             ProgressView()
-            Text("Asking \(other) to hand \(title) over…")
             // How long it can still take: the other device answers at its next beat, and one that
             // isn't using it any more lets it go within this time.
             if let until = sync.bringing[device.id]?.askUntil {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text("Up to \(max(0, Int(until.timeIntervalSince(context.date)))) s")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    detail(Text("Up to \(max(0, Int(until.timeIntervalSince(context.date)))) s"))
                         .monospacedDigit()
                 }
             }
         case .noAnswer(let other, let savedAt):
-            Text("\(other) didn't answer.")
-                .font(.headline)
+            headline(Text("\(other) didn't answer."))
             if let savedAt {
-                Text("The last synced copy is from \(savedAt.formatted(.relative(presentation: .named))). Anything done on \(other) after that stays there.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                detail(Text("The last synced copy is from \(savedAt.formatted(.relative(presentation: .named))). Anything done on \(other) after that stays there."))
             }
-            Button("Play It Here Anyway") { Task { await sync.bringHere(device, mode: .force) } }
-                .buttonStyle(.borderedProminent)
-            Button("Try Again") { Task { await sync.bringHere(device, mode: .ask) } }
+            pill("Play It Here Anyway") { Task { await sync.bringHere(device, mode: .force) } }
+            plain("Try Again") { Task { await sync.bringHere(device, mode: .ask) } }
         case .elsewhere(let other):
-            Image(systemName: "iphone.and.arrow.forward")
-                .font(.largeTitle)
-            Text("\(title) is on \(other) now.")
-                .font(.headline)
-            Button("Bring It Here") { Task { await sync.bringHere(device, mode: .ask) } }
-                .buttonStyle(.borderedProminent)
+            headline(Text("\(title) is on \(other) now."))
+            detail(Text("Bring \(title) here to play on this device."))
+            pill("Bring \(title) Here") { Task { await sync.bringHere(device, mode: .ask) } }
         case .offline:
-            Image(systemName: "wifi.slash")
-                .font(.largeTitle)
-            Text("Can't reach Sync. \(title) may have newer progress on another device.")
-                .font(.headline)
-            Button("Play This Copy") { sync.playAnyway(device) }
-                .buttonStyle(.borderedProminent)
-            Button("Try Again") { sync.retry(device) }
+            headline(Text("Can't reach Sync. \(title) may have newer progress on another device."))
+            pill("Play This Copy") { sync.playAnyway(device) }
+            plain("Try Again") { sync.retry(device) }
         case .failed(let message):
-            Text(message)
-            Button("Try Again") { sync.retry(device) }
-                .buttonStyle(.borderedProminent)
+            headline(Text(message))
+            pill("Try Again") { sync.retry(device) }
         }
     }
 }

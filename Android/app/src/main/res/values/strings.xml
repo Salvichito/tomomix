@@ -924,4 +924,9 @@
     <string name="sync_putting_x_in_place">Putting %s in place…</string>
     <string name="sync_downloaded_x_of_x">%1$s of %2$s</string>
     <string name="sync_up_to_x_s">Up to %d s</string>
+    <string name="sync_x_is_playing_on_x">%1$s is playing on %2$s</string>
+    <string name="sync_bring_x_here_to_play">Bring %s here to play on this device.</string>
+    <string name="sync_bring_x_here">Bring %s Here</string>
+    <string name="sync_your_android_phone">your Android phone</string>
+    <string name="sync_your_android_tablet">your Android tablet</string>
 </resources>

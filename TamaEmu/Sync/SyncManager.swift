@@ -106,8 +106,15 @@ final class SyncManager {
         return id
     }
 
+    /// What the other devices call this one until it's renamed in Settings > Sync: iOS no longer
+    /// shares the phone's own name ("Salvador's iPhone"), so "your iPhone" / "your iPad" / "your Mac".
+    static var defaultDeviceName: String {
+        if ProcessInfo.processInfo.isiOSAppOnMac || ProcessInfo.processInfo.isMacCatalystApp { return String(localized: "your Mac") }
+        return UIDevice.current.userInterfaceIdiom == .pad ? String(localized: "your iPad") : String(localized: "your iPhone")
+    }
+
     var deviceName: String {
-        get { Self.defaults.string(forKey: Key.name) ?? UIDevice.current.model }
+        get { Self.defaults.string(forKey: Key.name) ?? Self.defaultDeviceName }
         set {
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             Self.defaults.set(trimmed.isEmpty ? nil : String(trimmed.prefix(40)), forKey: Key.name)
@@ -506,8 +513,15 @@ final class SyncManager {
     func refresh() async {
         guard isActive, let client else { return }
         do {
-            apply(try await client.state())
+            let state = try await client.state()
+            apply(state)
             lastError = nil
+            // The group still has an old name for this device (renamed here, or from before the
+            // friendlier default): tell it. Android: same.
+            if let me = state.devices.first(where: { $0.id == Self.deviceID }), me.name != deviceName,
+               let updated = try? await client.hello(name: deviceName) {
+                apply(updated)
+            }
         } catch SyncError.removed, SyncError.deleted {
             // groupGone has turned sync off and says so.
         } catch SyncError.server(401, _) {

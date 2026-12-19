@@ -140,7 +140,7 @@ open class SyncEngine(private val host: SyncHost) {
     val deviceId: String get() = prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() }
 
     var deviceName: String
-        get() = prefs.getString("name", null) ?: host.model ?: "Android"
+        get() = prefs.getString("name", null) ?: (host.model ?: "Android").take(40)
         set(v) { prefs.edit().putString("name", v.trim().take(40).ifEmpty { null }).apply() }
 
     private fun map(key: String): MutableMap<String, String> =
@@ -451,7 +451,12 @@ open class SyncEngine(private val host: SyncHost) {
         val c = client ?: return
         if (!isActive) return
         try {
-            apply(c.state()); lastError.value = null
+            val st = c.state()
+            apply(st); lastError.value = null
+            // The group still has an old name for this device (renamed here, or a model code from
+            // before the friendlier default): tell it. iOS: same.
+            val me = st.devices.firstOrNull { it.id == deviceId }
+            if (me != null && me.name != deviceName) runCatching { apply(c.hello(deviceName)) }
         } catch (e: SyncException) {
             when {
                 e.kind == SyncException.Kind.REMOVED || e.kind == SyncException.Kind.DELETED -> Unit  // groupGone turned sync off
@@ -859,6 +864,7 @@ interface SyncHost {
     fun prefs(name: String): SharedPreferences
     val isPremium: Boolean
     fun isPremiumForWidget(): Boolean
+    /** What the other devices call this one until it's renamed (the phone's own name if known). */
     val model: String?
     val server: String
     val main: CoroutineDispatcher
@@ -887,7 +893,15 @@ object AndroidSyncHost : SyncHost {
     override fun prefs(name: String): SharedPreferences = TomomixApp.instance.getSharedPreferences(name, Context.MODE_PRIVATE)
     override val isPremium: Boolean get() = Premium.isPremium
     override fun isPremiumForWidget() = Premium.isPremiumForWidget()
-    override val model: String? get() = Build.MODEL
+    // The name the person gave the phone (Settings > About phone), else "your Android phone/tablet":
+    // never a model code like SM-S921U1. iOS: "your iPhone".
+    override val model: String? get() {
+        val app = TomomixApp.instance
+        val own = runCatching { android.provider.Settings.Global.getString(app.contentResolver, android.provider.Settings.Global.DEVICE_NAME) }.getOrNull()
+        if (!own.isNullOrBlank()) return own
+        val tablet = app.resources.configuration.smallestScreenWidthDp >= 600
+        return com.fluorescente.tomomix.core.tr(if (tablet) R.string.sync_your_android_tablet else R.string.sync_your_android_phone)
+    }
     override val server: String get() = SyncClient.DEFAULT_SERVER
     override val main: CoroutineDispatcher get() = Dispatchers.Main.immediate
     override fun tr(id: Int, vararg args: Any?) = com.fluorescente.tomomix.core.tr(id, *args)
