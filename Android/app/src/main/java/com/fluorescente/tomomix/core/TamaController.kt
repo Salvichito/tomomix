@@ -120,6 +120,17 @@ class TamaController(device: TamaDevice) : PageController {
         if (paused) scope.launch(worker) { stopAndSave() } else start(discardingGap = true)
     }
 
+    fun pixGesture(code: Int) {
+        if (device.family == Family.PIX && engine != null && !_state.value.paused && !_state.value.loading)
+            NativeEngine.nPixGesture(code)
+    }
+
+    fun smartGesture(gesture: Int) {
+        // A lifted finger (13) always gets through, so a corner is never left held.
+        if (device.family == Family.SMART && (gesture == 13 || (!_state.value.paused && !_state.value.loading)))
+            engine?.smartGesture(gesture)
+    }
+
     fun press(button: Int) { engine?.button(button, true) }
     fun release(button: Int) { engine?.button(button, false) }
 
@@ -338,7 +349,7 @@ class TamaController(device: TamaDevice) : PageController {
     /** Battery out and in: drops the CPU snapshot, keeps the game's own save. */
     fun restartTama() = withStopped(discardingGap = true) {
         Backups.make(device.id, SaveBackup.Reason.BEFORE_RESTART)
-        listOf(".state", ".lock", ".v1state", ".t7state", ".t18state", ".v3state", ".mixstate").forEach {
+        listOf(".state", ".lock", ".v1state", ".t7state", ".t18state", ".v3state", ".mixstate", ".smartstate", ".pixstate").forEach {
             File(Paths.saves, device.id + it).delete()
         }
     }

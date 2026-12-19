@@ -30,7 +30,7 @@ void audio_set_volume(float v) {
  * plain tone, the J2ME MIDI synth 13-16 dB under. */
 static float core_trim(int family) {
     switch (family) {
-    case FAM_V3: case FAM_T18: case FAM_MIX: return 1.26f;   /* +2 dB */
+    case FAM_V3: case FAM_T18: case FAM_MIX: case FAM_SMART: case FAM_PIX: return 1.26f;   /* +2 dB */
     case FAM_J2ME: return 5.0f;                /* +14 dB */
     default: return 1.0f;
     }

@@ -221,7 +221,7 @@
     <string name="food">Cibo</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">Per un amico che non è vicino, su Android o iPhone. Mandagli il tuo link di invito e giocate via Internet.</string>
     <string name="for_getting_through_a_phase_quickly_like">Per superare in fretta una fase, come quella da neonato. Su %1$s accelera tutto il dispositivo, anche animazioni e tasti, quindi rimettilo a 1× per giocare. Anche il suo orologio va avanti. Sopra 2× il suono è disattivato. La velocità vale solo per %1$s.</string>
-    <string name="free_software_under_the_gnu_gpl_v3_emula">Software libero con licenza GNU GPL v3. Core di emulazione: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu e tamagotchi-libretro (Tamagotchi m!x, di TryTheSauceBoss) dei rispettivi autori; font Nunito con licenza SIL Open Font License.</string>
+    <string name="free_software_under_the_gnu_gpl_v3_emula">Software libero con licenza GNU GPL v3. Core di emulazione: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) e tamagotchi-libretro (Tamagotchi m!x / Smart, di TryTheSauceBoss) dei rispettivi autori; font Nunito con licenza SIL Open Font License.</string>
     <string name="fuchsia">Fucsia</string>
     <string name="full_remove_one_to_add_another">Pieno: rimuovine uno per aggiungerne un altro</string>
     <string name="game_menu">Menu del gioco</string>
@@ -929,4 +929,12 @@
     <string name="sync_bring_x_here">Porta qui %s</string>
     <string name="sync_your_android_phone">il tuo telefono Android</string>
     <string name="sync_your_android_tablet">il tuo tablet Android</string>
+    <string name="smart_home">Home</string>
+    <string name="smart_bad_rom">Firmware Tamagotchi Smart non valido. Verifica che il file da 16 MB sia completo e integro.</string>
+    <string name="pix_shutter">Scatto</string>
+    <string name="pix_live">Usa la fotocamera del telefono</string>
+    <string name="pix_colors">Usa colori simulati</string>
+    <string name="pix_switch">Cambia fotocamera</string>
+    <string name="pix_fallback">Fotocamera non disponibile. Pix userà colori simulati.</string>
+    <string name="extract_firmware">Estrai il firmware, poi scegli il file .bin o .u5.</string>
 </resources>

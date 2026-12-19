@@ -35,7 +35,7 @@ import java.util.zip.ZipInputStream
  *   First-gen:    "TAMAV1S" 01, id length, id, CPU state (.v1save)
  *   Tama-Go/Friends, Meets/On, Connection V3: magic 01, id length, id,
  *     u32le length + game save, u32le length + CPU state (0 = none)
- *     (.t7save "TAMAT7SV", .t18save "TAMAT18S", .v3save "TAMAV3SV", .mixsave "TAMAMXSV")
+ *     (.t7save "TAMAT7SV", .t18save "TAMAT18S", .v3save "TAMAV3SV", .mixsave "TAMAMXSV", .smartsave "TAMASMSV")
  *   Phone games:  the record store as is ("RMS1", .j2me)
  *
  * Files from earlier Android test builds (a zip with device.txt) still import.
@@ -50,6 +50,8 @@ object SaveTransfer {
         Family.T7 to Format("t7save", "TAMAT7SV", ".t7eeprom", ".t7state"),
         Family.T18 to Format("t18save", "TAMAT18S", ".t18flash", ".t18state"),
         Family.V3 to Format("v3save", "TAMAV3SV", ".v3eeprom", ".v3state"),
+        Family.SMART to Format("smartsave", "TAMASMSV", ".smartsav", ".smartstate"),
+        Family.PIX to Format("pixsave", "TAMAPXSV", ".pixsav", ".pixstate"),
         Family.MIX to Format("mixsave", "TAMAMXSV", ".mixsav", ".mixstate"),
     )
 
@@ -147,7 +149,7 @@ object SaveTransfer {
         }
         var i = 0
         fun take(n: Int): ByteArray {
-            require(n >= 0 && i + n <= b.size) { notASave }
+            require(n >= 0 && n <= b.size - i) { notASave }
             return b.copyOfRange(i, i + n).also { i += n }
         }
         fun u32in() = ByteBuffer.wrap(take(4)).order(ByteOrder.LITTLE_ENDIAN).int
@@ -186,7 +188,7 @@ object SaveTransfer {
     fun importBytes(d: TamaDevice, data: ByteArray, reason: SaveBackup.Reason) {
         // Check everything before touching the Tama's files.
         val writes: Map<String, ByteArray?> = when {
-            data.size > 2 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte() -> legacyZip(d, data)
+            d.family != Family.SMART && d.family != Family.PIX && data.size > 2 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte() -> legacyZip(d, data)
             d.family == Family.CTAMA -> decodeColor(d, data)
             d.family == Family.J2ME -> {
                 require(data.size >= 8 && String(data, 0, 4, Charsets.US_ASCII) == "RMS1") { tr(R.string.this_isn_t_a_save_from_this_game) }
@@ -206,7 +208,7 @@ object SaveTransfer {
         val notASave = tr(R.string.this_isn_t_a_save_file_for_the_x, d.title)
         var i = 0
         fun take(n: Int): ByteArray {
-            require(n >= 0 && i + n <= b.size) { notASave }
+            require(n >= 0 && n <= b.size - i) { notASave }
             return b.copyOfRange(i, i + n).also { i += n }
         }
         fun length() = ByteBuffer.wrap(take(4)).order(ByteOrder.LITTLE_ENDIAN).int
@@ -221,6 +223,18 @@ object SaveTransfer {
         val game = take(length())
         require(game.isNotEmpty() && (d.family != Family.V3 || game.size == 1024)) { notASave }
         val stateLen = length()
+        if (d.family == Family.SMART) {
+            require(stateLen == b.size - i) { notASave }
+            val state = if (stateLen > 0) take(stateLen) else null
+            require(NativeEngine.nSmartValidateSave(Paths.rom(d.id).readBytes(), game, state)) { notASave }
+            return mapOf(f.game to game, f.state to state)
+        }
+        if (d.family == Family.PIX) {
+            require(stateLen == b.size - i) { notASave }
+            val state = if (stateLen > 0) take(stateLen) else null
+            require(NativeEngine.nPixValidateSave(Paths.rom(d.id).readBytes(), game, state)) { notASave }
+            return mapOf(f.game to game, f.state to state)
+        }
         // No CPU state: the toy boots fresh from its game save, like after a battery change.
         return mapOf(f.game to game, f.state to if (stateLen > 0) take(stateLen) else null)
     }

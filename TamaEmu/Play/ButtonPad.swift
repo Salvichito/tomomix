@@ -11,6 +11,9 @@ struct ButtonPad: View {
     /// select and cancel here (its other buttons are on the screen).
     var buttons: [InputController.Button] = [.a, .b, .c]
 
+    /// Smart uses the same three discs for transport and Home.
+    var smartPaused: Bool? = nil
+
     /// One button's size, and the gap between buttons.
     static let buttonSide: CGFloat = 56
     static let gap: CGFloat = 28
@@ -24,17 +27,37 @@ struct ButtonPad: View {
         // agree with each other. The spacing is well under the 28pt gap,
         // so they never melt into one blob. iOS 27+ only — see
         // `ButtonView.shape` for why iOS 26 gets no system glass here.
-        if #available(iOS 27.0, *) {
-            GlassEffectContainer(spacing: 8) { row }
-        } else {
-            row
+        Group {
+            if #available(iOS 27.0, *) {
+                GlassEffectContainer(spacing: 8) { row }
+            } else {
+                row
+            }
+        }
+        .overlay {
+            // Keep the symbols outside the glass sampling group on iOS 27.
+            if let paused = smartPaused {
+                HStack(spacing: Self.gap) {
+                    ForEach(buttons, id: \.self) { button in
+                        Image(systemName: button == .a ? (paused ? "play.fill" : "pause.fill")
+                              : button == .b ? "house.fill" : "forward.fill")
+                            .font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(Color(uiColor: .label))
+                            .opacity(paused && button != .a ? 0.35 : 0.85)
+                            .frame(width: Self.buttonSide, height: Self.buttonSide)
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
     }
 
     private var row: some View {
         HStack(spacing: ButtonPad.gap) {
             ForEach(buttons, id: \.self) { button in
-                ButtonView(button: button, onPress: onPress, onRelease: onRelease)
+                ButtonView(button: button, onPress: onPress, onRelease: onRelease, smartPaused: smartPaused)
+                    .disabled(smartPaused == true && button != .a)
             }
         }
     }
@@ -44,6 +67,17 @@ private struct ButtonView: View {
     let button: InputController.Button
     let onPress: (InputController.Button) -> Void
     let onRelease: (InputController.Button) -> Void
+
+    let smartPaused: Bool?
+
+    private var label: String {
+        guard let smartPaused else { return Self.name(button) }
+        switch button {
+        case .a: return smartPaused ? String(localized: "Resume") : String(localized: "Pause")
+        case .b: return String(localized: "smart.home", defaultValue: "Home")
+        default: return String(localized: "Fast-forward (hold)")
+        }
+    }
 
     @AppStorage(AppSettings.Keys.hapticsEnabled) private var hapticsEnabled = true
     @Environment(\.isEnabled) private var isEnabled
@@ -84,8 +118,8 @@ private struct ButtonView: View {
             // per double-tap (the drag gesture above can't be relied on to
             // fire exactly once from VoiceOver's synthesized touch).
             .accessibilityElement()
-            .accessibilityLabel(Self.name(button))
-            .accessibilityHint(Self.hint(button))
+            .accessibilityLabel(label)
+            .accessibilityHint(smartPaused == nil ? Self.hint(button) : "")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction {
                 guard isEnabled else { return }

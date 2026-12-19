@@ -16,6 +16,8 @@ public enum TamaDeviceFamily: Hashable, Sendable {
     /// Tamagotchi m!x (TryTheSauceBoss's tamagotchi-libretro colour core,
     /// via MixEmuCore).
     case mix
+    case smart
+    case pix
     /// Old-phone Java games (.jar), played by the J2ME core
     /// (Packages/J2MECore). The player supplies the .jar.
     case j2me
@@ -234,7 +236,20 @@ private let mixDevices: [TamaDevice] = [
     TamaDevice(id: "mix", title: "Tamagotchi m!x", romSize: 0x800000, family: .mix),
 ]
 
+private let smartDevice = TamaDevice(id: "smart", title: "Tamagotchi Smart", romSize: 0x1000000, family: .smart)
+private let pixDevice = TamaDevice(id: "pix", title: "Tamagotchi Pix", romSize: 0x800000, family: .pix)
+
 public enum DeviceCatalog {
+    /// Smart SPI boot header, sometimes preceded by a 1 KiB prefix.
+    public static func isSmartFirmware(_ rom: Data) -> Bool {
+        guard rom.count == smartDevice.romSize else { return false }
+        let header = "GP-SPIF-HEADER--".utf8
+        guard let offset = [0, 1024].first(where: { rom.dropFirst($0).starts(with: header) }) else { return false }
+        let start = rom.startIndex + offset
+        let expected = rom[(start + 32)..<(start + 36)].reversed().reduce(0) { ($0 << 8) | Int($1) }
+        return expected == rom[(start + 0x80)..<(start + 0xe000)].reduce(0) { $0 + Int($1) }
+    }
+
     /// The built-in pet. Not part of `all()`, which lists devices a ROM
     /// can be imported for.
     public static let tomomix = TamaDevice(id: "tomomix", title: "Tomomix Original", romSize: 0, family: .tomomix)
@@ -253,6 +268,8 @@ public enum DeviceCatalog {
         result.append(contentsOf: t18Devices)
         result.append(contentsOf: v3Devices)
         result.append(contentsOf: mixDevices)
+        result.append(smartDevice)
+        result.append(pixDevice)
         result.append(contentsOf: j2meDevices)
         return result
     }
@@ -300,6 +317,8 @@ public enum DeviceCatalog {
         if let v3 = v3Devices.first(where: { $0.id == name }) {
             return v3
         }
+        if name == smartDevice.id { return smartDevice }
+        if name == pixDevice.id { return pixDevice }
         if let mix = mixDevices.first(where: { $0.id == name }) {
             return mix
         }

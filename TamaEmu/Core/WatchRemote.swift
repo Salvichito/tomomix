@@ -428,6 +428,22 @@ extension MixPlayViewModel: WatchMirrorable {
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
 }
 
+extension SmartPlayViewModel: WatchMirrorable {
+    var watchTitle: String { selectedDevice.title }
+    func watchFrame() -> CGImage? { screenImage }
+    var watchIsLoading: Bool { isLoading }
+    func watchPress(_ button: InputController.Button) { pressButton(button) }
+    func watchRelease(_ button: InputController.Button) { releaseButton(button) }
+}
+
+extension PixPlayViewModel: WatchMirrorable {
+    var watchTitle: String { selectedDevice.title }
+    func watchFrame() -> CGImage? { screenImage }
+    var watchIsLoading: Bool { isLoading }
+    func watchPress(_ button: InputController.Button) { pressButton(button) }
+    func watchRelease(_ button: InputController.Button) { releaseButton(button) }
+}
+
 extension J2MEPlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { screen?.shownImage }

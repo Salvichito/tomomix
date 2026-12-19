@@ -221,7 +221,7 @@
     <string name="food">Comida</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">Para um amigo que não está por perto, no Android ou no iPhone. Envie o seu link de convite e joguem pela internet.</string>
     <string name="for_getting_through_a_phase_quickly_like">Para passar rápido por uma fase, como a de bebê. No %1$s, o dispositivo inteiro acelera, inclusive animações e botões, então volte para 1× para jogar. O relógio também adianta. O som desliga acima de 2×. A velocidade vale só para %1$s.</string>
-    <string name="free_software_under_the_gnu_gpl_v3_emula">Software livre sob a GNU GPL v3. Núcleos de emulação: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu e tamagotchi-libretro (Tamagotchi m!x, por TryTheSauceBoss), pelos seus autores; fonte Nunito sob a SIL Open Font License.</string>
+    <string name="free_software_under_the_gnu_gpl_v3_emula">Software livre sob a GNU GPL v3. Núcleos de emulação: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) e tamagotchi-libretro (Tamagotchi m!x / Smart, por TryTheSauceBoss), pelos seus autores; fonte Nunito sob a SIL Open Font License.</string>
     <string name="fuchsia">Fúcsia</string>
     <string name="full_remove_one_to_add_another">Cheio — remova um para adicionar outro</string>
     <string name="game_menu">Menu do jogo</string>
@@ -929,4 +929,12 @@
     <string name="sync_bring_x_here">Trazer %s</string>
     <string name="sync_your_android_phone">seu celular Android</string>
     <string name="sync_your_android_tablet">seu tablet Android</string>
+    <string name="smart_home">Início</string>
+    <string name="smart_bad_rom">Firmware do Tamagotchi Smart inválido. Verifique se o arquivo de 16 MB está completo e sem danos.</string>
+    <string name="pix_shutter">Obturador</string>
+    <string name="pix_live">Usar câmera do celular</string>
+    <string name="pix_colors">Usar cores simuladas</string>
+    <string name="pix_switch">Trocar de câmera</string>
+    <string name="pix_fallback">Câmera indisponível. O Pix usará cores simuladas.</string>
+    <string name="extract_firmware">Extraia o firmware e selecione o arquivo .bin ou .u5.</string>
 </resources>

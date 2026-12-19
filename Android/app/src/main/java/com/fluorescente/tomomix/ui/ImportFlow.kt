@@ -41,11 +41,20 @@ sealed class ImportStep {
 
 object Importer {
     suspend fun read(ctx: Context, uri: Uri): ImportStep = withContext(Dispatchers.IO) {
+        val name = runCatching {
+            val column = android.provider.OpenableColumns.DISPLAY_NAME
+            ctx.contentResolver.query(uri, arrayOf(column), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+        if (name.endsWith(".zip", ignoreCase = true))
+            return@withContext ImportStep.Failed(tr(R.string.extract_firmware))
         val bytes = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrNull()
             ?.let(Catalog::padShortDump)
             ?: return@withContext ImportStep.Failed(tr(R.string.could_not_read_the_selected_file))
-        val d = if (bytes.size > 9 * 1024 * 1024) Catalog.Detection(emptyList(), false) else Catalog.detect(bytes)
+        val d = if (bytes.size > 16 * 1024 * 1024) Catalog.Detection(emptyList(), false) else Catalog.detect(bytes)
         when {
+            bytes.size == 0x1000000 && d.candidates.isEmpty() -> ImportStep.Failed(tr(R.string.smart_bad_rom))
             d.candidates.isEmpty() -> {
                 val sizes = Catalog.all().map { it.romSize }.filter { it > 0 }.distinct().sorted()
                     .joinToString(", ") { tr(R.string.x_mb, it / (1024 * 1024)) }
@@ -155,6 +164,8 @@ fun familyLabel(f: Family) = when (f) {
     Family.T7 -> tr(R.string.tama_go_friends)
     Family.T18 -> tr(R.string.meets_on)
     Family.V3 -> tr(R.string.connection_2)
+    Family.SMART -> "Smart"
+    Family.PIX -> "Pix"
     Family.MIX -> "m!x" // the toy's own name, not translated
     Family.J2ME -> tr(R.string.phone_game)
     Family.TOMOMIX -> tr(R.string.built_in)

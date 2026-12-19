@@ -502,6 +502,8 @@ extension TamaDeviceFamily {
         case .t18: return "t18"
         case .v3: return "v3"
         case .mix: return "mix"
+        case .smart: return "smart"
+        case .pix: return "pix"
         case .j2me: return "j2me"
         case .tomomix: return "tomomix"
         }
@@ -551,6 +553,14 @@ enum SyncPetCodec {
         case .mix:
             save = (try? Data(contentsOf: paths.mixGamePath)).map {
                 MixSaveFile.encode(deviceID: device.modelID, game: $0, state: try? Data(contentsOf: paths.mixStatePath))
+            }
+        case .smart:
+            save = (try? Data(contentsOf: paths.smartGamePath)).map {
+                SmartSaveFile.encode(deviceID: device.modelID, game: $0, state: try? Data(contentsOf: paths.smartStatePath))
+            }
+        case .pix:
+            save = (try? Data(contentsOf: paths.pixGamePath)).map {
+                PixSaveFile.encode(deviceID: device.modelID, game: $0, state: try? Data(contentsOf: paths.pixStatePath))
             }
         case .j2me:
             save = try? Data(contentsOf: paths.j2meSavePath)
@@ -626,6 +636,18 @@ enum SyncPetCodec {
             try save.game.write(to: paths.mixGamePath, options: .atomic)
             if let state = save.state { try state.write(to: paths.mixStatePath, options: .atomic) }
             else { try? fm.removeItem(at: paths.mixStatePath) }
+        case .smart:
+            let save = try SmartSaveFile.decode(bundle.save, firmwareURL: paths.importedROMPath)
+            paths.makeBackup(reason: .beforeSync)
+            try save.game.write(to: paths.smartGamePath, options: .atomic)
+            if let state = save.state { try state.write(to: paths.smartStatePath, options: .atomic) }
+            else { try? fm.removeItem(at: paths.smartStatePath) }
+        case .pix:
+            let save = try PixSaveFile.decode(bundle.save, firmwareURL: paths.importedROMPath)
+            paths.makeBackup(reason: .beforeSync)
+            try save.game.write(to: paths.pixGamePath, options: .atomic)
+            if let state = save.state { try state.write(to: paths.pixStatePath, options: .atomic) }
+            else { try? fm.removeItem(at: paths.pixStatePath) }
         case .j2me:
             guard bundle.save.count >= 8, bundle.save.prefix(4) == Data("RMS1".utf8) else { throw SyncError.damaged }
             paths.makeBackup(reason: .beforeSync)

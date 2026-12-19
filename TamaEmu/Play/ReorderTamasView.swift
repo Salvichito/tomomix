@@ -99,6 +99,9 @@ struct SwipeUpGesture: UIGestureRecognizerRepresentable {
     var onSwipe: () -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            !(touch.view is SmartTouchSurface) && !(touch.view is PixPadSurface)
+        }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }

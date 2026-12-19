@@ -36,9 +36,18 @@ file(GLOB MIX_SRC CONFIGURE_DEPENDS ${PKG}/MixEmuCore/Sources/CMixEmu/*.c)
 add_library(mix STATIC ${MIX_SRC})
 target_include_directories(mix PUBLIC ${PKG}/MixEmuCore/Sources/CMixEmu/include PRIVATE ${PKG}/MixEmuCore/Sources/CMixEmu)
 
+# Tamagotchi Smart: TryTheSauceBoss's tamagotchi-libretro Smart core (see its CREDITS.md).
+file(GLOB SMART_SRC CONFIGURE_DEPENDS ${PKG}/SmartEmuCore/Sources/CSmartEmu/*.c)
+add_library(smart STATIC ${SMART_SRC})
+target_include_directories(smart PUBLIC ${PKG}/SmartEmuCore/Sources/CSmartEmu/include PRIVATE ${PKG}/SmartEmuCore/Sources/CSmartEmu)
+
+file(GLOB PIX_SRC CONFIGURE_DEPENDS ${PKG}/PixEmuCore/Sources/CPixEmu/*.c)
+add_library(pix STATIC ${PIX_SRC})
+target_include_directories(pix PUBLIC ${PKG}/PixEmuCore/Sources/CPixEmu/include PRIVATE ${PKG}/PixEmuCore/Sources/CPixEmu)
+
 file(GLOB J2ME_SRC CONFIGURE_DEPENDS ${PKG}/J2MECore/Sources/CJ2ME/*.c)
 add_library(j2me STATIC ${J2ME_SRC})
 target_include_directories(j2me PUBLIC ${PKG}/J2MECore/Sources/CJ2ME/include PRIVATE ${PKG}/J2MECore/Sources/CJ2ME)
 
-add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c fam_mix.c call_detect.c dlc_jni.c marry_jni.c web_ble.c)
-target_link_libraries(tomomix ctama tamalib t7 t18 v3 mix j2me aaudio log m z)
+add_library(tomomix SHARED host.c input.c audio.c link_port.c fam_j2me.c fam_ctama.c fam_v1.c fam_t7.c fam_t18.c fam_v3.c fam_mix.c fam_smart.c fam_pix.c call_detect.c dlc_jni.c marry_jni.c web_ble.c)
+target_link_libraries(tomomix ctama tamalib t7 t18 v3 mix smart pix j2me aaudio log m z)

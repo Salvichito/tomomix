@@ -1,0 +1,279 @@
+import AVFoundation
+import CSmartEmu
+import CoreGraphics
+import Foundation
+
+/// A Tamagotchi Smart screen: the 128x128 color picture, as RGBX bytes
+/// (ios_smart_get_frame_rgba does the per-pixel work in C). `seq` goes up
+/// with every new picture, so equal screens compare cheaply.
+struct SmartScreenState: Equatable {
+    var rgba: [UInt8] // 4 bytes per pixel, row-major
+    var seq: UInt32
+
+    static let side = Int(IOS_SMART_LCD_SIDE)
+    static let byteCount = side * side * 4
+    static let blank = SmartScreenState(rgba: Array(repeating: 0, count: byteCount), seq: 0)
+
+    static func == (a: SmartScreenState, b: SmartScreenState) -> Bool { a.seq == b.seq }
+
+    func makeImage() -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(rgba) as CFData) else { return nil }
+        return CGImage(
+            width: Self.side, height: Self.side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Self.side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )
+    }
+}
+
+/// Driver for the Tamagotchi Smart core (TryTheSauceBoss's tamagotchi-libretro
+/// Smart core, via SmartEmuCore): runs it at a real 60 Hz cadence, forwards
+/// button input and plays its sound. Same shape as V3EmulatorEngine. The
+/// core keeps its memory in C globals, so there is one per process: callers
+/// hold this family's EngineGate.
+///
+/// Saves are two files, as for the Meets/On: the flash sectors the game
+/// rewrote (its own save, what survives a battery change) and the session
+/// (CPU, chips, RAM, to resume mid-moment).
+/// The bridge freezes the RTC in both files. On resume we advance it
+/// once by the time Tomomix owes, excluding any time spent paused.
+final class SmartEmulatorEngine {
+    let input = InputController()
+
+    private var thread: Thread?
+    private let stopLock = NSLock()
+    private var shouldStop = false
+    private let stoppedSemaphore = DispatchSemaphore(value: 0)
+
+    private(set) var onFrame: ((SmartScreenState) -> Void)?
+
+    /// Emulated 1/60 s frames the live loop stepped since start(). Written
+    /// only by the stepping thread; read only after stop().
+    private var liveFramesStepped: UInt64 = 0
+    var liveSecondsAdvanced: TimeInterval { Double(liveFramesStepped) / 60 }
+
+    private var fastForward = false
+    private var fastForwardExtraFrames: UInt64 = 0
+    var fastForwardExtraSeconds: TimeInterval { Double(fastForwardExtraFrames) / 60 }
+
+    func setFastForward(_ on: Bool) {
+        stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
+
+    private lazy var audioOutput = AudioOutput(
+        toneProvider: { (ios_smart_sound_busy(), 0) },
+        volumeProvider: { Float(AppSettings.playbackVolume) },
+        loudness: VolumeCurve.Trim.v3T18,
+        pcmProvider: { out, count, restarted in
+            if restarted { ios_smart_sound_skip_to(SmartEmulatorEngine.audioTargetSamples) }
+            _ = ios_smart_sound_pull(out, UInt32(count), SmartEmulatorEngine.audioTargetSamples)
+        }
+    )
+    private static let audioTargetSamples: UInt32 = 1920
+    private var audioCapturing = false
+
+    var audioFormat: AVAudioFormat { audioOutput.outputFormat }
+
+    func installRecordingTap(format: AVAudioFormat, bufferSize: AVAudioFrameCount, block: @escaping AVAudioNodeTapBlock) {
+        audioOutput.installRecordingTap(format: format, bufferSize: bufferSize, block: block)
+    }
+
+    func removeRecordingTap() {
+        audioOutput.removeRecordingTap()
+    }
+
+    init(onFrame: @escaping (SmartScreenState) -> Void) {
+        self.onFrame = onFrame
+    }
+
+    /// romData: the user's 16 MB flash dump. gameData: the game's own save;
+    /// stateData: the session. With a session, play resumes mid-moment;
+    /// with only the game save, the toy starts from it like after a battery
+    /// change; with neither, it starts from what the dump itself holds.
+    @discardableResult
+    func start(romData: Data, gameData: Data?, stateData: Data?) -> Bool {
+        guard thread == nil else { return true }
+        guard Self.boot(romData: romData, gameData: gameData, stateData: stateData) else { return false }
+
+        // Sound only for live play: catch-up runs without it, faster.
+        ios_smart_sound_live(true, UInt32(audioOutput.outputFormat.sampleRate.rounded()))
+        audioCapturing = true
+
+        liveFramesStepped = 0
+        fastForwardExtraFrames = 0
+        audioOutput.isMuted = false
+        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        let t = Thread { [weak self] in
+            self?.runLoop()
+            self?.stoppedSemaphore.signal()
+        }
+        t.name = "SmartEmulatorEngine"
+        t.qualityOfService = .userInitiated
+        thread = t
+        // Before the thread: audioOutput is lazy, see T7EmulatorEngine.
+        audioOutput.start()
+        t.start()
+        return true
+    }
+
+    /// Starts the core and loads a save into it. Caller holds the gate.
+    fileprivate static func boot(romData: Data, gameData: Data?, stateData: Data?) -> Bool {
+        let started = romData.withUnsafeBytes { raw in
+            ios_smart_start(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(romData.count))
+        }
+        guard started else { return false }
+        var resumed = false
+        if let stateData {
+            resumed = stateData.withUnsafeBytes { raw in
+                ios_smart_load_state(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(stateData.count))
+            }
+        }
+        // No session (or one that didn't load): start from the game's own
+        // save, if there is one. The session carries its own copy.
+        if !resumed && (gameData != nil || stateData != nil) {
+            guard let gameData, gameData.withUnsafeBytes({ raw in
+                ios_smart_load_game(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(gameData.count))
+            }) else {
+                ios_smart_stop()
+                return false
+            }
+        }
+        return true
+    }
+
+    /// What a saved Tama's screen was showing, without running it (a
+    /// paused Tama, the widget). The caller holds this family's gate.
+    static func peekScreen(romData: Data, gameData: Data?, state: Data) -> SmartScreenState? {
+        guard boot(romData: romData, gameData: gameData, stateData: state) else { return nil }
+        defer { ios_smart_stop() }
+        return currentScreen()
+    }
+
+    fileprivate static func currentScreen() -> SmartScreenState {
+        var rgba = [UInt8](repeating: 0, count: SmartScreenState.byteCount)
+        let seq = rgba.withUnsafeMutableBufferPointer { ios_smart_get_frame_rgba($0.baseAddress) }
+        return SmartScreenState(rgba: rgba, seq: seq)
+    }
+
+    fileprivate static func saveStateNow() -> Data? {
+        let needed = ios_smart_save_state(nil, 0)
+        guard needed > 0 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: Int(needed))
+        let written = buffer.withUnsafeMutableBufferPointer { ios_smart_save_state($0.baseAddress, UInt32($0.count)) }
+        return written > 0 ? Data(buffer[0..<Int(written)]) : nil
+    }
+
+    fileprivate static func saveGameNow() -> Data? {
+        let needed = ios_smart_save_game(nil, 0)
+        guard needed > 0 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: Int(needed))
+        let written = buffer.withUnsafeMutableBufferPointer { ios_smart_save_game($0.baseAddress, UInt32($0.count)) }
+        return written > 0 ? Data(buffer[0..<Int(written)]) : nil
+    }
+
+    /// Only after stop(), which joins the stepping thread.
+    func saveState() -> Data? { Self.saveStateNow() }
+    func saveGame() -> Data? { Self.saveGameNow() }
+
+    func stop() {
+        guard thread != nil else { return }
+        stopLock.lock(); shouldStop = true; stopLock.unlock()
+        thread = nil
+        stoppedSemaphore.wait()
+        audioOutput.stop()
+        // Not shut down here: saving still needs the core. Call release().
+    }
+
+    /// Shuts the core down. Call after stop() and after saving.
+    func release() {
+        ios_smart_sound_live(false, 0)
+        ios_smart_stop()
+    }
+
+    private func runLoop() {
+        let frameNanos: UInt64 = 1_000_000_000 / 60
+        var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        var lastMask: UInt8 = 0
+        var lastSeq: UInt32 = .max
+        var soundFast = false
+        var rgba = [UInt8](repeating: 0, count: SmartScreenState.byteCount)
+
+        while true {
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            if stop { break }
+
+            let mask = input.currentMask()
+            if mask != lastMask {
+                // B is the physical Home button.
+                ios_smart_set_buttons(Int32(mask))
+                lastMask = mask
+            }
+
+            // At most ~12 ms of the 16.7 ms tick, so a slower phone runs
+            // the toy a little slower instead of falling behind.
+            liveFramesStepped += UInt64(ios_smart_run_frames(1, 12))
+            if fast {
+                let extra = UInt64(ios_smart_run_frames(1, 4))
+                liveFramesStepped += extra
+                fastForwardExtraFrames += extra
+            }
+            audioOutput.tick(buttonsDown: mask != 0)
+            if fast != soundFast {
+                ios_smart_sound_speed(fast ? 2 : 1)
+                soundFast = fast
+            }
+            let wantAudio = audioOutput.isEngineWanted
+            if wantAudio != audioCapturing {
+                ios_smart_sound_capture(wantAudio)
+                audioCapturing = wantAudio
+            }
+
+            // Only hand the UI a picture that changed.
+            let seq = ios_smart_get_frame_rgba(nil)
+            if seq != lastSeq {
+                lastSeq = seq
+                _ = rgba.withUnsafeMutableBufferPointer { ios_smart_get_frame_rgba($0.baseAddress) }
+                let state = SmartScreenState(rgba: rgba, seq: seq)
+                let callback = onFrame
+                DispatchQueue.main.async { callback?(state) }
+            }
+
+            let nowNanos = DispatchTime.now().uptimeNanoseconds
+            nextDeadlineNanos += frameNanos
+            if nextDeadlineNanos > nowNanos {
+                Thread.sleep(forTimeInterval: Double(nextDeadlineNanos - nowNanos) / 1_000_000_000)
+            } else if nowNanos - nextDeadlineNanos > 250_000_000 {
+                nextDeadlineNanos = nowNanos + frameNanos
+            }
+        }
+    }
+}
+
+extension SmartEmulatorEngine {
+    func gesture(_ code: Int) { ios_smart_gesture(Int32(code)) }
+
+    /// Advance the RTC once. A few frames let the firmware poll its alarm.
+    static func catchUp(
+        romData: Data,
+        gameData: Data?,
+        from stateData: Data,
+        backlogSeconds: TimeInterval,
+        wallClockBudget: TimeInterval,
+        shouldAbort: (() -> Bool)? = nil
+    ) -> (state: Data, game: Data?, advancedSeconds: TimeInterval) {
+        guard backlogSeconds >= 1 else { return (stateData, gameData, 0) }
+        guard boot(romData: romData, gameData: gameData, stateData: stateData) else { return (stateData, gameData, 0) }
+        defer { ios_smart_stop() }
+
+        let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(max(0, wallClockBudget) * 1_000_000_000)
+        let owed = Int64(backlogSeconds)
+        ios_smart_catch_up(owed)
+        if shouldAbort?() == true { return (stateData, gameData, 0) }
+        if DispatchTime.now().uptimeNanoseconds < deadline {
+            _ = ios_smart_run_frames(3, 12)
+        }
+        guard let state = saveStateNow() else { return (stateData, gameData, 0) }
+        return (state, saveGameNow() ?? gameData, TimeInterval(owed))
+    }
+}

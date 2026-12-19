@@ -197,6 +197,8 @@ extension WatchMirrorable {
         case let m as T18PlayViewModel: on ? m.beginFastForward() : m.endFastForward()
         case let m as V3PlayViewModel: on ? m.beginFastForward() : m.endFastForward()
         case let m as MixPlayViewModel: on ? m.beginFastForward() : m.endFastForward()
+        case let m as SmartPlayViewModel: on ? m.beginFastForward() : m.endFastForward()
+        case let m as PixPlayViewModel: on ? m.beginFastForward() : m.endFastForward()
         case let m as J2MEPlayViewModel: on ? m.beginFastForward() : m.endFastForward()
         default: break
         }

@@ -12,6 +12,8 @@ enum SettingsTarget {
     case t18(T18PlayViewModel)
     case v3(V3PlayViewModel)
     case mix(MixPlayViewModel)
+    case smart(SmartPlayViewModel)
+    case pix(PixPlayViewModel)
     case j2me(J2MEPlayViewModel)
     case tomomix(TomomixViewModel)
 
@@ -23,6 +25,8 @@ enum SettingsTarget {
         case .t18(let vm): vm
         case .v3(let vm): vm
         case .mix(let vm): vm
+        case .smart(let vm): vm
+        case .pix(let vm): vm
         case .j2me(let vm): vm
         case .tomomix(let model): model
         }
@@ -42,7 +46,7 @@ enum SettingsTarget {
     /// pixels and LCD Screen Effect apply to them.
     var usesLCDView: Bool {
         switch self {
-        case .t18, .mix: true
+        case .t18, .mix, .smart, .pix: true
         default: isColor
         }
     }
@@ -60,6 +64,8 @@ enum SettingsTarget {
         case .t18(let vm): vm.prepareExportURL()
         case .v3(let vm): vm.prepareExportURL()
         case .mix(let vm): vm.prepareExportURL()
+        case .smart(let vm): vm.prepareExportURL()
+        case .pix(let vm): vm.prepareExportURL()
         case .j2me(let vm): vm.prepareExportURL()
         case .tomomix(let model): model.prepareExportURL()
         case .firstGen(let vm): vm.prepareExportURL()
@@ -73,6 +79,8 @@ enum SettingsTarget {
         case .t18(let vm): try vm.importSave(from: url)
         case .v3(let vm): try vm.importSave(from: url)
         case .mix(let vm): try vm.importSave(from: url)
+        case .smart(let vm): try vm.importSave(from: url)
+        case .pix(let vm): try vm.importSave(from: url)
         case .j2me(let vm): try vm.importSave(from: url)
         case .tomomix(let model): try model.importSave(from: url)
         case .firstGen(let vm): try vm.importSave(from: url)
@@ -87,6 +95,8 @@ enum SettingsTarget {
         case .t18(let vm): vm.restartTama()
         case .v3(let vm): vm.restartTama()
         case .mix(let vm): vm.restartTama()
+        case .smart(let vm): vm.restartTama()
+        case .pix(let vm): vm.restartTama()
         case .j2me(let vm): vm.restartTama()
         case .tomomix: break // its restart is "Send a New Shooting Star" in ⋯
         }
@@ -103,7 +113,7 @@ enum SettingsTarget {
             String(localized: "Like pressing the toy's reset button. What's there now is kept in Backups, so you can undo this.")
         case .j2me:
             String(localized: "Closes the game and opens it again, like restarting it on the phone. Its own save is kept.")
-        case .v3, .mix:
+        case .v3, .mix, .smart, .pix:
             String(localized: "Like taking the battery out and back in: the game's own save is kept, and it starts again from it. What's there now is kept in Backups, so you can undo this.")
         case .t18:
             String(localized: "Like taking the battery out and back in: the game's own save is kept, and it starts at CONTINUE / RESET ALL. What's there now is kept in Backups, so you can undo this.")
@@ -461,7 +471,7 @@ struct SettingsView: View {
     private var supportsOwnerName: Bool {
         switch target {
         case .color, .t7, .t18, .v3: OwnerName.supports(RomLayout.layoutID(for: device))
-        case .firstGen, .tomomix, .j2me, .mix: false
+        case .firstGen, .tomomix, .j2me, .mix, .smart, .pix: false
         }
     }
 
@@ -476,7 +486,7 @@ struct SettingsView: View {
             case .t7(let vm): vm.setOwnerName(bytes)
             case .t18(let vm): vm.setOwnerName(bytes)
             case .v3(let vm): vm.setOwnerName(bytes)
-            case .firstGen, .tomomix, .j2me, .mix: break
+            case .firstGen, .tomomix, .j2me, .mix, .smart, .pix: break
             }
             showToastAfterPrompt(String(localized: "Name set. \(device.title) will use it from now on."))
         }
@@ -927,7 +937,7 @@ struct SettingsView: View {
     /// read the phone's time all along).
     private var supportsGlobalClock: Bool {
         switch target {
-        case .j2me, .mix: false
+        case .j2me, .mix, .smart, .pix: false
         case .firstGen(let vm): vm.canSyncClock
         case .color, .t7, .t18, .v3, .tomomix: true
         }
@@ -954,7 +964,7 @@ struct SettingsView: View {
         case .t7(let vm): vm.syncClockToNow()
         case .t18(let vm): vm.syncClockToNow()
         case .v3(let vm): vm.syncClockToNow()
-        case .j2me, .mix, .tomomix: break
+        case .j2me, .mix, .smart, .pix, .tomomix: break
         }
     }
 
@@ -999,7 +1009,7 @@ struct SettingsView: View {
         } header: {
             Text("About")
         } footer: {
-            Text("Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu and tamagotchi-libretro (Tamagotchi m!x, by TryTheSauceBoss) by their authors; Nunito font under the SIL Open Font License.")
+            Text("Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) and tamagotchi-libretro (Tamagotchi m!x / Smart, by TryTheSauceBoss) by their authors; Nunito font under the SIL Open Font License.")
         }
     }
 

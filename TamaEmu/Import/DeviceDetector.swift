@@ -1,4 +1,5 @@
 import Foundation
+import CPixEmu
 import TamaCore
 
 /// Works out which device a `.bin` file belongs to.
@@ -80,6 +81,21 @@ enum DeviceDetector {
             return Result(candidates: [], isCertain: false)
         }
         var bySize = candidates(forFileSize: size, in: devices)
+        if bySize.contains(where: { $0.family == .smart }) {
+            guard let rom, DeviceCatalog.isSmartFirmware(rom) else { return Result(candidates: [], isCertain: false) }
+            return Result(candidates: bySize.filter { $0.family == .smart }, isCertain: true)
+        }
+        // Several unrelated boards also have 8 MiB of flash. Check the
+        // Pix boot block before the size-based fallbacks, including on
+        // the single-device reimport screen.
+        if let rom, rom.starts(with: "SNC7320A".utf8) {
+            let valid = rom.count == 0x800000 && rom.withUnsafeBytes {
+                ios_pix_is_v3($0.bindMemory(to: UInt8.self).baseAddress, UInt32($0.count))
+            }
+            let matches = valid ? bySize.filter { $0.family == .pix } : []
+            return Result(candidates: matches, isCertain: !matches.isEmpty)
+        }
+        bySize.removeAll { $0.family == .pix }
         // Tamagotchi m!x: 8 MB too, told apart by where its vectors sit.
         if let rom, bySize.contains(where: { $0.family == .mix }) {
             if DeviceCatalog.isMixFirmware(rom) {

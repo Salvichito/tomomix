@@ -1,246 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ is playing on %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ spielt auf %2$@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ está jugando en %2$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ joue sur %2$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ sta giocando su %2$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@は%2$@で遊んでいます"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ está brincando em %2$@"
-          }
-        }
-      }
-    },
-    "Bring %@ here to play on this device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hol %@ hierher, um auf diesem Gerät zu spielen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trae a %@ aquí para jugar en este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fais venir %@ ici pour jouer sur cet appareil."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Porta %@ qui per giocare su questo dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@をここに呼んで、この端末で遊びましょう。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Traga %@ para cá para brincar neste dispositivo."
-          }
-        }
-      }
-    },
-    "Bring %@ Here" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ herholen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Traer a %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Faire venir %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Porta qui %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@を呼ぶ"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trazer %@"
-          }
-        }
-      }
-    },
-    "your iPhone" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dein iPhone"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tu iPhone"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ton iPhone"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "il tuo iPhone"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "お使いのiPhone"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "seu iPhone"
-          }
-        }
-      }
-    },
-    "your iPad" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dein iPad"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tu iPad"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ton iPad"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "il tuo iPad"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "お使いのiPad"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "seu iPad"
-          }
-        }
-      }
-    },
-    "your Mac" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dein Mac"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tu Mac"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ton Mac"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "il tuo Mac"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "お使いのMac"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "seu Mac"
-          }
-        }
-      }
-    },
     " · %@ lighter" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -319,6 +79,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : " O roxo Tomomix é sempre grátis. Ambiente e as outras cores vêm com o Premium."
+          }
+        }
+      }
+    },
+    " Tomomix Purple is always free. Ambient, Your Photo and the other colors come with Premium." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Tomomix-Lila ist immer kostenlos. Ambiente, Dein Foto und die anderen Farben gibt es mit Premium."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " El morado Tomomix siempre es gratis. Ambiente, Tu foto y los demás colores vienen con Premium."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Le violet Tomomix est toujours gratuit. Ambiance, Ta photo et les autres couleurs sont incluses avec Premium."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Il viola Tomomix è sempre gratis. Ambiente, La tua foto e gli altri colori sono inclusi in Premium."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Tomomixパープルはいつでも無料です。アンビエント、マイフォト、ほかの色はPremiumで使えます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " O roxo Tomomix é sempre grátis. Ambiente, A sua foto e as outras cores vêm com o Premium."
+          }
+        }
+      }
+    },
+    " Your Photo uses any picture from Photos or Files. Tap it again to change it." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Dein Foto nutzt ein beliebiges Bild aus Fotos oder Dateien. Tippe erneut darauf, um es zu ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Tu foto usa cualquier imagen de Fotos o Archivos. Tócala otra vez para cambiarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Ta photo utilise n'importe quelle image de Photos ou Fichiers. Touche-la encore pour la changer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " La tua foto usa qualsiasi immagine da Foto o File. Toccala di nuovo per cambiarla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " マイフォトには写真やファイルの好きな画像を使えます。もう一度タップすると変更できます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " A sua foto usa qualquer imagem de Fotos ou Arquivos. Toque nela de novo para trocar."
           }
         }
       }
@@ -1809,6 +1651,7 @@
       }
     },
     "%@ is open on %@." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1925,6 +1768,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ está em pausa. Retome para casar."
+          }
+        }
+      }
+    },
+    "%@ is playing on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ spielt auf %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ está jugando en %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ joue sur %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sta giocando su %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@は%2$@で遊んでいます"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ está brincando em %2$@"
           }
         }
       }
@@ -3412,326 +3295,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "+%1$lld h"
-          }
-        }
-      }
-    },
-    "Putting %@ in place…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ wird eingesetzt …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colocando a %@…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mise en place de %@…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sistemo %@…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@を配置しています…"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colocando %@ no lugar…"
-          }
-        }
-      }
-    },
-    "Remove %@ from the album?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ aus dem Album entfernen?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Quitar a %@ del álbum?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer %@ de l’album ?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rimuovere %@ dall’album?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@をアルバムから削除しますか？"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remover %@ do álbum?"
-          }
-        }
-      }
-    },
-    "Remove from Album" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus dem Album entfernen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar del álbum"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer de l’album"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rimuovi dall’album"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アルバムから削除"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remover do álbum"
-          }
-        }
-      }
-    },
-    "Remove from Album…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus dem Album entfernen …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar del álbum…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer de l’album…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rimuovi dall’album…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アルバムから削除…"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remover do álbum…"
-          }
-        }
-      }
-    },
-    "Sync was turned off on another device. Your pets stay on this device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync wurde auf einem anderen Gerät ausgeschaltet. Deine Haustiere bleiben auf diesem Gerät."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La sincronización se desactivó en otro dispositivo. Tus mascotas se quedan en este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La synchro a été désactivée sur un autre appareil. Tes compagnons restent sur cet appareil."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La sincronizzazione è stata disattivata su un altro dispositivo. I tuoi animaletti restano su questo dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同期は別のデバイスでオフになりました。ペットはこのデバイスに残ります。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sincronização foi desativada em outro dispositivo. Seus bichinhos ficam neste dispositivo."
-          }
-        }
-      }
-    },
-    "This can't be undone." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das kann nicht rückgängig gemacht werden."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se puede deshacer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette action est irréversible."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’operazione non può essere annullata."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この操作は取り消せません。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não é possível desfazer."
-          }
-        }
-      }
-    },
-    "This device was removed from Sync on another device. Your pets stay here." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Gerät wurde auf einem anderen Gerät aus Sync entfernt. Deine Haustiere bleiben hier."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo se quitó de la sincronización desde otro dispositivo. Tus mascotas se quedan aquí."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet appareil a été retiré de la synchro depuis un autre appareil. Tes compagnons restent ici."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo dispositivo è stato rimosso dalla sincronizzazione da un altro dispositivo. I tuoi animaletti restano qui."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスは別のデバイスで同期から削除されました。ペットはここに残ります。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este dispositivo foi removido da sincronização em outro dispositivo. Seus bichinhos ficam aqui."
-          }
-        }
-      }
-    },
-    "Up to %lld s" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bis zu %lld s"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasta %lld s"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jusqu’à %lld s"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fino a %lld s"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最大%lld秒"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Até %lld s"
           }
         }
       }
@@ -8457,7 +8020,48 @@
         }
       }
     },
+    "Any image from Photos or Files. It's cropped to a square." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein beliebiges Bild aus Fotos oder Dateien. Es wird quadratisch zugeschnitten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquier imagen de Fotos o Archivos. Se recorta en un cuadrado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N'importe quelle image de Photos ou Fichiers. Elle est recadrée en carré."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualsiasi immagine da Foto o File. Viene ritagliata in un quadrato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真やファイルの好きな画像。正方形に切り抜かれます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualquer imagem de Fotos ou Arquivos. Ela é recortada em quadrado."
+          }
+        }
+      }
+    },
     "Any image from your photo library. It's cropped to a square." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9763,6 +9367,87 @@
         }
       }
     },
+    "Bring %@ Here" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ herholen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traer a %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faire venir %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porta qui %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を呼ぶ"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trazer %@"
+          }
+        }
+      }
+    },
+    "Bring %@ here to play on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hol %@ hierher, um auf diesem Gerät zu spielen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trae a %@ aquí para jugar en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fais venir %@ ici pour jouer sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porta %@ qui per giocare su questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@をここに呼んで、この端末で遊びましょう。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traga %@ para cá para brincar neste dispositivo."
+          }
+        }
+      }
+    },
     "Bring It Here" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10165,6 +9850,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "caixa de chamadas"
+          }
+        }
+      }
+    },
+    "Camera unavailable. Pix will use simulated colors." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera nicht verfügbar. Pix verwendet simulierte Farben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera unavailable. Pix will use simulated colors."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara no disponible. Pix usará colores simulados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caméra indisponible. Pix utilisera des couleurs simulées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotocamera non disponibile. Pix userà colori simulati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを使用できないため、Pixではシミュレートした色を使います。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Câmera indisponível. O Pix usará cores simuladas."
           }
         }
       }
@@ -15149,6 +14881,53 @@
         }
       }
     },
+    "Extract the firmware first, then select the .bin or .u5 file." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entpacke die Firmware und wähle dann die .bin- oder .u5-Datei aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extract the firmware first, then select the .bin or .u5 file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extrae el firmware y selecciona el archivo .bin o .u5."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décompressez le firmware, puis sélectionnez le fichier .bin ou .u5."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estrai il firmware, poi scegli il file .bin o .u5."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアを解凍してから、.bin または .u5 ファイルを選択してください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extraia o firmware e selecione o arquivo .bin ou .u5."
+          }
+        }
+      }
+    },
     "Face" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15476,6 +15255,47 @@
         }
       }
     },
+    "Files" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arquivos"
+          }
+        }
+      }
+    },
     "Firmware is %lld bytes, larger than this device's %lld-byte ROM." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15761,42 +15581,42 @@
         }
       }
     },
-    "Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu and tamagotchi-libretro (Tamagotchi m!x, by TryTheSauceBoss) by their authors; Nunito font under the SIL Open Font License." : {
+    "Free software under the GNU GPL v3. Emulator cores: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) and tamagotchi-libretro (Tamagotchi m!x / Smart, by TryTheSauceBoss) by their authors; Nunito font under the SIL Open Font License." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Freie Software unter der GNU GPL v3. Emulatorkerne: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu und tamagotchi-libretro (Tamagotchi m!x, von TryTheSauceBoss) von ihren Autoren; Schriftart Nunito unter der SIL Open Font License."
+            "value" : "Freie Software unter der GNU GPL v3. Emulatorkerne: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) und tamagotchi-libretro (Tamagotchi m!x / Smart, von TryTheSauceBoss) von ihren Autoren; Schriftart Nunito unter der SIL Open Font License."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Software libre bajo la GNU GPL v3. Núcleos de emulación: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu y tamagotchi-libretro (Tamagotchi m!x, de TryTheSauceBoss), de sus autores; fuente Nunito bajo la SIL Open Font License."
+            "value" : "Software libre bajo la GNU GPL v3. Núcleos de emulación: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) y tamagotchi-libretro (Tamagotchi m!x / Smart, de TryTheSauceBoss), de sus autores; fuente Nunito bajo la SIL Open Font License."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logiciel libre sous licence GNU GPL v3. Cœurs d'émulation : tamaemu, TamaLib, T7Emu, T18Emu, V3Emu et tamagotchi-libretro (Tamagotchi m!x, par TryTheSauceBoss) par leurs auteurs ; police Nunito sous licence SIL Open Font License."
+            "value" : "Logiciel libre sous licence GNU GPL v3. Cœurs d'émulation : tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) et tamagotchi-libretro (Tamagotchi m!x / Smart, par TryTheSauceBoss) par leurs auteurs ; police Nunito sous licence SIL Open Font License."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Software libero con licenza GNU GPL v3. Core di emulazione: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu e tamagotchi-libretro (Tamagotchi m!x, di TryTheSauceBoss) dei rispettivi autori; font Nunito con licenza SIL Open Font License."
+            "value" : "Software libero con licenza GNU GPL v3. Core di emulazione: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) e tamagotchi-libretro (Tamagotchi m!x / Smart, di TryTheSauceBoss) dei rispettivi autori; font Nunito con licenza SIL Open Font License."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GNU GPL v3のフリーソフトウェアです。エミュレータコア：tamaemu、TamaLib、T7Emu、T18Emu、V3Emu、tamagotchi-libretro（Tamagotchi m!x：TryTheSauceBoss）（各作者）。NunitoフォントはSIL Open Font Licenseです。"
+            "value" : "GNU GPL v3のフリーソフトウェアです。エミュレータコア：tamaemu、TamaLib、T7Emu、T18Emu、V3Emu、Tamacube（Pix：maragotchi）、tamagotchi-libretro（Tamagotchi m!x / Smart：TryTheSauceBoss）（各作者）。NunitoフォントはSIL Open Font Licenseです。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Software livre sob a GNU GPL v3. Núcleos de emulação: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu e tamagotchi-libretro (Tamagotchi m!x, por TryTheSauceBoss), pelos seus autores; fonte Nunito sob a SIL Open Font License."
+            "value" : "Software livre sob a GNU GPL v3. Núcleos de emulação: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) e tamagotchi-libretro (Tamagotchi m!x / Smart, por TryTheSauceBoss), pelos seus autores; fonte Nunito sob a SIL Open Font License."
           }
         }
       }
@@ -17718,83 +17538,83 @@
         }
       }
     },
-    "Import a ROM dump (.bin) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device." : {
+    "Import a ROM dump (.bin / .u5) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importiere einen ROM-Dump (.bin) eines Tamagotchi-Geräts, das dir gehört. Firmware ist nie in dieser App enthalten und verlässt nie dein Gerät."
+            "value" : "Importiere einen ROM-Dump (.bin / .u5) eines Tamagotchi-Geräts, das dir gehört. Firmware ist nie in dieser App enthalten und verlässt nie dein Gerät."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importa un volcado de ROM (.bin) de un dispositivo Tamagotchi que tengas. El firmware nunca viene incluido en esta app y nunca sale de tu dispositivo."
+            "value" : "Importa un volcado de ROM (.bin / .u5) de un dispositivo Tamagotchi que tengas. El firmware nunca viene incluido en esta app y nunca sale de tu dispositivo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importe un dump de ROM (.bin) d'un appareil Tamagotchi que tu possèdes. Le firmware n'est jamais fourni avec cette app et ne quitte jamais ton appareil."
+            "value" : "Importe un dump de ROM (.bin / .u5) d'un appareil Tamagotchi que tu possèdes. Le firmware n'est jamais fourni avec cette app et ne quitte jamais ton appareil."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importa un dump della ROM (.bin) di un dispositivo Tamagotchi che possiedi. Il firmware non è mai incluso in questa app e non lascia mai il tuo dispositivo."
+            "value" : "Importa un dump della ROM (.bin / .u5) di un dispositivo Tamagotchi che possiedi. Il firmware non è mai incluso in questa app e non lascia mai il tuo dispositivo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分が持っているたまごっちのROMダンプ（.bin）を読み込みます。ファームウェアはこのアプリに含まれず、デバイスの外に出ることもありません。"
+            "value" : "自分が持っているたまごっちのROMダンプ（.bin / .u5）を読み込みます。ファームウェアはこのアプリに含まれず、デバイスの外に出ることもありません。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importe um dump de ROM (.bin) de um dispositivo Tamagotchi seu. O firmware nunca vem com este app e nunca sai do seu dispositivo."
+            "value" : "Importe um dump de ROM (.bin / .u5) de um dispositivo Tamagotchi seu. O firmware nunca vem com este app e nunca sai do seu dispositivo."
           }
         }
       }
     },
-    "Import firmware (.bin)" : {
+    "Import firmware (.bin / .u5)" : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Firmware importieren (.bin)"
+            "value" : "Firmware importieren (.bin / .u5)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importar firmware (.bin)"
+            "value" : "Importar firmware (.bin / .u5)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importer un firmware (.bin)"
+            "value" : "Importer un firmware (.bin / .u5)"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importa firmware (.bin)"
+            "value" : "Importa firmware (.bin / .u5)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ファームウェアを読み込む（.bin）"
+            "value" : "ファームウェアを読み込む（.bin / .u5）"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importar firmware (.bin)"
+            "value" : "Importar firmware (.bin / .u5)"
           }
         }
       }
@@ -17917,6 +17737,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Interior"
+          }
+        }
+      }
+    },
+    "Invalid Tamagotchi Smart firmware. Check that the file is a complete, undamaged 16 MB dump." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungültige Tamagotchi Smart-Firmware. Prüfe, ob die 16-MB-Datei vollständig und unbeschädigt ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid Tamagotchi Smart firmware. Check that the file is a complete, undamaged 16 MB dump."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El firmware de Tamagotchi Smart no es válido. Comprueba que el archivo de 16 MB esté completo y sin daños."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware Tamagotchi Smart invalide. Vérifiez que le fichier de 16 Mo est complet et intact."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware Tamagotchi Smart non valido. Verifica che il file da 16 MB sia completo e integro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たまごっちスマートのファームウェアが無効です。16 MBのファイルが完全で破損していないことを確認してください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware do Tamagotchi Smart inválido. Verifique se o arquivo de 16 MB está completo e sem danos."
           }
         }
       }
@@ -21185,6 +21052,7 @@
       }
     },
     "Mixing Meets Web" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24075,6 +23943,47 @@
         }
       }
     },
+    "Photos" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        }
+      }
+    },
     "Photos & Videos" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -24891,6 +24800,46 @@
         }
       }
     },
+    "Putting %@ in place…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird eingesetzt …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colocando a %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise en place de %@…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistemo %@…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を配置しています…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colocando %@ no lugar…"
+          }
+        }
+      }
+    },
     "Raise multiple classic pets at once." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -25625,6 +25574,47 @@
         }
       }
     },
+    "Remove %@ from the album?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aus dem Album entfernen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar a %@ del álbum?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer %@ de l’album ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere %@ dall’album?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@をアルバムから削除しますか？"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover %@ do álbum?"
+          }
+        }
+      }
+    },
     "Remove %@?" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -25662,6 +25652,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remover %1$@?"
+          }
+        }
+      }
+    },
+    "Remove from Album" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Album entfernen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar del álbum"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer de l’album"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi dall’album"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルバムから削除"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover do álbum"
+          }
+        }
+      }
+    },
+    "Remove from Album…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Album entfernen …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar del álbum…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer de l’album…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi dall’album…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルバムから削除…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover do álbum…"
           }
         }
       }
@@ -25826,6 +25898,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remover partes do MyMeets"
+          }
+        }
+      }
+    },
+    "Remove Photo" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto entfernen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar foto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer la photo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi foto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を削除"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover foto"
           }
         }
       }
@@ -28199,6 +28312,53 @@
         }
       }
     },
+    "Shutter" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auslöser"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shutter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obturador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déclencheur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scatto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シャッター"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obturador"
+          }
+        }
+      }
+    },
     "Silver" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -28359,6 +28519,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "caça-níqueis"
+          }
+        }
+      }
+    },
+    "smart.home" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accueil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホーム"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Início"
           }
         }
       }
@@ -29264,7 +29471,55 @@
         }
       }
     },
+    "Switch camera" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera wechseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch camera"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar de cámara"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de caméra"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia fotocamera"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを切り替える"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar de câmera"
+          }
+        }
+      }
+    },
     "Sync (Beta)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -29464,6 +29719,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A sincronização falhou. Tente de novo daqui a pouco."
+          }
+        }
+      }
+    },
+    "Sync was turned off on another device. Your pets stay on this device." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync wurde auf einem anderen Gerät ausgeschaltet. Deine Haustiere bleiben auf diesem Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sincronización se desactivó en otro dispositivo. Tus mascotas se quedan en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchro a été désactivée sur un autre appareil. Tes compagnons restent sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sincronizzazione è stata disattivata su un altro dispositivo. I tuoi animaletti restano su questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期は別のデバイスでオフになりました。ペットはこのデバイスに残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sincronização foi desativada em outro dispositivo. Seus bichinhos ficam neste dispositivo."
           }
         }
       }
@@ -31383,6 +31679,46 @@
         }
       }
     },
+    "This can't be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das kann nicht rückgängig gemacht werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette action est irréversible."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’operazione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この操作は取り消せません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível desfazer."
+          }
+        }
+      }
+    },
     "This deletes its firmware and save data from this device. It can be re-imported later, but progress will be lost." : {
       "localizations" : {
         "de" : {
@@ -31622,6 +31958,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este dispositivo foi perdido"
+          }
+        }
+      }
+    },
+    "This device was removed from Sync on another device. Your pets stay here." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät wurde auf einem anderen Gerät aus Sync entfernt. Deine Haustiere bleiben hier."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo se quitó de la sincronización desde otro dispositivo. Tus mascotas se quedan aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil a été retiré de la synchro depuis un autre appareil. Tes compagnons restent ici."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo è stato rimosso dalla sincronizzazione da un altro dispositivo. I tuoi animaletti restano qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスは別のデバイスで同期から削除されました。ペットはここに残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo foi removido da sincronização em outro dispositivo. Seus bichinhos ficam aqui."
           }
         }
       }
@@ -32118,46 +32495,6 @@
         }
       }
     },
-    "This isn't a Tamagotchi m!x save file." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das ist keine Tamagotchi-m!x-Spielstanddatei."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este no es un archivo de partida de Tamagotchi m!x."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce n'est pas un fichier de sauvegarde Tamagotchi m!x."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo non è un file di salvataggio di Tamagotchi m!x."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamagotchi m!xのセーブファイルではありません。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este não é um arquivo de dados salvos de Tamagotchi m!x."
-          }
-        }
-      }
-    },
     "This isn't a Tamagotchi Connection V3 save file." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -32240,6 +32577,47 @@
         }
       }
     },
+    "This isn't a Tamagotchi m!x save file." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist keine Tamagotchi-m!x-Spielstanddatei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este no es un archivo de partida de Tamagotchi m!x."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n'est pas un fichier de sauvegarde Tamagotchi m!x."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo non è un file di salvataggio di Tamagotchi m!x."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamagotchi m!xのセーブファイルではありません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este não é um arquivo de dados salvos de Tamagotchi m!x."
+          }
+        }
+      }
+    },
     "This isn't a Tamagotchi Meets or On save file." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -32281,6 +32659,53 @@
         }
       }
     },
+    "This isn't a Tamagotchi Pix save file." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dies ist kein Tamagotchi Pix-Spielstand."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't a Tamagotchi Pix save file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo no es una partida guardada de Tamagotchi Pix."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n’est pas une sauvegarde Tamagotchi Pix."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo file non è un salvataggio di Tamagotchi Pix."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たまごっち Pix のセーブファイルではありません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este arquivo não é um jogo salvo do Tamagotchi Pix."
+          }
+        }
+      }
+    },
     "This isn't a Tamagotchi save file." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -32318,6 +32743,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este não é um arquivo de dados salvos de Tamagotchi."
+          }
+        }
+      }
+    },
+    "This isn't a Tamagotchi Smart save file." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist keine Tamagotchi-Smart-Spielstanddatei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este no es un archivo de partida de Tamagotchi Smart."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n'est pas un fichier de sauvegarde Tamagotchi Smart."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo non è un file di salvataggio di Tamagotchi Smart."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamagotchi Smartのセーブファイルではありません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este não é um arquivo de dados salvos de Tamagotchi Smart."
           }
         }
       }
@@ -34258,6 +34724,47 @@
         }
       }
     },
+    "Up to %lld s" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zu %lld s"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta %lld s"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’à %lld s"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino a %lld s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大%lld秒"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até %lld s"
+          }
+        }
+      }
+    },
     "Up to 1 hour" : {
       "localizations" : {
         "de" : {
@@ -34753,6 +35260,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enviando os seus bichinhos (%1$lld de %2$lld)…"
+          }
+        }
+      }
+    },
+    "Use phone camera" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handykamera verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use phone camera"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar cámara del teléfono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser la caméra du téléphone"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa la fotocamera del telefono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマホのカメラを使う"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar câmera do celular"
+          }
+        }
+      }
+    },
+    "Use simulated colors" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulierte Farben verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use simulated colors"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar colores simulados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser des couleurs simulées"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa colori simulati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シミュレートした色を使う"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar cores simuladas"
           }
         }
       }
@@ -36720,6 +37319,129 @@
         }
       }
     },
+    "your iPad" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dein iPad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tu iPad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ton iPad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il tuo iPad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お使いのiPad"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seu iPad"
+          }
+        }
+      }
+    },
+    "your iPhone" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dein iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tu iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ton iPhone"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il tuo iPhone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お使いのiPhone"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seu iPhone"
+          }
+        }
+      }
+    },
+    "your Mac" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dein Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tu Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ton Mac"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il tuo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お使いのMac"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seu Mac"
+          }
+        }
+      }
+    },
     "Your name" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -37085,6 +37807,47 @@
         }
       }
     },
+    "Your Photo" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Foto"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu foto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta photo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua foto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイフォト"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sua foto"
+          }
+        }
+      }
+    },
     "your tomomix" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -37284,286 +38047,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Z"
-          }
-        }
-      }
-    },
-    "Your Photo" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Foto"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu foto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ta photo"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La tua foto"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "マイフォト"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sua foto"
-          }
-        }
-      }
-    },
-    "Photos" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotos"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotos"
-          }
-        }
-      }
-    },
-    "Files" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dateien"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Archivos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fichiers"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "File"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファイル"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arquivos"
-          }
-        }
-      }
-    },
-    "Remove Photo" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto entfernen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar foto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer la photo"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rimuovi foto"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真を削除"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remover foto"
-          }
-        }
-      }
-    },
-    " Your Photo uses any picture from Photos or Files. Tap it again to change it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Dein Foto nutzt ein beliebiges Bild aus Fotos oder Dateien. Tippe erneut darauf, um es zu ändern."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Tu foto usa cualquier imagen de Fotos o Archivos. Tócala otra vez para cambiarla."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Ta photo utilise n'importe quelle image de Photos ou Fichiers. Touche-la encore pour la changer."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " La tua foto usa qualsiasi immagine da Foto o File. Toccala di nuovo per cambiarla."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " マイフォトには写真やファイルの好きな画像を使えます。もう一度タップすると変更できます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " A sua foto usa qualquer imagem de Fotos ou Arquivos. Toque nela de novo para trocar."
-          }
-        }
-      }
-    },
-    " Tomomix Purple is always free. Ambient, Your Photo and the other colors come with Premium." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Tomomix-Lila ist immer kostenlos. Ambiente, Dein Foto und die anderen Farben gibt es mit Premium."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " El morado Tomomix siempre es gratis. Ambiente, Tu foto y los demás colores vienen con Premium."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Le violet Tomomix est toujours gratuit. Ambiance, Ta photo et les autres couleurs sont incluses avec Premium."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Il viola Tomomix è sempre gratis. Ambiente, La tua foto e gli altri colori sono inclusi in Premium."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Tomomixパープルはいつでも無料です。アンビエント、マイフォト、ほかの色はPremiumで使えます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " O roxo Tomomix é sempre grátis. Ambiente, A sua foto e as outras cores vêm com o Premium."
-          }
-        }
-      }
-    },
-    "Any image from Photos or Files. It's cropped to a square." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein beliebiges Bild aus Fotos oder Dateien. Es wird quadratisch zugeschnitten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cualquier imagen de Fotos o Archivos. Se recorta en un cuadrado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "N'importe quelle image de Photos ou Fichiers. Elle est recadrée en carré."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qualsiasi immagine da Foto o File. Viene ritagliata in un quadrato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真やファイルの好きな画像。正方形に切り抜かれます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qualquer imagem de Fotos ou Arquivos. Ela é recortada em quadrado."
           }
         }
       }

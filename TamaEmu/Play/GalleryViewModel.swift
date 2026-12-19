@@ -20,6 +20,8 @@ extension T7PlayViewModel: EngineLifecycle {}
 extension T18PlayViewModel: EngineLifecycle {}
 extension V3PlayViewModel: EngineLifecycle {}
 extension MixPlayViewModel: EngineLifecycle {}
+extension SmartPlayViewModel: EngineLifecycle {}
+extension PixPlayViewModel: EngineLifecycle {}
 extension J2MEPlayViewModel: EngineLifecycle {}
 extension TomomixViewModel: EngineLifecycle {}
 
@@ -69,6 +71,8 @@ final class GalleryViewModel {
     private var t18ViewModels: [TamaDevice.ID: T18PlayViewModel] = [:]
     private var v3ViewModels: [TamaDevice.ID: V3PlayViewModel] = [:]
     private var mixViewModels: [TamaDevice.ID: MixPlayViewModel] = [:]
+    private var smartViewModels: [TamaDevice.ID: SmartPlayViewModel] = [:]
+    private var pixViewModels: [TamaDevice.ID: PixPlayViewModel] = [:]
     private var j2meViewModels: [TamaDevice.ID: J2MEPlayViewModel] = [:]
     /// There's only ever one tomomix.
     private var tomomix: TomomixViewModel?
@@ -179,17 +183,35 @@ final class GalleryViewModel {
         return vm
     }
 
+    func smartViewModel(for device: TamaDevice) -> SmartPlayViewModel {
+        if let existing = smartViewModels[device.id] { return existing }
+        let vm = SmartPlayViewModel(device: device)
+        smartViewModels[device.id] = vm
+        return vm
+    }
+
+    func pixViewModel(for device: TamaDevice) -> PixPlayViewModel {
+        if let existing = pixViewModels[device.id] { return existing }
+        let vm = PixPlayViewModel(device: device)
+        pixViewModels[device.id] = vm
+        return vm
+    }
+
     /// Already-cached view-model for a device, regardless of family — for
     /// the lifecycle calls below, which don't need to know which kind it
     /// is, and shouldn't create one on demand the way the typed accessors
     /// above do.
     private func cachedEngine(for id: TamaDevice.ID) -> EngineLifecycle? {
-        (viewModels[id] as EngineLifecycle?) ?? (v1ViewModels[id] as EngineLifecycle?) ?? (t7ViewModels[id] as EngineLifecycle?)
-            ?? (t18ViewModels[id] as EngineLifecycle?)
-            ?? (v3ViewModels[id] as EngineLifecycle?)
-            ?? (mixViewModels[id] as EngineLifecycle?)
-            ?? (j2meViewModels[id] as EngineLifecycle?)
-            ?? (id == DeviceCatalog.tomomix.id ? tomomix : nil)
+        if let vm = viewModels[id] { return vm }
+        if let vm = v1ViewModels[id] { return vm }
+        if let vm = t7ViewModels[id] { return vm }
+        if let vm = t18ViewModels[id] { return vm }
+        if let vm = v3ViewModels[id] { return vm }
+        if let vm = mixViewModels[id] { return vm }
+        if let vm = smartViewModels[id] { return vm }
+        if let vm = pixViewModels[id] { return vm }
+        if let vm = j2meViewModels[id] { return vm }
+        return id == DeviceCatalog.tomomix.id ? tomomix : nil
     }
 
     /// Whichever kind of view-model backs this device, as far as the
@@ -202,6 +224,8 @@ final class GalleryViewModel {
         case .t18: return t18ViewModel(for: device)
         case .v3: return v3ViewModel(for: device)
         case .mix: return mixViewModel(for: device)
+        case .smart: return smartViewModel(for: device)
+        case .pix: return pixViewModel(for: device)
         case .j2me: return j2meViewModel(for: device)
         case .tomomix: return tomomixViewModel()
         }
@@ -238,6 +262,8 @@ final class GalleryViewModel {
         case .t18: return t18ViewModel(for: device)
         case .v3: return v3ViewModel(for: device)
         case .mix: return mixViewModel(for: device)
+        case .smart: return smartViewModel(for: device)
+        case .pix: return pixViewModel(for: device)
         case .j2me: return j2meViewModel(for: device)
         case .tomomix: return tomomixViewModel()
         }
@@ -474,6 +500,8 @@ final class GalleryViewModel {
         case .t18: T18PlayViewModel.removeDeviceData(device)
         case .v3: V3PlayViewModel.removeDeviceData(device)
         case .mix: MixPlayViewModel.removeDeviceData(device)
+        case .smart: SmartPlayViewModel.removeDeviceData(device)
+        case .pix: PixPlayViewModel.removeDeviceData(device)
         case .j2me: J2MEPlayViewModel.removeDeviceData(device)
         case .tomomix:
             TomomixStore.remove()

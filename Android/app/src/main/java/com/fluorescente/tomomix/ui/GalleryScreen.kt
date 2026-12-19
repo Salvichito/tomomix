@@ -58,6 +58,8 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -303,7 +305,7 @@ fun GalleryScreen(
             },
         ) { pad ->
             HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding())
-                    .swipeUpToOpen(enabled = owned.size + missing.size >= 2) { switcher = true },
+                    .swipeUpToOpen(enabled = owned.size + missing.size >= 2, smart = current.family == Family.SMART || current.family == Family.PIX) { switcher = true },
                 beyondViewportPageCount = 0,
                 key = { i ->
                     val o = ownedState.value
@@ -346,7 +348,7 @@ fun GalleryScreen(
 }
 
 @Composable
-private fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
+internal fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
@@ -607,29 +609,30 @@ private fun Page(
         //    clear of them vertically, whichever leaves it bigger.
         //    Near-square screens (AYN Thor) switch to the
         //    smaller gap and buttons when that gives the screen more room.
+        val shutterHeight = if (device.family == Family.PIX) 52.dp else 0.dp
         fun fit(small: Boolean, mini: Boolean = false): Dp {
             val b = if (mini) ButtonPadSize.mini else if (small) ButtonPadSize.compact else ButtonPadSize.regular
             return if (landscape) {
                 val gap = if (small) 20.dp else 40.dp
-                var s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim - gap - b.width(), maxHeight - rim - margin * 2))
+                var s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim - gap - b.width(), maxHeight - shutterHeight - rim - margin * 2))
                 // Above the Mixing Meets panel the page already starts below the top bar.
                 if (browser) return s
-                if ((maxWidth - (s + rim + gap + b.width())) / 2 < topBarBand) s = min(s, maxHeight - rim - topBarBand * 2)
+                if ((maxWidth - (s + rim + gap + b.width())) / 2 < topBarBand) s = min(s, maxHeight - shutterHeight - rim - topBarBand * 2)
                 if (dotsWidth > 0.dp) {
                     // The screen's right edge is (maxWidth + s + rim - gap - b) / 2.
                     val beside = gap + b.width() - rim - dotsWidth - 16.dp
-                    val below = maxHeight - rim - topBarBand * 2
+                    val below = maxHeight - shutterHeight - rim - topBarBand * 2
                     if ((maxWidth + s + rim - gap - b.width()) / 2 > (maxWidth - dotsWidth) / 2 - 8.dp) s = min(s, max(beside, below))
                 }
                 s
             } else if (compactBrowser) {
                 // Screen, a 12 dp gap and the buttons row; nothing else.
-                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - rim - 12.dp - b.button))
+                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 12.dp - b.button))
             } else {
-                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - rim - 256.dp - captureBand + (if (small) 10.dp else 0.dp)))
+                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 256.dp - captureBand + (if (small) 10.dp else 0.dp)))
             }
         }
-        val regularSide = if (half != null) min(ScreenSize.side, min(half.firstWidth - margin * 2 - rim, half.firstHeight - margin * 2 - rim))
+        val regularSide = if (half != null) min(ScreenSize.side, min(half.firstWidth - margin * 2 - rim, half.firstHeight - shutterHeight - margin * 2 - rim))
             else fit(false)
         // Half open: smaller buttons when their half is short or narrow.
         val compact = if (half != null) half.secondHeight < 260.dp || half.secondWidth < ButtonPadSize.regular.width() + margin * 2
@@ -651,9 +654,14 @@ private fun Page(
         val screen: @Composable () -> Unit = {
             when (c) {
                 is TomomixController -> GlassRim(side, glow = { Color(0xFFFFF5DB) }, glowStrength = 0.6f) { TomomixScreen(c, side, isCurrent) }
-                is TamaController -> Box(shakeMod) {
-                    EmulatedScreen(device, c, state, side, onPremium)
-                    if (LiveTranslation.supports(device)) TranslationBubble(device, Modifier.align(Alignment.TopCenter))
+                is TamaController -> Column(shakeMod, horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (device.family == Family.PIX) {
+                        PixShutter(c, isCurrent && !state.loading && !state.paused)
+                    }
+                    Box {
+                        EmulatedScreen(device, c, state, side, onPremium)
+                        if (LiveTranslation.supports(device)) TranslationBubble(device, Modifier.align(Alignment.TopCenter))
+                    }
                 }
             }
         }
@@ -666,7 +674,25 @@ private fun Page(
                 }
                 when (c) {
                     is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) }, size = buttonSize)
-                    is TamaController -> ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
+                    is TamaController -> if (device.family == Family.PIX) {
+                        PixPads(c, buttonSize, isCurrent && !state.loading && !state.paused)
+                    } else if (device.family == Family.SMART) {
+                        ButtonPad(enabled = !state.loading,
+                            onPress = { button -> when (button) {
+                                0 -> c.togglePause()
+                                1 -> c.press(1)
+                                2 -> if (Premium.isPremium) c.beginFastForward() else onPremium()
+                            } },
+                            onRelease = { button -> when (button) {
+                                1 -> c.release(1)
+                                2 -> c.endFastForward()
+                            } },
+                            labels = listOf(tr(if (state.paused) R.string.resume else R.string.pause),
+                                tr(R.string.smart_home), tr(R.string.fast_forward)),
+                            icons = listOf(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                Icons.Rounded.Home, Icons.Rounded.FastForward),
+                            disabledButtons = if (state.paused) setOf(1, 2) else emptySet(), size = buttonSize)
+                    } else ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
                         buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2), size = buttonSize)
                 }
                 if (c is TamaController) {
@@ -803,6 +829,46 @@ private fun EmulatedScreen(
     GlassRim(side, glow) {
         Box(
             Modifier.size(side).onGloballyPositioned { screenSpot.coords = it }.pointerInput(c) {
+                if (device.family == Family.SMART) {
+                    // Own touches that begin on the LCD. A quick lift is one tap on
+                    // that corner, a finger that rests holds the corner until it
+                    // lifts, and a drag before that is one swipe. Same as iOS.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val threshold = maxOf(viewConfiguration.touchSlop, size.width * 0.09f)
+                        val corner = 1 + (if (down.position.x >= size.width / 2f) 1 else 0) +
+                            (if (down.position.y >= size.height / 2f) 2 else 0)
+                        var sent = false
+                        var holding = false
+                        while (true) {
+                            val event = if (sent) awaitPointerEvent() else withTimeoutOrNull(250L) { awaitPointerEvent() }
+                            if (event == null) {
+                                // Resting finger: hold the corner down.
+                                c.smartGesture(8 + corner)
+                                sent = true
+                                holding = true
+                                continue
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || event.changes.size > 1 || change.isConsumed) break
+                            val delta = change.position - down.position
+                            change.consume()
+                            if (!sent && delta.getDistance() >= threshold) {
+                                val horizontal = kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)
+                                c.smartGesture(if (horizontal) { if (delta.x > 0) 5 else 6 }
+                                    else { if (delta.y > 0) 7 else 8 })
+                                sent = true
+                            }
+                            if (!change.pressed) {
+                                if (!sent) c.smartGesture(corner)
+                                break
+                            }
+                        }
+                        if (holding) c.smartGesture(13)
+                    }
+                    return@pointerInput
+                }
                 // Tap: pause/resume. Hold: fast-forward while held (Premium).
                 // A swipe that starts on the screen is neither: once the
                 // finger moves past the touch slop it's left to the pager,
@@ -935,11 +1001,16 @@ private class ScreenSpot {
  * system's own swipe from the bottom edge (gesture navigation) never
  * reaches the app.
  */
-private fun Modifier.swipeUpToOpen(enabled: Boolean, onSwipe: () -> Unit): Modifier =
-    if (!enabled) this else pointerInput(Unit) {
+private fun Modifier.swipeUpToOpen(enabled: Boolean, smart: Boolean, onSwipe: () -> Unit): Modifier =
+    if (!enabled) this else pointerInput(smart) {
         val need = 64.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // A Smart LCD claims its down event on the Main pass.
+            if (smart) {
+                val claimed = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
+                if (claimed?.isConsumed == true) return@awaitEachGesture
+            }
             var last = down.position
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture

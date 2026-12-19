@@ -221,7 +221,7 @@
     <string name="food">ごはん</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">近くにいない友だち（AndroidまたはiPhone）と遊ぶには、招待リンクを送り、インターネットで遊びます。</string>
     <string name="for_getting_through_a_phase_quickly_like">赤ちゃん期など、ある時期を早く進めたいときに。%1$sではアニメーションやボタンも含めてデバイス全体が速くなるので、遊ぶときは1×に戻してください。時計も先に進みます。2×を超えると音は消えます。速度は%1$sだけに適用されます。</string>
-    <string name="free_software_under_the_gnu_gpl_v3_emula">GNU GPL v3のフリーソフトウェアです。エミュレータコア：tamaemu、TamaLib、T7Emu、T18Emu、V3Emu、tamagotchi-libretro（Tamagotchi m!x：TryTheSauceBoss）（各作者）。NunitoフォントはSIL Open Font Licenseです。</string>
+    <string name="free_software_under_the_gnu_gpl_v3_emula">GNU GPL v3のフリーソフトウェアです。エミュレータコア：tamaemu、TamaLib、T7Emu、T18Emu、V3Emu、Tamacube（Pix：maragotchi）、tamagotchi-libretro（Tamagotchi m!x / Smart：TryTheSauceBoss）（各作者）。NunitoフォントはSIL Open Font Licenseです。</string>
     <string name="fuchsia">フューシャ</string>
     <string name="full_remove_one_to_add_another">満杯：追加するには1つ削除してください</string>
     <string name="game_menu">ゲームメニュー</string>
@@ -929,4 +929,12 @@
     <string name="sync_bring_x_here">%sを呼ぶ</string>
     <string name="sync_your_android_phone">お使いのAndroidスマホ</string>
     <string name="sync_your_android_tablet">お使いのAndroidタブレット</string>
+    <string name="smart_home">ホーム</string>
+    <string name="smart_bad_rom">たまごっちスマートのファームウェアが無効です。16 MBのファイルが完全で破損していないことを確認してください。</string>
+    <string name="pix_shutter">シャッター</string>
+    <string name="pix_live">スマホのカメラを使う</string>
+    <string name="pix_colors">シミュレートした色を使う</string>
+    <string name="pix_switch">カメラを切り替える</string>
+    <string name="pix_fallback">カメラを使用できないため、Pixではシミュレートした色を使います。</string>
+    <string name="extract_firmware">ファームウェアを解凍してから、.bin または .u5 ファイルを選択してください。</string>
 </resources>

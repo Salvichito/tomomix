@@ -25,6 +25,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun releaseCore() = nReleaseCore(handle)
     fun destroy() = nDestroy(handle)
 
+    fun smartGesture(gesture: Int) = nSmartGesture(handle, gesture)
     fun button(index: Int, down: Boolean) = nButton(handle, index, down)
     fun setFastForward(on: Boolean) = nSetFastForward(handle, on)
     fun copyFrame(out: ByteArray): Int = nCopyFrame(handle, out)
@@ -80,6 +81,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSetGameLanguage(h: Long, lang: Int)
     private external fun nReleaseCore(h: Long)
     private external fun nDestroy(h: Long)
+    private external fun nSmartGesture(h: Long, gesture: Int)
     private external fun nButton(h: Long, b: Int, down: Boolean)
     private external fun nSetFastForward(h: Long, on: Boolean)
     private external fun nCopyFrame(h: Long, out: ByteArray): Int
@@ -111,6 +113,11 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         const val EV_CALL = 2
         const val EV_CLOCK = 4
         @JvmStatic external fun nSetVolume(v: Float)
+        @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
+        @JvmStatic external fun nPixGesture(code: Int)
+        @JvmStatic external fun nPixCameraActive(): Boolean
+        @JvmStatic external fun nPixCamera(frame: ByteArray?, width: Int, height: Int, rotation: Int, mirror: Boolean)
+        @JvmStatic external fun nPixValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
         @JvmStatic external fun nCtamaDevices(): Array<String>
         @JvmStatic external fun nCtamaRomSize(id: String): Int
         @JvmStatic external fun nDlcSupported(id: String): Boolean

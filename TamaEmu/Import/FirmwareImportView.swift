@@ -49,7 +49,7 @@ struct FirmwareImportView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("Import a ROM dump (.bin) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device.")
+            Text("Import a ROM dump (.bin / .u5) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -75,7 +75,7 @@ struct FirmwareImportView: View {
                 Button("Cancel") { cancelImport() }
                     .font(.footnote)
             } else {
-                Button("Import firmware (.bin)") { showingPicker = true }
+                Button("Import firmware (.bin / .u5)") { showingPicker = true }
                     .buttonStyle(.borderedProminent)
             }
 
@@ -115,6 +115,10 @@ struct FirmwareImportView: View {
     }
 
     private func handlePicked(_ url: URL) {
+        guard url.pathExtension.lowercased() != "zip" else {
+            errorMessage = String(localized: "Extract the firmware first, then select the .bin or .u5 file.")
+            return
+        }
         guard url.startAccessingSecurityScopedResource() else {
             errorMessage = String(localized: "Could not access the selected file.")
             return
@@ -133,7 +137,7 @@ struct FirmwareImportView: View {
         let paddedSize = DeviceDetector.paddedSize(forFileSize: size, in: devices)
         let detectSize = paddedSize ?? size
         let sizeMatches = DeviceDetector.candidates(forFileSize: detectSize, in: devices)
-        var rom = sizeMatches.count != 1 ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
+        var rom = (sizeMatches.count != 1 || sizeMatches.first?.family == .smart || sizeMatches.first?.family == .pix) ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
         if let paddedSize, let short = rom { rom = DeviceDetector.padded(short, to: paddedSize) }
         let detection = DeviceDetector.detect(size: detectSize, rom: rom, in: devices)
         let candidates = detection.candidates
@@ -141,6 +145,10 @@ struct FirmwareImportView: View {
         switch candidates.count {
         case 0:
             url.stopAccessingSecurityScopedResource()
+            if sizeMatches.first?.family == .smart {
+                errorMessage = String(localized: "Invalid Tamagotchi Smart firmware. Check that the file is a complete, undamaged 16 MB dump.")
+                return
+            }
             let supportedSizes = Set(devices.map(\.romSize)).sorted()
                 .map { String(localized: "\($0 / (1024 * 1024)) MB") }
                 .joined(separator: ", ")

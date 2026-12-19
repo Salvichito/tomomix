@@ -250,6 +250,8 @@ fun ButtonPad(
     onRelease: (Int) -> Unit,
     buttons: List<Int> = listOf(0, 1, 2),
     labels: List<String> = listOf("A", "B", "C"),
+    icons: List<androidx.compose.ui.graphics.vector.ImageVector> = emptyList(),
+    disabledButtons: Set<Int> = emptySet(),
     size: ButtonPadSize = ButtonPadSize.regular,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(size.spacing), verticalAlignment = Alignment.CenterVertically) {
@@ -258,7 +260,7 @@ fun ButtonPad(
             val hint = when (labels.getOrElse(i) { "" }) {
                 "A" -> tr(R.string.a11y_button_a_hint); "B" -> tr(R.string.a11y_button_b_hint); "C" -> tr(R.string.a11y_button_c_hint); else -> null
             }
-            RoundButton(enabled, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }, hint)
+            RoundButton(enabled && b !in disabledButtons, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }, hint, icons.getOrNull(i))
         }
     }
 }
@@ -277,7 +279,7 @@ data class ButtonPadSize(val button: Dp, val spacing: Dp) {
 }
 
 @Composable
-private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit, hint: String? = null) {
+private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit, hint: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
@@ -320,12 +322,19 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
                     pressed = true
                     if (Settings.haptics) haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                     onPress()
-                    waitForUpOrCancellation()?.consume()
-                    pressed = false
-                    onRelease()
+                    try {
+                        waitForUpOrCancellation()?.consume()
+                    } finally {
+                        pressed = false
+                        onRelease()
+                    }
                 }
             },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) androidx.compose.material3.Icon(icon, null,
+            tint = if (dark) Color.White else Color.Black.copy(alpha = 0.78f), modifier = Modifier.size(diameter * 0.4f))
+    }
 }
 
 /** Draws a bitmap pixel-sharp (or smooth) into the whole box. */

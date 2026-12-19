@@ -44,6 +44,10 @@ statically-linked package under the same GPLv3 terms:
   Connection V3, itself ported from BrickEmuPy by azya52, CC0), under that
   repository's license, GPL-3.0-or-later. See
   [`Packages/V3EmuCore/CREDITS.md`](Packages/V3EmuCore/CREDITS.md).
+- Tamagotchi Smart emulator from [TryTheSauceBoss/tamagotchi-libretro](https://github.com/TryTheSauceBoss/tamagotchi-libretro),
+  GPLv3, with MAME CPU, graphics and sound code. See
+  [SmartEmuCore credits](Packages/SmartEmuCore/CREDITS.md) for authors, changes and licenses.
+
 - [`Packages/MixEmuCore/`](Packages/MixEmuCore/) vendors the colour Tamagotchi core
   (Epson S1C33 CPU and the m!x S1C33L27 board model) from
   [TryTheSauceBoss/tamagotchi-libretro](https://github.com/TryTheSauceBoss/tamagotchi-libretro)
@@ -130,3 +134,8 @@ work. That conflict alone rules out App Store distribution for a GPLv3 app
 like this one, regardless of Apple's current review policy on emulators.
 Sideloading is therefore the license-compliant distribution path for this
 project.
+
+## Tamagotchi Pix
+
+The Pix emulator in [PixEmuCore](Packages/PixEmuCore/CREDITS.md) uses
+[maragotchi's Tamacube](https://github.com/maragotchi/tamacube) under GPLv3.

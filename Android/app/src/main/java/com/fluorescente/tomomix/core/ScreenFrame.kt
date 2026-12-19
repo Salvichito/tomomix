@@ -62,7 +62,7 @@ class FrameDecoder(private val family: Family) {
             else -> null
         }
         fun frameBytes(family: Family): Int = when (family) {
-            Family.CTAMA, Family.T18, Family.MIX -> 128 * 128 * 4
+            Family.CTAMA, Family.T18, Family.MIX, Family.SMART, Family.PIX -> 128 * 128 * 4
             Family.J2ME -> 240 * 320 * 4 + 2
             Family.V1 -> 32 * 16 + 8 + 1
             Family.T7 -> 48 * 31 + 10
@@ -91,7 +91,7 @@ class FrameDecoder(private val family: Family) {
         val bmp = bitmaps[next]
         next = (next + 1) % bitmaps.size
         return when (family) {
-            Family.CTAMA, Family.T18, Family.MIX -> {
+            Family.CTAMA, Family.T18, Family.MIX, Family.SMART, Family.PIX -> {
                 bmp.copyPixelsFromBuffer(ByteBuffer.wrap(raw, 0, 128 * 128 * 4))
                 ScreenFrame(bmp, IntArray(0), 0, true, averageColor(raw), seq)
             }

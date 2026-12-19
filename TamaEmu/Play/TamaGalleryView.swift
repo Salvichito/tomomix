@@ -96,6 +96,8 @@ struct TamaGalleryView: View {
         case .t18: .t18(gallery.t18ViewModel(for: device))
         case .v3: .v3(gallery.v3ViewModel(for: device))
         case .mix: .mix(gallery.mixViewModel(for: device))
+        case .smart: .smart(gallery.smartViewModel(for: device))
+        case .pix: .pix(gallery.pixViewModel(for: device))
         case .j2me: .j2me(gallery.j2meViewModel(for: device))
         case .tomomix: .tomomix(gallery.tomomixViewModel())
         }
@@ -117,6 +119,18 @@ struct TamaGalleryView: View {
     private var selectedMixViewModel: MixPlayViewModel? {
         guard let device = selectedDevice, device.family == .mix else { return nil }
         return gallery.mixViewModel(for: device)
+    }
+
+    /// A Tamagotchi Smart page's view model.
+    private var selectedSmartViewModel: SmartPlayViewModel? {
+        guard let device = selectedDevice, device.family == .smart else { return nil }
+        return gallery.smartViewModel(for: device)
+    }
+
+    /// A Tamagotchi Pix page's view model.
+    private var selectedPixViewModel: PixPlayViewModel? {
+        guard let device = selectedDevice, device.family == .pix else { return nil }
+        return gallery.pixViewModel(for: device)
     }
 
     /// A phone game's page view model.
@@ -274,6 +288,10 @@ struct TamaGalleryView: View {
             )
         case .mix:
             MixPageView(viewModel: gallery.mixViewModel(for: device))
+        case .smart:
+            SmartPageView(viewModel: gallery.smartViewModel(for: device))
+        case .pix:
+            PixPageView(viewModel: gallery.pixViewModel(for: device))
         case .j2me:
             J2MEPageView(viewModel: gallery.j2meViewModel(for: device))
         case .tomomix:
@@ -508,6 +526,8 @@ struct TamaGalleryView: View {
         if let viewModel = selectedT18ViewModel { return viewModel.isPaused }
         if let viewModel = selectedV3ViewModel { return viewModel.isPaused }
         if let viewModel = selectedMixViewModel { return viewModel.isPaused }
+        if let viewModel = selectedSmartViewModel { return viewModel.isPaused }
+        if let viewModel = selectedPixViewModel { return viewModel.isPaused }
         return false
     }
 
@@ -620,6 +640,22 @@ struct TamaGalleryView: View {
 
     @ToolbarContentBuilder
     private func mixToolbarContent(viewModel: MixPlayViewModel) -> some ToolbarContent {
+        topBar {
+            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+        }
+        captureButtons(recordable: viewModel) { viewModel.screenshot() }
+    }
+
+    @ToolbarContentBuilder
+    private func smartToolbarContent(viewModel: SmartPlayViewModel) -> some ToolbarContent {
+        topBar {
+            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+        }
+        captureButtons(recordable: viewModel) { viewModel.screenshot() }
+    }
+
+    @ToolbarContentBuilder
+    private func pixToolbarContent(viewModel: PixPlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
         }
@@ -1157,6 +1193,10 @@ struct TamaGalleryView: View {
                     v3ToolbarContent(viewModel: viewModel)
                 } else if let viewModel = selectedMixViewModel {
                     mixToolbarContent(viewModel: viewModel)
+                } else if let viewModel = selectedSmartViewModel {
+                    smartToolbarContent(viewModel: viewModel)
+                } else if let viewModel = selectedPixViewModel {
+                    pixToolbarContent(viewModel: viewModel)
                 } else if let viewModel = selectedJ2MEViewModel {
                     j2meToolbarContent(viewModel: viewModel)
                 }

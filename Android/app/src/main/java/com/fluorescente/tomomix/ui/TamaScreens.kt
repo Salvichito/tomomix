@@ -156,7 +156,7 @@ fun TamaScreen(
     onIcon: ((Int, Int) -> Unit)? = null, onButton: ((Int, Boolean) -> Unit)? = null,
 ) {
     when (device.family) {
-        Family.CTAMA, Family.T18, Family.MIX -> {
+        Family.CTAMA, Family.T18, Family.MIX, Family.SMART, Family.PIX -> {
             val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
             Box(Modifier.size(side)) {
                 Canvas(Modifier.size(side).background(Color.Black)) {

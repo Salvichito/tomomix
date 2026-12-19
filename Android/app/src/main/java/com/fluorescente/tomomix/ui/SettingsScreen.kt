@@ -398,7 +398,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // screens and Tomomix draw their own look and ignore them.
             val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) +
                 tr(R.string.photos_videos_clean_saves_just_the_scree)
-            group(tr(R.string.display), if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX)) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
+            group(tr(R.string.display), if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX || device?.family == Family.SMART || device?.family == Family.PIX)) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
                 row {
                     Choice(tr(R.string.appearance), listOf(tr(R.string.auto), tr(R.string.light), tr(R.string.dark)), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
                         icons = listOf(Icons.Rounded.BrightnessAuto, Icons.Rounded.LightMode, Icons.Rounded.DarkMode)) {
@@ -413,7 +413,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         CaptureStyle.current = style
                     }
                 }
-                if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX)) {
+                if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX || device?.family == Family.SMART || device?.family == Family.PIX)) {
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
                     row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) { Settings.lcdEffect = it } }
                 }
@@ -597,7 +597,7 @@ private fun restartMessage(d: TamaDevice) = when (d.family) {
     Family.V1 -> tr(R.string.like_taking_the_battery_out_and_back_in_3)
     Family.T7 -> tr(R.string.like_pressing_the_toy_s_reset_button_wha)
     Family.J2ME -> tr(R.string.closes_the_game_and_opens_it_again_like)
-    Family.V3, Family.MIX -> tr(R.string.like_taking_the_battery_out_and_back_in_2)
+    Family.V3, Family.MIX, Family.SMART, Family.PIX -> tr(R.string.like_taking_the_battery_out_and_back_in_2)
     Family.T18 -> tr(R.string.like_taking_the_battery_out_and_back_in)
     else -> tr(R.string.same_save_data_but_the_cpu_and_clock_res)
 }

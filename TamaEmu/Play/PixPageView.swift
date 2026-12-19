@@ -1,0 +1,364 @@
+import SwiftUI
+import AVFoundation
+import CoreImage
+import CPixEmu
+import TamaCore
+
+/// One gallery page for a Tamagotchi Pix: its 128x128 color screen in the
+/// same frame the color Tamas use, and the A/B/C buttons. Same gestures as
+/// every page: tap the screen to pause, hold it to fast-forward (Premium).
+/// Same shape as T18PageView, without the Meets/On extras.
+struct PixPageView: View {
+    let viewModel: PixPlayViewModel
+
+    @Environment(PurchaseManager.self) private var purchases
+    /// This Tama's theme; the screen glows only when it's Ambient.
+    @AppStorage private var themeRaw: String?
+    @State private var showingPaywall = false
+    @State private var holdTask: Task<Void, Never>?
+    @State private var heldForPaywall = false
+
+    private static let holdThreshold: Duration = .milliseconds(180)
+
+    init(viewModel: PixPlayViewModel) {
+        self.viewModel = viewModel
+        _themeRaw = AppStorage(AppSettings.Keys.theme(for: viewModel.selectedDevice))
+    }
+
+    private var ambientBackgroundEnabled: Bool {
+        let device = viewModel.selectedDevice
+        return AppTheme.stored(themeRaw, for: device)
+            .effective(isPremium: purchases.isPremium, device: device) == .ambient
+    }
+
+    var body: some View {
+        pageContent
+            .sheet(isPresented: $showingPaywall) {
+                PaywallView()
+            }
+    }
+
+    private var pageContent: some View {
+        PlayPageStack {
+            VStack(spacing: 6) {
+                PixShutter(viewModel: viewModel)
+                display
+            }
+        } controls: {
+            DeviceNameLabel(title: viewModel.selectedDevice.title)
+            PixButtons(viewModel: viewModel)
+                .disabled(viewModel.isLoading || viewModel.isPaused)
+            if let errorMessage = viewModel.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+            }
+        }
+        .padding()
+        .onDisappear {
+            holdTask?.cancel()
+            holdTask = nil
+            viewModel.endFastForward()
+        }
+    }
+
+    private var display: some View {
+        ZStack {
+            PixLiveLCD(viewModel: viewModel, glow: ambientBackgroundEnabled)
+                .shellLogo()
+                .overlay(alignment: .topTrailing) {
+                    if viewModel.isFastForwarding && !viewModel.isPaused {
+                        FastForwardIndicator()
+                    }
+                }
+
+            if viewModel.isPaused {
+                PausedBadge()
+            } else if viewModel.isLoading {
+                VStack(spacing: 6) {
+                    ProgressView()
+                        .tint(.white)
+                    Text("Catching up…")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.white)
+                .padding(10)
+                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            ScreenPress(
+                onChanged: { if $0.isTapLike { beginPress() } else { holdTask?.cancel() } },
+                onEnded: { endPress(tap: $0.isTapLike) }
+            )
+        )
+    }
+
+    private func beginPress() {
+        guard holdTask == nil, !viewModel.isPaused else { return }
+        holdTask = Task {
+            try? await Task.sleep(for: Self.holdThreshold)
+            guard !Task.isCancelled else { return }
+            guard purchases.isPremium else {
+                heldForPaywall = true
+                showingPaywall = true
+                return
+            }
+            viewModel.beginFastForward()
+        }
+    }
+
+    private func endPress(tap: Bool) {
+        let wasFastForwarding = viewModel.isFastForwarding
+        let wasHeldForPaywall = heldForPaywall
+        heldForPaywall = false
+        holdTask?.cancel()
+        holdTask = nil
+        if wasFastForwarding {
+            viewModel.endFastForward()
+        } else if !wasHeldForPaywall && tap {
+            viewModel.togglePause()
+        }
+    }
+}
+
+/// The live screen on its own, so a new picture re-renders only this view
+/// and not the glass buttons next to it (see T18PageView's T18LiveLCD).
+private struct PixLiveLCD: View {
+    let viewModel: PixPlayViewModel
+    let glow: Bool
+
+    static let width = ScreenSize.side
+    private static let corner = width * LCDView.cornerRadiusRatio
+
+    var body: some View {
+        let framed = LCDView(image: viewModel.screenImage)
+            .frame(maxWidth: Self.width)
+            .glassScreenFrame(cornerRadius: Self.corner)
+        if glow {
+            framed.rimGlow(color: viewModel.glowColor, cornerRadius: Self.corner + GlassScreenFrame.bezel)
+        } else {
+            framed
+        }
+    }
+}
+
+private struct PixButtons: View {
+    let viewModel: PixPlayViewModel
+    @Environment(\.isEnabled) private var enabled
+    @AppStorage(AppSettings.Keys.hapticsEnabled) private var haptics = true
+    @State private var contact: Int?
+
+    var body: some View {
+        ButtonPad(onPress: { viewModel.pressButton($0) }, onRelease: { viewModel.releaseButton($0) })
+            .allowsHitTesting(false)
+            .overlay {
+                PixPadLayer(contact: $contact, send: viewModel.gesture)
+                    .allowsHitTesting(enabled)
+                    .accessibilityHidden(true)
+            }
+            .overlay {
+                if let contact {
+                    Circle().fill(Color.primary.opacity(0.13))
+                        .frame(width: ButtonPad.buttonSide)
+                        .offset(x: CGFloat(contact - 1) * (ButtonPad.buttonSide + ButtonPad.gap))
+                        .allowsHitTesting(false)
+                }
+            }
+            .sensoryFeedback(trigger: contact) { _, new in
+                haptics && new != nil ? .impact(weight: .light) : nil
+            }
+    }
+}
+
+private struct PixPadLayer: UIViewRepresentable {
+    @Binding var contact: Int?
+    let send: (Int) -> Void
+    func makeUIView(context: Context) -> PixPadSurface { PixPadSurface() }
+    func updateUIView(_ view: PixPadSurface, context: Context) {
+        view.contact = { contact = $0 }
+        view.send = send
+    }
+}
+
+/// Capture only drags starting on the pads, so the pager still works elsewhere.
+/// Crossing half the row sends one complete slide. Reversing can send another.
+final class PixPadSurface: UIView {
+    var contact: ((Int?) -> Void)?
+    var send: ((Int) -> Void)?
+    private var origin: CGFloat = 0
+    private var slid = false
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let gesture = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
+        gesture.minimumPressDuration = 0
+        gesture.allowableMovement = .greatestFiniteMagnitude
+        addGestureRecognizer(gesture)
+    }
+    required init?(coder: NSCoder) { nil }
+    @objc private func track(_ gesture: UILongPressGestureRecognizer) {
+        let point = gesture.location(in: self)
+        let width = max(1, bounds.width)
+        let pad = { (x: CGFloat) in min(2, max(0, Int(x * 3 / width))) }
+        switch gesture.state {
+        case .began:
+            slid = false
+            origin = point.x
+            contact?(pad(origin))
+        case .changed, .ended:
+            let dx = point.x - origin
+            if abs(dx) >= width * 0.42 {
+                send?(dx > 0 ? 5 : 6)
+                origin = point.x
+                slid = true
+            }
+            if gesture.state == .ended {
+                if !slid && abs(dx) < width * 0.20 && bounds.insetBy(dx: -12, dy: -20).contains(point) {
+                    send?(1 << pad(origin))
+                }
+                contact?(nil)
+            } else {
+                contact?(pad(point.x))
+            }
+        default: contact?(nil)
+        }
+    }
+}
+
+private struct PixShutter: View {
+    let viewModel: PixPlayViewModel
+    @Environment(\.scenePhase) private var phase
+    @State private var camera = PixCamera()
+    @State private var front = false
+    @State private var live = false
+    @State private var unavailable = false
+
+    private var active: Bool { viewModel.cameraActive && phase == .active }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if viewModel.cameraActive {
+                Button {
+                    if live { stop() } else { enable() }
+                } label: {
+                    Image(systemName: live ? "video.fill" : "video.slash")
+                        .frame(width: 44, height: 40)
+                }
+                .accessibilityLabel(live ? Text("Use simulated colors") : Text("Use phone camera"))
+            }
+            Button { viewModel.gesture(8) } label: {
+                Image(systemName: "camera.fill")
+                    .frame(width: 84, height: 34)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            .accessibilityLabel("Shutter")
+            .disabled(viewModel.isLoading || viewModel.isPaused)
+            if viewModel.cameraActive {
+                Button {
+                    front.toggle()
+                    if live { enable() }
+                } label: {
+                    Image(systemName: "camera.rotate").frame(width: 44, height: 40)
+                }
+                .disabled(!live)
+                .accessibilityLabel("Switch camera")
+            }
+        }
+        .frame(height: 44)
+        .buttonStyle(.plain)
+        .onChange(of: active) { _, value in if !value { stop() } }
+        .onDisappear { stop() }
+        .alert("Camera unavailable. Pix will use simulated colors.", isPresented: $unavailable) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func enable() {
+        Task { @MainActor in
+            let allowed = await AVCaptureDevice.requestAccess(for: .video)
+            guard viewModel.cameraActive else { return }
+            guard allowed else { unavailable = true; return }
+            live = true
+            camera.start(front: front) {
+                live = false
+                unavailable = true
+            }
+        }
+    }
+
+    private func stop() {
+        live = false
+        camera.stop()
+    }
+}
+
+/// Serializes configuration, frame delivery and shutdown. No microphone or photo library.
+private final class PixCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let queue = DispatchQueue(label: "tomomix.pix.camera")
+    private lazy var context = CIContext(options: [.cacheIntermediates: false])
+    private var session: AVCaptureSession?
+    private lazy var pixels = [UInt8](repeating: 0, count: 320 * 240 * 4)
+
+    func start(front: Bool, failed: @escaping @MainActor () -> Void) {
+        queue.async { [self] in
+            close()
+            let capture = AVCaptureSession()
+            let output = AVCaptureVideoDataOutput()
+            output.alwaysDiscardsLateVideoFrames = true
+            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back),
+                  let input = try? AVCaptureDeviceInput(device: device), capture.canAddInput(input) else {
+                DispatchQueue.main.async { failed() }
+                return
+            }
+            capture.addInput(input)
+            if capture.canSetSessionPreset(.vga640x480) { capture.sessionPreset = .vga640x480 }
+            guard capture.canAddOutput(output) else {
+                DispatchQueue.main.async { failed() }
+                return
+            }
+            capture.addOutput(output)
+            if let link = output.connection(with: .video) {
+                // Ask the system which way this camera is mounted: a fixed 90°
+                // turned the front camera upside down on some phones.
+                let angle = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+                    .videoRotationAngleForHorizonLevelCapture
+                if link.isVideoRotationAngleSupported(angle) { link.videoRotationAngle = angle }
+                else if link.isVideoRotationAngleSupported(90) { link.videoRotationAngle = 90 }
+                if link.isVideoMirroringSupported {
+                    link.automaticallyAdjustsVideoMirroring = false
+                    link.isVideoMirrored = front
+                }
+            }
+            output.setSampleBufferDelegate(self, queue: queue)
+            session = capture
+            capture.startRunning()
+        }
+    }
+
+    func stop() { queue.async { [self] in close() } }
+
+    private func close() {
+        guard let session else { return }
+        session.stopRunning()
+        self.session = nil
+        ios_pix_camera_reset()
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard session?.outputs.first === output, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let image = CIImage(cvPixelBuffer: buffer)
+        let scale = max(320 / image.extent.width, 240 / image.extent.height)
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let crop = CGRect(x: scaled.extent.midX - 160, y: scaled.extent.midY - 120, width: 320, height: 240)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let address = bytes.baseAddress else { return }
+            context.render(scaled, toBitmap: address, rowBytes: 1280, bounds: crop,
+                           format: .BGRA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+            ios_pix_camera_bgra(address.assumingMemoryBound(to: UInt8.self), 1280)
+        }
+    }
+}

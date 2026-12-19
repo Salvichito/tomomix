@@ -2,7 +2,7 @@ package com.fluorescente.tomomix.core
 
 /** Which emulator core plays a device (the iOS TamaDeviceFamily). */
 enum class Family(val code: Int, val hasColorScreen: Boolean) {
-    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), MIX(6, true), TOMOMIX(9, true);
+    CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), MIX(6, true), SMART(7, true), PIX(8, true), TOMOMIX(9, true);
 
     /** Settings → Speed runs the whole device faster (up to 60×) rather than just its clock. */
     val hasWholeDeviceSpeed: Boolean get() = this == V1 || this == T7 || this == V3 || this == J2ME
@@ -74,6 +74,8 @@ object Catalog {
         0x28AD63C34FA9E369uL.toLong() to "meets-sweets", 0xEA187BF0CBFA04F3uL.toLong() to "meets-fantasy",
     )
     private val v3 = listOf(TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3))
+    private val smart = listOf(TamaDevice("smart", "Tamagotchi Smart", 0x1000000, Family.SMART))
+    private val pix = listOf(TamaDevice("pix", "Tamagotchi Pix", 0x800000, Family.PIX))
     /** Tamagotchi m!x (TryTheSauceBoss's tamagotchi-libretro core): 8 MB, told apart by content ([isMix]). */
     private val mix = listOf(TamaDevice("mix", "Tamagotchi m!x", 0x800000, Family.MIX))
 
@@ -106,7 +108,7 @@ object Catalog {
     }
 
     /** Devices a firmware can be imported for. */
-    fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3 + mix + j2me
+    fun all(): List<TamaDevice> = ctama + v1 + t7 + t18 + v3 + mix + smart + pix + j2me
 
     /** Between a model's id and the copy number in a later copy's id ("idl~2"). */
     const val COPY_SEPARATOR = "~"
@@ -220,13 +222,32 @@ object Catalog {
 
     data class Detection(val candidates: List<TamaDevice>, val certain: Boolean)
 
+    // English SmacardVer has a 1 KiB prefix. Validate before replacing a pet.
+    fun isSmart(rom: ByteArray): Boolean {
+        if (rom.size != 0x1000000) return false
+        val header = "GP-SPIF-HEADER--".toByteArray(Charsets.US_ASCII)
+        val base = listOf(0, 1024).firstOrNull { offset ->
+            header.indices.all { rom[offset + it] == header[it] }
+        } ?: return false
+        fun byte(i: Int) = rom[base + i].toInt() and 255
+        val expected = (0..3).fold(0) { sum, i -> sum or (byte(32 + i) shl (8 * i)) }
+        return expected == (0x80 until 0xe000).sumOf { byte(it) }
+    }
+
     /** What a firmware dump most likely is: certain, or a short list to pick from. */
     fun detect(rom: ByteArray): Detection {
+        if (rom.size == 0x1000000) return if (isSmart(rom)) Detection(smart, true) else Detection(emptyList(), false)
         midletName(rom)?.let { name ->
             val d = j2meNames[name]?.let { id -> j2me.firstOrNull { it.id == id } }
             return Detection(listOfNotNull(d), d != null)
         }
-        var bySize = all().filter { it.romSize == rom.size }
+        if (rom.size >= 8 && String(rom, 0, 8, Charsets.US_ASCII) == "SNC7320A") {
+            val valid = rom.size == 0x800000 && java.util.zip.CRC32().apply {
+                update(rom, 0x1000, 0x20000)
+            }.value == 0x81450a54L
+            return if (valid) Detection(pix, true) else Detection(emptyList(), false)
+        }
+        var bySize = all().filter { it.romSize == rom.size && it.family != Family.PIX }
         if (bySize.any { it.family == Family.MIX }) {
             if (isMix(rom)) return Detection(bySize.filter { it.family == Family.MIX }, true)
             bySize = bySize.filter { it.family != Family.MIX }

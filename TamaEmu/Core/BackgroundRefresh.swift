@@ -331,6 +331,64 @@ enum BackgroundRefresh {
                 WidgetSharedState.publish(image: image, device: device)
             }
 
+        case .smart:
+            // Tamagotchi Smart: the game save and the session, like .t18's
+            // two files, and a plain bitmap published right here.
+            guard let romData = try? Data(contentsOf: paths.importedROMPath),
+                  let savedState = try? Data(contentsOf: paths.smartStatePath),
+                  let caughtUpTo = paths.lastSavedAt else { return nil }
+            let savedGame = try? Data(contentsOf: paths.smartGamePath)
+            let owed = Date().timeIntervalSince(caughtUpTo)
+            guard owed > 1 else { return nil }
+            let result = SmartEmulatorEngine.catchUp(
+                romData: romData,
+                gameData: savedGame,
+                from: savedState,
+                backlogSeconds: owed,
+                wallClockBudget: budget,
+                shouldAbort: shouldAbort
+            )
+            guard result.advancedSeconds > 0 else { return nil }
+            try? paths.ensureDirectoriesExist()
+            if (try? result.state.write(to: paths.smartStatePath, options: .atomic)) != nil {
+                paths.lastSavedAt = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+            }
+            if let game = result.game {
+                try? game.write(to: paths.smartGamePath, options: .atomic)
+            }
+            if let image = SmartEmulatorEngine.peekScreen(romData: romData, gameData: result.game ?? savedGame, state: result.state)?.makeImage() {
+                WidgetSharedState.publish(image: image, device: device)
+            }
+
+        case .pix:
+            // Tamagotchi Pix: the game save and the session, like .t18's
+            // two files, and a plain bitmap published right here.
+            guard let romData = try? Data(contentsOf: paths.importedROMPath),
+                  let savedState = try? Data(contentsOf: paths.pixStatePath),
+                  let caughtUpTo = paths.lastSavedAt else { return nil }
+            let savedGame = try? Data(contentsOf: paths.pixGamePath)
+            let owed = Date().timeIntervalSince(caughtUpTo)
+            guard owed > 1 else { return nil }
+            let result = PixEmulatorEngine.catchUp(
+                romData: romData,
+                gameData: savedGame,
+                from: savedState,
+                backlogSeconds: owed,
+                wallClockBudget: budget,
+                shouldAbort: shouldAbort
+            )
+            guard result.advancedSeconds > 0 else { return nil }
+            try? paths.ensureDirectoriesExist()
+            if (try? result.state.write(to: paths.pixStatePath, options: .atomic)) != nil {
+                paths.lastSavedAt = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+            }
+            if let game = result.game {
+                try? game.write(to: paths.pixGamePath, options: .atomic)
+            }
+            if let image = PixEmulatorEngine.peekScreen(romData: romData, gameData: result.game ?? savedGame, state: result.state)?.makeImage() {
+                WidgetSharedState.publish(image: image, device: device)
+            }
+
         case .j2me:
             // A phone game works out the time away itself when it starts,
             // so there's nothing to catch up: Tamagotchi Monster is booted
@@ -413,6 +471,8 @@ final class EngineGate: @unchecked Sendable {
         case .t18: key = "t18"
         case .v3: key = "v3"
         case .mix: key = "mix"
+        case .smart: key = "smart"
+        case .pix: key = "pix"
         case .j2me: key = "j2me"
         case .tomomix: key = "tomomix"
         }
