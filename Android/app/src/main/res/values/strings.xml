@@ -66,7 +66,6 @@
     <string name="allow_notifications">Allow Notifications…</string>
     <string name="already_installed">Already installed.</string>
     <string name="ambient">Ambient</string>
-    <string name="ambient_background">Ambient Background</string>
     <string name="ambient_glows_with_a_device_s_own_screen">Ambient glows with a device\'s own screen colors, so it only works on color devices.</string>
     <string name="ambient_glows_with_x_s_own_screen_colors">Ambient glows with %1$s\'s own screen colors.</string>
     <string name="an_icon_sheet_needs_to_be_twice_as_wide">An icon sheet needs to be twice as wide as it is tall: 8 equal slots, 4 across and 2 down.</string>
@@ -299,7 +298,6 @@
     <string name="key_set">Key set</string>
     <string name="lagoon">Lagoon</string>
     <string name="lcd_screen_effect">LCD Screen Effect</string>
-    <string name="left">Left</string>
     <string name="left_button_a">Left button (A)</string>
     <string name="left_stick_press">Left stick press</string>
     <string name="let_s_connect_our_tamas_in_tomomix_tap_t">Let\'s connect our Tamas in Tomomix! Tap the link, or open Connect and enter the code %1$s.\n%2$s</string>
@@ -365,7 +363,6 @@
     <string name="on_your_x_connection_app_visit">On your %1$s: CONNECTION → APP → VISIT</string>
     <string name="one_more_dose">One more dose…</string>
     <string name="one_of_you_chooses_go_visit_the_other_ch">One of you chooses あそびにいく (Go visit). The other chooses ともだちをよぶ (Invite), then ふたりであそぶ (Two players), then a game.</string>
-    <string name="one_time_payment_no_subscription_no_ads">One-time payment. No subscription, no ads.</string>
     <string name="opens_in_browser">Opens in browser</string>
     <string name="other_audio">Other Audio</string>
     <string name="paper_cut">Paper Cut</string>
@@ -441,7 +438,6 @@
     <string name="restore_this_backup">Restore this backup?</string>
     <string name="resume">Resume</string>
     <string name="retro_screen">Retro Screen</string>
-    <string name="right">Right</string>
     <string name="right_button_c">Right button (C)</string>
     <string name="right_soft_key">Right soft key</string>
     <string name="right_stick_press">Right stick press</string>
@@ -486,8 +482,6 @@
     <string name="sound_on">Sound on</string>
     <string name="spaces">spaces</string>
     <string name="speed">Speed</string>
-    <string name="speed_and_stay_awake_apply_to_x_only_cat">Speed and stay-awake apply to %1$s only. Catch-up controls how much time it ages through the next time it\'s opened or refreshed in the background.</string>
-    <string name="speed_applies_to_x_only">Speed applies to %1$s only.</string>
     <string name="stay_awake">Stay awake</string>
     <string name="stop">Stop</string>
     <string name="stops_waiting_in_x_s">Stops waiting in %1$s s</string>
@@ -565,7 +559,6 @@
     <string name="turn_the_light_on_first">Turn the light on first</string>
     <string name="type_a_name_first">Type a name first.</string>
     <string name="type_the_6_letter_code_from_your_friend">Type the 6-letter code from your friend\'s invite.</string>
-    <string name="unlock_for_x">Unlock for %1$s</string>
     <string name="unlock_premium">Unlock Premium…</string>
     <string name="unlocks">Unlocks</string>
     <string name="unlocks_more_than_one_device_ambient_bac">Unlocks more than one device, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It\'s completely optional, but every bit of support helps. Thank you!</string>
@@ -731,15 +724,10 @@
     <string name="a11y_moment_sad">%1$s is sad.</string>
     <string name="a11y_moment_scold">%1$s was scolded.</string>
     <string name="a11y_moment_snack">%1$s eats the snack. Happiness %2$d of %3$d.</string>
-    <string name="a11y_p1_attention">Attention</string>
-    <string name="a11y_p1_bathroom">Bathroom</string>
     <string name="a11y_p1_calling">Calling for attention</string>
-    <string name="a11y_p1_discipline">Discipline</string>
-    <string name="a11y_p1_game">Game</string>
     <string name="a11y_p1_no_icon">No icon selected</string>
     <string name="a11y_p1_screen">Screen</string>
     <string name="a11y_p1_selected">Selected: %1$s</string>
-    <string name="a11y_p1_status">Status</string>
     <string name="a11y_right">Right</string>
     <string name="a11y_stage_adult">an adult</string>
     <string name="a11y_stage_baby">a baby</string>
@@ -752,7 +740,6 @@
     <string name="clock">Clock</string>
     <string name="set_every_device_s_clock_to_the_new_time">Set every device\'s clock to the new time?</string>
     <string name="set_clocks">Set Clocks</string>
-    <string name="not_now">Not Now</string>
     <string name="time">Time</string>
     <string name="same_as_all_devices">Same as All Devices</string>
     <string name="own_offset">Own Offset</string>
@@ -762,7 +749,6 @@
     <string name="real_time">Real Time</string>
     <string name="shifted">Shifted</string>
     <string name="own_offset_x">Own offset: %1$s</string>
-    <string name="clock_all_devices">Clock (All Devices)</string>
     <string name="global_clock_hint_v2">Real Time follows your phone. Shifted moves every device the same number of hours ahead or behind, so their days line up with yours. A device can keep its own offset in its Clock setting above. Like the real toys, each device keeps its own clock, so a new time reaches it when its clock is set: with Set All Device Clocks, Sync Clock to Now, or when a new device starts. Your tomomix follows straight away.</string>
     <string name="real_time_lower">Real time</string>
     <string name="plus_x_h">+%1$d h</string>
@@ -771,21 +757,18 @@
     <string name="this_jumps_straight_to_this_device_s_time">This jumps straight to this device\'s time (%1$s), unlike normal catch-up which ages through every second in between.</string>
     <string name="an_hour_earlier">An hour earlier</string>
     <string name="an_hour_later">An hour later</string>
-    <string name="clock_x">Clock (%1$s)</string>
     <string name="all_devices_app">All Devices &amp; App</string>
     <string name="all_devices_app_hint">These apply to every device and to the app itself.</string>
     <string name="this_device_only_hint">These settings are for this device only.</string>
     <string name="catch_up_hint_all">Catch-up sets how much time the color devices age through the next time they\'re opened or refreshed in the background.</string>
     <string name="more_info">More Info</string>
     <string name="widget_buttons">Buttons</string>
-    <string name="widget_refresh">Refresh</string>
     <string name="widget_refresh_button">Refresh Button</string>
     <string name="mixing_meets_beta">Mixing Meets Web</string>
     <string name="mm_log_in">Log in, then press Connect on the site.</string>
     <string name="mm_open_device">Open a running Meets or On first, and unpause it.</string>
     <string name="mm_looking">The site is looking for your device: choose CONNECTION > APP > VISIT (or GO BACK) on it.</string>
     <string name="mm_connected">Connected to the site.</string>
-    <string name="mm_talking">The device is talking to the site…</string>
     <string name="mm_site_disconnected">The site disconnected.</string>
     <string name="mm_device_closed">The device closed the connection.</string>
     <string name="mm_device_stopped">The device stopped (its page was closed or paused). Connect again on the site.</string>
@@ -848,8 +831,6 @@
     <string name="sync_copy">Copy</string>
     <string name="sync_save_or_share">Save or Share…</string>
     <string name="sync_bringing_x_here">Bringing %1$s here…</string>
-    <string name="sync_x_is_open_on_x">%1$s is open on %2$s.</string>
-    <string name="sync_bring_it_here">Bring It Here</string>
     <string name="sync_leave_it_there">Leave It There</string>
     <string name="sync_asking_x_to_hand_x_over">Asking %1$s to hand %2$s over…</string>
     <string name="sync_x_didnt_answer">%1$s didn’t answer.</string>
@@ -956,7 +937,6 @@
     <string name="translate_button">Translate Button</string>
     <string name="bc_custom">Custom</string>
     <string name="bc_all">All</string>
-    <string name="bc_button">Button</string>
     <string name="bc_picker_hint">Tap a button to color just that one, or choose All. Each device keeps its own colors.</string>
     <string name="bc_display_hint">Turn off Camera &amp; Video Buttons or Translate Button to hide them from the play screen.</string>
     <string name="bc_hue">Hue</string>

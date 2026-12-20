@@ -42,47 +42,6 @@
         }
       }
     },
-    " Tomomix Purple is always free. Ambient and the other colors come with Premium." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Tomomix-Lila ist immer kostenlos. Ambiente und die anderen Farben gibt es mit Premium."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " El morado Tomomix siempre es gratis. Ambiente y los demás colores vienen con Premium."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Le violet Tomomix est toujours gratuit. Ambiance et les autres couleurs sont incluses avec Premium."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Il viola Tomomix è sempre gratis. Ambiente e gli altri colori sono inclusi in Premium."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " Tomomixパープルはいつでも無料です。アンビエントとほかの色はPremiumで使えます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " O roxo Tomomix é sempre grátis. Ambiente e as outras cores vêm com o Premium."
-          }
-        }
-      }
-    },
     " Tomomix Purple is always free. Ambient, Your Photo and the other colors come with Premium." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8141,47 +8100,6 @@
         }
       }
     },
-    "Any image from your photo library. It's cropped to a square." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein beliebiges Bild aus deiner Fotomediathek. Es wird quadratisch zugeschnitten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cualquier imagen de tu fototeca. Se recorta en un cuadrado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "N'importe quelle image de ta photothèque. Elle est recadrée en carré."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qualsiasi immagine dalla tua libreria foto. Viene ritagliata in un quadrato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真ライブラリの好きな画像。正方形に切り抜かれます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qualquer imagem da sua fototeca. Ela é recortada em quadrado."
-          }
-        }
-      }
-    },
     "API Key" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9607,47 +9525,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Traga %@ para cá para brincar neste dispositivo."
-          }
-        }
-      }
-    },
-    "Bring It Here" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hierher holen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Traer aquí"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’amener ici"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Portalo qui"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ここに移動"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trazer para cá"
           }
         }
       }
@@ -11740,47 +11617,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relógio (%1$@)"
-          }
-        }
-      }
-    },
-    "Clock (All Devices)" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uhr (alle Geräte)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reloj (todos los dispositivos)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Horloge (tous les appareils)"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orologio (tutti i dispositivi)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "時計（全デバイス）"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relógio (todos os dispositivos)"
           }
         }
       }
@@ -33195,47 +33031,6 @@
         }
       }
     },
-    "This isn't a Tamagotchi Connection V3 save file." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das ist keine Tamagotchi-Connection-V3-Spielstanddatei."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este no es un archivo de partida de Tamagotchi Connection V3."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce n'est pas un fichier de sauvegarde Tamagotchi Connection V3."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo non è un file di salvataggio di Tamagotchi Connection V3."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamagotchi Connection V3のセーブファイルではありません。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este não é um arquivo de dados salvos de Tamagotchi Connection V3."
-          }
-        }
-      }
-    },
     "This isn't a Tamagotchi download file." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -35064,47 +34859,6 @@
         }
       }
     },
-    "Turn On Sync" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync einschalten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar sincronización"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activer la synchro"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attiva sincronizzazione"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同期をオンにする"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ativar sincronização"
-          }
-        }
-      }
-    },
     "Turn the light on first" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -35467,47 +35221,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Libera"
-          }
-        }
-      }
-    },
-    "Unlocks more than one device, Ambient Background, extra app icons, Live Translation, Fast-Forward, photo/video capture, and the points hacks. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schaltet mehr als ein Gerät, den Ambiente-Hintergrund, weitere App-Symbole, Live-Übersetzung, Vorspulen, Foto-/Videoaufnahme und die Punkte-Hacks frei. Premium hilft, die Kosten für Betrieb und Pflege dieser App zu decken, und unterstützt ihre Weiterentwicklung. Es ist völlig freiwillig, aber jede Unterstützung hilft. Danke!"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desbloquea más de un dispositivo, Fondo ambiente, iconos extra para la app, Traducción en vivo, Avance rápido, capturas de fotos y videos y los trucos de puntos. Premium ayuda a cubrir los gastos de mantener esta app en marcha y a seguir desarrollándola. Es totalmente opcional, pero cada ayuda cuenta. ¡Gracias!"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Débloque plusieurs appareils, le fond Ambiance, des icônes d'app en plus, la Traduction en direct, l'Avance rapide, les photos/vidéos et les astuces de points. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C'est entièrement facultatif, mais chaque soutien compte. Merci !"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sblocca più di un dispositivo, lo sfondo Ambiente, icone dell'app extra, Traduzione dal vivo, Avanti veloce, foto/video e i trucchi punti. Premium aiuta a coprire i costi di gestione e manutenzione di questa app e ne sostiene lo sviluppo. È del tutto facoltativo, ma ogni aiuto conta. Grazie!"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "複数のデバイス、アンビエント背景、追加のアプリアイコン、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Libera mais de um dispositivo, o fundo Ambiente, ícones extras do app, Tradução ao vivo, Avanço rápido, fotos/vídeos e os truques de pontos. O Premium ajuda a cobrir os custos de manter e operar este app, além de apoiar o seu desenvolvimento contínuo. É totalmente opcional, mas cada apoio ajuda. Obrigado!"
           }
         }
       }
@@ -36308,47 +36021,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use as cores da tela do seu bichinho como fundo, ou escolha outro tema de cores."
-          }
-        }
-      }
-    },
-    "Use your pet’s screen colors as a backdrop." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nutze die Bildschirmfarben deines Haustiers als Hintergrund."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa los colores de la pantalla de tu mascota como fondo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilise les couleurs de l’écran de ton compagnon en arrière-plan."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa i colori dello schermo del tuo animaletto come sfondo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ペットの画面の色を背景に使えます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use as cores da tela do seu bichinho como fundo."
           }
         }
       }

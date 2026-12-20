@@ -66,7 +66,6 @@
     <string name="allow_notifications">通知を許可…</string>
     <string name="already_installed">インストール済みです。</string>
     <string name="ambient">アンビエント</string>
-    <string name="ambient_background">アンビエント背景</string>
     <string name="ambient_glows_with_a_device_s_own_screen">アンビエントはデバイスの画面の色で光るので、カラーのデバイスでのみ使えます。</string>
     <string name="ambient_glows_with_x_s_own_screen_colors">アンビエントは%1$sの画面の色で光ります。</string>
     <string name="an_icon_sheet_needs_to_be_twice_as_wide">アイコンシートは横幅が高さの2倍である必要があります：同じ大きさの8マス（横4×縦2）。</string>
@@ -299,7 +298,6 @@
     <string name="key_set">キー設定済み</string>
     <string name="lagoon">ラグーン</string>
     <string name="lcd_screen_effect">液晶画面エフェクト</string>
-    <string name="left">左</string>
     <string name="left_button_a">左ボタン（A）</string>
     <string name="left_stick_press">左スティック押し込み</string>
     <string name="let_s_connect_our_tamas_in_tomomix_tap_t">Tomomixでたまごっちをつなごう！リンクをタップするか、「接続」を開いてコード%1$sを入力してね。\n%2$s</string>
@@ -365,7 +363,6 @@
     <string name="on_your_x_connection_app_visit">%1$sで：CONNECTION → APP → VISIT</string>
     <string name="one_more_dose">あと1回…</string>
     <string name="one_of_you_chooses_go_visit_the_other_ch">ひとりが あそびにいく を選び、もうひとりが ともだちをよぶ、ふたりであそぶ の順に選んでから、ゲームを選びます。</string>
-    <string name="one_time_payment_no_subscription_no_ads">1回きりのお支払い。サブスクリプションも広告もありません。</string>
     <string name="opens_in_browser">ブラウザで開きます</string>
     <string name="other_audio">ほかのオーディオ</string>
     <string name="paper_cut">切り絵</string>
@@ -441,7 +438,6 @@
     <string name="restore_this_backup">このバックアップを復元しますか？</string>
     <string name="resume">再開</string>
     <string name="retro_screen">レトロ画面</string>
-    <string name="right">右</string>
     <string name="right_button_c">右ボタン（C）</string>
     <string name="right_soft_key">右ソフトキー</string>
     <string name="right_stick_press">右スティック押し込み</string>
@@ -486,8 +482,6 @@
     <string name="sound_on">サウンドオン</string>
     <string name="spaces">スペース</string>
     <string name="speed">速度</string>
-    <string name="speed_and_stay_awake_apply_to_x_only_cat">速度とスリープしない設定は%1$sだけに適用されます。「留守中の進行」は、次に開いたときやバックグラウンドで更新されたときに、どれだけの時間を進めるかを決めます。</string>
-    <string name="speed_applies_to_x_only">速度は%1$sだけに適用されます。</string>
     <string name="stay_awake">スリープしない</string>
     <string name="stop">停止</string>
     <string name="stops_waiting_in_x_s">あと%1$s秒で待機を終了</string>
@@ -565,7 +559,6 @@
     <string name="turn_the_light_on_first">先に電気をつけてね</string>
     <string name="type_a_name_first">先に名前を入力してください。</string>
     <string name="type_the_6_letter_code_from_your_friend">友だちの招待にある6文字のコードを入力してください。</string>
-    <string name="unlock_for_x">%1$sで購入</string>
     <string name="unlock_premium">Premiumを購入…</string>
     <string name="unlocks">使える機能</string>
     <string name="unlocks_more_than_one_device_ambient_bac">複数のデバイス、同期、オンラインでの友だち招待、アンビエント背景とカラーテーマ、追加のアプリアイコン、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザ、ウィジェットが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！</string>
@@ -731,15 +724,10 @@
     <string name="a11y_moment_sad">%1$sはかなしそう</string>
     <string name="a11y_moment_scold">%1$sをしかった</string>
     <string name="a11y_moment_snack">%1$sがおやつを食べた。ごきげん %3$d中%2$d</string>
-    <string name="a11y_p1_attention">よびだし</string>
-    <string name="a11y_p1_bathroom">トイレ</string>
     <string name="a11y_p1_calling">よんでいる</string>
-    <string name="a11y_p1_discipline">しつけ</string>
-    <string name="a11y_p1_game">ゲーム</string>
     <string name="a11y_p1_no_icon">アイコンはえらばれていない</string>
     <string name="a11y_p1_screen">画面</string>
     <string name="a11y_p1_selected">えらんでいる：%1$s</string>
-    <string name="a11y_p1_status">ステータス</string>
     <string name="a11y_right">みぎ</string>
     <string name="a11y_stage_adult">おとな</string>
     <string name="a11y_stage_baby">赤ちゃん</string>
@@ -752,7 +740,6 @@
     <string name="clock">時計</string>
     <string name="set_every_device_s_clock_to_the_new_time">すべてのデバイスの時計を新しい時刻に合わせますか？</string>
     <string name="set_clocks">時計を合わせる</string>
-    <string name="not_now">今はしない</string>
     <string name="time">時刻</string>
     <string name="same_as_all_devices">全デバイスと同じ</string>
     <string name="own_offset">個別の時差</string>
@@ -762,7 +749,6 @@
     <string name="real_time">本当の時刻</string>
     <string name="shifted">ずらす</string>
     <string name="own_offset_x">個別の時差：%1$s</string>
-    <string name="clock_all_devices">時計（全デバイス）</string>
     <string name="global_clock_hint_v2">「本当の時刻」はスマホに合わせます。「ずらす」はすべてのデバイスを同じ時間だけ進めたり遅らせたりして、あなたの一日に合わせます。各デバイスは上にある自分の時計設定で個別の時差も使えます。本物のおもちゃと同じく各デバイスは自分の時計を持つので、新しい時刻は時計を合わせたときに反映されます（「すべての時計を合わせる」「時計を今に合わせる」、または新しいデバイスの起動時）。tomomixはすぐに合わせます。</string>
     <string name="real_time_lower">本当の時刻</string>
     <string name="plus_x_h">+%1$d時間</string>
@@ -771,21 +757,18 @@
     <string name="this_jumps_straight_to_this_device_s_time">通常の進行のように1秒ずつ時間を進めるのではなく、このデバイスの時刻（%1$s）まで一気に進めます。</string>
     <string name="an_hour_earlier">1時間早く</string>
     <string name="an_hour_later">1時間遅く</string>
-    <string name="clock_x">時計（%1$s）</string>
     <string name="all_devices_app">全デバイスとアプリ</string>
     <string name="all_devices_app_hint">すべてのデバイスとアプリ全体に適用されます。</string>
     <string name="this_device_only_hint">この設定はこのデバイスだけに適用されます。</string>
     <string name="catch_up_hint_all">「留守中の進行」は、カラーのデバイスを次に開いたときやバックグラウンドで更新されたときに、どれだけの時間を進めるかを決めます。</string>
     <string name="more_info">詳しい情報</string>
     <string name="widget_buttons">ボタン</string>
-    <string name="widget_refresh">更新</string>
     <string name="widget_refresh_button">更新ボタン</string>
     <string name="mixing_meets_beta">Mixing Meets Web</string>
     <string name="mm_log_in">ログインしてから、サイトの「Connect」をタップしてください。</string>
     <string name="mm_open_device">先に動作中のMeetsまたはOnを開き、一時停止を解除してください。</string>
     <string name="mm_looking">サイトがデバイスを探しています。デバイスで CONNECTION > APP > VISIT（または GO BACK）を選んでください。</string>
     <string name="mm_connected">サイトに接続しました。</string>
-    <string name="mm_talking">デバイスがサイトと通信中…</string>
     <string name="mm_site_disconnected">サイトとの接続が切れました。</string>
     <string name="mm_device_closed">デバイスが接続を終了しました。</string>
     <string name="mm_device_stopped">デバイスが停止しました（ページが閉じられたか一時停止されました）。サイトでもう一度接続してください。</string>
@@ -848,8 +831,6 @@
     <string name="sync_copy">コピー</string>
     <string name="sync_save_or_share">保存または共有…</string>
     <string name="sync_bringing_x_here">%1$sをここに移動中…</string>
-    <string name="sync_x_is_open_on_x">%1$sは%2$sで開いています。</string>
-    <string name="sync_bring_it_here">ここに移動</string>
     <string name="sync_leave_it_there">そのままにする</string>
     <string name="sync_asking_x_to_hand_x_over">%1$sに%2$sを渡すよう依頼中…</string>
     <string name="sync_x_didnt_answer">%1$sから応答がありません。</string>
@@ -956,7 +937,6 @@
     <string name="translate_button">翻訳ボタン</string>
     <string name="bc_custom">カスタム</string>
     <string name="bc_all">すべて</string>
-    <string name="bc_button">ボタン</string>
     <string name="bc_picker_hint">ボタンをタップすると、そのボタンだけ色が変わります。「すべて」を選ぶと3つとも変わります。色はデバイスごとに保存されます。</string>
     <string name="bc_display_hint">「カメラ・ビデオボタン」や「翻訳ボタン」をオフにすると、プレイ画面から隠せます。</string>
     <string name="bc_hue">色相</string>

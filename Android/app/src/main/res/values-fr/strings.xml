@@ -66,7 +66,6 @@
     <string name="allow_notifications">Autoriser les notifications…</string>
     <string name="already_installed">Déjà installé.</string>
     <string name="ambient">Ambiance</string>
-    <string name="ambient_background">Fond Ambiance</string>
     <string name="ambient_glows_with_a_device_s_own_screen">Ambiance s\'illumine avec les couleurs de l\'écran de l\'appareil, donc elle ne fonctionne que sur les appareils couleur.</string>
     <string name="ambient_glows_with_x_s_own_screen_colors">Ambiance s\'illumine avec les couleurs de l\'écran de %1$s.</string>
     <string name="an_icon_sheet_needs_to_be_twice_as_wide">Une planche d\'icônes doit être deux fois plus large que haute : 8 cases égales, 4 en largeur et 2 en hauteur.</string>
@@ -299,7 +298,6 @@
     <string name="key_set">Clé définie</string>
     <string name="lagoon">Lagon</string>
     <string name="lcd_screen_effect">Effet écran LCD</string>
-    <string name="left">Gauche</string>
     <string name="left_button_a">Bouton gauche (A)</string>
     <string name="left_stick_press">Clic du stick gauche</string>
     <string name="let_s_connect_our_tamas_in_tomomix_tap_t">Connectons nos Tamas dans Tomomix ! Touche le lien, ou ouvre Connexion et saisis le code %1$s.\n%2$s</string>
@@ -365,7 +363,6 @@
     <string name="on_your_x_connection_app_visit">Sur ton %1$s : CONNECTION → APP → VISIT</string>
     <string name="one_more_dose">Encore une dose…</string>
     <string name="one_of_you_chooses_go_visit_the_other_ch">L\'un de vous choisit あそびにいく (Aller jouer). L\'autre choisit ともだちをよぶ (Inviter), puis ふたりであそぶ (Deux joueurs), puis un jeu.</string>
-    <string name="one_time_payment_no_subscription_no_ads">Paiement unique. Pas d\'abonnement, pas de pub.</string>
     <string name="opens_in_browser">S\'ouvre dans le navigateur</string>
     <string name="other_audio">Autres sons</string>
     <string name="paper_cut">Papier découpé</string>
@@ -441,7 +438,6 @@
     <string name="restore_this_backup">Restaurer cette sauvegarde ?</string>
     <string name="resume">Reprendre</string>
     <string name="retro_screen">Écran rétro</string>
-    <string name="right">Droite</string>
     <string name="right_button_c">Bouton droit (C)</string>
     <string name="right_soft_key">Touche contextuelle droite</string>
     <string name="right_stick_press">Clic du stick droit</string>
@@ -486,8 +482,6 @@
     <string name="sound_on">Son activé</string>
     <string name="spaces">espaces</string>
     <string name="speed">Vitesse</string>
-    <string name="speed_and_stay_awake_apply_to_x_only_cat">La vitesse et le maintien éveillé ne s\'appliquent qu\'à %1$s. Le rattrapage règle combien de temps il vieillit la prochaine fois qu\'il est ouvert ou actualisé en arrière-plan.</string>
-    <string name="speed_applies_to_x_only">La vitesse ne s\'applique qu\'à %1$s.</string>
     <string name="stay_awake">Rester éveillé</string>
     <string name="stop">Arrêter</string>
     <string name="stops_waiting_in_x_s">L\'attente s\'arrête dans %1$s s</string>
@@ -565,7 +559,6 @@
     <string name="turn_the_light_on_first">Allume d\'abord la lumière</string>
     <string name="type_a_name_first">Saisis d\'abord un nom.</string>
     <string name="type_the_6_letter_code_from_your_friend">Saisis le code à 6 lettres de l\'invitation de ton ami.</string>
-    <string name="unlock_for_x">Débloquer pour %1$s</string>
     <string name="unlock_premium">Débloquer Premium…</string>
     <string name="unlocks">Débloque</string>
     <string name="unlocks_more_than_one_device_ambient_bac">Débloque plusieurs appareils, la Synchro, l’invitation d’un ami en ligne, le fond Ambiance et les thèmes de couleur, d’autres icônes d’app, la Traduction en direct, l’Avance rapide, les photos/vidéos, les astuces de points et les widgets. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C’est entièrement facultatif, mais chaque soutien compte. Merci !</string>
@@ -731,15 +724,10 @@
     <string name="a11y_moment_sad">%1$s est triste.</string>
     <string name="a11y_moment_scold">%1$s a été grondé.</string>
     <string name="a11y_moment_snack">%1$s mange la friandise. Bonheur %2$d sur %3$d.</string>
-    <string name="a11y_p1_attention">Attention</string>
-    <string name="a11y_p1_bathroom">Toilettes</string>
     <string name="a11y_p1_calling">Demande de l’attention</string>
-    <string name="a11y_p1_discipline">Discipline</string>
-    <string name="a11y_p1_game">Jeu</string>
     <string name="a11y_p1_no_icon">Aucune icône sélectionnée</string>
     <string name="a11y_p1_screen">Écran</string>
     <string name="a11y_p1_selected">Sélection : %1$s</string>
-    <string name="a11y_p1_status">État</string>
     <string name="a11y_right">Droite</string>
     <string name="a11y_stage_adult">un adulte</string>
     <string name="a11y_stage_baby">un bébé</string>
@@ -752,7 +740,6 @@
     <string name="clock">Horloge</string>
     <string name="set_every_device_s_clock_to_the_new_time">Régler l’horloge de tous les appareils sur la nouvelle heure ?</string>
     <string name="set_clocks">Régler les horloges</string>
-    <string name="not_now">Plus tard</string>
     <string name="time">Heure</string>
     <string name="same_as_all_devices">Comme les autres</string>
     <string name="own_offset">Décalage propre</string>
@@ -762,7 +749,6 @@
     <string name="real_time">Heure réelle</string>
     <string name="shifted">Décalée</string>
     <string name="own_offset_x">Décalage propre : %1$s</string>
-    <string name="clock_all_devices">Horloge (tous les appareils)</string>
     <string name="global_clock_hint_v2">Heure réelle suit ton téléphone. Décalée avance ou retarde tous les appareils du même nombre d’heures, pour que leurs journées suivent la tienne. Un appareil peut garder son propre décalage dans son réglage Horloge, plus haut. Comme les vrais jouets, chaque appareil garde sa propre horloge : une nouvelle heure l’atteint quand son horloge est réglée, avec Régler toutes les horloges, Synchroniser l’horloge ou au démarrage d’un nouvel appareil. Ton tomomix suit tout de suite.</string>
     <string name="real_time_lower">Heure réelle</string>
     <string name="plus_x_h">+%1$d h</string>
@@ -771,21 +757,18 @@
     <string name="this_jumps_straight_to_this_device_s_time">Passe directement à l’heure de cet appareil (%1$s), au lieu de rattraper chaque seconde comme d’habitude.</string>
     <string name="an_hour_earlier">Une heure plus tôt</string>
     <string name="an_hour_later">Une heure plus tard</string>
-    <string name="clock_x">Horloge (%1$s)</string>
     <string name="all_devices_app">Tous les appareils et l\'app</string>
     <string name="all_devices_app_hint">Ils s\'appliquent à tous les appareils et à l\'app elle-même.</string>
     <string name="this_device_only_hint">Ces réglages concernent uniquement cet appareil.</string>
     <string name="catch_up_hint_all">Le rattrapage règle combien de temps les appareils couleur vieillissent la prochaine fois qu\'ils sont ouverts ou actualisés en arrière-plan.</string>
     <string name="more_info">Plus d\'infos</string>
     <string name="widget_buttons">Boutons</string>
-    <string name="widget_refresh">Actualiser</string>
     <string name="widget_refresh_button">Bouton d\'actualisation</string>
     <string name="mixing_meets_beta">Mixing Meets Web</string>
     <string name="mm_log_in">Connecte-toi, puis touche Connect sur le site.</string>
     <string name="mm_open_device">Ouvre d\'abord un Meets ou un On en marche, et retire la pause.</string>
     <string name="mm_looking">Le site cherche ton appareil : choisis CONNECTION > APP > VISIT (ou GO BACK) dessus.</string>
     <string name="mm_connected">Connecté au site.</string>
-    <string name="mm_talking">L\'appareil communique avec le site…</string>
     <string name="mm_site_disconnected">Le site s\'est déconnecté.</string>
     <string name="mm_device_closed">L\'appareil a fermé la connexion.</string>
     <string name="mm_device_stopped">L\'appareil s\'est arrêté (sa page a été fermée ou mise en pause). Reconnecte-le sur le site.</string>
@@ -848,8 +831,6 @@
     <string name="sync_copy">Copier</string>
     <string name="sync_save_or_share">Enregistrer ou partager…</string>
     <string name="sync_bringing_x_here">%1$s arrive ici…</string>
-    <string name="sync_x_is_open_on_x">%1$s est ouvert sur %2$s.</string>
-    <string name="sync_bring_it_here">L’amener ici</string>
     <string name="sync_leave_it_there">La laisser là-bas</string>
     <string name="sync_asking_x_to_hand_x_over">Demande à %1$s de céder %2$s…</string>
     <string name="sync_x_didnt_answer">%1$s n’a pas répondu.</string>
@@ -956,7 +937,6 @@
     <string name="translate_button">Bouton Traduire</string>
     <string name="bc_custom">Personnalisé</string>
     <string name="bc_all">Tous</string>
-    <string name="bc_button">Bouton</string>
     <string name="bc_picker_hint">Touche un bouton pour ne changer que sa couleur, ou choisis Tous. Chaque appareil garde ses propres couleurs.</string>
     <string name="bc_display_hint">Désactive Boutons photo et vidéo ou Bouton Traduire pour les masquer de l\'écran de jeu.</string>
     <string name="bc_hue">Teinte</string>
