@@ -8,3 +8,6 @@ xcuserdata/
 Tools/v1check/report.md
 Android/app/release/
 Android/usability-shots/
+
+# Local art and samples (may include copyrighted material): never commit
+Exports/
