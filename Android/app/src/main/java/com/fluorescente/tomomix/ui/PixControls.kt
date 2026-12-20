@@ -4,7 +4,13 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -15,6 +21,7 @@ import android.os.HandlerThread
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -22,8 +29,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,8 +47,12 @@ import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.core.NativeEngine
 import com.fluorescente.tomomix.core.TamaController
 import com.fluorescente.tomomix.data.Settings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.max
 
 @Composable
 internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Boolean) {
@@ -105,19 +118,49 @@ internal fun PixShutter(controller: TamaController, enabled: Boolean) {
         live = false
         Toast.makeText(context, R.string.pix_fallback, Toast.LENGTH_SHORT).show()
     }
+    // Devices without a camera get the photo picker by default. Same as iOS.
+    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    // A picture from the photo picker standing in for the camera, ready as
+    // the sensor's 320x240 NV21, and whether it's what the Pix sees now.
+    var photo by remember(controller) { mutableStateOf<ByteArray?>(null) }
+    var usingPhoto by remember(controller) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val nv21 = withContext(Dispatchers.Default) { runCatching { sensorNv21(context, uri) }.getOrNull() }
+                ?: return@launch
+            photo = nv21
+            usingPhoto = true
+            live = false
+        }
+    }
+    fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     var refused by remember(controller) { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it && sensor && enabled) live = true else if (!it) { refused = true; unavailable() }
+        if (it && sensor && enabled && !usingPhoto) live = true else if (!it) { refused = true; unavailable() }
     }
-    // The game's camera shows the phone's camera live; the simulated colors
-    // are only the fallback when the camera can't be used. Same as iOS.
-    LaunchedEffect(sensor, enabled) {
-        if (sensor && enabled && !live && !refused) {
+    // The game's camera shows the phone's camera live (or a picked photo);
+    // the simulated colors are only the fallback when neither can be used.
+    LaunchedEffect(sensor, enabled, usingPhoto) {
+        if (!sensor || !enabled || usingPhoto) return@LaunchedEffect
+        if (!hasCamera) {
+            if (photo != null) usingPhoto = true else pick()
+        } else if (!live && !refused) {
             if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) live = true
             else permission.launch(Manifest.permission.CAMERA)
         }
     }
-    if (sensor && live && enabled) {
+    // The core keeps the last picture it was given; giving it again now and
+    // then covers a stopping camera's reset and the engine restarting.
+    LaunchedEffect(sensor, enabled, usingPhoto, photo) {
+        val still = photo
+        while (sensor && enabled && usingPhoto && still != null) {
+            NativeEngine.nPixCamera(still, SENSOR_W, SENSOR_H, 0, false)
+            delay(500)
+        }
+    }
+    if (sensor && live && enabled && !usingPhoto) {
         LifecycleResumeEffect(controller, front) {
             val camera = PixCamera(context) { unavailable() }
             camera.start(front)
@@ -125,19 +168,66 @@ internal fun PixShutter(controller: TamaController, enabled: Boolean) {
         }
     }
     Row(Modifier.height(52.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        // Keeps the shutter centered against the switch button.
-        if (sensor) Spacer(Modifier.size(48.dp))
+        if (sensor) IconButton(onClick = { pick() }) {
+            Icon(Icons.Rounded.PhotoLibrary, context.getString(R.string.pix_photo))
+        }
         FilledTonalIconButton(onClick = { controller.pixGesture(8) }, enabled = enabled,
             modifier = Modifier.width(84.dp), colors = glassIconColors()) {
             Icon(Icons.Rounded.PhotoCamera, context.getString(R.string.pix_shutter))
         }
-        if (sensor) IconButton(onClick = { front = !front }, enabled = live) {
-            Icon(Icons.Rounded.Cameraswitch, context.getString(R.string.pix_switch))
+        if (sensor) when {
+            // Keeps the shutter centered against the photo button.
+            !hasCamera -> Spacer(Modifier.size(48.dp))
+            usingPhoto -> IconButton(onClick = { usingPhoto = false }) {
+                Icon(Icons.Rounded.CameraAlt, context.getString(R.string.pix_use_camera))
+            }
+            else -> IconButton(onClick = { front = !front }, enabled = live) {
+                Icon(Icons.Rounded.Cameraswitch, context.getString(R.string.pix_switch))
+            }
         }
     }
 }
 
-/** An opt-in preview stream. No audio, files or photo-library access. */
+private const val SENSOR_W = 320
+private const val SENSOR_H = 240
+
+/** The photo, upright and center-cropped to fill the sensor's 4:3, as NV21. */
+private fun sensorNv21(context: Context, uri: Uri): ByteArray {
+    val source = ImageDecoder.createSource(context.contentResolver, uri)
+    // ImageDecoder applies the photo's rotation itself.
+    val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        decoder.setTargetSampleSize(max(1, minOf(info.size.width / SENSOR_W, info.size.height / SENSOR_H) / 2))
+    }
+    val bmp = Bitmap.createBitmap(SENSOR_W, SENSOR_H, Bitmap.Config.ARGB_8888)
+    val scale = max(SENSOR_W.toFloat() / decoded.width, SENSOR_H.toFloat() / decoded.height)
+    val w = decoded.width * scale
+    val h = decoded.height * scale
+    Canvas(bmp).drawBitmap(decoded, null, RectF((SENSOR_W - w) / 2, (SENSOR_H - h) / 2, (SENSOR_W + w) / 2, (SENSOR_H + h) / 2),
+        Paint(Paint.FILTER_BITMAP_FLAG))
+    decoded.recycle()
+    val argb = IntArray(SENSOR_W * SENSOR_H)
+    bmp.getPixels(argb, 0, SENSOR_W, 0, 0, SENSOR_W, SENSOR_H)
+    bmp.recycle()
+    val out = ByteArray(SENSOR_W * SENSOR_H * 3 / 2)
+    val chroma = SENSOR_W * SENSOR_H
+    for (y in 0 until SENSOR_H) for (x in 0 until SENSOR_W) {
+        val c = argb[y * SENSOR_W + x]
+        val r = (c shr 16) and 0xFF
+        val g = (c shr 8) and 0xFF
+        val b = c and 0xFF
+        out[y * SENSOR_W + x] = (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte()
+        if (y % 2 == 0 && x % 2 == 0) {
+            // NV21: one V,U pair per 2x2 block, V first.
+            val i = chroma + (y / 2) * SENSOR_W + x
+            out[i] = (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+            out[i + 1] = (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).coerceIn(0, 255).toByte()
+        }
+    }
+    return out
+}
+
+/** An opt-in preview stream. No audio, files or photo-library access (a picked photo comes from the system picker). */
 private class PixCamera(private val context: Context, private val unavailable: () -> Unit) {
     private val thread = HandlerThread("PixCamera").apply { start() }
     private val handler = Handler(thread.looper)

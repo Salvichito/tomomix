@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The retro screen (Tomomix settings): big pixels and dark scan lines
 /// between the rows, like an old low-resolution screen. iOS draws the
-/// screen at about 96 pixels across and blows it up without smoothing,
+/// screen at 128 pixels across and blows it up without smoothing,
 /// plus a still overlay of lines: no per-frame work of our own.
 struct TomoRetroScreen: ViewModifier {
     static let settingKey = "tomomix.retroScreen"
@@ -10,7 +10,7 @@ struct TomoRetroScreen: ViewModifier {
     let side: CGFloat
 
     /// The same dot grid as the color Tamas' 128×128 screens.
-    private static let pixelsAcross: CGFloat = 128
+    static let pixelsAcross: CGFloat = 128
 
     func body(content: Content) -> some View {
         if enabled, side > 0 {

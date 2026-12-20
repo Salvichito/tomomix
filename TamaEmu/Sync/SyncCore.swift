@@ -626,6 +626,7 @@ enum SyncPetCodec {
             else { try? fm.removeItem(at: paths.t18StatePath) }
         case .v3:
             let save = try V3SaveFile.decode(bundle.save)
+            guard DeviceCatalog.parse(save.deviceID).modelID == device.modelID else { throw SyncError.damaged }
             paths.makeBackup(reason: .beforeSync)
             try save.eeprom.write(to: paths.v3EepromPath, options: .atomic)
             if let state = save.state { try state.write(to: paths.v3StatePath, options: .atomic) }
@@ -644,6 +645,7 @@ enum SyncPetCodec {
             else { try? fm.removeItem(at: paths.smartStatePath) }
         case .pix:
             let save = try PixSaveFile.decode(bundle.save, firmwareURL: paths.importedROMPath)
+            guard DeviceCatalog.parse(save.deviceID).modelID == device.modelID else { throw SyncError.damaged }
             paths.makeBackup(reason: .beforeSync)
             try save.game.write(to: paths.pixGamePath, options: .atomic)
             if let state = save.state { try state.write(to: paths.pixStatePath, options: .atomic) }

@@ -18,6 +18,12 @@ bool ios_pix_camera_active(void);
 void ios_pix_camera_bgra(const uint8_t *bytes, uint32_t stride);
 void ios_pix_camera_nv21(const uint8_t *bytes, int width, int height, int rotation, bool mirror);
 void ios_pix_camera_reset(void);
+/* Off-core identification. GeneralPlus is recognized for diagnostics only. */
+#define IOS_PIX_UNKNOWN 0
+#define IOS_PIX_WAVE2 1
+#define IOS_PIX_PARTY 2
+#define IOS_PIX_GENERALPLUS 3
+int ios_pix_firmware(const uint8_t *rom, uint32_t len);
 bool ios_pix_is_v3(const uint8_t *rom, uint32_t len);
 
 /* UI thread. 1/2/4 = A/B/C, 5/6 = right/left swipe, 8 = shutter. */

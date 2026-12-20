@@ -1,3 +1,4 @@
+/* Tomomix 2026-12-19: added Uratama initialization and EEPROM capacity. */
 /* v3cpu.h - Tamagotchi Connection V3 (Sunplus SPLB32, a 6502) in C, ported from BrickEmuPy (azya52, CC0):
  * cores/SPLB32.py, peripherals/HT24LC08.py (EEPROM), direct_input.py (keys). Time in ticks of 1/128 cycle
  * (4 MHz main clock, the 32768 Hz clock is exactly 15625 ticks), so the timers count as the Python floats did.
@@ -8,8 +9,10 @@
 #define V3_CLOCK 4000000u
 #define V3_TICKS 128u                      /* ticks per cycle */
 #define V3_EE_SIZE 1024u
+#define URA_EE_SIZE 2048u
 #define V3_DPRAM 0x200u
 void v3_init(const uint8_t *rom, uint32_t size);   /* rom stays where it is (flash) */
+void v3_init_uratama(const uint8_t *rom, uint32_t size);
 void v3_reset(void);
 uint64_t v3_run(uint64_t ticks);           /* runs at least ticks, returns the ticks run */
 uint32_t v3_step(void);                    /* one instruction (or one 32 kHz step while stopped), its ticks */

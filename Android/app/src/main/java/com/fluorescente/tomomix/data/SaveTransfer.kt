@@ -221,8 +221,12 @@ object SaveTransfer {
             return mapOf(f.game to take(b.size - i))
         }
         val game = take(length())
-        require(game.isNotEmpty() && (d.family != Family.V3 || game.size == 1024)) { notASave }
+        require(game.isNotEmpty()) { notASave }
         val stateLen = length()
+        if (d.family == Family.V3) {
+            val expected = if (d.modelID == "uratama") 2048 else 1024
+            require(game.size == expected && stateLen == b.size - i) { notASave }
+        }
         if (d.family == Family.SMART) {
             require(stateLen == b.size - i) { notASave }
             val state = if (stateLen > 0) take(stateLen) else null

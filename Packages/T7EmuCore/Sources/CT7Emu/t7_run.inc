@@ -36,6 +36,9 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
   uint32_t lp = pc + 0x8000u;          /* pc of the last interpreted instruction: blocks start only where a run of code starts */
 #endif
   uint32_t chk = 1, b3 = (g_rom_bank_id == 3 && !g_t7_static_off);   /* look at IRQs / IR hooks only when something changed */
+#ifdef T7_IDLE
+  uint32_t wpc = 0x10000u;             /* iOS port: pc of a bit-wait loop just branched to (chk bit 2) */
+#endif
 
 #define T7R_SAVE() do { CPU.pc = (uint16_t)pc; CPU.a = (uint8_t)a; CPU.x = (uint8_t)x; CPU.y = (uint8_t)y; CPU.s = (uint8_t)sp; \
   s_flag_c = (uint8_t)fc; s_flag_v = (uint8_t)fv; s_flag_d = (uint8_t)fd; s_flag_i = (uint8_t)fi; s_nz_n = (uint8_t)nzn; s_nz_z = (uint8_t)nzz; g_snd_next = snd; } while (0)
@@ -140,6 +143,25 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
           cyc += s; g_t7_idle_cyc += s;
           if (son && (snd -= (int32_t)s) <= 0) { g_snd_next = snd; t7_snd_service(); snd = g_snd_next; }
           chk = 1; continue;
+        }
+      }
+      /* iOS port (Dec 2026, both apps): Friends' main loop waits elsewhere, at "LDA zp / AND #m / BNE back to the LDA" ($820C
+       * in bank 0) until an IRQ clears the bit; the $CE11 loop above is only used before the clock is set. Its
+       * passes are skipped the same way: nothing but an IRQ changes the byte, and the CPU state after n passes is
+       * the same as after one (A = byte & m, flags from A). Measured: Friends' catch-up from ~180x to ~2000x. */
+      if ((chk & 4u) && pc == wpc && rp[0]) {
+        uint32_t zp = RD((pc + 1) & 0xFFFF), m = RD((pc + 3) & 0xFFFF);
+        if (rp[0][zp] & m) {
+          uint32_t lim = budget - cyc;
+          if (son) { if (snd <= 0) lim = 0; else if ((uint32_t)snd < lim) lim = (uint32_t)snd; }
+          uint32_t pass = opcode_cycles[0xA5] + opcode_cycles[0x29] + opcode_cycles[0xD0], n = lim / pass;
+          if (n) {
+            a = rp[0][zp] & m; NZ(a);
+            uint32_t s = n * pass;
+            cyc += s; g_t7_idle_cyc += s;
+            if (son && (snd -= (int32_t)s) <= 0) { g_snd_next = snd; t7_snd_service(); snd = g_snd_next; }
+            chk = 1; continue;
+          }
         }
       }
 #endif
@@ -287,7 +309,13 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
     case 0x10: BR(!(nzn & 0x80u)); break; case 0x30: BR(nzn & 0x80u); break;
     case 0x50: BR(!fv); break; case 0x70: BR(fv); break;
     case 0x90: BR(!fc); break; case 0xB0: BR(fc); break;
+#ifdef T7_IDLE
+    case 0xD0: BR(nzz != 0);
+      if (nzz && RD((pc + 4) & 0xFFFF) == 0xD0 && RD((pc + 5) & 0xFFFF) == 0xFA && RD(pc) == 0xA5 && RD((pc + 2) & 0xFFFF) == 0x29) { wpc = pc; chk |= 4u; }
+      break;
+#else
     case 0xD0: BR(nzz != 0); break;
+#endif
 #ifdef T7_IDLE
     case 0xF0: BR(nzz == 0); if (pc == T7_IDLE_PC && g_t7_idle_ok) chk |= 2u; break;
 #else

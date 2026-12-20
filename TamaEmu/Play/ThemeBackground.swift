@@ -49,7 +49,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     /// Only color Tamas have screen colors to glow with.
     static func supportsAmbient(_ device: TamaDevice) -> Bool {
-        device.family == .ctama || device.family == .t18
+        [.ctama, .t18, .mix, .smart, .pix].contains(device.family)
     }
 
     /// A Tama's theme before the user has picked one. Color Tamas glow
@@ -138,6 +138,9 @@ struct ThemeBackground: View {
     /// Whose picture to show for `photo` (a `TamaDevice.id`). Without one,
     /// or before a picture is picked, `photo` shows its placeholder.
     var deviceID: String? = nil
+    /// The Ambient swatch's sparkles icon. Off behind glass buttons (the
+    /// Button Colors picker), where it looked like part of the button.
+    var showsAmbientIcon = true
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -192,7 +195,7 @@ struct ThemeBackground: View {
                 } else {
                     // Only the picker's swatch lands here: the real
                     // Ambient backdrop is BlurredLCDBackground.
-                    AmbientSwatch()
+                    AmbientSwatch(showsIcon: showsAmbientIcon)
                 }
             }
             .frame(width: size.width, height: size.height)
@@ -411,6 +414,7 @@ struct ThemePickerView: View {
 /// The Ambient tile's preview: soft blobs of color, like a blurred
 /// screen. Static — the real thing is BlurredLCDBackground.
 struct AmbientSwatch: View {
+    var showsIcon = true
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -421,10 +425,12 @@ struct AmbientSwatch: View {
                 blob(0xFF8FC7, x: 0.25, y: 0.25, side: side)
                 blob(0x7FD3FF, x: 0.8, y: 0.45, side: side)
                 blob(0xFFD66B, x: 0.35, y: 0.85, side: side)
-                Image(systemName: "sparkles")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .shadow(color: .black.opacity(0.15), radius: 4)
+                if showsIcon {
+                    Image(systemName: "sparkles")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .shadow(color: .black.opacity(0.15), radius: 4)
+                }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }

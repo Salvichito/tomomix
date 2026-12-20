@@ -179,6 +179,8 @@ class TomomixController : PageController {
     private var captionUntil: Long? = null
     private var lastSave = System.currentTimeMillis()
     private var lastWidgetFrame = 0L
+    /** A widget tap being handled while stopped: input counts, nothing plays (iOS: same). */
+    private var handlingWidgetAction = false
     private var loop: Job? = null
     private var gameTask: Job? = null
     private var foodChoiceAfterMoment: Int? = null
@@ -442,20 +444,39 @@ class TomomixController : PageController {
     // ---- lifecycle ----
 
     /**
-     * Woken unseen for a widget button: time spent stopped between taps
-     * isn't "left alone", so an open menu or highlighted icon stays for the
-     * next tap instead of closing (iOS: TomomixViewModel.start).
+     * A widget tap (iOS TomomixViewModel.handleWidgetAction): one step on the
+     * main thread, no waiting. A stopped tomomix only needs its clock moved
+     * on, the press, then a save and a fresh picture: no loop, sounds or
+     * timers start. A live page keeps its own session and just gets the press.
      */
-    fun appearForWidget() {
-        lastInput = now
-        appear()
+    fun handleWidgetAction(button: Int?) {
+        handlingWidgetAction = true
+        try {
+            if (!isRunning) {
+                lastInput = now // Don't time out the menu between widget taps.
+                tick()
+            }
+            if (button != null) { press(button); release(button) }
+            if (!isRunning) {
+                gameTask?.cancel(); gameTask = null
+                if (screen is Screen.Game) screen = Screen.Main
+                publishFrame()
+                save()
+                Backups.make(device.id, SaveBackup.Reason.AUTOMATIC)
+                TomomixNotifications.schedule(saveFile())
+                changed()
+                com.fluorescente.tomomix.core.Sync.petStopped(device)
+            }
+        } finally {
+            handlingWidgetAction = false
+        }
     }
 
     /** Input while stopped: start the page on screen if this device may play it (Sync decides;
      *  when the pet is on another device its page says so instead). True: still stopped, so
      *  the input is ignored and nothing changes on this device. */
     private fun inactive(): Boolean {
-        if (isRunning) return false
+        if (isRunning || handlingWidgetAction) return false
         android.util.Log.i("TomoSync", "tomomix input while stopped: trying to start it")
         com.fluorescente.tomomix.core.Gallery.ensureLive()
         return !isRunning
@@ -1295,8 +1316,11 @@ class TomomixController : PageController {
             return null
         }
 
-    private fun beep(s: Sound) { if (!muted) beeper.play(s) }
-    private fun beepAfter(s: Sound, seconds: Double) { scope.launch { delay((seconds * 1000).toLong()); beep(s) } }
+    private fun beep(s: Sound) { if (isRunning && !handlingWidgetAction && !muted) beeper.play(s) }
+    private fun beepAfter(s: Sound, seconds: Double) {
+        if (handlingWidgetAction) return
+        scope.launch { delay((seconds * 1000).toLong()); beep(s) }
+    }
 
     fun save() {
         lastSave = now
@@ -1316,6 +1340,9 @@ class TomomixController : PageController {
     private fun publishFrame() {
         lastWidgetFrame = now
         val bmp = snapshot?.invoke(512) ?: return
+        // A tomomix always has a full scene, even at night: never replace a
+        // good widget picture with a missing or half-drawn one (iOS: same).
+        if (!isFullScene(bmp)) return
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val out = Paths.frame(device.id)
@@ -1325,6 +1352,19 @@ class TomomixController : PageController {
                 com.fluorescente.tomomix.widget.TamaWidget.refresh()
             }
         }
+    }
+
+    /** At least 90% of a 32x32 sample is opaque and more than a few pixels are lit. */
+    private fun isFullScene(bmp: Bitmap): Boolean {
+        val w = bmp.width; val h = bmp.height
+        if (w == 0 || h == 0) return false
+        var lit = 0; var opaque = 0
+        for (gy in 0 until 32) for (gx in 0 until 32) {
+            val c = bmp.getPixel(gx * w / 32, gy * h / 32)
+            if ((c ushr 24) >= 240) opaque++
+            if (maxOf((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF) > 24) lit++
+        }
+        return lit > 4 && opaque >= 32 * 32 * 9 / 10
     }
 
     override fun backupNow() {

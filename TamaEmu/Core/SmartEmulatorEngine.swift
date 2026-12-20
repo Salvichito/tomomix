@@ -64,7 +64,7 @@ final class SmartEmulatorEngine {
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (ios_smart_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
-        loudness: VolumeCurve.Trim.v3T18,
+        loudness: VolumeCurve.Trim.smart,
         pcmProvider: { out, count, restarted in
             if restarted { ios_smart_sound_skip_to(SmartEmulatorEngine.audioTargetSamples) }
             _ = ios_smart_sound_pull(out, UInt32(count), SmartEmulatorEngine.audioTargetSamples)
@@ -262,7 +262,8 @@ final class SmartEmulatorEngine {
 extension SmartEmulatorEngine {
     func touch(_ quarter: Int) { ios_smart_touch(Int32(quarter)) }
 
-    /// Advance the RTC once. A few frames let the firmware poll its alarm.
+    /// Replays the time away with the game's clock running fast (see
+    /// ios_smart_compat.c), like the m!x.
     static func catchUp(
         romData: Data,
         gameData: Data?,
@@ -278,10 +279,12 @@ extension SmartEmulatorEngine {
         let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(max(0, wallClockBudget) * 1_000_000_000)
         let owed = Int64(backlogSeconds)
         ios_smart_catch_up(owed)
-        if shouldAbort?() == true { return (stateData, gameData, 0) }
-        if DispatchTime.now().uptimeNanoseconds < deadline {
-            _ = ios_smart_run_frames(3, 12)
+        while ios_smart_catching_up() {
+            _ = ios_smart_run_frames(60, 0)
+            if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true { break }
         }
+        // Not finished in time: the rest is still owed inside the session
+        // and the core keeps replaying it once play starts.
         guard let state = saveStateNow() else { return (stateData, gameData, 0) }
         return (state, saveGameNow() ?? gameData, TimeInterval(owed))
     }

@@ -14,6 +14,7 @@ int sm_init(const uint8_t *data, size_t len);
 void sm_deinit(void);
 void sm_reset(void);
 void sm_set_wall(int64_t local_epoch);
+void sm_set_rtc_mult(uint32_t mult); /* Tomomix: clock chip pace vs the CPU, 1 = real time */
 
 /* touch: bit0 upper left, bit1 upper right, bit2 lower left, bit3 lower right;
  * home: the one real button */

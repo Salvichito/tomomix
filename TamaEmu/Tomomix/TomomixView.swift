@@ -78,8 +78,86 @@ private struct TomoScreenGlow: ViewModifier {
 
 // MARK: - The screen: the room, with 8 icons floating on top (§2)
 
+/// A widget can run with no window or hosting controller. Draw the scene
+/// first, then put the sharp icons, text and menus over the valid picture.
+/// Only the scene is pixelated in Retro Screen, just like the live page.
+private struct TomoStill {
+    let date: Date
+    let scene: CGImage
+    let retro: Bool
+
+    @MainActor static func render(_ model: TomomixViewModel) -> CGImage? {
+        let defaults = UserDefaults.standard
+        let retro = defaults.bool(forKey: TomoRetroScreen.settingKey)
+        let paper = defaults.object(forKey: TomoPaperCut.settingKey) as? Bool ?? true
+        let scheme = AppSettings.appearanceMode.colorScheme
+            ?? (UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light)
+        let date = model.frozenAt ?? Date()
+        let side = ScreenSize.side
+
+        func draw<V: View>(_ view: V, pixels: CGFloat) -> CGImage? {
+            let scale = pixels / side
+            let renderer = ImageRenderer(content: view
+                .frame(width: side, height: side)
+                .environment(\.displayScale, scale)
+                .environment(\.colorScheme, scheme)
+                .environment(\.tomoPaper, paper))
+            renderer.scale = scale
+            // Preserve transparency so an incomplete render can be rejected.
+            return renderer.cgImage
+        }
+
+        let scene = TomoScene(model: model, side: side, stillDate: date)
+            .environment(\.tomoRetro, retro)
+        guard let image = draw(scene, pixels: retro ? TomoRetroScreen.pixelsAcross : 512),
+              !WidgetSharedState.isScreenOff(image, requireFullFrame: true) else { return nil }
+        let still = TomoStill(date: date, scene: image, retro: retro)
+        return draw(TomoScreen(model: model, still: still), pixels: 512)
+    }
+}
+
+extension TomomixViewModel {
+    func widgetImage() -> CGImage? { TomoStill.render(self) }
+}
+
+/// A still needs one consistent instant, even when iOS has suspended the
+/// animation and icon timers on the live screen.
+private struct TomoTimeline<Schedule: TimelineSchedule, Content: View>: View {
+    let date: Date?
+    let schedule: Schedule
+    @ViewBuilder let content: (Date) -> Content
+
+    var body: some View {
+        if let date {
+            content(date)
+        } else {
+            TimelineView(schedule) { content($0.date) }
+        }
+    }
+}
+
+private extension View {
+    /// Accessibility focus needs a live host. ImageRenderer can drop the
+    /// entire focused subtree when rendering a view without one.
+    @ViewBuilder func tomoFocus(_ binding: AccessibilityFocusState<TomoScreen.Focus?>.Binding?,
+                                equals value: TomoScreen.Focus) -> some View {
+        if let binding { accessibilityFocused(binding, equals: value) }
+        else { self }
+    }
+}
+
 private struct TomoScreen: View {
     let model: TomomixViewModel
+    var still: TomoStill? = nil
+    @Environment(\.colorScheme) private var scheme
+
+    // UIKit's live blur isn't available to ImageRenderer.
+    private func backdrop(_ material: Material) -> AnyShapeStyle {
+        guard still != nil else { return AnyShapeStyle(material) }
+        let base = scheme == .dark ? Color(white: 0.12) : .white
+        return AnyShapeStyle(base.opacity(0.88))
+    }
+
     @AppStorage(TomoRetroScreen.settingKey) private var retro = false
     @AppStorage(TomoPaperCut.settingKey) private var paper = true
 
@@ -111,6 +189,14 @@ private struct TomoScreen: View {
     }
 
     var body: some View {
+        if still != nil {
+            screen(side: ScreenSize.side)
+        } else {
+            liveScreen
+        }
+    }
+
+    private var liveScreen: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             // Hosted in its own UIKit view so screenshots and video can draw
@@ -142,39 +228,47 @@ private struct TomoScreen: View {
         ZStack {
             // The room and the tomomix: what the retro screen turns into
             // big pixels. The icons and menus stay sharp on top.
-            TomoScene(model: model, side: side)
-                // Tap anywhere on the screen to skip or dismiss (§2),
-                // catch a shooting star, or poke the tomomix. The
-                // icons, menu items and game sides keep their own taps.
-                // (Inside the retro layer, as before, so taps still land.)
-                .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .local) { tap(at: $0, side: side) }
-                .environment(\.tomoPaper, paper)
-                .modifier(TomoRetroScreen(enabled: retro, side: side))
-                // VoiceOver: the room is one element that describes the
-                // tomomix; a double-tap does what a tap on the screen does.
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(model.displayName)
-                .accessibilityValue(model.accessibilityDescription)
-                .accessibilityAction { voiceOverTap() }
-                .accessibilityAction(named: String(localized: "a11y.action.pet", defaultValue: "Pet")) {
-                    if model.brain.phase == .alive, model.tapPet() { return }
-                    model.tapScreen()
-                }
-                .accessibilityFocused($focus, equals: .scene)
+            if let still {
+                Image(decorative: still.scene, scale: 1)
+                    .resizable()
+                    .interpolation(.none)
+                    .frame(width: side, height: side)
+                    .lcdScreenEffect(rows: TomoRetroScreen.pixelsAcross, enabled: still.retro)
+            } else {
+                TomoScene(model: model, side: side)
+                    // Tap anywhere on the screen to skip or dismiss (§2),
+                    // catch a shooting star, or poke the tomomix. The
+                    // icons, menu items and game sides keep their own taps.
+                    // (Inside the retro layer, as before, so taps still land.)
+                    .contentShape(Rectangle())
+                    .onTapGesture(coordinateSpace: .local) { tap(at: $0, side: side) }
+                    .environment(\.tomoPaper, paper)
+                    .modifier(TomoRetroScreen(enabled: retro, side: side))
+                    // VoiceOver: the room is one element that describes the
+                    // tomomix; a double-tap does what a tap on the screen does.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(model.displayName)
+                    .accessibilityValue(model.accessibilityDescription)
+                    .accessibilityAction { voiceOverTap() }
+                    .accessibilityAction(named: String(localized: "a11y.action.pet", defaultValue: "Pet")) {
+                        if model.brain.phase == .alive, model.tapPet() { return }
+                        model.tapScreen()
+                    }
+                    .accessibilityFocused($focus, equals: .scene)
+            }
             // Retro Screen: the sky's and the farewell's words stay sharp on
             // top of the big pixels (the scene leaves them out there).
-            if retro {
-                TomoSceneWords(model: model, side: side)
+            if still?.retro ?? retro {
+                TomoSceneWords(model: model, side: side, stillDate: still?.date)
                     .allowsHitTesting(false)
             }
             // Twice a second, so a stuck player's needed icon can blink.
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            TomoTimeline(date: still?.date, schedule: .periodic(from: .now, by: 0.5)) { now in
                 ZStack {
                     VStack(spacing: 0) {
-                        iconRow([.food, .light, .game, .medicine, .star], top: true, side: side, now: context.date)
+                        iconRow([.food, .light, .game, .medicine, .star], top: true, side: side, now: now)
                         Spacer(minLength: 0)
-                        iconRow([.clean, .status, .discipline, .album, .attention], top: false, side: side, now: context.date)
+                        iconRow([.clean, .status, .discipline, .album, .attention], top: false, side: side, now: now)
                     }
                     // Captions and hints: on the floor in front of the tomomix,
                     // just above the bottom icons, so they never cover it.
@@ -186,7 +280,7 @@ private struct TomoScreen: View {
                             .lineLimit(2)
                             .minimumScaleFactor(0.75)
                             .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(.thinMaterial, in: Capsule())
+                            .background(backdrop(.thinMaterial), in: Capsule())
                             .frame(maxWidth: side * 0.9)
                             .position(x: side / 2, y: side * 0.785)
                             .allowsHitTesting(false)
@@ -206,34 +300,44 @@ private struct TomoScreen: View {
                               onRemove: { model.removeFromAlbum($0) })
                     .environment(\.tomoPaper, paper)
                     .frame(width: side * 0.92, height: side * 0.66)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .background(backdrop(.regularMaterial), in: RoundedRectangle(cornerRadius: 20))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
             } else if model.screen != .main {
                 overlay
                     .environment(\.tomoPaper, paper)
                     .frame(width: side * 0.8, height: side * 0.56)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .background(backdrop(.regularMaterial), in: RoundedRectangle(cornerRadius: 20))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .accessibilityElement(children: .contain)
-                    .accessibilityFocused($focus, equals: .panel)
+                    .tomoFocus(still == nil ? $focus : nil, equals: .panel)
                     .accessibilityAction(.escape) { model.closePanel() }
             }
             if let prompt = model.prompt {
-                TomoNamePrompt(prompt: prompt) { name in
-                    withAnimation(.easeInOut(duration: 0.4)) {
-                        if prompt == .playerName { model.answerPlayerName(name) } else { model.answerPetName(name) }
+                // A text field needs a keyboard and can't be edited on a widget.
+                if still != nil {
+                    Text(prompt == .playerName ? String(localized: "Your name?") : String(localized: "Name your baby"))
+                        .font(.tomo(.headline))
+                        .foregroundStyle(TomoColors.panelInk)
+                        .padding()
+                        .background(backdrop(.regularMaterial), in: RoundedRectangle(cornerRadius: 20))
+                        .offset(y: side * (prompt == .playerName ? 0.1 : -0.14))
+                } else {
+                    TomoNamePrompt(prompt: prompt) { name in
+                        withAnimation(.easeInOut(duration: 0.4)) {
+                            if prompt == .playerName { model.answerPlayerName(name) } else { model.answerPetName(name) }
+                        }
                     }
+                    .frame(width: side * 0.84)
+                    // Your name: below the star waiting at the top. Its
+                    // name: above the baby, so you see who you're naming.
+                    .offset(y: side * (prompt == .playerName ? 0.1 : -0.14))
+                    .transition(.opacity)
                 }
-                .frame(width: side * 0.84)
-                // Your name: below the star waiting at the top. Its
-                // name: above the baby, so you see who you're naming.
-                .offset(y: side * (prompt == .playerName ? 0.1 : -0.14))
-                .transition(.opacity)
             }
             if let page = model.welcomePage {
                 TomoWelcomeCard(page: page, name: model.welcomeName)
                     .frame(width: side * 0.84, height: side * 0.56)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .background(backdrop(.regularMaterial), in: RoundedRectangle(cornerRadius: 20))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .contentShape(Rectangle())
                     .onTapGesture { model.nextWelcomePage() }
@@ -295,7 +399,7 @@ private struct TomoScreen: View {
                     .accessibilityAddTraits(isLit(icon) ? .isSelected : [])
                     .accessibilityValue(iconValue(icon))
                     .accessibilityAction { if icon != .attention { model.tapIcon(icon) } }
-                    .accessibilityFocused($focus, equals: .icon(icon))
+                    .tomoFocus(still == nil ? $focus : nil, equals: .icon(icon))
             }
         }
         .frame(height: side * 0.16)
@@ -458,10 +562,11 @@ private struct TomoIcon: View {
 private struct TomoSceneWords: View {
     let model: TomomixViewModel
     let side: CGFloat
+    var stillDate: Date? = nil
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: model.paused || !model.isRunning)) { timeline in
-            let now = model.frozenAt ?? timeline.date
+        TomoTimeline(date: stillDate, schedule: .animation(minimumInterval: 1.0 / 30, paused: model.paused || !model.isRunning)) { date in
+            let now = model.frozenAt ?? date
             let brain = model.brain
             ZStack {
                 switch brain.phase {
@@ -486,6 +591,7 @@ private struct TomoSceneWords: View {
 private struct TomoScene: View {
     let model: TomomixViewModel
     let side: CGFloat
+    var stillDate: Date? = nil
 
     /// Where the tomomix lives inside the room drawing (596 x 596): it
     /// stands with its feet in the middle of the rug (y = 415) and walks
@@ -508,9 +614,9 @@ private struct TomoScene: View {
 
     var body: some View {
         // Redraws up to 30 times a second, only while this screen is shown.
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: model.paused || !model.isRunning)) { timeline in
+        TomoTimeline(date: stillDate, schedule: .animation(minimumInterval: 1.0 / 30, paused: model.paused || !model.isRunning)) { date in
             // Paused: draw the frozen instant, so nothing moves (§16).
-            let now = model.frozenAt ?? timeline.date
+            let now = model.frozenAt ?? date
             let brain = model.brain
             let moment = model.activeMoment(at: now)
             ZStack {

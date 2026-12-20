@@ -44,6 +44,8 @@ struct TamaEntityQuery: EntityQuery {
 /// now — one widget instance per Tama the player wants to watch.
 struct SelectTamaIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Choose Device"
+    /// Shown in Edit Widget: what a widget can and can't do (Salvador, 2026-12-20).
+    static var description = IntentDescription("A widget shows a picture of your device, not a live screen. Buttons work, but each tap takes a moment and the picture can lag a few seconds behind. Your phone also decides how often widgets update on their own, so tap ↻ for the latest picture, and open the app for real play.")
 
     @Parameter(title: "Device")
     var tama: TamaEntity?

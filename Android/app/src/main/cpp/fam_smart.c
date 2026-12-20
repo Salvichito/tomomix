@@ -50,10 +50,18 @@ static bool fm_boot(Eng *e) {
     return true;
 }
 
-/* The RTC advances directly, including when the CPU is asleep. */
+/* Replays the time away with the game's clock running fast (see
+ * ios_smart_compat.c), like the m!x. */
 static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
+    (void)called;
     if (secs < 1 || e->stop) return 0;
+    double deadline = now_secs() + budget;
     ios_smart_catch_up((int64_t)secs);
+    while (ios_smart_catching_up()) {
+        ios_smart_run_frames(60, 0);
+        if (now_secs() >= deadline || e->stop) break;
+    }
+    /* What's left stays owed inside the session and is replayed live. */
     return (double)(int64_t)secs;
 }
 

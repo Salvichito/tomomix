@@ -46,7 +46,7 @@ static bool f3_boot(Eng *e) {
     if (state) { resumed = ios_v3_load_state(state, n); free(state); }
     if (!resumed) {
         uint8_t *eep = read_file(ee, &n);
-        if (eep && n == IOS_V3_EEPROM_SIZE) ios_v3_eeprom_load(eep, n);
+        if (eep) ios_v3_eeprom_load(eep, n);
         free(eep);
     }
     V3 *v = calloc(1, sizeof *v);
@@ -180,7 +180,7 @@ static bool f3_save(Eng *e) {
         ok = w && write_file_atomic(st, b, w);
         free(b);
     }
-    uint8_t eep[IOS_V3_EEPROM_SIZE];
+    uint8_t eep[IOS_V3_EEPROM_MAX];
     uint32_t w = ios_v3_eeprom_save(eep, sizeof eep);
     if (w) write_file_atomic(ee, eep, w);
     return ok;

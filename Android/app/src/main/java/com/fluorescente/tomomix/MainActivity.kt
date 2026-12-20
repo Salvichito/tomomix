@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
             override fun onStart(owner: LifecycleOwner) {
                 leftByUser = false
                 Gallery.setForeground(true)
+                com.fluorescente.tomomix.core.OnlineLink.appForegrounded()
                 com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
                 com.fluorescente.tomomix.widget.WidgetTicker.stop(this@MainActivity)
             }
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onStop(owner: LifecycleOwner) {
                 GamepadInput.releaseAll()
+                com.fluorescente.tomomix.core.OnlineLink.appBackgrounded()
                 com.fluorescente.tomomix.core.Sync.stopBeats()
                 Gallery.setForeground(false)
                 com.fluorescente.tomomix.core.ReminderWorker.scheduleIfEnabled(this@MainActivity)

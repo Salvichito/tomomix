@@ -1,5 +1,6 @@
 import Foundation
 import CPixEmu
+import CV3Emu
 import TamaCore
 
 /// Works out which device a `.bin` file belongs to.
@@ -21,12 +22,14 @@ import TamaCore
 /// Checked against every real dump on hand (12 retail builds, plus 5 fan
 /// translations); all identified correctly.
 enum DeviceDetector {
+    enum PixIssue { case generalPlus, unsupported }
     struct Result {
         /// Every device this file could be, the best match first.
         let candidates: [TamaDevice]
         /// True when the contents positively identified one device, so the
         /// user doesn't need to be asked.
         let isCertain: Bool
+        var pixIssue: PixIssue? = nil
         var best: TamaDevice? { candidates.first }
     }
 
@@ -88,12 +91,22 @@ enum DeviceDetector {
         // Several unrelated boards also have 8 MiB of flash. Check the
         // Pix boot block before the size-based fallbacks, including on
         // the single-device reimport screen.
-        if let rom, rom.starts(with: "SNC7320A".utf8) {
-            let valid = rom.count == 0x800000 && rom.withUnsafeBytes {
-                ios_pix_is_v3($0.bindMemory(to: UInt8.self).baseAddress, UInt32($0.count))
+        if let rom, rom.starts(with: "SNC7320A".utf8) || rom.starts(with: "PGpssiipps".utf8) {
+            let kind = rom.withUnsafeBytes {
+                ios_pix_firmware($0.bindMemory(to: UInt8.self).baseAddress, UInt32(clamping: $0.count))
             }
-            let matches = valid ? bySize.filter { $0.family == .pix } : []
-            return Result(candidates: matches, isCertain: !matches.isEmpty)
+            let id: String
+            switch kind {
+            case IOS_PIX_WAVE2: id = "pix"
+            case IOS_PIX_PARTY: id = "pix-party"
+            case IOS_PIX_GENERALPLUS:
+                return Result(candidates: [], isCertain: false, pixIssue: .generalPlus)
+            default:
+                return Result(candidates: [], isCertain: false, pixIssue: .unsupported)
+            }
+            let matches = bySize.filter { $0.modelID == id }
+            return Result(candidates: matches, isCertain: matches.count == 1,
+                          pixIssue: matches.isEmpty ? .unsupported : nil)
         }
         bySize.removeAll { $0.family == .pix }
         // Tamagotchi m!x: 8 MB too, told apart by where its vectors sit.
@@ -117,10 +130,15 @@ enum DeviceDetector {
             }
             bySize.removeAll { $0.family == .t18 }
         }
-        // Connection V3: the only 512 KB model, but junk of that size
-        // shouldn't be taken for one.
-        if let rom, bySize.contains(where: { $0.family == .v3 }), !DeviceCatalog.isV3Firmware(rom) {
-            bySize.removeAll { $0.family == .v3 }
+        // Check the contents even for single-model reimports. A v16 ROM
+        // must never be offered as a replacement for a Connection V3.
+        if bySize.contains(where: { $0.family == .v3 }) {
+            guard let rom, DeviceCatalog.isV3Firmware(rom) else { return Result(candidates: [], isCertain: false) }
+            let ura = rom.withUnsafeBytes {
+                ios_v3_is_uratama($0.bindMemory(to: UInt8.self).baseAddress, UInt32($0.count))
+            }
+            let matches = bySize.filter { $0.modelID == (ura ? "uratama" : "connection-v3") }
+            return Result(candidates: matches, isCertain: matches.count == 1)
         }
         guard bySize.count > 1, let rom else {
             return Result(candidates: bySize, isCertain: bySize.count == 1)

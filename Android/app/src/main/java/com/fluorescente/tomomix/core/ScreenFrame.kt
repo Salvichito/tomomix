@@ -51,7 +51,7 @@ data class PhoneLayout(val width: Int, val height: Int, val lcdX: Int, val lcdY:
  * Keeps two bitmaps and alternates, so the one on screen is never the one
  * being written. Called on the emulator thread.
  */
-class FrameDecoder(private val family: Family) {
+class FrameDecoder(private val family: Family, private val uratama: Boolean = false) {
     companion object {
         private const val INK = 0xEB222120.toInt() // the iOS onColor, 92% (dot screens)
 
@@ -129,7 +129,11 @@ class FrameDecoder(private val family: Family) {
         for (y in 0 until rows) for (x in 0 until cols) {
             val l = level(raw[y * cols + x])
             if (l == 0) continue
-            paint.color = if (family == Family.T7) paints[l] else INK
+            paint.color = when {
+                family == Family.T7 -> paints[l]
+                uratama -> 0xEB203974.toInt()
+                else -> INK
+            }
             c.drawRect(
                 (x * cell).toFloat(), (y * cell).toFloat(),
                 ((x + 1) * cell - gap).toFloat(), ((y + 1) * cell - gap).toFloat(), paint,

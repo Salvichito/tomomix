@@ -286,6 +286,13 @@ final class GalleryViewModel {
               refreshOnly || button.map({ [.a, .b, .c].contains($0) }) == true else { return }
         // Another of the player's devices is playing this one.
         guard SyncManager.mayRunInBackground(id) else { return }
+
+        // Tomomix has its own rules engine. It can answer synchronously,
+        // even while a different toy is using an emulator core.
+        if device.family == .tomomix {
+            tomomixViewModel().handleWidgetAction(refreshOnly ? nil : button)
+            return
+        }
         let page = self.page(for: device)
         // Whether it's running, from the page itself: iOS can report the
         // app "active" during a background launch (seen with the watch),
@@ -318,9 +325,8 @@ final class GalleryViewModel {
             page.watchPress(button)
             try? await Task.sleep(for: .milliseconds(150))
             page.watchRelease(button)
-            // Long enough for the screen to answer the press. Tomomix
-            // answers at once; the emulated toys animate a little first.
-            try? await Task.sleep(for: .milliseconds(device.family == .tomomix ? 300 : 900))
+            // Give the emulated toy time to animate its response.
+            try? await Task.sleep(for: .milliseconds(900))
         } else {
             // A moment for the first fresh frame to be drawn.
             try? await Task.sleep(for: .milliseconds(300))

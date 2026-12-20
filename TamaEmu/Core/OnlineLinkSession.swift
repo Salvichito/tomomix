@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 import TamaCore
 
 /// Connects one Tama to a friend's anywhere over the internet -- the
@@ -135,6 +136,27 @@ final class OnlineLinkSession: NSObject {
     private var sentHello = false
     private var keepAlive: Timer?
     @ObservationIgnored private nonisolated let portBox = OnlinePortBox()
+    /// Lets this phone come back to its own invite (/ws/rehost) after the
+    /// connection dropped -- which it does as soon as the player switches
+    /// to another app to send the code.
+    private var resumeKey: String?
+    private var reconnectAttempts = 0
+    private var reconnectTask: Task<Void, Never>?
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground),
+                                               name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    /// Back from sending the code: the socket was almost certainly cut
+    /// while the app was in the background, so pick the invite up again
+    /// at once (harmless if it was still alive -- the relay swaps it).
+    @objc private func appWillEnterForeground() {
+        guard isWaitingForFriend, resumeKey != nil else { return }
+        reconnectAttempts = 0
+        rehost()
+    }
 
     // MARK: - Driving it
 
@@ -156,7 +178,7 @@ final class OnlineLinkSession: NSObject {
         self.onLinkChange = onLinkChange
         notice = nil
         phase = .opening
-        open(path: "ws/new")
+        open(path: "ws/new", query: "resume=1")
     }
 
     /// "Join with Code", or a tapped invite link.
@@ -202,10 +224,12 @@ final class OnlineLinkSession: NSObject {
 
     // MARK: - Steps
 
-    private func open(path: String) {
+    private func open(path: String, query: String? = nil) {
         let url = Self.relay.appendingPathComponent(path)
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         parts.scheme = parts.scheme == "http" ? "ws" : "wss"
+        parts.percentEncodedQuery = query
+        keepAlive?.invalidate()
         let task = URLSession.shared.webSocketTask(with: parts.url!)
         socket = task
         task.resume()
@@ -258,6 +282,8 @@ final class OnlineLinkSession: NSObject {
               let kind = message["t"] as? String else { return }
         switch kind {
         case "room":
+            if let key = message["key"] as? String { resumeKey = key }
+            reconnectAttempts = 0
             if phase == .opening, let code = message["code"] as? String {
                 phase = .waitingForFriend(code: code)
             }
@@ -309,9 +335,17 @@ final class OnlineLinkSession: NSObject {
 
     private func didClose(code: Int) {
         guard phase != .idle else { return }
+        // Waiting for a friend and the connection dropped (the app was in
+        // the background, or the network blipped): keep the same code and
+        // reconnect to it, unless the relay itself ended the invite.
+        if isWaitingForFriend, resumeKey != nil, ![4000, 4404, 4408, 4409].contains(code) {
+            scheduleRehost()
+            return
+        }
         let was = phase
         teardown()
         switch code {
+        case 4404 where isWaiting(was): notice = String(localized: "Your invite expired. Send a new one.")
         case 4404: notice = String(localized: "That code didn't work. It may be mistyped, used already, or the invite was cancelled.")
         case 4408: notice = String(localized: "Your invite expired. Send a new one.")
         case 4409: notice = String(localized: "Someone already joined with that code.")
@@ -323,6 +357,52 @@ final class OnlineLinkSession: NSObject {
         }
     }
 
+    /// Try the invite again shortly; while the app is in the background,
+    /// wait for it to come back (appWillEnterForeground) instead.
+    private func scheduleRehost() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        dropSocket()
+        guard UIApplication.shared.applicationState != .background else { return }
+        guard reconnectAttempts < 6 else {
+            teardown()
+            notice = String(localized: "Couldn't reach the Tomomix server. Check your internet connection and try again.")
+            return
+        }
+        let delay = min(1 << reconnectAttempts, 8)
+        reconnectAttempts += 1
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, self.isWaitingForFriend else { return }
+            self.rehost()
+        }
+    }
+
+    /// Reconnect to this phone's own invite, same code.
+    private func rehost() {
+        guard case .waitingForFriend(let code) = phase, let key = resumeKey else { return }
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        dropSocket()
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+"))
+        open(path: "ws/rehost/\(code)", query: "key=" + (key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key))
+    }
+
+    /// Let go of the socket without ending the invite. Not a normal
+    /// closure: to the relay that would mean Cancel Invite.
+    private func dropSocket() {
+        keepAlive?.invalidate()
+        keepAlive = nil
+        let old = socket
+        socket = nil
+        old?.cancel(with: .goingAway, reason: nil)
+    }
+
+    private func isWaiting(_ phase: Phase) -> Bool {
+        if case .waitingForFriend = phase { return true }
+        return false
+    }
+
     private func isConnectedPhase(_ phase: Phase) -> Bool {
         if case .connected = phase { return true }
         return false
@@ -330,6 +410,10 @@ final class OnlineLinkSession: NSObject {
 
     private func teardown() {
         let wasConnected = isConnected
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        resumeKey = nil
+        reconnectAttempts = 0
         keepAlive?.invalidate()
         keepAlive = nil
         let old = socket

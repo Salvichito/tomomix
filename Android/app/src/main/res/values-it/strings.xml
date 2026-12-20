@@ -280,7 +280,7 @@
     <string name="icons">Icone</string>
     <string name="if_your_x_is_still_out_from_an_earlier_t">Se il tuo %1$s è ancora fuori da un tentativo precedente, riportalo a casa qui: poi scegli GO BACK? → YES su di esso.</string>
     <string name="import_a_figure">"  Importa una figura…"</string>
-    <string name="import_a_rom">Importa una ROM</string>
+    <string name="import_firmware">Importa firmware (.bin)</string>
     <string name="import_save">Importa salvataggio…</string>
     <string name="invite_a_friend">Invita un amico…</string>
     <string name="it">Il tuo tomomix</string>
@@ -934,8 +934,12 @@
     <string name="smart_bad_rom">Firmware Tamagotchi Smart non valido. Verifica che il file da 16 MB sia completo e integro.</string>
     <string name="pix_shutter">Scatto</string>
     <string name="pix_switch">Cambia fotocamera</string>
+    <string name="pix_photo">Scegli foto</string>
+    <string name="pix_use_camera">Usa fotocamera</string>
     <string name="pix_fallback">Fotocamera non disponibile. Pix userà colori simulati.</string>
-    <string name="extract_firmware">Estrai il firmware, poi scegli il file .bin o .u5.</string>
+    <string name="pix_generalplus">Questo Pix usa un chip GeneralPlus che Tomomix non può ancora emulare. Pix Wave 2 (v3) e Pix Party sono supportati.</string>
+    <string name="pix_unsupported">Firmware non supportato. Scegli un dump completo da 8 MB di Pix Wave 2 (v3) o Pix Party.</string>
+    <string name="extract_firmware">Estrai il firmware, poi scegli il file .bin.</string>
     <string name="bc_glass">Vetro</string>
     <string name="bc_red">Rosso</string>
     <string name="bc_orange">Arancione</string>
@@ -953,6 +957,10 @@
     <string name="bc_custom">Personalizzato</string>
     <string name="bc_all">Tutti</string>
     <string name="bc_button">Tasto</string>
-    <string name="bc_picker_hint">Tocca un tasto per cambiare solo il suo colore, oppure scegli Tutti. Vale per tutti i dispositivi.</string>
-    <string name="bc_display_hint">Colori dei tasti cambia il colore dei tasti A, B e C su tutti i dispositivi. Disattiva Tasti foto e video o Tasto Traduci per nasconderli dalla schermata di gioco.</string>
+    <string name="bc_picker_hint">Tocca un tasto per cambiare solo il suo colore, oppure scegli Tutti. Ogni dispositivo mantiene i propri colori.</string>
+    <string name="bc_display_hint">Disattiva Tasti foto e video o Tasto Traduci per nasconderli dalla schermata di gioco.</string>
+    <string name="bc_hue">Tonalità</string>
+    <string name="bc_saturation">Saturazione</string>
+    <string name="bc_brightness">Luminosità</string>
+    <string name="widget_disclaimer">Un widget mostra un\'immagine del tuo dispositivo, non uno schermo in diretta. I tasti funzionano, ma ogni tocco richiede un attimo e l\'immagine può restare indietro di qualche secondo. Inoltre è il telefono a decidere ogni quanto i widget si aggiornano da soli: tocca ↻ per l\'immagine più recente e apri l\'app per giocare davvero.</string>
 </resources>

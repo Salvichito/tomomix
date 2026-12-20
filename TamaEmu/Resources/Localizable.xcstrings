@@ -3868,6 +3868,47 @@
         }
       }
     },
+    "A widget shows a picture of your device, not a live screen. Buttons work, but each tap takes a moment and the picture can lag a few seconds behind. Your phone also decides how often widgets update on their own, so tap ↻ for the latest picture, and open the app for real play." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Widget zeigt ein Bild deines Geräts, keinen Live-Bildschirm. Die Tasten funktionieren, aber jeder Tipp dauert einen Moment und das Bild kann ein paar Sekunden hinterherhinken. Außerdem entscheidet dein Handy, wie oft sich Widgets von selbst aktualisieren. Tippe auf ↻ für das neueste Bild und öffne die App, um richtig zu spielen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un widget muestra una imagen de tu dispositivo, no una pantalla en vivo. Los botones funcionan, pero cada toque tarda un momento y la imagen puede ir unos segundos por detrás. Además, tu teléfono decide cada cuánto se actualizan los widgets solos, así que toca ↻ para ver la imagen más reciente y abre la app para jugar de verdad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un widget affiche une image de ton appareil, pas un écran en direct. Les boutons fonctionnent, mais chaque appui prend un instant et l'image peut avoir quelques secondes de retard. Ton téléphone décide aussi à quelle fréquence les widgets se mettent à jour tout seuls : touche ↻ pour voir l'image la plus récente, et ouvre l'app pour vraiment jouer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un widget mostra un'immagine del tuo dispositivo, non uno schermo in diretta. I tasti funzionano, ma ogni tocco richiede un attimo e l'immagine può restare indietro di qualche secondo. Inoltre è il telefono a decidere ogni quanto i widget si aggiornano da soli: tocca ↻ per l'immagine più recente e apri l'app per giocare davvero."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウィジェットに表示されるのはデバイスの画像で、ライブ画面ではありません。ボタンは使えますが、タップのたびに少し時間がかかり、画像が数秒遅れることがあります。また、ウィジェットが自動で更新される頻度はスマホが決めます。最新の画像は↻をタップ、しっかり遊ぶときはアプリを開いてください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um widget mostra uma imagem do seu dispositivo, não uma tela ao vivo. Os botões funcionam, mas cada toque leva um momento e a imagem pode atrasar alguns segundos. Além disso, o telefone decide com que frequência os widgets se atualizam sozinhos: toque em ↻ para ver a imagem mais recente e abra o app para jogar de verdade."
+          }
+        }
+      }
+    },
     "a11y.action.pet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7449,6 +7490,46 @@
         }
       }
     },
+    "All" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos"
+          }
+        }
+      }
+    },
     "All clean!" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9204,6 +9285,88 @@
         }
       }
     },
+    "Black" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwarz"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noir"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nero"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラック"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preto"
+          }
+        }
+      }
+    },
+    "Blue" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blau"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azul"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bleu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブルー"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azul"
+          }
+        }
+      }
+    },
     "Blue Yellow" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9692,6 +9855,88 @@
         }
       }
     },
+    "Button" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botón"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボタン"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botão"
+          }
+        }
+      }
+    },
+    "Button Colors" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tastenfarben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colores de los botones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couleurs des boutons"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colori dei tasti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボタンの色"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cores dos botões"
+          }
+        }
+      }
+    },
     "Buttons" : {
       "localizations" : {
         "de" : {
@@ -9850,6 +10095,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "caixa de chamadas"
+          }
+        }
+      }
+    },
+    "Camera & Video Buttons" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto- und Videotasten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botones de cámara y video"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boutons photo et vidéo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasti foto e video"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラ・ビデオボタン"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botões de câmera e vídeo"
           }
         }
       }
@@ -10833,6 +11119,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escolha um para começar. Depois é possível adicionar mais bichinhos virtuais e alternar entre eles."
+          }
+        }
+      }
+    },
+    "Choose photo" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto auswählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose photo"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir foto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir une photo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli foto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を選ぶ"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher foto"
           }
         }
       }
@@ -13332,6 +13665,46 @@
         }
       }
     },
+    "Custom" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personnalisé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizzato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタム"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizado"
+          }
+        }
+      }
+    },
     "D-pad %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -14881,49 +15254,49 @@
         }
       }
     },
-    "Extract the firmware first, then select the .bin or .u5 file." : {
+    "Extract the firmware first, then select the .bin file." : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entpacke die Firmware und wähle dann die .bin- oder .u5-Datei aus."
+            "value" : "Entpacke die Firmware und wähle dann die .bin-Datei aus."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Extract the firmware first, then select the .bin or .u5 file."
+            "value" : "Extract the firmware first, then select the .bin file."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Extrae el firmware y selecciona el archivo .bin o .u5."
+            "value" : "Extrae el firmware y selecciona el archivo .bin."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Décompressez le firmware, puis sélectionnez le fichier .bin ou .u5."
+            "value" : "Décompressez le firmware, puis sélectionnez le fichier .bin."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estrai il firmware, poi scegli il file .bin o .u5."
+            "value" : "Estrai il firmware, poi scegli il file .bin."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ファームウェアを解凍してから、.bin または .u5 ファイルを選択してください。"
+            "value" : "ファームウェアを解凍してから、.bin ファイルを選択してください。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Extraia o firmware e selecione o arquivo .bin ou .u5."
+            "value" : "Extraia o firmware e selecione o arquivo .bin."
           }
         }
       }
@@ -16477,6 +16850,47 @@
         }
       }
     },
+    "Glass" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glas"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidrio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vetro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ガラス"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidro"
+          }
+        }
+      }
+    },
     "Good Child" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -16678,6 +17092,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Interior Gotchi"
+          }
+        }
+      }
+    },
+    "Green" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grün"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vert"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verde"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グリーン"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verde"
           }
         }
       }
@@ -17538,83 +17993,83 @@
         }
       }
     },
-    "Import a ROM dump (.bin / .u5) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device." : {
+    "Import a ROM dump (.bin) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importiere einen ROM-Dump (.bin / .u5) eines Tamagotchi-Geräts, das dir gehört. Firmware ist nie in dieser App enthalten und verlässt nie dein Gerät."
+            "value" : "Importiere einen ROM-Dump (.bin) eines Tamagotchi-Geräts, das dir gehört. Firmware ist nie in dieser App enthalten und verlässt nie dein Gerät."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importa un volcado de ROM (.bin / .u5) de un dispositivo Tamagotchi que tengas. El firmware nunca viene incluido en esta app y nunca sale de tu dispositivo."
+            "value" : "Importa un volcado de ROM (.bin) de un dispositivo Tamagotchi que tengas. El firmware nunca viene incluido en esta app y nunca sale de tu dispositivo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importe un dump de ROM (.bin / .u5) d'un appareil Tamagotchi que tu possèdes. Le firmware n'est jamais fourni avec cette app et ne quitte jamais ton appareil."
+            "value" : "Importe un dump de ROM (.bin) d'un appareil Tamagotchi que tu possèdes. Le firmware n'est jamais fourni avec cette app et ne quitte jamais ton appareil."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importa un dump della ROM (.bin / .u5) di un dispositivo Tamagotchi che possiedi. Il firmware non è mai incluso in questa app e non lascia mai il tuo dispositivo."
+            "value" : "Importa un dump della ROM (.bin) di un dispositivo Tamagotchi che possiedi. Il firmware non è mai incluso in questa app e non lascia mai il tuo dispositivo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分が持っているたまごっちのROMダンプ（.bin / .u5）を読み込みます。ファームウェアはこのアプリに含まれず、デバイスの外に出ることもありません。"
+            "value" : "自分が持っているたまごっちのROMダンプ（.bin）を読み込みます。ファームウェアはこのアプリに含まれず、デバイスの外に出ることもありません。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importe um dump de ROM (.bin / .u5) de um dispositivo Tamagotchi seu. O firmware nunca vem com este app e nunca sai do seu dispositivo."
+            "value" : "Importe um dump de ROM (.bin) de um dispositivo Tamagotchi seu. O firmware nunca vem com este app e nunca sai do seu dispositivo."
           }
         }
       }
     },
-    "Import firmware (.bin / .u5)" : {
+    "Import firmware (.bin)" : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Firmware importieren (.bin / .u5)"
+            "value" : "Firmware importieren (.bin)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importar firmware (.bin / .u5)"
+            "value" : "Importar firmware (.bin)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importer un firmware (.bin / .u5)"
+            "value" : "Importer un firmware (.bin)"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importa firmware (.bin / .u5)"
+            "value" : "Importa firmware (.bin)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ファームウェアを読み込む（.bin / .u5）"
+            "value" : "ファームウェアを読み込む（.bin）"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Importar firmware (.bin / .u5)"
+            "value" : "Importar firmware (.bin)"
           }
         }
       }
@@ -23047,6 +23502,47 @@
         }
       }
     },
+    "Orange" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orange"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naranja"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orange"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arancione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オレンジ"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laranja"
+          }
+        }
+      }
+    },
     "Original colour" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -24065,6 +24561,47 @@
         }
       }
     },
+    "Pink" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rosa"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rosa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rose"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rosa"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピンク"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rosa"
+          }
+        }
+      }
+    },
     "Play" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -24800,6 +25337,47 @@
         }
       }
     },
+    "Purple" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lila"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Violet"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viola"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パープル"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roxo"
+          }
+        }
+      }
+    },
     "Putting %@ in place…" : {
       "localizations" : {
         "de" : {
@@ -25242,6 +25820,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Código de recuperação"
+          }
+        }
+      }
+    },
+    "Red" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rojo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rouge"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rosso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レッド"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vermelho"
           }
         }
       }
@@ -28483,6 +29102,7 @@
       }
     },
     "Skip fades" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30004,6 +30624,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toque / tecla de função esquerda"
+          }
+        }
+      }
+    },
+    "Tap a button to color just that one, or choose All. Each device keeps its own colors." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Taste, um nur ihre Farbe zu ändern, oder wähle Alle. Jedes Gerät behält seine eigenen Farben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca un botón para cambiar solo su color, o elige Todos. Cada dispositivo guarda sus propios colores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche un bouton pour ne changer que sa couleur, ou choisis Tous. Chaque appareil garde ses propres couleurs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca un tasto per cambiare solo il suo colore, oppure scegli Tutti. Ogni dispositivo mantiene i propri colori."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボタンをタップすると、そのボタンだけ色が変わります。「すべて」を選ぶと3つとも変わります。色はデバイスごとに保存されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque um botão para mudar só a cor dele, ou escolha Todos. Cada dispositivo guarda as próprias cores."
           }
         }
       }
@@ -33033,6 +33693,53 @@
         }
       }
     },
+    "This Pix uses a GeneralPlus chip that Tomomix can’t emulate yet. Pix Wave 2 (v3) and Pix Party are supported." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Pix verwendet einen GeneralPlus-Chip, den Tomomix noch nicht emulieren kann. Pix Wave 2 (v3) und Pix Party werden unterstützt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Pix uses a GeneralPlus chip that Tomomix can’t emulate yet. Pix Wave 2 (v3) and Pix Party are supported."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Pix usa un chip GeneralPlus que Tomomix aún no puede emular. Pix Wave 2 (v3) y Pix Party son compatibles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Pix utilise une puce GeneralPlus que Tomomix ne peut pas encore émuler. Les modèles Pix Wave 2 (v3) et Pix Party sont compatibles."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Pix usa un chip GeneralPlus che Tomomix non può ancora emulare. Pix Wave 2 (v3) e Pix Party sono supportati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このPixはGeneralPlusチップを使用しているため、Tomomixではまだ動作しません。Pix Wave 2（v3）とPix Partyに対応しています。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Pix usa um chip GeneralPlus que o Tomomix ainda não consegue emular. Pix Wave 2 (v3) e Pix Party são compatíveis."
+          }
+        }
+      }
+    },
     "This save is from %@, not %@." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -34112,6 +34819,47 @@
         }
       }
     },
+    "Translate Button" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersetzen-Taste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botón de traducir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton Traduire"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasto Traduci"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳ボタン"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botão Traduzir"
+          }
+        }
+      }
+    },
     "Translate Japanese text on supported pet screens." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -34235,6 +34983,46 @@
         }
       }
     },
+    "Turn off Camera & Video Buttons or Translate Button to hide them from the play screen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalte Foto- und Videotasten oder Übersetzen-Taste aus, um sie auf dem Spielbildschirm auszublenden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactiva Botones de cámara y video o Botón de traducir para ocultarlos de la pantalla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactive Boutons photo et vidéo ou Bouton Traduire pour les masquer de l'écran de jeu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattiva Tasti foto e video o Tasto Traduci per nasconderli dalla schermata di gioco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「カメラ・ビデオボタン」や「翻訳ボタン」をオフにすると、プレイ画面から隠せます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desative Botões de câmera e vídeo ou Botão Traduzir para escondê-los da tela de jogo."
+          }
+        }
+      }
+    },
     "Turn off the light at bedtime. When this icon lights up, %@ needs you." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -34354,6 +35142,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Acenda a luz primeiro"
+          }
+        }
+      }
+    },
+    "Turquoise" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Türkis"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turquesa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turquoise"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turchese"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ターコイズ"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turquesa"
           }
         }
       }
@@ -34760,6 +35589,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download sem nome"
+          }
+        }
+      }
+    },
+    "Unsupported firmware. Choose a complete 8 MB Pix Wave 2 (v3) or Pix Party dump." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht unterstützte Firmware. Wähle einen vollständigen 8-MB-Dump von Pix Wave 2 (v3) oder Pix Party."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsupported firmware. Choose a complete 8 MB Pix Wave 2 (v3) or Pix Party dump."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware incompatible. Selecciona un volcado completo de 8 MB de Pix Wave 2 (v3) o Pix Party."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware non pris en charge. Choisissez une copie complète de 8 Mo du firmware Pix Wave 2 (v3) ou Pix Party."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware non supportato. Scegli un dump completo da 8 MB di Pix Wave 2 (v3) o Pix Party."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファームウェアには対応していません。Pix Wave 2（v3）またはPix Partyの完全な8 MBのダンプを選択してください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware incompatível. Selecione um dump completo de 8 MB do Pix Wave 2 (v3) ou Pix Party."
           }
         }
       }
@@ -35303,6 +36179,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enviando os seus bichinhos (%1$lld de %2$lld)…"
+          }
+        }
+      }
+    },
+    "Use camera" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use camera"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar la cámara"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser la caméra"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa fotocamera"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを使う"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar a câmera"
           }
         }
       }
@@ -37998,686 +38921,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Z"
-          }
-        }
-      }
-    },
-    "Glass" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vidrio"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verre"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Glas"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vetro"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vidro"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ガラス"
-          }
-        }
-      }
-    },
-    "Red" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rojo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rouge"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rot"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rosso"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vermelho"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "レッド"
-          }
-        }
-      }
-    },
-    "Orange" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Naranja"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orange"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orange"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arancione"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laranja"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オレンジ"
-          }
-        }
-      }
-    },
-    "Green" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verde"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vert"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grün"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verde"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verde"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "グリーン"
-          }
-        }
-      }
-    },
-    "Turquoise" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turquesa"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turquoise"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Türkis"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turchese"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turquesa"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ターコイズ"
-          }
-        }
-      }
-    },
-    "Blue" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Azul"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bleu"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blau"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blu"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Azul"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ブルー"
-          }
-        }
-      }
-    },
-    "Purple" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Morado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Violet"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lila"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Viola"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Roxo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パープル"
-          }
-        }
-      }
-    },
-    "Pink" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rosa"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rose"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rosa"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rosa"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rosa"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ピンク"
-          }
-        }
-      }
-    },
-    "Black" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Negro"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noir"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schwarz"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nero"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preto"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ブラック"
-          }
-        }
-      }
-    },
-    "Button Colors" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colores de los botones"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couleurs des boutons"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tastenfarben"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colori dei tasti"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cores dos botões"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ボタンの色"
-          }
-        }
-      }
-    },
-    "Camera & Video Buttons" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botones de cámara y video"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Boutons photo et vidéo"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto- und Videotasten"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tasti foto e video"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botões de câmera e vídeo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "カメラ・ビデオボタン"
-          }
-        }
-      }
-    },
-    "Translate Button" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botón de traducir"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bouton Traduire"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übersetzen-Taste"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tasto Traduci"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botão Traduzir"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "翻訳ボタン"
-          }
-        }
-      }
-    },
-    "Custom" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personalizado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personnalisé"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eigene"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personalizzato"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personalizado"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "カスタム"
-          }
-        }
-      }
-    },
-    "All" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tous"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tutti"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todos"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すべて"
-          }
-        }
-      }
-    },
-    "Button" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botón"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bouton"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Taste"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tasto"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botão"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ボタン"
-          }
-        }
-      }
-    },
-    "Tap a button to color just that one, or choose All. Applies to every device." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toca un botón para cambiar solo su color, o elige Todos. Se aplica a todos los dispositivos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Touche un bouton pour ne changer que sa couleur, ou choisis Tous. S'applique à tous les appareils."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippe auf eine Taste, um nur ihre Farbe zu ändern, oder wähle Alle. Gilt für alle Geräte."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tocca un tasto per cambiare solo il suo colore, oppure scegli Tutti. Vale per tutti i dispositivi."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toque um botão para mudar só a cor dele, ou escolha Todos. Vale para todos os dispositivos."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ボタンをタップすると、そのボタンだけ色が変わります。「すべて」を選ぶと3つとも変わります。すべてのデバイスに適用されます。"
-          }
-        }
-      }
-    },
-    "Button Colors changes the color of the A, B and C buttons on every device. Turn off Camera & Video Buttons or Translate Button to hide them from the play screen." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colores de los botones cambia el color de los botones A, B y C en todos los dispositivos. Desactiva Botones de cámara y video o Botón de traducir para ocultarlos de la pantalla."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couleurs des boutons change la couleur des boutons A, B et C sur tous les appareils. Désactive Boutons photo et vidéo ou Bouton Traduire pour les masquer de l'écran de jeu."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tastenfarben ändert die Farbe der Tasten A, B und C auf allen Geräten. Schalte Foto- und Videotasten oder Übersetzen-Taste aus, um sie auf dem Spielbildschirm auszublenden."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colori dei tasti cambia il colore dei tasti A, B e C su tutti i dispositivi. Disattiva Tasti foto e video o Tasto Traduci per nasconderli dalla schermata di gioco."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cores dos botões muda a cor dos botões A, B e C em todos os dispositivos. Desative Botões de câmera e vídeo ou Botão Traduzir para escondê-los da tela de jogo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「ボタンの色」で、すべてのデバイスのA・B・Cボタンの色を変えられます。「カメラ・ビデオボタン」や「翻訳ボタン」をオフにすると、プレイ画面から隠せます。"
           }
         }
       }

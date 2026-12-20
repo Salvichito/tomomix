@@ -35,7 +35,7 @@ typedef struct {
   uint16_t addr_irq, addr_nmi;
   uint8_t snd_env[2], snd_tog[2];
   /* EEPROM HT24LC08 */
-  uint8_t ee[V3_EE_SIZE];
+  uint8_t ee[URA_EE_SIZE];
   uint8_t ee_state, ee_bits, ee_scl, ee_sda, ee_ack, ee_rx, ee_tx, ee_dirty;
   uint16_t ee_addr;
   /* infrared CON_V3_IR (peripherals/CON_V3_IR.py): bytes as pulse trains, in ticks */
@@ -44,13 +44,19 @@ typedef struct {
   uint8_t ir_rxq[64], ir_txq[64];
 } V3S;
 static V3S S;
+/* Tomomix 2026-12-19: selected at boot, never restored from untrusted save bytes.
+ * Connection V3 uses PD0/PD1 and a 24LC08. Uratama v16 uses PC2/PC3
+ * and all eight 256-byte banks of a 24LC16. */
+static int uratama;
+static unsigned ee_size(void) { return uratama ? URA_EE_SIZE : V3_EE_SIZE; }
 enum { PA, PB, PCP, PD };
 static const uint8_t PULLUP[4] = { 0, 0, 0, 6 };   /* mask option: PD pull-ups (bits 1, 2) */
 
 static inline uint8_t rom_byte(uint32_t a) { return g_rom_mask ? g_rom[a & g_rom_mask] : g_rom[a % g_rom_size]; }
 static int port_read(int p)
 {
-  return ((~S.pdir[p] & (S.pin1[p] | (PULLUP[p] & ~S.pin0[p]))) | (S.pdir[p] & S.platch[p] & (PULLUP[p] | ~S.attr[p]))) & 0xFF;
+  int pull = uratama && p == PCP ? 8 : PULLUP[p];
+  return ((~S.pdir[p] & (S.pin1[p] | (pull & ~S.pin0[p]))) | (S.pdir[p] & S.platch[p] & (pull | ~S.attr[p]))) & 0xFF;
 }
 /* a device drives a pin: level -1 released, 0 low, 1 high (interconnect.emit_port to the CPU) */
 static void cpu_port_in(int p, int mask, int level)
@@ -61,28 +67,34 @@ static void cpu_port_in(int p, int mask, int level)
 }
 /* ---- HT24LC08 (peripherals/HT24LC08.py), SDA = PD bit 1, SCL = PD bit 0, address 0xA0 ---- */
 enum { EE_IDLE, EE_ADDR, EE_WORD, EE_WRITE, EE_READ };
+static void ee_sda(int level)
+{
+  if (uratama) cpu_port_in(PCP, 8, level);
+  else cpu_port_in(PD, 2, level);
+}
 static void ee_port(int value)
 {
   int prev_scl = S.ee_scl, prev_sda = S.ee_sda;
   S.ee_scl = (value & 1) ? 1 : 0;
   S.ee_sda = (value & 2) ? 1 : 0;
   if (S.ee_scl && (prev_scl != S.ee_scl || prev_sda != S.ee_sda)) {
-    if (prev_sda > S.ee_sda) { S.ee_state = EE_ADDR; S.ee_bits = 0; S.ee_ack = 0; cpu_port_in(PD, 2, -1); }
+    if (prev_sda > S.ee_sda) { S.ee_state = EE_ADDR; S.ee_bits = 0; S.ee_ack = 0; ee_sda(-1); }
     else if (prev_sda < S.ee_sda) { S.ee_state = EE_IDLE; S.ee_ack = 0; }
-    else if (S.ee_ack) { cpu_port_in(PD, 2, 0); S.ee_ack = 0; }
+    else if (S.ee_ack) { ee_sda(0); S.ee_ack = 0; }
     else if (S.ee_state == EE_READ) {
-      if (S.ee_bits < 8) { cpu_port_in(PD, 2, ((S.ee_tx >> (7 - S.ee_bits)) & 1) ? -1 : 0); S.ee_bits++; }
-      else { S.ee_addr = (uint16_t)((S.ee_addr + 1) % V3_EE_SIZE); S.ee_tx = S.ee[S.ee_addr]; S.ee_bits = 0; }
+      if (S.ee_bits < 8) { ee_sda(((S.ee_tx >> (7 - S.ee_bits)) & 1) ? -1 : 0); S.ee_bits++; }
+      else { S.ee_addr = (uint16_t)((S.ee_addr + 1) % ee_size()); S.ee_tx = S.ee[S.ee_addr]; S.ee_bits = 0; }
     } else {
-      cpu_port_in(PD, 2, -1);
+      ee_sda(-1);
       S.ee_rx = (uint8_t)((S.ee_rx << 1) | (S.ee_sda > 0));
       S.ee_bits++;
       if (S.ee_bits == 8) {
         int rx = S.ee_rx; S.ee_bits = 0;
         if (S.ee_state == EE_ADDR) {
-          if ((rx & 0xF8) == 0xA0) {
+          int mask = uratama ? 0xF0 : 0xF8;
+          if ((rx & mask) == 0xA0) {
             S.ee_ack = 1;
-            S.ee_addr = (uint16_t)(((rx & ~0xF8) >> 1) * 256 + (S.ee_addr % 256));
+            S.ee_addr = (uint16_t)(((rx & ~mask) >> 1) * 256 + (S.ee_addr % 256));
             if (rx & 1) { S.ee_state = EE_READ; S.ee_tx = S.ee[S.ee_addr]; } else S.ee_state = EE_WORD;
           } else S.ee_state = EE_IDLE;
         } else if (S.ee_state == EE_WORD) {
@@ -164,7 +176,13 @@ int v3_ir_tx(uint8_t *out, int max)       /* emit_serial_tx: bytes the toy sent 
   S.ir_txn = (uint8_t)(S.ir_txn - n); memmove(S.ir_txq, S.ir_txq + n, S.ir_txn);
   return n;
 }
-static void emit_port(int p) { if (p == PD) ee_port(port_read(PD)); else if (p == PCP) ir_port(port_read(PCP)); }
+static void emit_port(int p)
+{
+  if (uratama) {
+    if (p == PCP) ee_port(port_read(PCP) >> 2);
+  } else if (p == PD) ee_port(port_read(PD));
+  else if (p == PCP) ir_port(port_read(PCP));
+}
 
 /* ---- flags ---- */
 static int get_ps(void) { return (NF << 7) | (VF << 6) | (BF << 4) | (DF << 3) | (IF << 2) | (ZF << 1) | CF; }
@@ -504,7 +522,7 @@ uint64_t v3_run(uint64_t ticks)
 }
 void v3_reset(void)
 {
-  uint8_t ee[V3_EE_SIZE]; memcpy(ee, S.ee, sizeof ee);
+  uint8_t ee[URA_EE_SIZE]; memcpy(ee, S.ee, sizeof ee);
   memset(&S, 0, sizeof S); memcpy(S.ee, ee, sizeof ee);
   A = X = Y = SP = PC = 0; set_ps(0x04);
   S.cpu_enbl = 1; S.cpu_div = 2; S.clk32k = 0x80;
@@ -515,7 +533,9 @@ void v3_reset(void)
   tm_next(); g_debt = 0;
   cpu_port_in(PB, 4, 0);   /* the IR receiver (CON_V3_IR) holds PB bit 2 low */
 }
-void v3_init(const uint8_t *rom, uint32_t size) { g_rom = rom; g_rom_size = size; g_rom_mask = (size & (size - 1u)) ? 0u : size - 1u; memset(S.ee, 0, sizeof S.ee); v3_reset(); }
+static void init_model(const uint8_t *rom, uint32_t size, int ura) { uratama = ura; g_rom = rom; g_rom_size = size; g_rom_mask = (size & (size - 1u)) ? 0u : size - 1u; memset(S.ee, 0, sizeof S.ee); v3_reset(); }
+void v3_init(const uint8_t *rom, uint32_t size) { init_model(rom, size, 0); }
+void v3_init_uratama(const uint8_t *rom, uint32_t size) { init_model(rom, size, 1); }
 void v3_set_keys(uint32_t mask)
 {
   static const uint8_t K[3] = { 1, 2, 4 };
@@ -546,21 +566,34 @@ const uint8_t *v3_state_ee(const uint8_t *b) { return b + 56 + __builtin_offseto
 int v3_eeprom_dirty(int clear) { int d = S.ee_dirty; if (clear) S.ee_dirty = 0; return d; }
 uint8_t *v3_ram(void) { return S.ram; }
 #define V3_SV_MAGIC 0x31535633u   /* "3VS1" */
-uint32_t v3_state_size(void) { return 4u + 13u * 4u + (uint32_t)sizeof(V3S); }
+#define URA_SV_MAGIC 0x31535255u  /* "URS1" */
+/* Keep legacy 3VS1 byte-for-byte: omit the extra 1 KB in the middle.
+ * Nothing following ee changes alignment (the difference is 1024). */
+#define EE_END __builtin_offsetof(V3S, ee_state)
+static unsigned ee_gap(void) { return sizeof S.ee - ee_size(); }
+uint32_t v3_state_size(void) { return 56u + (uint32_t)sizeof(V3S) - ee_gap(); }
 void v3_state_save(uint8_t *b)
 {
 #if defined(V3_TMFAST) || defined(V3_SAVESYNC)
   tm_sync();                            /* the deferred timer events in (the same state, written out) */
 #endif
-  uint32_t r[14] = { V3_SV_MAGIC, (uint32_t)A, (uint32_t)X, (uint32_t)Y, (uint32_t)SP, (uint32_t)PC, (uint32_t)NF, (uint32_t)VF, (uint32_t)BF, (uint32_t)DF, (uint32_t)IF, (uint32_t)ZF, (uint32_t)CF, 0 };
-  memcpy(b, r, 56); memcpy(b + 56, &S, sizeof S);
+  uint32_t r[14] = { uratama ? URA_SV_MAGIC : V3_SV_MAGIC, (uint32_t)A, (uint32_t)X, (uint32_t)Y, (uint32_t)SP, (uint32_t)PC, (uint32_t)NF, (uint32_t)VF, (uint32_t)BF, (uint32_t)DF, (uint32_t)IF, (uint32_t)ZF, (uint32_t)CF, 0 };
+  memcpy(b, r, 56);
+  unsigned prefix = EE_END - ee_gap();
+  memcpy(b + 56, &S, prefix);
+  memcpy(b + 56 + prefix, (const uint8_t *)&S + EE_END, sizeof S - EE_END);
 }
 int v3_state_load(const uint8_t *b, uint32_t n)
 {
-  uint32_t r[14]; if (n < v3_state_size()) return 0;
-  memcpy(r, b, 56); if (r[0] != V3_SV_MAGIC) return 0;
+  uint32_t r[14]; if (n != v3_state_size()) return 0;
+  memcpy(r, b, 56); if (r[0] != (uratama ? URA_SV_MAGIC : V3_SV_MAGIC)) return 0;
+  unsigned prefix = EE_END - ee_gap();
+  uint16_t addr;
+  memcpy(&addr, b + 56 + __builtin_offsetof(V3S, ee_addr) - ee_gap(), sizeof addr);
+  if (addr >= ee_size()) return 0;
   A = (int)r[1]; X = (int)r[2]; Y = (int)r[3]; SP = (int)r[4]; PC = (int)r[5]; NF = (int)r[6]; VF = (int)r[7]; BF = (int)r[8]; DF = (int)r[9]; IF = (int)r[10]; ZF = (int)r[11]; CF = (int)r[12];
-  memcpy(&S, b + 56, sizeof S);
+  memcpy(&S, b + 56, prefix);
+  memcpy((uint8_t *)&S + EE_END, b + 56 + prefix, sizeof S - EE_END);
   return 1;
 }
 uint32_t v3_pc(void) { return (uint32_t)PC; }

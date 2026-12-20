@@ -2,14 +2,12 @@
 // channel 1 drives the speaker as a square wave. Writes to timer 6 that change the wave are noted as events (a few per
 // note, nothing per instruction); pix_audio() turns them into samples when the host asks.
 //
-// A sample is the pin's mean level over the sample's cycles, less the note's own mean (period - switch) / period, times
-// AMP: the same quantity Speaker.take() computes in floating point. Here it is exact: a sample that one state covers is
-// a fraction N / (cycles x P) rounded half to even (numpy's rule) from its exact remainder; a sample in which the state
-// changes (rare: once per change) adds its parts with 32 fraction bits before rounding.
+// A sample is the pin's mean level over the sample's cycles, less the wave's own mean (see sample() for the Tomomix
+// change to an even square). pixhw.Speaker used AMP 16000 and the real pulse width.
+#include <math.h>
 #include <string.h>
 #include "pix_internal.h"
 
-#define AMP 16000               // pixhw.Speaker.AMP: sample value for the pin fully high (less the mean)
 #define T6 0x40006000u
 #define CH 1                    // the PWM channel the speaker hangs on
 
@@ -63,52 +61,33 @@ static uint64_t high(uint64_t P, uint64_t S, uint64_t Z, uint64_t x) {
     return n * (P - S) + (r > S ? r - S : 0);
 }
 
-static int64_t fdiv(int64_t a, int64_t b, int64_t *r) {         // floor division, b > 0
-    int64_t q = a / b, m = a % b;
-    if (m < 0) { q--; m += b; }
-    *r = m;
-    return q;
-}
-// The same for a quotient known to be small (a sample's part: |q| at most about AMP): estimated in single precision (the
-// board's floating-point unit), then made exact from the remainder by whole steps; no 64-bit division.
-static int64_t fdiv_small(int64_t a, int64_t b, int64_t *r) {
-    float e = (float)a / (float)b;
-    if (!(e > -1048576.0f && e < 1048576.0f)) return fdiv(a, b, r);
-    int64_t q = (int64_t)e, m = a - q * b;
-    while (m < 0) { q--; m += b; }
-    while (m >= b) { q++; m -= b; }
-    *r = m;
-    return q;
-}
-// A part with 32 fraction bits (for samples of several parts: rare)
-static int64_t part32(int64_t q, int64_t r, int64_t den) {
-    int64_t f = (int64_t)(((uint64_t)r << 16) / (uint64_t)den);
-    int64_t r2 = (int64_t)(((uint64_t)r << 16) % (uint64_t)den);
-    f = f << 16 | (int64_t)(((uint64_t)r2 << 16) / (uint64_t)den);
-    return q * 4294967296LL + f;
-}
-
 // The sample from cycle b0 to b1 (cps = its length as Speaker.take sees it). Moves through the events in it.
+// Tomomix change (Dec 2026): the firmware drives the speaker with a narrow pulse (about 10% high). Played as-is that is
+// a thin, nasal "trumpet" and 10-15 dB quieter than the other colour devices; the real piezo rounds it into a beep. So
+// the pin is played as an even (50%) square at the note's pitch, BEEP_AMP loud at the toy's usual pulse width and
+// quieter for narrower pulses (a pulse's fundamental goes as sin(pi x width)), so a smaller width still plays softer.
+#define BEEP_AMP 26000.0f       // the same full level as the V3 core's square
+#define BEEP_REF 0.30901699f    // sin(pi x 0.10): the pulse width the firmware uses for its beeps
+static float beep_level(uint64_t P, uint64_t S) {
+    float w = (float)(P - S) / (float)P, l = sinf(3.14159265f * w) / BEEP_REF;
+    return l > 1 ? 1 : l;
+}
 static int16_t sample(uint64_t b0, uint64_t b1, uint64_t cps) {
     Sound *s = &M.snd;
     if (!s->cur_on && (!s->count || s->ev[s->head].t >= b1)) return 0;
     int parts = 0;
-    int64_t q1 = 0, r1 = 0, d1 = 1;     // a single part, exactly
-    int64_t acc = 0;                    // all parts, 32 fraction bits
+    float acc = 0;
     uint64_t s0 = b0;
     for (;;) {
         int last = !s->count || s->ev[s->head].t >= b1;
         uint64_t s1 = last ? b1 : s->ev[s->head].t;
-        if (s->cur_on && s1 > s0 && s->cP < (1ull << 31)) {
-            uint64_t P = s->cP, S = s->cS, dc = s1 - s0;
+        if (s->cur_on && s1 > s0 && s->cP < (1ull << 31) && s->cP >= 2) {
+            uint64_t P = s->cP, S = P / 2, dc = s1 - s0;
             uint64_t h0 = high(P, S, s->cZ, s0), h1 = high(P, S, s->cZ, s1);
             int64_t dh = (int64_t)(h1 - h0);
-            // AMP / cps x (dh - dc (P - S) / P) = AMP (P dh - dc (P - S)) / (cps P)
-            int64_t num = (int64_t)AMP * ((int64_t)P * dh - (int64_t)(dc * (P - S))), den = (int64_t)(cps * P), r;
-            int64_t q = fdiv_small(num, den, &r);
-            if (parts == 1) acc = part32(q1, r1, d1);          // a second part: the first one's fraction now
-            if (parts >= 1) acc += part32(q, r, den);
-            q1 = q; r1 = r; d1 = den;
+            // the pin's mean over the part, less the square's own mean (1/2), from -1/2 to 1/2: times 2 x level
+            float mean = ((float)dh - (float)dc * 0.5f) / (float)cps;
+            acc += 2.0f * BEEP_AMP * beep_level(P, s->cS) * mean;
             parts++;
         }
         if (last) break;
@@ -116,16 +95,8 @@ static int16_t sample(uint64_t b0, uint64_t b1, uint64_t cps) {
         s->head = (s->head + 1) % SND_EVENTS; s->count--;
         s0 = s1;
     }
-    int64_t v;
-    if (parts <= 1) {                   // exact: round half to even from the remainder
-        v = q1;
-        if (2 * r1 > d1 || (2 * r1 == d1 && (q1 & 1))) v++;
-    } else {
-        s->multi++;
-        int64_t f, q = fdiv(acc, 4294967296LL, &f);
-        v = q;
-        if (f > 2147483648LL || (f == 2147483648LL && (q & 1))) v++;
-    }
+    if (parts > 1) s->multi++;
+    float v = acc < 0 ? acc - 0.5f : acc + 0.5f;
     return (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
 }
 

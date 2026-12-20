@@ -4,7 +4,7 @@ import UIKit
 import WidgetKit
 
 struct TamaEntry: TimelineEntry {
-    let date: Date
+    var date: Date
     let image: UIImage?
     let deviceTitle: String?
     /// Distinguishes "configured, but this Tama hasn't published a frame
@@ -59,15 +59,17 @@ struct TamaProvider: AppIntentTimelineProvider {
         let now = Date()
         // A request for the next refresh, not a guarantee — WidgetKit's
         // own budget decides the real cadence.
-        let nextRefresh = now.addingTimeInterval(30 * 60)
-        var entries = [currentEntry(for: configuration, at: now)]
-        if WidgetSharedState.appClosedAt != nil {
-            var minute = 1
-            while true {
-                let boundary = now.addingTimeInterval(Double(minute) * 60)
-                guard boundary < nextRefresh else { break }
-                entries.append(currentEntry(for: configuration, at: boundary))
-                minute += 1
+        let minutes = 30
+        let nextRefresh = now.addingTimeInterval(Double(minutes) * 60)
+        // The time-away badge is the only thing that changes between
+        // entries. Read one consistent picture, even if another tap arrives.
+        let first = currentEntry(for: configuration, at: now)
+        var entries = [first]
+        if first.appClosedAt != nil {
+            for minute in 1..<minutes {
+                var entry = first
+                entry.date = now.addingTimeInterval(Double(minute) * 60)
+                entries.append(entry)
             }
         }
         return Timeline(entries: entries, policy: .after(nextRefresh))

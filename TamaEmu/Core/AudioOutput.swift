@@ -337,10 +337,15 @@ enum VolumeCurve {
     /// tone (V1/TamaLib, Tomomix) and T7's envelope at its peak both sit at
     /// about -2 dBFS; V3 and T18 draw their square at 26000/32768, 2 dB
     /// lower; the J2ME MIDI synth gives each voice 0.16 of full scale, so a
-    /// tune is 13–16 dB lower (one voice -18 dBFS, two -15).
+    /// tune is 13–16 dB lower (one voice -18 dBFS, two -15). m!x and Pix
+    /// are brought to the V3's square in their C bridges, so they share its
+    /// trim. Smart plays sampled sounds (peaks about 3x their average), which
+    /// its bridge raises as far as 16 bits allow; the last 10 dB are here,
+    /// in floating point, so they can't clip (measured on Raw EN, Dec 2026).
     enum Trim {
         static let squareTone: Float = 1
         static let v3T18: Float = 1.26   // +2 dB
+        static let smart: Float = 4      // +12 dB
         static let j2me: Float = 5       // +14 dB
     }
 

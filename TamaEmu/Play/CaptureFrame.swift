@@ -93,7 +93,7 @@ struct CaptureFrame {
             sky: sky,
             ambientSample: theme == .ambient ? sample : nil,
             title: device.title,
-            buttonTints: (device.family == .v1 ? V1IconProfile.padButtons(for: device.modelID) : [.a, .b, .c]).map { ButtonColor.stored(for: $0).color },
+            buttonTints: (device.family == .v1 ? V1IconProfile.padButtons(for: device.modelID) : [.a, .b, .c]).map { isPremium ? ButtonColor.storedColor(for: $0, deviceID: device.id) : nil },
             screen: CGRect(origin: screenOrigin, size: screen),
             corner: corner,
             logoTop: top,

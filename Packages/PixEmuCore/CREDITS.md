@@ -6,3 +6,7 @@ under GPLv3. See the upstream [credits](https://github.com/maragotchi/tamacube/b
 The interpreter is included as arm_core.inc by pix_cpu.c. The snapshot writer
 clears host pointers and the renderer has a Pix-specific symbol to avoid a name collision. Tomomix supplies its own mobile host, audio, input,
 import and persistence bridges. No firmware or download catalogue is bundled.
+
+Sound (Dec 2026): pix_audio.c plays the speaker pin as an even square at the
+note's pitch, its level set by the firmware's pulse width, instead of the narrow
+pulse itself (which sounded thin and nasal, and much quieter than the other devices).

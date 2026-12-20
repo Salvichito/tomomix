@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import CoreImage
+import PhotosUI
 import CPixEmu
 import TamaCore
 
@@ -238,14 +239,25 @@ private struct PixShutter: View {
     @State private var front = false
     @State private var live = false
     @State private var unavailable = false
+    /// A picture from the photo library standing in for the camera, ready
+    /// as the sensor's 320x240 BGRA, and whether it's what the Pix sees now.
+    @State private var photo: [UInt8]?
+    @State private var usingPhoto = false
+    @State private var picking = false
+    @State private var pickedItem: PhotosPickerItem?
+
+    /// iPads and phones without a camera get the photo library by default.
+    private static let hasCamera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified) != nil
 
     private var active: Bool { viewModel.cameraActive && phase == .active }
 
     var body: some View {
         HStack(spacing: 8) {
             if viewModel.cameraActive {
-                // Keeps the shutter centered against the switch button.
-                Color.clear.frame(width: 44, height: 40)
+                Button { picking = true } label: {
+                    Image(systemName: "photo.on.rectangle").frame(width: 44, height: 40)
+                }
+                .accessibilityLabel("Choose photo")
             }
             Button { viewModel.gesture(8) } label: {
                 Image(systemName: "camera.fill")
@@ -255,32 +267,74 @@ private struct PixShutter: View {
             .accessibilityLabel("Shutter")
             .disabled(viewModel.isLoading || viewModel.isPaused)
             if viewModel.cameraActive {
-                Button {
-                    front.toggle()
-                    if live { enable() }
-                } label: {
-                    Image(systemName: "camera.rotate").frame(width: 44, height: 40)
+                if !Self.hasCamera {
+                    // Keeps the shutter centered against the photo button.
+                    Color.clear.frame(width: 44, height: 40)
+                } else if usingPhoto {
+                    Button {
+                        usingPhoto = false
+                        enable()
+                    } label: {
+                        Image(systemName: "camera").frame(width: 44, height: 40)
+                    }
+                    .accessibilityLabel("Use camera")
+                } else {
+                    Button {
+                        front.toggle()
+                        if live { enable() }
+                    } label: {
+                        Image(systemName: "camera.rotate").frame(width: 44, height: 40)
+                    }
+                    .disabled(!live)
+                    .accessibilityLabel("Switch camera")
                 }
-                .disabled(!live)
-                .accessibilityLabel("Switch camera")
             }
         }
         .frame(height: 44)
         .buttonStyle(.plain)
-        // The game's camera shows the phone's camera live; the simulated
-        // colors are only the fallback when the camera can't be used.
+        // The game's camera shows the phone's camera live (or a picked
+        // photo); the simulated colors are only the fallback when neither
+        // can be used.
         .onChange(of: active) { _, value in if value { enable() } else { stop() } }
         .onAppear { if active { enable() } }
         .onDisappear { stop() }
+        .photosPicker(isPresented: $picking, selection: $pickedItem, matching: .images)
+        .onChange(of: pickedItem) { _, item in
+            guard let item else { return }
+            pickedItem = nil
+            Task { @MainActor in
+                guard let data = try? await item.loadTransferable(type: Data.self),
+                      let image = UIImage(data: data),
+                      let pixels = Self.sensorPixels(image) else { return }
+                photo = pixels
+                usingPhoto = true
+                live = false
+                camera.show(pixels)
+            }
+        }
         .alert("Camera unavailable. Pix will use simulated colors.", isPresented: $unavailable) {
             Button("OK", role: .cancel) {}
         }
     }
 
     private func enable() {
+        if usingPhoto, let photo {
+            camera.show(photo)
+            return
+        }
+        guard Self.hasCamera else {
+            // No camera: the photo library is the default.
+            if let photo {
+                usingPhoto = true
+                camera.show(photo)
+            } else if viewModel.cameraActive {
+                picking = true
+            }
+            return
+        }
         Task { @MainActor in
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
-            guard viewModel.cameraActive else { return }
+            guard viewModel.cameraActive, !usingPhoto else { return }
             guard allowed else { unavailable = true; return }
             live = true
             camera.start(front: front) {
@@ -294,9 +348,36 @@ private struct PixShutter: View {
         live = false
         camera.stop()
     }
+
+    /// The photo, upright and center-cropped to fill the sensor's 4:3, as BGRA.
+    private static func sensorPixels(_ image: UIImage) -> [UInt8]? {
+        let w = 320, h = 240
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let ok = pixels.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+            else { return false }
+            // UIKit draws top-down, so row 0 ends up as the picture's top.
+            ctx.translateBy(x: 0, y: CGFloat(h))
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.interpolationQuality = .high
+            let size = image.size
+            guard size.width > 0, size.height > 0 else { return false }
+            let scale = max(CGFloat(w) / size.width, CGFloat(h) / size.height)
+            let drawn = CGSize(width: size.width * scale, height: size.height * scale)
+            UIGraphicsPushContext(ctx)
+            image.draw(in: CGRect(x: (CGFloat(w) - drawn.width) / 2, y: (CGFloat(h) - drawn.height) / 2,
+                                  width: drawn.width, height: drawn.height))
+            UIGraphicsPopContext()
+            return true
+        }
+        return ok ? pixels : nil
+    }
 }
 
-/// Serializes configuration, frame delivery and shutdown. No microphone or photo library.
+/// Serializes configuration, frame delivery and shutdown. No microphone or
+/// photo library access: a picked photo comes from the system picker.
 private final class PixCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "tomomix.pix.camera")
     private lazy var context = CIContext(options: [.cacheIntermediates: false])
@@ -341,6 +422,18 @@ private final class PixCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     }
 
     func stop() { queue.async { [self] in close() } }
+
+    /// Shows the Pix a still picture (320x240 BGRA) instead of the camera.
+    /// The core keeps the last picture it was given, so once is enough.
+    func show(_ photo: [UInt8]) {
+        queue.async { [self] in
+            close()
+            photo.withUnsafeBufferPointer { buf in
+                guard let address = buf.baseAddress else { return }
+                ios_pix_camera_bgra(address, 1280)
+            }
+        }
+    }
 
     private func close() {
         guard let session else { return }

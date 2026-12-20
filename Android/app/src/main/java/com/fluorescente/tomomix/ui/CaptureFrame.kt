@@ -150,7 +150,7 @@ class CaptureFrame private constructor(
             val rowW = count * button + (count - 1) * spacing
             for (i in 0 until count) {
                 val x = (W - rowW) / 2 + i * (button + spacing)
-                roundButton(k, RectF(x, buttonsTop, x + button, buttonsTop + button), dark, Settings.buttonColor(pads[i]).argb)
+                roundButton(k, RectF(x, buttonsTop, x + button, buttonsTop + button), dark, if (Premium.isPremium) Settings.buttonArgb(device.id, pads[i]) else null)
             }
 
             val over = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)

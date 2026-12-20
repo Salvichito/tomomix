@@ -55,6 +55,12 @@ is listed here and marked with an `// iOS port:` comment at the change site:
   emulated minute over 24 h with random presses, both ROMs. Friends catch-up went from
   about 240x to about 1,800-2,000x real time on a Mac.
 
+- `t7_run.inc` (2026-12-20, `T7_IDLE`): a second idle skip for Friends. In play its main
+  loop waits at "LDA zp / AND #m / BNE back" ($820C, bank 0) for an IRQ to clear the bit,
+  not at the $CE11 loop, so catch-up ran every pass (~180x real time). The passes up to the
+  next event are now added at once (same CPU state; checked bit-identical over 2 h of random
+  play): ~90,000x when idle.
+
 Build switches (Package.swift, not code changes): `T7_VIDEO_CYCLES`, `T7_FASTRUN`,
 `T7_IDLE`, the timing/speed subset of upstream's own Paradise build flags.
 

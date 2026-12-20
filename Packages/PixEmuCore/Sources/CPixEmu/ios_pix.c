@@ -201,9 +201,27 @@ static int contacts(void) {
     return value;
 }
 
+/* Match the ID used by pix_init and pix_state_load. The full-image CRC
+ * still binds an overlay to its exact base dump, including any user data. */
+static uint32_t firmware_id(const uint8_t *rom, uint32_t len) {
+    if (!rom || len != PIX_FLASH_BYTES || memcmp(rom, "SNC7320A", 8)) return 0;
+    uint32_t id = (uint32_t)crc32(0, rom + 0x1000, 0x20000);
+    return id == PIX_ROM_ID_V3 || id == PIX_ROM_ID_PARTY ? id : 0;
+}
+
+int ios_pix_firmware(const uint8_t *rom, uint32_t len) {
+    switch (firmware_id(rom, len)) {
+        case PIX_ROM_ID_V3: return IOS_PIX_WAVE2;
+        case PIX_ROM_ID_PARTY: return IOS_PIX_PARTY;
+    }
+    // This other Pix board starts with ARM instructions rather than Sonix code.
+    if (rom && len == PIX_FLASH_BYTES && !memcmp(rom, "PGpssiipps", 10) &&
+        crc32(0, rom + 0x1000, 0x20000) == 0xEE60E4A1u) return IOS_PIX_GENERALPLUS;
+    return IOS_PIX_UNKNOWN;
+}
+
 bool ios_pix_is_v3(const uint8_t *rom, uint32_t len) {
-    return rom && len == PIX_FLASH_BYTES && !memcmp(rom, "SNC7320A", 8) &&
-        crc32(0, rom + 0x1000, 0x20000) == PIX_ROM_ID_V3;
+    return firmware_id(rom, len) == PIX_ROM_ID_V3;
 }
 
 static bool reset(void) {
@@ -214,7 +232,7 @@ static bool reset(void) {
 }
 
 bool ios_pix_start(const uint8_t *rom, uint32_t len) {
-    if (running || !ios_pix_is_v3(rom, len)) return false;
+    if (running || !firmware_id(rom, len)) return false;
     flash = malloc(len);
     if (!flash) return false;
     memcpy(flash, rom, len);
@@ -383,8 +401,8 @@ static uint32_t overlay_size(const uint8_t *p, uint32_t len, uint32_t id) {
     }
     return n;
 }
-static bool session_ok(const uint8_t *p, uint32_t len) {
-    if (len < 36 || word(p) != PIX_STATE_MAGIC || word(p+8) != PIX_ROM_ID_V3 ||
+static bool session_ok(const uint8_t *p, uint32_t len, uint32_t expected_id) {
+    if (len < 36 || word(p) != PIX_STATE_MAGIC || word(p+8) != expected_id ||
         word(p+12) != sizeof(PixState) || word(p+16) != arm_state_size() ||
         word(p+20) != CORE_RATE || word(p+24) > 2161) return false;
     uint32_t layout = (4u << 24) ^ (uint32_t)sizeof(PixState) ^ ((uint32_t)sizeof(void *) << 20);
@@ -394,8 +412,9 @@ static bool session_ok(const uint8_t *p, uint32_t len) {
 }
 bool ios_pix_validate_save(const uint8_t *rom, uint32_t len, const uint8_t *game,
                            uint32_t glen, const uint8_t *state, uint32_t slen) {
-    if (!ios_pix_is_v3(rom,len) || !glen || overlay_size(game,glen,(uint32_t)crc32(0,rom,len)) != glen) return false;
-    return !slen || (state && slen > glen && !memcmp(game,state,glen) && session_ok(state+glen,slen-glen));
+    uint32_t id = firmware_id(rom, len);
+    if (!id || !glen || overlay_size(game,glen,(uint32_t)crc32(0,rom,len)) != glen) return false;
+    return !slen || (state && slen > glen && !memcmp(game,state,glen) && session_ok(state+glen,slen-glen,id));
 }
 static void apply_overlay(const uint8_t *p) {
     for (uint32_t i = 0; i < word(p+12); i++) {
@@ -413,7 +432,7 @@ bool ios_pix_load_game(const uint8_t *game, uint32_t len) {
 bool ios_pix_load_state(const uint8_t *buf, uint32_t len) {
     if (!running) return false;
     uint32_t n = overlay_size(buf,len,base_crc);
-    if (!n || !session_ok(buf+n,len-n)) return false;
+    if (!n || !session_ok(buf+n,len-n,pix_rom_id())) return false;
     Stream s = {(uint8_t *)buf+n,len-n};
     if (pix_state_load(read_chunk,&s) || s.left) {
         reset();

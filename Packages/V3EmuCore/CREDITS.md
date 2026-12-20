@@ -17,3 +17,10 @@ Added for this port (not upstream source): `ios_v3_compat.c`, `include/ios_v3.h`
 Changed from upstream (marked `iOS port:` in the source): `v3cpu.c` inlines the step into
 `v3_run` and memory reads into each instruction, with the register and interrupt paths kept out of
 line, for speed (2026-11-28). The emulation is unchanged: runs end byte-identical to upstream's.
+
+Tomomix changes (2026-12-19): Uratama v16.0 support in the shared core and
+bridge. LCD segments, clock offsets and EEPROM pins were measured with a
+locally supplied dump. Uratama uses a separate 2 KB EEPROM and URS1 state.
+Connection V3 retains the 1 KB EEPROM and 3VS1 layout. Infrared and direct
+name/points edits are Connection V3 only. To run the optional local test,
+set URATAMA_ROM to the dump path when running swift test in this package.

@@ -14,7 +14,30 @@ static const uint8_t ICO_SEG[IOS_V3_ICONS][2] = {
     { 0, 7 }, { 1, 0 }, { 1, 1 }, { 1, 2 }, { 1, 3 }, { 6, 3 }, { 6, 2 }, { 6, 1 }, { 6, 0 }, { 5, 7 }
 };
 
+/* Measured on Uratama v16.0. Row 7 is the icon strip. The bottom
+ * half of the matrix scans backwards across the segment 0/63 seam. */
+static const uint8_t URA_SEG[IOS_V3_ICONS][2] = {
+    {114,3}, {114,4}, {114,5}, {114,6}, {114,7}, {119,7}, {119,6}, {119,5}, {119,4}, {119,3}
+};
+static int ura_dot(int y, int x) {
+    static const uint8_t rows[] = {6,5,4,3,2,1,0,15,14,13,12,11,10,9,8,
+                                   8,9,10,11,12,13,14,15,0,1,2,3,4,5,6};
+    return rows[y] * 128 + (y < 15 ? 12 + x : (75 - x) % 64);
+}
+
 static uint8_t *g_rom;
+static bool g_ura;
+static uint32_t ee_size(void) { return g_ura ? URA_EE_SIZE : V3_EE_SIZE; }
+bool ios_v3_uratama_running(void) { return g_rom && g_ura; }
+
+/* Whole-file FNV-1a, also used by the Android catalog. Only this
+ * revision has verified clock offsets. Never infer it from size alone. */
+bool ios_v3_is_uratama(const uint8_t *rom, uint32_t len) {
+    if (!ios_v3_is_firmware(rom, len) || rom[0x7FFC] || rom[0x7FFD] != 0xC8) return false;
+    uint32_t hash = 2166136261u;
+    for (uint32_t i = 0; i < len; ++i) hash = (hash ^ rom[i]) * 16777619u;
+    return hash == 0xA48AA6CEu;
+}
 static uint32_t g_seq;
 static uint8_t g_last[IOS_V3_LCD_WIDTH * IOS_V3_LCD_HEIGHT + IOS_V3_ICONS];
 
@@ -32,13 +55,15 @@ bool ios_v3_start(const uint8_t *rom, uint32_t len) {
     g_rom = malloc(len);
     if (!g_rom) return false;
     memcpy(g_rom, rom, len);
-    v3_init(g_rom, len);
+    g_ura = ios_v3_is_uratama(g_rom, len);
+    if (g_ura) v3_init_uratama(g_rom, len);
+    else v3_init(g_rom, len);
     g_seq = 1;
     memset(g_last, 0xFF, sizeof g_last);
     return true;
 }
 
-void ios_v3_stop(void) { free(g_rom); g_rom = NULL; }
+void ios_v3_stop(void) { free(g_rom); g_rom = NULL; g_ura = false; }
 bool ios_v3_running(void) { return g_rom != NULL; }
 
 /* ---- sound (same scheme as ios_t18_compat.c) ---- */
@@ -139,10 +164,15 @@ void ios_v3_set_buttons(int mask) { if (g_rom) v3_set_keys((uint32_t)mask & 7u);
 uint32_t ios_v3_tone_hz(void) { return g_rom ? v3_tone_hz() : 0; }
 
 /* The attention icon (the last one) is lit. */
+static bool icon_on(const uint8_t *v, int i) {
+    const uint8_t *seg = g_ura ? URA_SEG[i] : ICO_SEG[i];
+    return (v[seg[0]] >> seg[1]) & 1;
+}
+
 bool ios_v3_attention(void) {
     if (!g_rom) return false;
     int mode; const uint8_t *v = v3_vram(&mode);
-    return mode == 2 || (mode == 1 && ((v[ICO_SEG[IOS_V3_ICONS - 1][0]] >> ICO_SEG[IOS_V3_ICONS - 1][1]) & 1));
+    return mode == 2 || (mode == 1 && icon_on(v, IOS_V3_ICONS - 1));
 }
 
 bool ios_v3_screen_on(void) {
@@ -157,12 +187,12 @@ uint32_t ios_v3_get_frame(uint8_t *dots, uint8_t *icons) {
     uint8_t now[sizeof g_last];
     for (int y = 0; y < IOS_V3_LCD_HEIGHT; y++)
         for (int x = 0; x < IOS_V3_LCD_WIDTH; x++) {
-            int k = V3_LCD[y][x];
+            int k = g_ura ? ura_dot(y, x) : V3_LCD[y][x];
             now[y * IOS_V3_LCD_WIDTH + x] = (uint8_t)(mode == 2 || (mode == 1 && ((v[k >> 3] >> (k & 7)) & 1)));
         }
     for (int i = 0; i < IOS_V3_ICONS; i++)
         now[IOS_V3_LCD_WIDTH * IOS_V3_LCD_HEIGHT + i] =
-            (uint8_t)(mode == 2 || (mode == 1 && ((v[ICO_SEG[i][0]] >> ICO_SEG[i][1]) & 1)));
+            (uint8_t)(mode == 2 || (mode == 1 && icon_on(v, i)));
     if (memcmp(now, g_last, sizeof now) != 0) { memcpy(g_last, now, sizeof now); g_seq++; }
     if (dots) memcpy(dots, now, IOS_V3_LCD_WIDTH * IOS_V3_LCD_HEIGHT);
     if (icons) memcpy(icons, now + IOS_V3_LCD_WIDTH * IOS_V3_LCD_HEIGHT, IOS_V3_ICONS);
@@ -171,24 +201,30 @@ uint32_t ios_v3_get_frame(uint8_t *dots, uint8_t *icons) {
 
 /* ---- infrared link ---- */
 void ios_v3_link_give(const uint8_t *bytes, uint32_t n) {
-    if (g_rom && bytes && n) v3_ir_rx(bytes, (int)(n > 64 ? 64 : n));
+    if (g_rom && !g_ura && bytes && n) v3_ir_rx(bytes, (int)(n > 64 ? 64 : n));
 }
 uint32_t ios_v3_link_take(uint8_t *out, uint32_t max) {
-    if (!g_rom || !out || !max) return 0;
+    if (!g_rom || g_ura || !out || !max) return 0;
     return (uint32_t)v3_ir_tx(out, (int)(max > 64 ? 64 : max));
 }
 
 /* ---- clock and points (RAM addresses from upstream main.c) ---- */
 static uint8_t *ram(uint32_t a) { return v3_ram() + (a - 0x40u); }
 
+/* v16: confirmed by changing the date, AM/PM and minutes in setup.
+ * Both models use separate decimal digits, except for hour and month. */
+static uint8_t *clock_digits(void) { return ram(g_ura ? 0x80 : 0x81); }
+static uint8_t *date_digits(void) { return ram(g_ura ? 0x140 : 0x13D); }
+
 bool ios_v3_set_time(int month, int day, int hour, int minute, int second) {
     if (!ios_v3_clock_running()) return false;   /* never set in the game: leave it */
     if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 ||
         minute < 0 || minute > 59 || second < 0 || second > 59) return false;
-    ram(0x81)[0] = (uint8_t)(second % 10); ram(0x82)[0] = (uint8_t)(second / 10);
-    ram(0x83)[0] = (uint8_t)(minute % 10); ram(0x84)[0] = (uint8_t)(minute / 10);
-    ram(0x85)[0] = (uint8_t)(hour % 12 ? hour % 12 : 12); ram(0x86)[0] = (uint8_t)(hour >= 12);
-    ram(0x13D)[0] = (uint8_t)(day % 10); ram(0x13E)[0] = (uint8_t)(day / 10); ram(0x13F)[0] = (uint8_t)month;
+    uint8_t *t = clock_digits(), *d = date_digits();
+    t[0] = second % 10; t[1] = second / 10;
+    t[2] = minute % 10; t[3] = minute / 10;
+    t[4] = hour % 12 ? hour % 12 : 12; t[5] = hour >= 12;
+    d[0] = day % 10; d[1] = day / 10; d[2] = month;
     return true;
 }
 
@@ -198,13 +234,13 @@ bool ios_v3_set_time(int month, int day, int hour, int minute, int second) {
  * 3-5, so a toy named "A" became "A SAL". Unused slots are 0, as the
  * toy leaves them. */
 void ios_v3_set_owner_name(const uint8_t codes[5]) {
-    if (!g_rom || !codes) return;
+    if (!g_rom || g_ura || !codes) return;
     uint8_t *ee = v3_eeprom();
     for (int i = 0; i < 5; i++) { ram(0x394 + i)[0] = codes[i]; ee[0x3F0 + i] = codes[i]; }
 }
 
 void ios_v3_set_pet_name(const uint8_t codes[5]) {
-    if (!g_rom || !codes) return;
+    if (!g_rom || g_ura || !codes) return;
     uint8_t *ee = v3_eeprom();
     for (int i = 0; i < 5; i++) {
         uint8_t c = codes[i];
@@ -217,29 +253,30 @@ void ios_v3_set_pet_name(const uint8_t codes[5]) {
 
 bool ios_v3_clock_running(void) {
     if (!g_rom) return false;
-    uint8_t h = ram(0x85)[0];
+    // Uratama already displays 12 while stopped. Setup and Load both
+    // change $6E from 0 to 4 when the game starts running.
+    if (g_ura && ram(0x6E)[0] != 4) return false;
+    uint8_t h = clock_digits()[4];
     return h >= 1 && h <= 12;
 }
 
 void ios_v3_get_time(int out5[5]) {
     for (int i = 0; i < 5; i++) out5[i] = -1;
-    if (!g_rom || ram(0x85)[0] == 0) return;
-    int h = ram(0x85)[0] % 12 + (ram(0x86)[0] ? 12 : 0);
-    out5[0] = ram(0x13F)[0];
-    out5[1] = ram(0x13D)[0] + 10 * ram(0x13E)[0];
-    out5[2] = h;
-    out5[3] = ram(0x83)[0] + 10 * ram(0x84)[0];
-    out5[4] = ram(0x81)[0] + 10 * ram(0x82)[0];
+    if (!ios_v3_clock_running()) return;
+    const uint8_t *t = clock_digits(), *d = date_digits();
+    out5[0] = d[2]; out5[1] = d[0] + 10 * d[1];
+    out5[2] = t[4] % 12 + (t[5] ? 12 : 0);
+    out5[3] = t[2] + 10 * t[3]; out5[4] = t[0] + 10 * t[1];
 }
 
 int ios_v3_get_points(void) {
-    if (!g_rom) return -1;
+    if (!g_rom || g_ura) return -1;
     uint8_t l = ram(0x154)[0], h = ram(0x155)[0];
     return (h >> 4) * 1000 + (h & 15) * 100 + (l >> 4) * 10 + (l & 15);
 }
 
 void ios_v3_set_points(int n) {
-    if (!g_rom) return;
+    if (!g_rom || g_ura) return;
     if (n < 0) n = 0;
     if (n > 9999) n = 9999;
     ram(0x154)[0] = (uint8_t)((n / 10 % 10) << 4 | n % 10);
@@ -266,15 +303,15 @@ bool ios_v3_load_state(const uint8_t *buf, uint32_t len) {
 
 uint32_t ios_v3_eeprom_save(uint8_t *buf, uint32_t len) {
     if (!g_rom) return 0;
-    if (!buf) return IOS_V3_EEPROM_SIZE;
-    if (len < IOS_V3_EEPROM_SIZE) return 0;
-    memcpy(buf, v3_eeprom(), IOS_V3_EEPROM_SIZE);
-    return IOS_V3_EEPROM_SIZE;
+    if (!buf) return ee_size();
+    if (len < ee_size()) return 0;
+    memcpy(buf, v3_eeprom(), ee_size());
+    return ee_size();
 }
 
 bool ios_v3_eeprom_load(const uint8_t *buf, uint32_t len) {
-    if (!g_rom || !buf || len != IOS_V3_EEPROM_SIZE) return false;
-    memcpy(v3_eeprom(), buf, IOS_V3_EEPROM_SIZE);
+    if (!g_rom || !buf || len != ee_size()) return false;
+    memcpy(v3_eeprom(), buf, ee_size());
     v3_reset();   /* keeps the EEPROM, starts the game from it */
     return true;
 }

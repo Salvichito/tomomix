@@ -141,6 +141,9 @@ object IconProfiles {
     val friends = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.t7_icon_door,
         R.drawable.t7_icon_connect, R.drawable.t7_icon_text, R.drawable.t7_icon_jewelry, R.drawable.t7_icon_memory,
         R.drawable.p1_icon_medicine, R.drawable.p1_icon_attention)
+    val uratama = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.p1_icon_game,
+        R.drawable.t7_icon_connect, R.drawable.t7_icon_text, R.drawable.t7_icon_jewelry, R.drawable.p1_icon_medicine,
+        R.drawable.t7_icon_memory, R.drawable.p1_icon_attention)
     val v3 = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.p1_icon_game,
         R.drawable.t7_icon_connect, R.drawable.t7_icon_talk, R.drawable.p1_icon_medicine, R.drawable.p1_icon_light,
         R.drawable.t7_icon_memory, R.drawable.p1_icon_attention)
@@ -169,8 +172,12 @@ fun TamaScreen(
         Family.V1 -> V1Screen(device, frame, side, onIcon, onButton)
         Family.T7 -> RingScreen(frame, side, 48f / 31f, if (device.modelID == "tamagotchi-friends") IconProfiles.friends else IconProfiles.tamaGo,
             T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.modelID == "tamago") setOf(4) else emptySet())
-        Family.V3 -> RingScreen(frame, side, 32f / 30f, IconProfiles.v3, T7_BG, levels = false, menuCount = 9,
-            onIcon = onIcon, gridWidth = 0.78f)
+        Family.V3 -> {
+            val ura = device.modelID == "uratama"
+            RingScreen(frame, side, 32f / 30f, if (ura) IconProfiles.uratama else IconProfiles.v3,
+                if (ura) listOf(Color(0xFFDBE6ED), Color(0xFFB8C9D9)) else T7_BG, levels = false, menuCount = 9,
+                onIcon = onIcon, gridWidth = 0.78f, ink = if (ura) Color(0xFF203974) else ONCOLOR)
+        }
         Family.J2ME -> PhoneGameScreen(frame, side, onButton)
         Family.TOMOMIX -> {}
     }
@@ -288,7 +295,7 @@ private fun LampButton(lit: Boolean, slot: IconSlot, side: Dp, onButton: ((Int, 
 }
 
 @Composable
-private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, onTap: (() -> Unit)?, art: androidx.compose.ui.graphics.ImageBitmap? = null, selected: Boolean = false) {
+private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, onTap: (() -> Unit)?, art: androidx.compose.ui.graphics.ImageBitmap? = null, selected: Boolean = false, ink: Color = ONCOLOR) {
     val hit = s * 1.5f
     Box(
         Modifier
@@ -304,7 +311,7 @@ private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, o
         if (art != null) {
             val a = s * 128 / 96
             Image(art, null, Modifier.size(a).offset((hit - a) / 2, (hit - a) / 2).alpha(alpha))
-        } else Image(painterResource(res), null, colorFilter = ColorFilter.tint(ONCOLOR),
+        } else Image(painterResource(res), null, colorFilter = ColorFilter.tint(ink),
             modifier = Modifier.size(s).offset((hit - s) / 2, (hit - s) / 2).alpha(alpha))
     }
 }
@@ -312,7 +319,7 @@ private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, o
 @Composable
 private fun RingScreen(
     frame: ScreenFrame?, side: Dp, aspect: Float, icons: List<Int>, bg: List<Color>, levels: Boolean, menuCount: Int,
-    onIcon: ((Int, Int) -> Unit)?, gridWidth: Float = 1f, skip: Set<Int> = emptySet(),
+    onIcon: ((Int, Int) -> Unit)?, gridWidth: Float = 1f, skip: Set<Int> = emptySet(), ink: Color = ONCOLOR,
 ) {
     BoxWithConstraints(Modifier.size(side).background(Brush.verticalGradient(bg))) {
         val gw = side * gridWidth
@@ -327,7 +334,7 @@ private fun RingScreen(
             val v = frame?.icons?.getOrNull(i) ?: 0
             val alpha = if (levels) (if (v > 0) v / 3f * 0.65f + 0.35f else 0.12f) else (if (v > 0) 1f else 0.12f)
             val tappable = onIcon != null && i < menuCount && i !in skip
-            IconAt(res, tr(R.string.icon_x, i + 1), x, y, iconSize, alpha, if (tappable) ({ onIcon(i, menuCount) }) else null)
+            IconAt(res, tr(R.string.icon_x, i + 1), x, y, iconSize, alpha, if (tappable) ({ onIcon(i, menuCount) }) else null, ink = ink)
         }
     }
 }

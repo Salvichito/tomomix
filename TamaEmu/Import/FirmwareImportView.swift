@@ -49,7 +49,7 @@ struct FirmwareImportView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("Import a ROM dump (.bin / .u5) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device.")
+            Text("Import a ROM dump (.bin) from a Tamagotchi device you own. Firmware is never bundled with this app and never leaves your device.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -75,7 +75,7 @@ struct FirmwareImportView: View {
                 Button("Cancel") { cancelImport() }
                     .font(.footnote)
             } else {
-                Button("Import firmware (.bin / .u5)") { showingPicker = true }
+                Button("Import firmware (.bin)") { showingPicker = true }
                     .buttonStyle(.borderedProminent)
             }
 
@@ -116,7 +116,7 @@ struct FirmwareImportView: View {
 
     private func handlePicked(_ url: URL) {
         guard url.pathExtension.lowercased() != "zip" else {
-            errorMessage = String(localized: "Extract the firmware first, then select the .bin or .u5 file.")
+            errorMessage = String(localized: "Extract the firmware first, then select the .bin file.")
             return
         }
         guard url.startAccessingSecurityScopedResource() else {
@@ -137,14 +137,35 @@ struct FirmwareImportView: View {
         let paddedSize = DeviceDetector.paddedSize(forFileSize: size, in: devices)
         let detectSize = paddedSize ?? size
         let sizeMatches = DeviceDetector.candidates(forFileSize: detectSize, in: devices)
-        var rom = (sizeMatches.count != 1 || sizeMatches.first?.family == .smart || sizeMatches.first?.family == .pix) ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
-        if let paddedSize, let short = rom { rom = DeviceDetector.padded(short, to: paddedSize) }
+        let needsContents = detectSize == 0x800000 || sizeMatches.count != 1 || sizeMatches.contains {
+            $0.family == .smart || $0.family == .pix || $0.family == .v3
+        }
+        var rom = needsContents ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
+        if needsContents && rom == nil {
+            url.stopAccessingSecurityScopedResource()
+            errorMessage = String(localized: "Could not read the selected file.")
+            return
+        }
+        if let paddedSize, let short = rom, !short.starts(with: "SNC7320A".utf8),
+           !short.starts(with: "PGpssiipps".utf8) {
+            rom = DeviceDetector.padded(short, to: paddedSize)
+        }
         let detection = DeviceDetector.detect(size: detectSize, rom: rom, in: devices)
         let candidates = detection.candidates
         errorMessage = nil
         switch candidates.count {
         case 0:
             url.stopAccessingSecurityScopedResource()
+            if let issue = detection.pixIssue {
+                errorMessage = issue == .generalPlus
+                    ? String(localized: "This Pix uses a GeneralPlus chip that Tomomix can’t emulate yet. Pix Wave 2 (v3) and Pix Party are supported.")
+                    : String(localized: "Unsupported firmware. Choose a complete 8 MB Pix Wave 2 (v3) or Pix Party dump.")
+                return
+            }
+            if sizeMatches.first?.family == .v3 {
+                errorMessage = String(localized: "This firmware doesn't match this device. Check the ROM and try again.")
+                return
+            }
             if sizeMatches.first?.family == .smart {
                 errorMessage = String(localized: "Invalid Tamagotchi Smart firmware. Check that the file is a complete, undamaged 16 MB dump.")
                 return

@@ -28,6 +28,10 @@ static void push_frame_sound(void) {
     co_audio(buf, FRAME_SAMPLES, CORE_RATE);
     bool loud = false;
     for (uint32_t i = 0; i < FRAME_SAMPLES; i++) if (buf[i] > 64 || buf[i] < -64) { loud = true; break; }
+    /* Level (Dec 2026): colour.c draws the m!x piezo square at +-0x1800,
+     * 12.5 dB under the V3 core's 26000; x4 (+-0x6000) brings it level with
+     * the other colour devices. Both apps share this. */
+    for (uint32_t i = 0; i < FRAME_SAMPLES; i++) buf[i] = (int16_t)(buf[i] * 4);
     if (loud) s_quiet_ms = 0; else if (s_quiet_ms < 100000) s_quiet_ms += 17;
     if (!s_capture) return;
     if (s_speed > 1 && (s_frame_no++ % s_speed) != 0) return;

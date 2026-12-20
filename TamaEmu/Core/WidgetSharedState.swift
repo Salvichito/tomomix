@@ -156,18 +156,49 @@ enum WidgetSharedState {
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
     }
 
-    /// Writes the current LCD frame + device title to the shared
-    /// container and asks the widget to refresh. Safe to call often —
-    /// the write is atomic, and a missing App Group container (e.g. the
-    /// entitlement isn't set up yet) just silently no-ops rather than
-    /// crashing.
-    static func publish(image: CGImage, device: TamaDevice) {
-        guard let framePath = latestFramePath(for: device) else { return }
-        guard let pngData = UIImage(cgImage: image).pngData() else { return }
-        try? pngData.write(to: framePath, options: .atomic)
+    /// Only report a new frame after its PNG has replaced the previous one.
+    @discardableResult
+    static func publish(image: CGImage, device: TamaDevice) -> Bool {
+        guard let framePath = latestFramePath(for: device) else { return false }
+        // A Pix can switch off. Tomomix always has a full scene, even at night.
+        if device.family == .pix && isScreenOff(image) { return false }
+        if device.family == .tomomix && isScreenOff(image, requireFullFrame: true) { return false }
+        guard let pngData = UIImage(cgImage: image).pngData() else { return false }
+        do {
+            try pngData.write(to: framePath, options: .atomic)
+        } catch {
+            return false
+        }
         sharedDefaults?.set(device.title, forKey: "deviceTitle.\(device.id)")
         sharedDefaults?.set(Date(), forKey: "lastUpdated.\(device.id)")
         WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+        return true
+    }
+
+    /// Reject a black display and, for Tomomix, a partial or missing scene.
+    /// Validate the unadorned scene as well as the final widget image.
+    static func isScreenOff(_ image: CGImage, requireFullFrame: Bool = false) -> Bool {
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                      bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .low
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return requireFullFrame }
+        var lit = 0
+        var opaque = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            if pixels[i + 3] >= 240 { opaque += 1 }
+            if max(pixels[i], pixels[i + 1], pixels[i + 2]) > 24 {
+                lit += 1
+                if !requireFullFrame && lit > 4 { return false }
+            }
+        }
+        return lit <= 4 || (requireFullFrame && opaque < side * side * 9 / 10)
     }
 
     /// The player renamed this Tama: show the new name on its widget now,
@@ -191,8 +222,8 @@ enum WidgetSharedState {
 /// A, B or C pressed on the home-screen widget. LiveActivityIntent makes
 /// iOS run perform() in the app's own process (woken in the background if
 /// needed), not in the widget's: only the app can run a Tama. The app
-/// wakes that one Tama unseen, presses, lets it play about a second, saves
-/// and stops it; when perform() returns, iOS redraws the widget with the
+/// updates Tomomix immediately or gives an emulated toy time to react.
+/// When perform() returns, iOS redraws the widget with the
 /// new picture. Nothing keeps running afterwards, so it costs no battery
 /// between presses.
 ///

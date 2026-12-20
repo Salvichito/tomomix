@@ -22,7 +22,13 @@
 #include <math.h>
 
 #define CLK 48000000ull
-#define VB_CYC (CLK / 60)
+/* Tomomix (Dec 2026): the app runs the machine 1/60 s at a time (FRAME_CYC),
+   but the toy's screen refreshes only about 34.4 times a second: timed on a
+   real Smart, idle poses (15 refreshes) take 0.436 s and a Tama Work
+   delivery round ~1.7x longer than at 60 Hz. The game paces its animation by
+   these refreshes (VB_CYC). */
+#define FRAME_CYC (CLK / 60)
+#define VB_CYC (CLK * 10 / 344)
 #define RAMW 0x2800
 #define SECT 4096u
 #define NSECT ((16u << 20) / SECT)
@@ -101,7 +107,7 @@ typedef struct {
   sm_tone_t tone[1024];
   uint32_t tone_n;
   /* the link's clock: frames run since linking, and where this one began */
-  uint64_t lframe, fstart;
+  uint64_t lframe, fstart, frame_end;
   uint64_t adc_t; /* link time of the ADC's last conversion */
   /* timer H as it stood at the last timebase C tick (see tb_run) */
   uint32_t th_snap;
@@ -139,7 +145,7 @@ static void flash_touch(uint32_t a)
 
 /* time on the link's clock: both consoles run one frame each per frame, so
    this stays the same for both whatever their own cycle counters say */
-static uint64_t link_now(void) { return M.lframe * VB_CYC + (M.cpu.cycles - M.fstart); }
+static uint64_t link_now(void) { return M.lframe * FRAME_CYC + (M.cpu.cycles - M.fstart); }
 
 static uint64_t tdiv(int n)
 {
@@ -251,11 +257,14 @@ static int64_t host_shift(void) { static int64_t v = -1; if (v < 0) v = getenv("
 #else
 #define host_shift() 0
 #endif
-static int64_t host_secs(void) { return M.wall_base + host_shift() + (int64_t)((M.cpu.cycles - M.wall_cyc) / CLK); }
+/* Tomomix: the clock chip can run rtc_mult times faster than the CPU, to
+   replay time away (see sm_set_rtc_mult). Host setting, not machine state. */
+static uint32_t rtc_mult = 1;
+static int64_t host_secs(void) { return M.wall_base + host_shift() + (int64_t)((M.cpu.cycles - M.wall_cyc) * rtc_mult / CLK); }
 
 static uint64_t rtc_count(void)
 {
-  uint64_t sub = ((M.cpu.cycles - M.wall_cyc) % CLK) * 32768 / CLK;
+  uint64_t sub = ((M.cpu.cycles - M.wall_cyc) * rtc_mult % CLK) * 32768 / CLK;
   return (uint64_t)(host_secs() * 32768 + S.rtc_off) + sub;
 }
 
@@ -286,7 +295,7 @@ static void rtc_w(uint8_t r, uint8_t v)
   if (r >= 0x90) M.save_dirty = 1;
 }
 
-static uint64_t rtc_next(void) { return M.wall_cyc + (S.rtc_half + 1) * (CLK / 2); }
+static uint64_t rtc_next(void) { return M.wall_cyc + ((S.rtc_half + 1) * (CLK / 2) + rtc_mult - 1) / rtc_mult; }
 
 static void rtc_run(void)
 {
@@ -299,6 +308,16 @@ static void rtc_run(void)
     uint64_t al = rtc_reg48(0x20);
     if (al && rtc_count() >= al) S.rtc[0x40] |= 2;
   }
+}
+
+void sm_set_rtc_mult(uint32_t mult)
+{
+  if (mult < 1) mult = 1;
+  if (mult == rtc_mult) return;
+  M.wall_base = host_secs(); /* restart the count from here at the new pace */
+  M.wall_cyc = M.cpu.cycles;
+  S.rtc_half = 0;
+  rtc_mult = mult;
 }
 
 void sm_set_wall(int64_t local_epoch)
@@ -940,13 +959,17 @@ static void spu_run(void)
 
 void sm_run_frame(void)
 {
-  uint64_t end = S.next_vb;
+  uint64_t end;
+  /* frames end on a fixed grid, so the overshoot of the last instructions
+     doesn't add up */
+  if (M.frame_end + FRAME_CYC <= M.cpu.cycles || M.frame_end > M.cpu.cycles + FRAME_CYC) M.frame_end = M.cpu.cycles;
+  end = M.frame_end += FRAME_CYC;
   M.lframe++;
   M.fstart = M.cpu.cycles;
   if (S.off) {
     /* asleep: screen dark, CPU stopped until something wakes it */
     M.cpu.cycles = end;
-    S.next_vb += VB_CYC;
+    while (S.next_vb <= end) S.next_vb += VB_CYC;
     if (M.cpu.cycles >= rtc_next()) rtc_run();
     memset(M.fb, 0, sizeof(M.fb));
     if (S.home || S.touch || (S.rtc[0x40] & S.rtc[0x50] & 6))
@@ -977,6 +1000,7 @@ void sm_run_frame(void)
     }
 #endif
     if (M.cpu.cycles >= rtc_next()) rtc_run();
+    if (M.cpu.cycles >= S.next_vb) { S.next_vb += VB_CYC; vblank(); }
     irq_update();
 #ifdef SM_DEBUG
     if (getenv("SMLAT")) {
@@ -998,6 +1022,7 @@ void sm_run_frame(void)
       if (M.mic_next && M.mic_next < t) t = M.mic_next;
       if (rtc_next() < t) t = rtc_next();
       if (spu_next() < t) t = spu_next();
+      if (S.next_vb < t) t = S.next_vb;
       if (t > end) t = end;
       if (t <= M.cpu.cycles) t = M.cpu.cycles + 64;
       M.cpu.cycles = t;
@@ -1009,8 +1034,6 @@ void sm_run_frame(void)
       if (on) { busy += 256; if (!tot0) tot0 = M.cpu.cycles; if (M.cpu.cycles - tot0 > (uint64_t)CLK) { fprintf(stderr, "BUSY%d %.0f%%\n", sm_cur, 100.0 * busy / (M.cpu.cycles - tot0)); busy = 0; tot0 = M.cpu.cycles; (void)f; } } }
 #endif
   }
-  S.next_vb += VB_CYC;
-  vblank();
 #ifdef SM_DEBUG
   if (getenv("SMLINK")) {
     static uint32_t fr[2];
@@ -1040,11 +1063,11 @@ static int16_t mic_input(void)
     int32_t r;
     /* sampled when timer F last started a conversion, if it is running */
     if ((S.tctl[5] & 0x2000) && M.adc_t <= t && t - M.adc_t < 0x10000) t = M.adc_t;
-    uint64_t delay = 2 * VB_CYC;
+    uint64_t delay = 2 * FRAME_CYC;
 #ifdef SM_DEBUG
     if (getenv(sm_cur ? "SM_DELAY1" : "SM_DELAY0")) delay = (uint64_t)atoll(getenv(sm_cur ? "SM_DELAY1" : "SM_DELAY0"));
 #endif
-    if (t < 3 * VB_CYC) return 0;
+    if (t < 3 * FRAME_CYC) return 0;
     r = tone_at(o, t - delay);
 #ifdef SM_DEBUG
     { static FILE *f; static int tried; if (!tried) { tried = 1; if (getenv("SM_TLOG")) f = fopen(getenv("SM_TLOG"), "wb"); }

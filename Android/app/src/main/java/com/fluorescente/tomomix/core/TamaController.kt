@@ -74,7 +74,7 @@ class TamaController(device: TamaDevice) : PageController {
     private var startJob: Job? = null
     @Volatile private var cancelStart = false
     private var lastWidgetFrame = 0L
-    private val decoder = FrameDecoder(device.family)
+    private val decoder = FrameDecoder(device.family, uratama = device.modelID == "uratama")
     private val raw = ByteArray(FrameDecoder.frameBytes(device.family) + 16)
 
     private val root get() = Paths.root.absolutePath
@@ -314,6 +314,9 @@ class TamaController(device: TamaDevice) : PageController {
     /** Saves the screen for the widget and the backup list. */
     private fun publishFrame() {
         val f = _frame.value ?: return
+        // A Pix turns its screen off when left alone: keep the last lit
+        // picture for the gallery, Devices grid and widget, not a black one.
+        if (device.family == Family.PIX && isScreenOff(f.bitmap)) return
         runCatching {
             val out = Paths.frame(device.id)
             val tmp = File(out.path + ".tmp")
@@ -321,6 +324,18 @@ class TamaController(device: TamaDevice) : PageController {
             tmp.renameTo(out)
             com.fluorescente.tomomix.widget.TamaWidget.refresh()
         }
+    }
+
+    /** True when (nearly) every pixel is black: a sleeping Pix screen. Samples a 32x32 grid. */
+    private fun isScreenOff(bmp: Bitmap): Boolean {
+        val w = bmp.width; val h = bmp.height
+        if (w == 0 || h == 0) return false
+        var lit = 0
+        for (gy in 0 until 32) for (gx in 0 until 32) {
+            val c = bmp.getPixel(gx * w / 32, gy * h / 32)
+            if (maxOf((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF) > 24 && ++lit > 4) return false
+        }
+        return true
     }
 
     /** Runs [body] with the engine stopped and saved, then starts it again. */

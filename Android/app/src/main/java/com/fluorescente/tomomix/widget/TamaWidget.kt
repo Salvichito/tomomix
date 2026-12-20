@@ -208,7 +208,7 @@ class TamaWidget : GlanceAppWidget() {
         // the same light screen color the app draws behind them.
         val paper = when (family) {
             Family.V1 -> 0xFFDBE3CC.toInt()
-            Family.T7, Family.V3 -> 0xFFCCCCC7.toInt()
+            Family.T7, Family.V3 -> if (deviceId.substringBefore('~') == "uratama") 0xFFDBE6ED.toInt() else 0xFFCCCCC7.toInt()
             else -> null
         }
         if (paper != null) {
@@ -248,9 +248,10 @@ class TamaWidget : GlanceAppWidget() {
 
 /**
  * A, B or C tapped on the widget (its settings screen → Buttons). With the app
- * open on that Tama it is just a press. With the app closed, the Tama is
- * started silently, pressed, given about a second, then saved and stopped,
- * which refreshes the widget. Nothing runs between taps.
+ * open on that Tama it is just a press. With the app closed, an emulated Tama
+ * is started silently, pressed, given about a second, then saved and stopped;
+ * the tomomix just moves its clock on, takes the press and saves, in one step.
+ * Either refreshes the widget. Nothing runs between taps.
  */
 class WidgetPressAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
@@ -271,7 +272,7 @@ class WidgetPressAction : ActionCallback {
                 // On screen right now: just press it.
                 when (c) {
                     is com.fluorescente.tomomix.core.TamaController -> if (b == REFRESH) c.publishFrameNow() else { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
-                    is com.fluorescente.tomomix.tomomix.TomomixController -> if (b == REFRESH) c.publishFrameNow() else { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
+                    is com.fluorescente.tomomix.tomomix.TomomixController -> if (b == REFRESH) c.publishFrameNow() else c.handleWidgetAction(b)
                 }
                 return@withContext
             }
@@ -284,12 +285,8 @@ class WidgetPressAction : ActionCallback {
             try {
                 when (c) {
                     is com.fluorescente.tomomix.core.TamaController -> c.widgetPress(b)
-                    is com.fluorescente.tomomix.tomomix.TomomixController -> {
-                        c.appearForWidget()
-                        if (b != REFRESH) { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
-                        kotlinx.coroutines.delay(300)
-                        c.disappear()
-                    }
+                    // One quick step, no waiting (iOS: same).
+                    is com.fluorescente.tomomix.tomomix.TomomixController -> c.handleWidgetAction(b.takeIf { it != REFRESH })
                 }
             } finally {
                 com.fluorescente.tomomix.core.SoundPolicy.apply()

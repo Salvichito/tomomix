@@ -27,10 +27,13 @@ void audio_set_volume(float v) {
 
 /* Per-core loudness trims (VolumeCurve.Trim on iOS), measured from each
  * synth's own full-scale level: V3/T18 draw their square 2 dB under the
- * plain tone, the J2ME MIDI synth 13-16 dB under. */
+ * plain tone, the J2ME MIDI synth 13-16 dB under. m!x and Pix are brought to
+ * the V3's square in their C bridges; Smart's sampled sounds get the last
+ * 10 dB here, in float, so they can't clip (see ios_smart_compat.c). */
 static float core_trim(int family) {
     switch (family) {
-    case FAM_V3: case FAM_T18: case FAM_MIX: case FAM_SMART: case FAM_PIX: return 1.26f;   /* +2 dB */
+    case FAM_V3: case FAM_T18: case FAM_MIX: case FAM_PIX: return 1.26f;   /* +2 dB */
+    case FAM_SMART: return 4.0f;               /* +12 dB */
     case FAM_J2ME: return 5.0f;                /* +14 dB */
     default: return 1.0f;
     }

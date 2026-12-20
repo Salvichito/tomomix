@@ -57,7 +57,7 @@ struct SavePaths {
     /// (`ios_v3_save_state`'s format, which carries its own EEPROM copy).
     var v3StatePath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("v3state") }
 
-    /// The Connection V3 game's own save, its 1 KB EEPROM. Like
+    /// The game's EEPROM (1 KB Connection V3, 2 KB Uratama). Like
     /// t7EepromPath, the part the real toy keeps through a battery change.
     var v3EepromPath: URL { savesDir.appendingPathComponent(device.id).appendingPathExtension("v3eeprom") }
 

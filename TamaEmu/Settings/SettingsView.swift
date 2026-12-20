@@ -152,9 +152,10 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.smartSkipFades) private var smartSkipFades = false
     @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
     @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
-    @AppStorage(AppSettings.Keys.buttonColorA) private var buttonColorA = ButtonColor.glass.rawValue
-    @AppStorage(AppSettings.Keys.buttonColorB) private var buttonColorB = ButtonColor.glass.rawValue
-    @AppStorage(AppSettings.Keys.buttonColorC) private var buttonColorC = ButtonColor.glass.rawValue
+    /// This device's Button Colors, for the row's summary.
+    @AppStorage private var buttonColorA: String
+    @AppStorage private var buttonColorB: String
+    @AppStorage private var buttonColorC: String
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
     @AppStorage(AppSettings.Keys.reminderNotificationsEnabled) private var reminderNotificationsEnabled = false
@@ -221,6 +222,9 @@ struct SettingsView: View {
         _speedMultiplier = AppStorage(wrappedValue: 1, AppSettings.Keys.speedMultiplier(for: device))
         _stayAwake = AppStorage(wrappedValue: true, AppSettings.Keys.stayAwake(for: device))
         _themeRaw = AppStorage(AppSettings.Keys.theme(for: device))
+        _buttonColorA = AppStorage(wrappedValue: ButtonColor.glass.rawValue, ButtonColor.key(for: .a, deviceID: device.id))
+        _buttonColorB = AppStorage(wrappedValue: ButtonColor.glass.rawValue, ButtonColor.key(for: .b, deviceID: device.id))
+        _buttonColorC = AppStorage(wrappedValue: ButtonColor.glass.rawValue, ButtonColor.key(for: .c, deviceID: device.id))
         _ownClockOffset = AppStorage(wrappedValue: false, GlobalClock.Keys.ownOffset(for: device))
         _ownClockOffsetHours = AppStorage(wrappedValue: 0, GlobalClock.Keys.ownOffsetHours(for: device))
     }
@@ -429,13 +433,20 @@ struct SettingsView: View {
                         .effective(isPremium: purchases.isPremium, device: device).label)
                 }
             }
+            // Each device's own A/B/C colors, like its theme (Tomomix too).
+            NavigationLink {
+                ButtonColorPickerView(theme: AppTheme.stored(themeRaw, for: device)
+                    .effective(isPremium: purchases.isPremium, device: device), deviceID: device.id)
+            } label: {
+                LabeledContent("Button Colors", value: buttonColorsSummary)
+            }
             if supportsOwnerName {
                 Button("Your Name…") {
                     ownerNameDraft = lastOwnerName
                     showingOwnerNamePrompt = true
                 }
             }
-            if case .v3 = target {
+            if case .v3 = target, device.modelID == "connection-v3" {
                 Button("Pet's Name…") {
                     petNameDraft = ""
                     showingPetNamePrompt = true
@@ -460,6 +471,10 @@ struct SettingsView: View {
                 NavigationLink("Downloads") {
                     DownloadsView(device: device, viewModel: vm)
                 }
+            }
+            // Only the Smart's game fades, so it lives with the device.
+            if case .smart = target {
+                Toggle("Skip fades", isOn: $smartSkipFades)
             }
         } header: {
             // Tomomix's look switches get their explanation behind ⓘ; a
@@ -1087,12 +1102,6 @@ struct SettingsView: View {
             } label: {
                 LabeledContent("Logo", value: (LogoStyle(rawValue: logoStyleRaw) ?? .default).label)
             }
-            NavigationLink {
-                ButtonColorPickerView(theme: AppTheme.stored(themeRaw, for: device)
-                    .effective(isPremium: purchases.isPremium, device: device), deviceID: device.id)
-            } label: {
-                LabeledContent("Button Colors", value: buttonColorsSummary)
-            }
             Toggle("Camera & Video Buttons", isOn: $showCaptureButtons)
             if #available(iOS 27.0, *), target.isColor {
                 Toggle("Translate Button", isOn: $showTranslateButton)
@@ -1111,9 +1120,6 @@ struct SettingsView: View {
                     set: { lcdEffectEnabled = $0; WidgetSharedState.requestWidgetRefresh() }
                 ))
             }
-            if case .smart = target {
-                Toggle("Skip fades", isOn: $smartSkipFades)
-            }
             if AppIconChoice.isSupported {
                 NavigationLink {
                     AppIconPickerView()
@@ -1128,7 +1134,7 @@ struct SettingsView: View {
         } header: {
             InfoHeader("Display") {
                 Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
-                Text("Button Colors changes the color of the A, B and C buttons on every device. Turn off Camera & Video Buttons or Translate Button to hide them from the play screen.")
+                Text("Turn off Camera & Video Buttons or Translate Button to hide them from the play screen.")
                 if target.usesLCDView {
                     Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
                 }
@@ -1138,8 +1144,10 @@ struct SettingsView: View {
 
     /// The shared color's name, or "Custom" when the buttons differ.
     private var buttonColorsSummary: String {
-        let picks = Set([buttonColorA, buttonColorB, buttonColorC].map { ButtonColor(rawValue: $0) ?? .glass })
-        return picks.count == 1 ? picks.first!.label : String(localized: "Custom")
+        // What's showing: a free user's (Premium) picks show as glass.
+        guard purchases.isPremium else { return ButtonColor.glass.label }
+        let picks = Set([buttonColorA, buttonColorB, buttonColorC].map { ButtonColor.label(raw: $0) })
+        return picks.count == 1 ? picks.first! : String(localized: "Custom")
     }
 
     // MARK: - Live Translation

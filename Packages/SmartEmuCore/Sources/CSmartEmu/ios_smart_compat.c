@@ -11,6 +11,17 @@ static bool running;
 static uint16_t g_last[IOS_SMART_LCD_SIDE * IOS_SMART_LCD_SIDE];
 static uint32_t g_seq;
 static bool skip_fades, fade_hold;
+
+/* Time away (Dec 2026). The Smart never switches itself off and its pet
+ * lives by the clock chip, so the gap is replayed like the m!x's: the game
+ * runs with that clock CATCH_UP_MULT times faster than its CPU. It takes in
+ * about one half-second tick per screen refresh (34.4 a second, see smart.c),
+ * so 17x gives about one: on Raw EN the pet evolved on time at 17x and late
+ * at 30x. owed is in 1/60 s; a replayed frame covers CATCH_UP_MULT of them.
+ * Kept in the session (TMSMST02). */
+#define CATCH_UP_MULT 17u
+#define CATCH_UP_MAX (7u * 86400u * 60u)
+static uint32_t owed;
 static uint32_t fade_last, fade_ref, fade_steady, fade_frames;
 
 #define CORE_RATE 44100u
@@ -24,11 +35,30 @@ static int32_t s_last;
 static bool s_live, s_capture;
 static uint32_t s_rate = 48000, s_speed = 1, s_frame_no, s_quiet_ms = 100000;
 
+/* Level (Dec 2026): the SPU mix (MAME's headroom for 16 channels, then the
+ * main volume) leaves the Smart's sounds around -40 dBFS, about 40 dB under
+ * the other colour devices' beeps. Its output also sits on DC offsets that
+ * jump when a channel starts or stops. So: a DC blocker (about 30 Hz), then
+ * SOUND_GAIN (+36 dB, measured on Raw EN's menu sounds to land near the V3's
+ * level), clamped. Both apps share this. */
+#define SOUND_GAIN 64
+static float s_dc_x, s_dc_y;
+static void level_sound(int16_t *buf, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        float x = buf[i];
+        s_dc_y = x - s_dc_x + 0.996f * s_dc_y;
+        s_dc_x = x;
+        float v = s_dc_y * SOUND_GAIN;
+        buf[i] = (int16_t)(v > 32767.f ? 32767 : v < -32768.f ? -32768 : v);
+    }
+}
+
 static void push_frame_sound(void) {
     int16_t buf[FRAME_SAMPLES];
     sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
     bool loud = false;
     for (uint32_t i = 0; i < FRAME_SAMPLES; i++) if (buf[i] > 64 || buf[i] < -64) { loud = true; break; }
+    level_sound(buf, FRAME_SAMPLES);
     if (loud) s_quiet_ms = 0; else if (s_quiet_ms < 100000) s_quiet_ms += 17;
     if (!s_capture) return;
     if (s_speed > 1 && (s_frame_no++ % s_speed) != 0) return;
@@ -38,6 +68,7 @@ static void push_frame_sound(void) {
 }
 
 void ios_smart_sound_live(bool on, uint32_t sample_rate) {
+    s_dc_x = s_dc_y = 0;
     s_live = on; s_capture = on; s_speed = 1; s_frame_no = 0;
     if (sample_rate) s_rate = sample_rate;
     s_r = s_w = s_rfrac = 0; s_last = 0; s_quiet_ms = 100000;
@@ -140,7 +171,7 @@ bool ios_smart_start(const uint8_t *rom, uint32_t len) {
 }
 
 void ios_smart_stop(void) {
-    if (running) sm_deinit();
+    if (running) { sm_set_rtc_mult(1); sm_deinit(); }
     running = false;
     pthread_mutex_lock(&touch_lock);
     finger = last_quad = 0;
@@ -148,6 +179,7 @@ void ios_smart_stop(void) {
     pad = pad_frames = 0;
     fade_hold = false;
     fade_last = 0;
+    owed = 0;
     home_frames = 0;
     home_down = false;
 }
@@ -187,10 +219,30 @@ static void fade_step(void) {
 
 void ios_smart_skip_fades(bool on) { skip_fades = on; }
 
+/* One frame of time away: clock fast, sound dropped. */
+static void replay_frame(void) {
+    int16_t buf[FRAME_SAMPLES];
+    sm_set_rtc_mult(CATCH_UP_MULT);
+    step_input();
+    sm_run_frame();
+    sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
+    owed = owed > CATCH_UP_MULT ? owed - CATCH_UP_MULT : 0;
+    if (!owed) sm_set_rtc_mult(1);
+}
+
 uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {
     if (!running) return 0;
     clock_t start = clock();
     uint32_t done = 0;
+    /* Catch-up pass (no time limit): only replay, and those frames count. */
+    if (owed && !max_ms) {
+        while (owed && done < frames) { replay_frame(); done++; }
+        return done;
+    }
+    /* Live play with time still owed: replay in two thirds of the budget,
+     * then the frame itself. Replayed frames are not live time. */
+    while (owed && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC < max_ms * 2u / 3u) replay_frame();
+    sm_set_rtc_mult(1);
     for (uint32_t asked = 0; asked < frames; asked++) {
         /* While a fade is hidden, up to 3 more frames, without their sound. */
         for (int extra = 0; extra < 4; extra++) {
@@ -227,10 +279,14 @@ uint32_t ios_smart_get_frame_rgba(uint8_t *out) {
 }
 
 /* Snapshots freeze the RTC at zero host time. Only the gap supplied by
- * Tomomix advances it, so pausing works even across app launches. */
+ * Tomomix advances it, replayed by run_frames, so pausing works even across
+ * app launches. */
 void ios_smart_catch_up(int64_t seconds) {
-    if (running && seconds > 0) sm_set_wall(seconds);
+    if (!running || seconds <= 0) return;
+    uint64_t t = (uint64_t)owed + (uint64_t)seconds * 60u;
+    owed = t > CATCH_UP_MAX ? CATCH_UP_MAX : (uint32_t)t;
 }
+bool ios_smart_catching_up(void) { return running && owed; }
 
 #define LCD_BYTES (SM_LCD_W * SM_LCD_H * 2u)
 #define PREFIX 16u
@@ -266,24 +322,32 @@ bool ios_smart_validate_save(const uint8_t *rom, uint32_t rom_len,
         pos += 4 + ((sector >> 31) ? 0 : 4096);
     }
     if (pos != game_len) return false;
-    return state_len == 0 || (state_len == PREFIX + LCD_BYTES + sm_state_size()
-        && valid(state, state_len, "TMSMST01", id));
+    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size();
+    return state_len == 0 || (state_len == core && valid(state, state_len, "TMSMST01", id))
+        || (state_len == core + 4 && valid(state, state_len, "TMSMST02", id));
 }
 
+/* TMSMST02 = TMSMST01 + the time still owed (4 bytes, 1/60 s) at the end. */
 uint32_t ios_smart_save_state(uint8_t *buf, uint32_t len) {
     if (!running) return 0;
-    uint32_t n = PREFIX + LCD_BYTES + (uint32_t)sm_state_size();
+    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(), n = core + 4;
     if (!buf) return n;
     if (len < n) return 0;
     memcpy(buf + PREFIX, sm_frame(), LCD_BYTES);
     sm_state_save(buf + PREFIX + LCD_BYTES);
-    stamp(buf, n, "TMSMST01");
+    memcpy(buf + core, &owed, 4);
+    stamp(buf, n, "TMSMST02");
     return n;
 }
 
 bool ios_smart_load_state(const uint8_t *buf, uint32_t len) {
-    if (!running || len != ios_smart_save_state(NULL, 0) || !valid(buf, len, "TMSMST01", firmware_id)) return false;
-    if (!sm_state_load(buf + PREFIX + LCD_BYTES, len - PREFIX - LCD_BYTES)) return false;
+    if (!running) return false;
+    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(), left = 0;
+    if (len == core + 4 && valid(buf, len, "TMSMST02", firmware_id)) memcpy(&left, buf + core, 4);
+    else if (len != core || !valid(buf, len, "TMSMST01", firmware_id)) return false;
+    sm_set_rtc_mult(1);
+    if (!sm_state_load(buf + PREFIX + LCD_BYTES, core - PREFIX - LCD_BYTES)) return false;
+    owed = left > CATCH_UP_MAX ? CATCH_UP_MAX : left;
     sm_restore_lcd(buf + PREFIX);
     sm_set_wall(0);
     g_seq++;

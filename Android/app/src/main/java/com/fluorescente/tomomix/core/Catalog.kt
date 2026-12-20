@@ -73,9 +73,15 @@ object Catalog {
         0xA6FF6D0328E70278uL.toLong() to "meets-pastel", 0x3A68A53E2DB164B2uL.toLong() to "meets-sanrio",
         0x28AD63C34FA9E369uL.toLong() to "meets-sweets", 0xEA187BF0CBFA04F3uL.toLong() to "meets-fantasy",
     )
-    private val v3 = listOf(TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3))
+    private val v3 = listOf(
+        TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3),
+        TamaDevice("uratama", "Tamagotchi Uratama", 0x80000, Family.V3),
+    )
     private val smart = listOf(TamaDevice("smart", "Tamagotchi Smart", 0x1000000, Family.SMART))
-    private val pix = listOf(TamaDevice("pix", "Tamagotchi Pix", 0x800000, Family.PIX))
+    private val pix = listOf(
+        TamaDevice("pix", "Tamagotchi Pix", 0x800000, Family.PIX),
+        TamaDevice("pix-party", "Tamagotchi Pix Party", 0x800000, Family.PIX),
+    )
     /** Tamagotchi m!x (TryTheSauceBoss's tamagotchi-libretro core): 8 MB, told apart by content ([isMix]). */
     private val mix = listOf(TamaDevice("mix", "Tamagotchi m!x", 0x800000, Family.MIX))
 
@@ -215,12 +221,35 @@ object Catalog {
      * DeviceDetector.paddedSize. Anything else comes back unchanged.
      */
     fun padShortDump(rom: ByteArray): ByteArray {
-        if (all().any { it.romSize == rom.size }) return rom
+        if (hasPixHeader(rom) || all().any { it.romSize == rom.size }) return rom
         val target = ctama.map { it.romSize }.filter { it > rom.size && it - rom.size <= 0x10000 }.minOrNull() ?: return rom
         return rom.copyOf(target).also { it.fill(0xFF.toByte(), rom.size, target) }
     }
 
-    data class Detection(val candidates: List<TamaDevice>, val certain: Boolean)
+    enum class PixIssue { GENERAL_PLUS, UNSUPPORTED }
+    data class Detection(val candidates: List<TamaDevice>, val certain: Boolean, val pixIssue: PixIssue? = null)
+
+    private fun hasHeader(rom: ByteArray, header: String) =
+        rom.size >= header.length && header.indices.all { rom[it] == header[it].code.toByte() }
+
+    private fun hasPixHeader(rom: ByteArray) = hasHeader(rom, "SNC7320A") || hasHeader(rom, "PGpssiipps")
+
+    // Same boot region and IDs as ios_pix_firmware. Decide before the
+    // generic 8 MB fallback can offer an unrelated model.
+    private fun detectPix(rom: ByteArray): Detection {
+        val unknown = Detection(emptyList(), false, PixIssue.UNSUPPORTED)
+        if (rom.size != 0x800000) return unknown
+        val crc = java.util.zip.CRC32().apply { update(rom, 0x1000, 0x20000) }.value
+        if (hasHeader(rom, "PGpssiipps")) {
+            return if (crc == 0xEE60E4A1L) Detection(emptyList(), false, PixIssue.GENERAL_PLUS) else unknown
+        }
+        val id = when (crc) {
+            0x81450A54L -> "pix"
+            0x58DBBBD0L -> "pix-party"
+            else -> return unknown
+        }
+        return Detection(pix.filter { it.modelID == id }, true)
+    }
 
     // English SmacardVer has a 1 KiB prefix. Validate before replacing a pet.
     fun isSmart(rom: ByteArray): Boolean {
@@ -241,11 +270,12 @@ object Catalog {
             val d = j2meNames[name]?.let { id -> j2me.firstOrNull { it.id == id } }
             return Detection(listOfNotNull(d), d != null)
         }
-        if (rom.size >= 8 && String(rom, 0, 8, Charsets.US_ASCII) == "SNC7320A") {
-            val valid = rom.size == 0x800000 && java.util.zip.CRC32().apply {
-                update(rom, 0x1000, 0x20000)
-            }.value == 0x81450a54L
-            return if (valid) Detection(pix, true) else Detection(emptyList(), false)
+        if (hasPixHeader(rom)) return detectPix(rom)
+        if (rom.size == 0x80000) {
+            if (!isV3(rom)) return Detection(emptyList(), false)
+            // Same whole-file fingerprint as ios_v3_is_uratama (v16.0).
+            val id = if (fnv32(rom) == 0xA48AA6CEL) "uratama" else "connection-v3"
+            return Detection(v3.filter { it.modelID == id }, true)
         }
         var bySize = all().filter { it.romSize == rom.size && it.family != Family.PIX }
         if (bySize.any { it.family == Family.MIX }) {
@@ -260,7 +290,6 @@ object Catalog {
             }
             bySize = bySize.filter { it.family != Family.T18 }
         }
-        if (bySize.any { it.family == Family.V3 } && !isV3(rom)) bySize = bySize.filter { it.family != Family.V3 }
         if (bySize.size <= 1) return Detection(bySize, bySize.size == 1)
         if (bySize.all { it.family == Family.V1 }) {
             v1Fingerprints[fnv32(rom)]?.let { id -> bySize.firstOrNull { it.id == id }?.let { return Detection(listOf(it), true) } }

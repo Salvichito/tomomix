@@ -39,11 +39,14 @@ enum AppSettings {
         /// translate buttons (both on by default; users asked to hide them).
         static let showCaptureButtons = "settings.showCaptureButtons"
         static let showTranslateButton = "settings.showTranslateButton"
-        /// Settings > Display > Button Colors: a ButtonColor raw value per
-        /// on-screen button, app-wide like the Logo.
-        static let buttonColorA = "settings.buttonColor.a"
-        static let buttonColorB = "settings.buttonColor.b"
-        static let buttonColorC = "settings.buttonColor.c"
+        /// Settings > Button Colors: a ButtonColor raw value (or "#RRGGBB")
+        /// per on-screen button, kept per device like its theme.
+        static func buttonColor(_ letter: String, for deviceID: String) -> String {
+            "settings.buttonColor.\(deviceID).\(letter)"
+        }
+        /// Bumped on every Button Colors change, so ButtonPad (whose
+        /// device is only known from the environment) redraws.
+        static let buttonColorChanges = "settings.buttonColor.changes"
 
         /// Per-device keys — speed and stay-awake are the two settings that
         /// already have a per-instance home on the C Emu struct (rtc_mult,

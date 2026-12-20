@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Tamagotchi Connection V3 screen, laid out like the real toy's LCD:
+/// The Connection V3 and Uratama screens, laid out like the real toy's LCD:
 /// the 32x30 dot matrix in the middle and the 10 icons printed on the same
 /// glass, five above and five below. Same structure as T7ScreenView.
 struct V3ScreenView: View {
@@ -34,6 +34,13 @@ struct V3ScreenView: View {
         "P1IconAttention" // 9 attention
     ]
 
+    // News, items and remedies replace the V3 discipline/medicine/light row.
+    private static let uraAssets = [
+        "P1IconStatus", "P1IconFood", "P1IconBathroom", "P1IconGame", "T7IconConnect",
+        "T7IconText", "T7IconJewelry", "P1IconMedicine", "T7IconMemory", "P1IconAttention"
+    ]
+    private static let blue = Color(red: 0.125, green: 0.224, blue: 0.455)
+
     /// A steps through icons 0-8; attention (9) only lights by itself.
     static func isTappable(_ icon: Int) -> Bool {
         icon < V3EmulatorEngine.menuIconCount
@@ -58,7 +65,9 @@ struct V3ScreenView: View {
         let iconSize = band * 0.6
         return ZStack {
             LinearGradient(
-                colors: [Color(red: 0.80, green: 0.80, blue: 0.78), Color(red: 0.69, green: 0.69, blue: 0.67)],
+                colors: state.uratama
+                    ? [Color(red: 0.86, green: 0.90, blue: 0.93), Color(red: 0.72, green: 0.79, blue: 0.85)]
+                    : [Color(red: 0.80, green: 0.80, blue: 0.78), Color(red: 0.69, green: 0.69, blue: 0.67)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -74,12 +83,12 @@ struct V3ScreenView: View {
                     enabled: onIconTap != nil && Self.isTappable(i),
                     onTap: { onIconTap?(i) }
                 ) {
-                    Image(Self.iconAssets[i])
+                    Image((state.uratama ? Self.uraAssets : Self.iconAssets)[i])
                         .renderingMode(.template)
                         .resizable()
                         .scaledToFit()
                         .frame(width: iconSize, height: iconSize)
-                        .foregroundStyle(Self.onColor)
+                        .foregroundStyle(state.uratama ? Self.blue : Self.onColor)
                         .opacity(state.icons[i] != 0 ? 1 : 0.12)
                 }
                 .position(x: x, y: y)
@@ -111,12 +120,13 @@ struct V3ScreenView: View {
     }()
 
     private func makeBitmapImage(size: CGSize) -> CGImage? {
-        PixelGridBitmap.make(
+        let ink = state.uratama ? PixelGridBitmap.RGBA(r: 29, g: 52, b: 107, a: 235) : Self.ink
+        return PixelGridBitmap.make(
             cols: V3ScreenState.width, rows: V3ScreenState.height,
             size: size, scale: displayScale,
             gapFraction: Self.gapFraction
         ) { px, py in
-            state.dot(px, py) ? Self.ink : nil
+            state.dot(px, py) ? ink : nil
         }
     }
 }

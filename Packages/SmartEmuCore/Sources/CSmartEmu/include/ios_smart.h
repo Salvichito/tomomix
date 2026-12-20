@@ -16,7 +16,11 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms);
 /* Setting: hide the game's fade to black between scenes (see ios_smart_compat.c). */
 void ios_smart_skip_fades(bool on);
 uint32_t ios_smart_get_frame_rgba(uint8_t *out);
+/* Time away: added to what is owed (up to 7 days). run_frames replays it
+ * with the game's clock fast: with max_ms 0 it only replays (a catch-up
+ * pass); in live play it replays first, then runs the frame. */
 void ios_smart_catch_up(int64_t seconds);
+bool ios_smart_catching_up(void);
 
 /* UI thread. The screen quarter under the finger, 1..4 in reading order,
  * or 0 when it lifts. Call again whenever it changes. */

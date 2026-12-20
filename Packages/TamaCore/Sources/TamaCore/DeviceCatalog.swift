@@ -11,7 +11,7 @@ public enum TamaDeviceFamily: Hashable, Sendable {
     case t7
     /// Tamagotchi Meets / On (T18Emu, via T18EmuCore).
     case t18
-    /// Tamagotchi Connection V3 (V3Emu, via V3EmuCore).
+    /// Tamagotchi Connection V3 and Uratama (V3EmuCore).
     case v3
     /// Tamagotchi m!x (TryTheSauceBoss's tamagotchi-libretro colour core,
     /// via MixEmuCore).
@@ -223,11 +223,10 @@ private let j2meDevices: [TamaDevice] = [
 ]
 private let j2meNames: [String: String] = ["Tamagotchi Monster": "tamagotchi-monster"]
 
-/// Tamagotchi Connection V3 (V3Emu, via V3EmuCore). The only 512 KB ROM
-/// in this catalog, so its size alone names it; `isV3Firmware` checks
-/// the reset vector too.
+/// Both use the SPLB32 core. The importer checks the Uratama v16 fingerprint.
 private let v3Devices: [TamaDevice] = [
     TamaDevice(id: "connection-v3", title: "Tamagotchi Connection V3", romSize: 0x80000, family: .v3),
+    TamaDevice(id: "uratama", title: "Tamagotchi Uratama", romSize: 0x80000, family: .v3),
 ]
 
 /// Tamagotchi m!x (via MixEmuCore). 8 MB like the color Tamas and the
@@ -237,7 +236,10 @@ private let mixDevices: [TamaDevice] = [
 ]
 
 private let smartDevice = TamaDevice(id: "smart", title: "Tamagotchi Smart", romSize: 0x1000000, family: .smart)
-private let pixDevice = TamaDevice(id: "pix", title: "Tamagotchi Pix", romSize: 0x800000, family: .pix)
+private let pixDevices = [
+    TamaDevice(id: "pix", title: "Tamagotchi Pix", romSize: 0x800000, family: .pix),
+    TamaDevice(id: "pix-party", title: "Tamagotchi Pix Party", romSize: 0x800000, family: .pix),
+]
 
 public enum DeviceCatalog {
     /// Smart SPI boot header, sometimes preceded by a 1 KiB prefix.
@@ -269,7 +271,7 @@ public enum DeviceCatalog {
         result.append(contentsOf: v3Devices)
         result.append(contentsOf: mixDevices)
         result.append(smartDevice)
-        result.append(pixDevice)
+        result.append(contentsOf: pixDevices)
         result.append(contentsOf: j2meDevices)
         return result
     }
@@ -318,7 +320,7 @@ public enum DeviceCatalog {
             return v3
         }
         if name == smartDevice.id { return smartDevice }
-        if name == pixDevice.id { return pixDevice }
+        if let pix = pixDevices.first(where: { $0.id == name }) { return pix }
         if let mix = mixDevices.first(where: { $0.id == name }) {
             return mix
         }
@@ -368,7 +370,7 @@ public enum DeviceCatalog {
         return t18CodeFingerprints[hash]
     }
 
-    /// A 512 KB Connection V3 dump: the reset vector (last bytes of the
+    /// A 512 KB V3-family dump: the reset vector (last bytes of the
     /// fixed bank, ROM 0x7FFC) points into that bank, 0xC000-0xFFF9. Same
     /// test as ios_v3_is_firmware.
     public static func isV3Firmware(_ rom: Data) -> Bool {

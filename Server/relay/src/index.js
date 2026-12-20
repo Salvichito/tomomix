@@ -9,6 +9,16 @@
 //
 // Text messages from the relay to a phone (JSON):
 //   {"t":"room","code":"ABCDEF"}   your invite code (inviter only)
+//   {"t":"room","code":"ABCDEF","key":"..."}   same, when the inviter
+//                                  opened /ws/new?resume=1: the key lets
+//                                  it come back to the same room with
+//                                  /ws/rehost/<CODE>?key=<key> after its
+//                                  app was in the background (sending
+//                                  the code from another app kills the
+//                                  socket). Such a room outlives the
+//                                  inviter's socket until it expires, and
+//                                  a friend who joins meanwhile waits:
+//                                  what they send is kept for the inviter.
 //   {"t":"peer"}                   the other phone is here, say hello
 // The relay ends a room by closing the sockets, with these codes:
 //   4000 the other phone left      4404 no such invite (wrong or used)
@@ -55,6 +65,17 @@ export default {
         if (response.status !== 409) return response;
       }
       return new Response("Busy, try again", { status: 503 });
+    }
+
+    const rehost = path.match(/^\/ws\/rehost\/([A-Za-z]{6})$/);
+    if (rehost) {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket only", { status: 426 });
+      const code = rehost[1].toUpperCase();
+      const room = env.ROOMS.get(env.ROOMS.idFromName(code));
+      const headers = new Headers(request.headers);
+      headers.set("X-Room-Code", code);
+      headers.set("X-Room-Role", "rehost");
+      return room.fetch(new Request(request.url, { headers }));
     }
 
     const join = path.match(/^\/ws\/join\/([A-Za-z]{6})$/);
@@ -130,41 +151,85 @@ function invitePage(code, model, env) {
 /// One invite: the inviter's socket ("host") and, once they arrive, the
 /// friend's ("guest"). Uses WebSocket hibernation, so a quiet room costs
 /// nothing between messages.
+///
+/// Storage: created, joined, key (resumable rooms), paired (the inviter
+/// has sent its first message, so both sides are talking), backlog (what
+/// the friend sent while the inviter was away).
+const MAX_BACKLOG = 32;
+
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
+  refuse(code, reason) {
+    const [client, server] = Object.values(new WebSocketPair());
+    server.accept();
+    server.close(code, reason);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
   async fetch(request) {
     const code = request.headers.get("X-Room-Code");
     const role = request.headers.get("X-Room-Role");
     const storage = this.ctx.storage;
+    const url = new URL(request.url);
 
     if (role === "host") {
       if (await storage.get("created")) return new Response("Taken", { status: 409 });
       await storage.put("created", Date.now());
       await storage.setAlarm(Date.now() + INVITE_MINUTES * 60 * 1000);
+      let key = null;
+      if (url.searchParams.get("resume") === "1") {
+        key = crypto.randomUUID();
+        await storage.put("key", key);
+      }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server, ["host"]);
-      server.send(JSON.stringify({ t: "room", code }));
+      server.send(JSON.stringify(key ? { t: "room", code, key } : { t: "room", code }));
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    const [client, server] = Object.values(new WebSocketPair());
-    const hosts = this.ctx.getWebSockets("host");
-    if (!(await storage.get("created")) || hosts.length === 0) {
-      server.accept();
-      server.close(4404, "No such invite");
+    if (role === "rehost") {
+      const key = await storage.get("key");
+      if (!(await storage.get("created")) || !key || url.searchParams.get("key") !== key) {
+        return this.refuse(4404, "No such invite");
+      }
+      if (await storage.get("paired")) return this.refuse(4000, "Friend left");
+      // The old socket may still look open here; this one replaces it.
+      for (const old of this.ctx.getWebSockets("host")) {
+        old.serializeAttachment({ replaced: true });
+        try { old.close(1000, "Replaced"); } catch { /* already gone */ }
+      }
+      const [client, server] = Object.values(new WebSocketPair());
+      this.ctx.acceptWebSocket(server, ["host"]);
+      server.send(JSON.stringify({ t: "room", code, key }));
+      if (await storage.get("joined")) {
+        server.send(JSON.stringify({ t: "peer" }));
+        const backlog = (await storage.get("backlog")) || [];
+        for (const message of backlog) server.send(message);
+        await storage.delete("backlog");
+      }
       return new Response(null, { status: 101, webSocket: client });
+    }
+
+    const resumable = !!(await storage.get("key"));
+    const hosts = this.liveHosts();
+    if (!(await storage.get("created")) || (hosts.length === 0 && !resumable)) {
+      return this.refuse(4404, "No such invite");
     }
     if ((await storage.get("joined")) || this.ctx.getWebSockets("guest").length > 0) {
-      server.accept();
-      server.close(4409, "Already joined");
-      return new Response(null, { status: 101, webSocket: client });
+      return this.refuse(4409, "Already joined");
     }
     await storage.put("joined", true);
-    await storage.deleteAlarm();
+    if (resumable) {
+      // Give an inviter who is away (sending the code) time to come back.
+      await storage.setAlarm(Date.now() + INVITE_MINUTES * 60 * 1000);
+    } else {
+      await storage.deleteAlarm();
+    }
+    const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, ["guest"]);
     const hello = JSON.stringify({ t: "peer" });
     for (const ws of hosts) ws.send(hello);
@@ -172,27 +237,70 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /// Host sockets that weren't replaced by a rehost.
+  liveHosts() {
+    return this.ctx.getWebSockets("host").filter((ws) => !ws.deserializeAttachment()?.replaced);
+  }
+
   async webSocketMessage(ws, message) {
     if (typeof message === "string") return; // only "ping" is expected
     if (message.byteLength > MAX_MESSAGE) return;
     const mine = this.ctx.getTags(ws)[0];
-    const other = mine === "host" ? "guest" : "host";
-    for (const peer of this.ctx.getWebSockets(other)) {
+    const storage = this.ctx.storage;
+    if (mine === "host") {
+      if (ws.deserializeAttachment()?.replaced) return;
+      if (!(await storage.get("paired")) && (await storage.get("joined"))) {
+        // Both sides are talking now: the room no longer waits for anyone.
+        await storage.put("paired", true);
+        await storage.delete("backlog");
+        await storage.deleteAlarm();
+      }
+      for (const peer of this.ctx.getWebSockets("guest")) {
+        try { peer.send(message); } catch { /* closing */ }
+      }
+      return;
+    }
+    // Until the inviter answers, keep what the friend says: the inviter's
+    // socket may be a dead one the relay hasn't noticed yet (its phone
+    // is in the background), and a rehost replays all of it.
+    if (!(await storage.get("paired")) && (await storage.get("key"))) {
+      const backlog = (await storage.get("backlog")) || [];
+      if (backlog.length < MAX_BACKLOG) {
+        backlog.push(message);
+        await storage.put("backlog", backlog);
+      }
+    }
+    for (const peer of this.liveHosts()) {
       try { peer.send(message); } catch { /* closing */ }
     }
   }
 
-  async webSocketClose(ws) {
-    await this.end(ws, 4000, "Friend left");
+  async webSocketClose(ws, code) {
+    await this.socketGone(ws, code === 1000);
   }
 
   async webSocketError(ws) {
+    await this.socketGone(ws, false);
+  }
+
+  /// `cancelled`: the phone closed on purpose (Cancel Invite), not a
+  /// connection lost because its app went to the background.
+  async socketGone(ws, cancelled) {
+    const storage = this.ctx.storage;
+    if (this.ctx.getTags(ws)[0] === "host" && !cancelled) {
+      // A resumable inviter that stepped away
+      // before the two were talking: keep the room for its return.
+      if ((await storage.get("key")) && !(await storage.get("paired"))) return;
+    }
+    if (ws.deserializeAttachment()?.replaced) return;
     await this.end(ws, 4000, "Friend left");
   }
 
-  /// The invite ran out before a friend joined.
+  /// The invite ran out before a friend joined (or before the inviter
+  /// came back to a friend who did).
   async alarm() {
-    if (await this.ctx.storage.get("joined")) return;
+    if (await this.ctx.storage.get("paired")) return;
+    if (!(await this.ctx.storage.get("key")) && (await this.ctx.storage.get("joined"))) return;
     await this.end(null, 4408, "Invite expired");
   }
 

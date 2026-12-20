@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One gallery page for a Tamagotchi Connection V3 (V3Emu) Tama. Same
+/// One gallery page for a Connection V3 or Uratama. Same
 /// shape as V1PageView: tapping the screen toggles pause, holding it down
 /// fast-forwards at 2x for as long as the hold lasts (Premium, like the
 /// other models). No translation bubble.

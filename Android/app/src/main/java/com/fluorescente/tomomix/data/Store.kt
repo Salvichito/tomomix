@@ -124,10 +124,24 @@ object Settings {
         get() = tracked { prefs.getBoolean("showTranslateButton", true) }
         set(v) { prefs.edit { putBoolean("showTranslateButton", v) }; bump() }
 
-    /** Settings > Display > Button Colors (iOS ButtonColor): one pick per button, 0 = A, 1 = B, 2 = C, app-wide. */
-    fun buttonColor(button: Int): ButtonColor = tracked { ButtonColor.fromId(prefs.getString("buttonColor.${buttonKey(button)}", null)) }
-    fun setButtonColor(button: Int, c: ButtonColor) { prefs.edit { putString("buttonColor.${buttonKey(button)}", c.id) }; bump() }
-    private fun buttonKey(button: Int) = when (button) { 0 -> "a"; 1 -> "b"; else -> "c" }
+    /** Settings > Button Colors (iOS ButtonColor): each device keeps one pick per button, 0 = A, 1 = B, 2 = C, like its theme. */
+    /** The preset picked for a button, or null when it has a Custom color (stored as "#RRGGBB", as on iOS). */
+    fun buttonColor(deviceId: String, button: Int): ButtonColor? = tracked {
+        val raw = prefs.getString(buttonKey(deviceId, button), null)
+        if (raw?.startsWith("#") == true) null else ButtonColor.fromId(raw)
+    }
+    /** A button's Custom color as ARGB, or null when it uses a preset. */
+    fun buttonCustom(deviceId: String, button: Int): Int? = tracked {
+        prefs.getString(buttonKey(deviceId, button), null)?.takeIf { it.startsWith("#") }
+            ?.drop(1)?.toLongOrNull(16)?.let { (0xFF000000 or it).toInt() }
+    }
+    /** What a button draws: its preset's or Custom color, null for glass. */
+    fun buttonArgb(deviceId: String, button: Int): Int? = buttonCustom(deviceId, button) ?: buttonColor(deviceId, button)?.argb
+    fun setButtonColor(deviceId: String, button: Int, c: ButtonColor) { prefs.edit { putString(buttonKey(deviceId, button), c.id) }; bump() }
+    fun setButtonCustom(deviceId: String, button: Int, argb: Int) {
+        prefs.edit { putString(buttonKey(deviceId, button), "#%06X".format(argb and 0xFFFFFF)) }; bump()
+    }
+    private fun buttonKey(deviceId: String, button: Int) = "buttonColor.$deviceId." + when (button) { 0 -> "a"; 1 -> "b"; else -> "c" }
 
     var sharpPixels: Boolean
         get() = tracked { prefs.getBoolean("sharpPixels", true) }
@@ -321,7 +335,8 @@ enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Lon
 
     companion object {
         fun fromId(id: String) = entries.firstOrNull { it.id == id }
-        fun supportsAmbient(d: TamaDevice) = d.family == com.fluorescente.tomomix.core.Family.CTAMA || d.family == com.fluorescente.tomomix.core.Family.T18
+        fun supportsAmbient(d: TamaDevice) = d.family in setOf(com.fluorescente.tomomix.core.Family.CTAMA, com.fluorescente.tomomix.core.Family.T18,
+            com.fluorescente.tomomix.core.Family.MIX, com.fluorescente.tomomix.core.Family.SMART, com.fluorescente.tomomix.core.Family.PIX)
         fun defaultFor(d: TamaDevice) = if (supportsAmbient(d)) AMBIENT else TOMOMIX
     }
 }

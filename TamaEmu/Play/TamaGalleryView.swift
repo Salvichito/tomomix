@@ -218,7 +218,12 @@ struct TamaGalleryView: View {
             case .background:
                 // Unless the Apple Watch is playing it: then it carries on
                 // silently until the watch closes (see WatchRemote).
-                if !WatchRemote.shared.isServingWatch { gallery.pageDidDisappear(current) }
+                if !WatchRemote.shared.isServingWatch {
+                    gallery.pageDidDisappear(current)
+                } else if current.family == .tomomix {
+                    // The Watch keeps the session live, so stop() won't take this frame.
+                    gallery.tomomixViewModel().publishWidgetFrame()
+                }
                 // The tomomix's own page schedules its calls when it
                 // stops; from any other page, schedule them from its save.
                 if current.family != .tomomix, SyncManager.mayRunInBackground(DeviceCatalog.tomomix.id),
@@ -678,7 +683,7 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
-            setPointsButton
+            if viewModel.selectedDevice.modelID == "connection-v3" { setPointsButton }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
@@ -1094,6 +1099,8 @@ struct TamaGalleryView: View {
             )) {
                 ForEach(gallery.ownedDevices) { device in
                     pageView(for: device)
+                        // Its own Button Colors.
+                        .environment(\.buttonColorDeviceID, device.id)
                         // While a synced pet is on another device.
                         .overlay { SyncPageOverlay(device: device) }
                         .tag(device.id)
@@ -1143,8 +1150,10 @@ struct TamaGalleryView: View {
                     // Tama was animating.
                     let viewModel = selectedViewModel
                     let t18ViewModel = selectedT18ViewModel
+                    let mix = selectedMixViewModel, smart = selectedSmartViewModel, pix = selectedPixViewModel
                     DeviceThemeBackground(device: device) {
-                        LiveAmbientBackground(viewModel: viewModel, t18ViewModel: t18ViewModel)
+                        LiveAmbientBackground(viewModel: viewModel, t18ViewModel: t18ViewModel,
+                                              mixViewModel: mix, smartViewModel: smart, pixViewModel: pix)
                     }
                     .id(device.id)
                 }
@@ -1222,9 +1231,14 @@ private struct LiveAmbientBackground: View {
     let viewModel: PlayViewModel?
     /// A Meets/On page's screen glows the same way.
     var t18ViewModel: T18PlayViewModel?
+    /// And m!x, Smart and Pix.
+    var mixViewModel: MixPlayViewModel?
+    var smartViewModel: SmartPlayViewModel?
+    var pixViewModel: PixPlayViewModel?
 
     var body: some View {
-        BlurredLCDBackground(image: viewModel?.lcdImage ?? t18ViewModel?.screenImage)
+        BlurredLCDBackground(image: viewModel?.lcdImage ?? t18ViewModel?.screenImage ?? mixViewModel?.screenImage
+                             ?? smartViewModel?.screenImage ?? pixViewModel?.screenImage)
     }
 }
 

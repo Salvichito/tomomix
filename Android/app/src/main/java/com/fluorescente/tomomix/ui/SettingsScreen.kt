@@ -235,10 +235,12 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         row { Row2(tr(R.string.name), device.title) { dialog = "tamaName" } }
                         row { ThemePicker(device, onPremium) }
                     }
+                    // Each device's own A/B/C colors, like its theme (Tomomix too).
+                    row { ButtonColorPicker(device, Settings.theme(device).effective(Premium.isPremium, device), onPremium) }
                     if (tc != null && com.fluorescente.tomomix.core.OwnerName.supports(com.fluorescente.tomomix.core.RomLayout.layoutID(device))) row {
                         Row2(tr(R.string.your_name_2), null) { dialog = "ownerName" }
                     }
-                    if (device.family == Family.V3) row { Row2(tr(R.string.pet_s_name_2), null) { dialog = "v3PetName" } }
+                    if (device.modelID == "connection-v3") row { Row2(tr(R.string.pet_s_name_2), null) { dialog = "v3PetName" } }
                     if (device.family == Family.V1) row { Row2(tr(R.string.screen_style_2), null, chevron = true) { dialog = "screenStyle" } }
                     if (tc != null && com.fluorescente.tomomix.core.Figures.supports(device)) row {
                         val plugged = com.fluorescente.tomomix.core.Figures.pluggedId(device.id)
@@ -246,6 +248,8 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         Row2(tr(R.string.figures), name, chevron = true) { dialog = "figures" }
                     }
                     if (tc != null && tc.supportsDownloads) row { Row2(tr(R.string.downloads), null, chevron = true) { dialog = "downloads" } }
+                    // Only the Smart's game fades, so it lives with the device (iOS: same).
+                    if (device.family == Family.SMART) row { Toggle(tr(R.string.skip_fades), null, Settings.smartSkipFades) { Settings.smartSkipFades = it } }
                 }
 
                 // Care (Tomomix)
@@ -407,7 +411,6 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     }
                 }
                 row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }, device?.id) }
-                row { ButtonColorPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }, device?.id) }
                 row { Toggle(tr(R.string.camera_video_buttons), null, Settings.showCaptureButtons) { Settings.showCaptureButtons = it } }
                 if (device != null && com.fluorescente.tomomix.core.LiveTranslation.supports(device)) {
                     row { Toggle(tr(R.string.translate_button), null, Settings.showTranslateButton) { Settings.showTranslateButton = it } }
@@ -422,9 +425,6 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX || device?.family == Family.SMART || device?.family == Family.PIX)) {
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
                     row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) { Settings.lcdEffect = it } }
-                }
-                if (device?.family == Family.SMART) {
-                    row { Toggle(tr(R.string.skip_fades), null, Settings.smartSkipFades) { Settings.smartSkipFades = it } }
                 }
                 row {
                     val iconName = androidx.compose.runtime.remember(dialog) { com.fluorescente.tomomix.core.AppIcons.current(ctxT).label }
@@ -647,7 +647,8 @@ private fun BackupsSheet(device: TamaDevice, onRestored: () -> Unit, onDismiss: 
 /** Set Points (⋯, Premium): the models whose points total is mapped (iOS supportsPoints). */
 internal fun supportsPoints(d: TamaDevice) = when (d.family) {
     Family.CTAMA -> d.modelID in listOf("plus-color", "id", "4u-plain", "id-melody", "idl", "ps", "4u", "plus-color-hexa")
-    Family.T7, Family.T18, Family.V3 -> true
+    Family.T7, Family.T18 -> true
+    Family.V3 -> d.modelID == "connection-v3"
     else -> false
 }
 
@@ -988,18 +989,28 @@ private fun backdropBrush(theme: AppTheme?, dark: Boolean): Brush {
  * Settings > Display > Button Colors (iOS ButtonColorPickerView): All / A /
  * B / C picks which buttons the swatches color (each segment shows its
  * button's color), then a row of swatches like the theme picker, each a
- * disc over this Tama's own backdrop. Free, app-wide.
+ * disc over this Tama's own backdrop. Free; each device keeps its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ButtonColorPicker(theme: AppTheme?, deviceId: String?) {
+private fun ButtonColorPicker(device: TamaDevice, theme: AppTheme, onPremium: () -> Unit) {
+    val deviceId = device.id
+    // Colors are Premium, like themes: a free user sees glass, picks stay stored.
+    val premium = Premium.isPremium
     // -1 is all three buttons.
     var target by remember { mutableStateOf(-1) }
     val dark = isAppDark()
     val brush = backdropBrush(theme, dark)
-    val picks = (0..2).map { Settings.buttonColor(it) }
-    // The highlighted swatch: the chosen button's color, or the one all share.
-    val selected = if (target >= 0) picks[target] else picks.distinct().singleOrNull()
+    // Each button's pick: a preset's id, or "#" for a Custom color.
+    val picks = (0..2).map { if (!premium) ButtonColor.GLASS.id else Settings.buttonColor(deviceId, it)?.id ?: "#" }
+    val targets = if (target >= 0) listOf(target) else listOf(0, 1, 2)
+    // The highlighted swatch: the chosen button's, or the one all share.
+    val selected = targets.map { picks[it] }.distinct().singleOrNull()
+    var customOpen by remember { mutableStateOf(false) }
+    if (customOpen) CustomButtonColorDialog(
+        initial = targets.firstNotNullOfOrNull { Settings.buttonCustom(deviceId, it) } ?: 0xFFFF8CBF.toInt(),
+        onDismiss = { customOpen = false },
+    ) { argb -> targets.forEach { Settings.setButtonCustom(deviceId, it, argb) }; customOpen = false }
     Item(supporting = {
         Column {
             val options = listOf(tr(R.string.bc_all), "A", "B", "C")
@@ -1010,22 +1021,22 @@ private fun ButtonColorPicker(theme: AppTheme?, deviceId: String?) {
                         shape = SegmentedButtonDefaults.itemShape(i, options.size),
                         icon = {
                             if (i == 0) SegmentedButtonDefaults.Icon(target == -1)
-                            else Box(Modifier.size(14.dp).buttonDisc(picks[i - 1].argb?.let { Color(it) }, dark))
+                            else Box(Modifier.size(14.dp).buttonDisc(Settings.buttonArgb(deviceId, i - 1)?.takeIf { premium }?.let { Color(it) }, dark))
                         },
                     ) { Text(label, maxLines = 1) }
                 }
             }
             LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(ButtonColor.entries) { choice ->
-                    val isSelected = choice == selected
+                    val isSelected = choice.id == selected
+                    val locked = choice != ButtonColor.GLASS && !premium
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clip(RoundedCornerShape(12.dp))
                             .selectable(isSelected, role = androidx.compose.ui.semantics.Role.RadioButton) {
-                                if (target >= 0) Settings.setButtonColor(target, choice)
-                                else (0..2).forEach { Settings.setButtonColor(it, choice) }
+                                if (locked) onPremium() else targets.forEach { Settings.setButtonColor(deviceId, it, choice) }
                             }
-                            .semantics { contentDescription = choice.label }
+                            .semantics { contentDescription = choice.label; if (locked) stateDescription = "Premium" }
                             .padding(2.dp),
                     ) {
                         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
@@ -1038,8 +1049,40 @@ private fun ButtonColorPicker(theme: AppTheme?, deviceId: String?) {
                                         RoundedCornerShape(16.dp)),
                             ) { if (theme == AppTheme.PHOTO) PhotoBackdrop(deviceId, dark) }
                             Box(Modifier.size(36.dp).buttonDisc(choice.argb?.let { Color(it) }, dark))
+                            if (locked) Icon(Icons.Rounded.Lock, null, tint = Color.White,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(4.dp))
                         }
                         Text(choice.label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                // The 12th swatch: any exact color (iOS: the system color picker).
+                item {
+                    val isSelected = selected == "#"
+                    val custom = if (premium) targets.firstNotNullOfOrNull { Settings.buttonCustom(deviceId, it) } else null
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                            .selectable(isSelected, role = androidx.compose.ui.semantics.Role.RadioButton) { if (premium) customOpen = true else onPremium() }
+                            .semantics { contentDescription = tr(R.string.bc_custom); if (!premium) stateDescription = "Premium" }
+                            .padding(2.dp),
+                    ) {
+                        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.matchParentSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(brush)
+                                    .border(if (isSelected) 3.dp else 1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                        RoundedCornerShape(16.dp)),
+                            ) { if (theme == AppTheme.PHOTO) PhotoBackdrop(deviceId, dark) }
+                            // A rainbow ring says "any color", around the current Custom color.
+                            Box(Modifier.size(46.dp).border(4.dp, Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green,
+                                Color.Cyan, Color.Blue, Color.Magenta, Color.Red)), CircleShape))
+                            Box(Modifier.size(32.dp).buttonDisc(custom?.let { Color(it) }, dark))
+                            if (!premium) Icon(Icons.Rounded.Lock, null, tint = Color.White,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(4.dp))
+                        }
+                        Text(tr(R.string.bc_custom), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }
@@ -1047,6 +1090,42 @@ private fun ButtonColorPicker(theme: AppTheme?, deviceId: String?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }) { Text(tr(R.string.button_colors)) }
+}
+
+/**
+ * Button Colors' Custom swatch (iOS uses the system color picker; Android
+ * has none): hue, saturation and brightness sliders over a live preview disc.
+ */
+@Composable
+private fun CustomButtonColorDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
+    var hue by remember { mutableStateOf(start[0]) }
+    var sat by remember { mutableStateOf(start[1]) }
+    var value by remember { mutableStateOf(start[2]) }
+    val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
+    val dark = isAppDark()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.bc_custom)) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(64.dp).buttonDisc(Color(argb), dark))
+                Spacer(Modifier.height(16.dp))
+                @Composable fun SliderRow(label: String, v: Float, range: ClosedFloatingPointRange<Float>, track: List<Color>, set: (Float) -> Unit) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(label, style = MaterialTheme.typography.labelMedium)
+                        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(track)))
+                        @Suppress("DEPRECATION") Slider(v, set, valueRange = range)
+                    }
+                }
+                SliderRow(tr(R.string.bc_hue), hue, 0f..360f, (0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }) { hue = it }
+                SliderRow(tr(R.string.bc_saturation), sat, 0f..1f, listOf(Color.hsv(hue, 0f, value), Color.hsv(hue, 1f, value))) { sat = it }
+                SliderRow(tr(R.string.bc_brightness), value, 0f..1f, listOf(Color.Black, Color.hsv(hue, sat, 1f))) { value = it }
+            }
+        },
+        confirmButton = { TextButton({ onPick(argb) }) { Text(tr(R.string.done)) } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
+    )
 }
 
 /**

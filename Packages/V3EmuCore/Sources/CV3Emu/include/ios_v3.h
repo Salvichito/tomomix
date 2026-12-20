@@ -14,7 +14,10 @@
 #define IOS_V3_LCD_HEIGHT 30
 #define IOS_V3_ICONS      10
 #define IOS_V3_ROM_SIZE   0x80000u
-#define IOS_V3_EEPROM_SIZE 1024u
+#define IOS_V3_EEPROM_SIZE 1024u  /* Connection V3 */
+#define IOS_V3_EEPROM_MAX 2048u   /* Uratama */
+bool ios_v3_is_uratama(const uint8_t *rom, uint32_t len);
+bool ios_v3_uratama_running(void);
 
 /* A 512 KB dump whose reset vector points into the fixed upper ROM bank
  * (0xC000-0xFFFF). Size is the only sure sign; this weeds out junk. */
@@ -58,7 +61,7 @@ bool ios_v3_attention(void);
  * hour 0 means never set), as upstream's Paradise program does. True if
  * written. hour 0-23. */
 bool ios_v3_set_time(int month, int day, int hour, int minute, int second);
-/* The game has started its clock (hour 1-12 at 0x85). It only does once
+/* The game has started its clock (model-specific setup check). It only does once
  * the time is set in its setup; until then the clock stands. */
 bool ios_v3_clock_running(void);
 /* -1s if the clock was never set. */
@@ -87,7 +90,7 @@ void ios_v3_set_points(int value);
  * returns the size. */
 uint32_t ios_v3_save_state(uint8_t *buf, uint32_t len);
 bool ios_v3_load_state(const uint8_t *buf, uint32_t len);
-/* The toy's own save, the 1 KB EEPROM (what survives a battery change).
+/* The toy's own save, the model-specific EEPROM (query size with save(NULL, 0)) (what survives a battery change).
  * Load right after ios_v3_start, before the first run, then the core
  * resets so the game starts from it. */
 uint32_t ios_v3_eeprom_save(uint8_t *buf, uint32_t len);

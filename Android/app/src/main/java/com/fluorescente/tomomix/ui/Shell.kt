@@ -239,6 +239,9 @@ fun DeviceName(title: String) {
         color = pageDotColor(current = false), textAlign = TextAlign.Center)
 }
 
+/** Whose Button Colors the ButtonPads below use (each device keeps its own); none is plain glass. */
+val LocalButtonColorDevice = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
 /**
  * Three round, unlabeled buttons standing in for the toy's A/B/C. Reports
  * finger down and finger up separately (the core needs real holds), with a
@@ -262,7 +265,8 @@ fun ButtonPad(
                 "A" -> tr(R.string.a11y_button_a_hint); "B" -> tr(R.string.a11y_button_b_hint); "C" -> tr(R.string.a11y_button_c_hint); else -> null
             }
             RoundButton(enabled && b !in disabledButtons, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }, hint, icons.getOrNull(i),
-                Settings.buttonColor(b).argb?.let { Color(it) })
+                // Premium, like themes: a lapsed pick stays stored and shows as glass.
+                LocalButtonColorDevice.current?.takeIf { Premium.isPremium }?.let { Settings.buttonArgb(it, b) }?.let { Color(it) })
         }
     }
 }

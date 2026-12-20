@@ -675,6 +675,8 @@ private fun Page(
                     DeviceName(device.title)
                     Spacer(Modifier.height(if (!landscape) stackGap else if (compact) 10.dp else 16.dp))
                 }
+                // Each device's own Button Colors.
+                androidx.compose.runtime.CompositionLocalProvider(LocalButtonColorDevice provides device.id) {
                 when (c) {
                     is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) }, size = buttonSize)
                     is TamaController -> if (device.family == Family.PIX) {
@@ -697,6 +699,7 @@ private fun Page(
                             disabledButtons = if (state.paused) setOf(1, 2) else emptySet(), size = buttonSize)
                     } else ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
                         buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2), size = buttonSize)
+                }
                 }
                 if (c is TamaController) {
                     val marriage by c.marriage.collectAsState()
@@ -944,7 +947,7 @@ fun WelcomeScreen(onAddTomomix: () -> Unit, onImport: () -> Unit) {
             Spacer(Modifier.height(36.dp))
             WelcomeChoice(tr(R.string.adopt_a_tomomix), tr(R.string.an_original_little_pet_inspired_by_the_c), Color(0xFFFFC740), Icons.Rounded.Star, onAddTomomix)
             Spacer(Modifier.height(18.dp))
-            WelcomeChoice(tr(R.string.import_a_rom), tr(R.string.play_a_toy_you_own_from_its_own_rom_file), Color(0xFF8CBFFF), Icons.Rounded.Memory, onImport)
+            WelcomeChoice(tr(R.string.import_firmware), tr(R.string.play_a_toy_you_own_from_its_own_rom_file), Color(0xFF8CBFFF), Icons.Rounded.Memory, onImport)
             Spacer(Modifier.height(18.dp))
             Text(tr(R.string.choose_one_to_get_started_you_can_add_mo),
                 style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f),

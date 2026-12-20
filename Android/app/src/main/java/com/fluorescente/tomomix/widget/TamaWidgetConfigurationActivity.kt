@@ -165,6 +165,9 @@ private fun PetPicker(
                 trailingContent = { androidx.compose.material3.Switch(checked = refresh, onCheckedChange = null) },
                 modifier = Modifier.selectable(selected = refresh, enabled = !saving, role = Role.Switch, onClick = { refresh = !refresh }),
             )
+            // What a widget can and can't do (iOS: the Edit Widget description).
+            Text(stringResource(R.string.widget_disclaimer), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             if (saveFailed) {
                 Text(stringResource(R.string.widget_save_error), color = MaterialTheme.colorScheme.error)
             }

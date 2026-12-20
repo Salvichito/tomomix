@@ -3,7 +3,7 @@ import CTamaLib // icon_nav.c, the tap-an-icon shortcut shared with first-gen an
 import CV3Emu
 import Foundation
 
-/// A Tamagotchi Connection V3 (V3Emu) screen: the 32x30 dot matrix (1 =
+/// A Connection V3 or Uratama screen: the 32x30 dot matrix (1 =
 /// dark) and the 10 icons (0-4 top row, 5-9 bottom row, left to right).
 /// `seq` goes up whenever anything changed, so equal screens compare
 /// cheaply.
@@ -11,6 +11,7 @@ struct V3ScreenState: Equatable {
     var dots: [UInt8]
     var icons: [UInt8]
     var seq: UInt32
+    var uratama = false
 
     static let width = Int(IOS_V3_LCD_WIDTH)
     static let height = Int(IOS_V3_LCD_HEIGHT)
@@ -24,16 +25,16 @@ struct V3ScreenState: Equatable {
     func dot(_ x: Int, _ y: Int) -> Bool { dots[y * Self.width + x] != 0 }
 
     static func == (a: V3ScreenState, b: V3ScreenState) -> Bool {
-        a.seq == b.seq && a.dots == b.dots && a.icons == b.icons
+        a.uratama == b.uratama && a.seq == b.seq && a.dots == b.dots && a.icons == b.icons
     }
 }
 
-/// Driver for the V3Emu core (Tamagotchi Connection V3): runs it at a real
+/// Driver for the V3Emu core (Connection V3 and Uratama): runs it at a real
 /// 60 Hz cadence, forwards button input and plays its buzzer. Same shape
 /// as T7EmulatorEngine. The core keeps its memory in C globals, so there
 /// is one per process: callers hold this family's EngineGate.
 ///
-/// Saves are two files, as on the real toy: the 1 KB EEPROM (the game's
+/// Saves are two files, as on the real toy: the model-specific EEPROM (the game's
 /// own save, what survives a battery change) and the session (CPU, chips,
 /// RAM, to resume mid-moment). Most of the time the toy's CPU is stopped
 /// between its twice-a-second wake-ups, and the core skips straight over
@@ -280,7 +281,7 @@ final class V3EmulatorEngine {
         // No session (or one that didn't load): start from the game's own
         // save, if there is one. The session carries its own copy of the
         // EEPROM, so this is only for a battery-change start.
-        if !resumed, let eepromData, eepromData.count == Int(IOS_V3_EEPROM_SIZE) {
+        if !resumed, let eepromData, eepromData.count == Int(ios_v3_eeprom_save(nil, 0)) {
             _ = eepromData.withUnsafeBytes { raw in
                 ios_v3_eeprom_load(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(eepromData.count))
             }
@@ -311,7 +312,7 @@ final class V3EmulatorEngine {
         let seq = dots.withUnsafeMutableBufferPointer { d in
             icons.withUnsafeMutableBufferPointer { i in ios_v3_get_frame(d.baseAddress, i.baseAddress) }
         }
-        return V3ScreenState(dots: dots, icons: icons, seq: seq)
+        return V3ScreenState(dots: dots, icons: icons, seq: seq, uratama: ios_v3_uratama_running())
     }
 
     fileprivate static func saveStateNow() -> Data? {
@@ -323,7 +324,7 @@ final class V3EmulatorEngine {
     }
 
     fileprivate static func saveEepromNow() -> Data? {
-        var buffer = [UInt8](repeating: 0, count: Int(IOS_V3_EEPROM_SIZE))
+        var buffer = [UInt8](repeating: 0, count: Int(ios_v3_eeprom_save(nil, 0)))
         let written = buffer.withUnsafeMutableBufferPointer { ios_v3_eeprom_save($0.baseAddress, UInt32($0.count)) }
         return written > 0 ? Data(buffer[0..<Int(written)]) : nil
     }
@@ -455,7 +456,7 @@ final class V3EmulatorEngine {
                 lastSeq = seq
                 lights = 0
                 for i in 0..<icons.count where icons[i] != 0 { lights |= UInt16(1 << i) }
-                let state = V3ScreenState(dots: dots, icons: icons, seq: seq)
+                let state = V3ScreenState(dots: dots, icons: icons, seq: seq, uratama: ios_v3_uratama_running())
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
             }

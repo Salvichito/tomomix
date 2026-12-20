@@ -4,7 +4,7 @@ import Foundation
 import Observation
 import TamaCore
 
-/// Owns one Tamagotchi Connection V3 (V3Emu) Tama's engine lifecycle.
+/// Owns one Connection V3 or Uratama Tama's engine lifecycle.
 /// Same shape as T7PlayViewModel (one instance per owned device, cached by
 /// GalleryViewModel, construction cheap and side-effect free), driving
 /// V3EmulatorEngine and this family's two save files (session + EEPROM,
@@ -328,7 +328,18 @@ final class V3PlayViewModel: SaveBackupHost {
         Task.detached(priority: .userInitiated) { [weak self] in
             // Same shape as T7PlayViewModel.startEngine().
             let holdsGate = gate.acquire(timeout: 15)
-            @Sendable func releaseGate() { if holdsGate { gate.release() } }
+            // Both models share one process-global CPU. Never replace
+            // another pet's session if a long catch-up still holds it.
+            guard holdsGate else {
+                guard let self else { return }
+                await MainActor.run {
+                    guard self.startGeneration == generation else { return }
+                    self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
+                    self.isLoading = false
+                }
+                return
+            }
+            @Sendable func releaseGate() { gate.release() }
             guard !cancel.isCancelled else { releaseGate(); return }
 
             if discardingGap { paths.markSyncedNow() }
@@ -426,7 +437,7 @@ final class V3PlayViewModel: SaveBackupHost {
     }
 }
 
-/// The one-file export format for a Connection V3 save: the EEPROM (the
+/// The one-file export format for the V3 family: the EEPROM (the
 /// game's own save) plus, optionally, the session. Same layout as
 /// T7SaveFile with its own magic (little-endian):
 ///   "TAMAV3SV", version (1 byte), device id length (1 byte) + UTF-8 id,
@@ -467,7 +478,7 @@ enum V3SaveFile {
 
     static func decode(_ data: Data) throws -> Contents {
         let bytes = [UInt8](data)
-        let notASave = Failure(String(localized: "This isn't a Tamagotchi Connection V3 save file."))
+        let notASave = Failure(String(localized: "This isn't a save file for this kind of device."))
         var i = 0
         func take(_ n: Int) throws -> ArraySlice<UInt8> {
             guard n >= 0, i + n <= bytes.count else { throw notASave }
@@ -485,9 +496,11 @@ enum V3SaveFile {
         let idLength = Int(try take(1).first!)
         guard let deviceID = String(bytes: try take(idLength), encoding: .utf8) else { throw notASave }
         let eeprom = Data(try take(try length()))
-        guard eeprom.count == 1024 else { throw notASave }
+        guard let model = DeviceCatalog.findModel(DeviceCatalog.parse(deviceID).modelID),
+              model.family == .v3, eeprom.count == (model.id == "uratama" ? 2048 : 1024) else { throw notASave }
         let stateLength = try length()
         let state = stateLength > 0 ? Data(try take(stateLength)) : nil
+        guard i == bytes.count else { throw notASave }
         return Contents(deviceID: deviceID, eeprom: eeprom, state: state)
     }
 }

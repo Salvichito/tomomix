@@ -130,7 +130,8 @@ final class TomomixViewModel {
     private var pausedAt: Date?
     private var captionUntil: Date?
     private var lastSave = Date()
-    @ObservationIgnored fileprivate var lastWidgetFrame = Date.distantPast
+    @ObservationIgnored private var nextWidgetFrame = Date.distantPast
+    @ObservationIgnored private var handlingWidgetAction = false
     private var loop: Task<Void, Never>?
     private var gameTask: Task<Void, Never>?
     /// After eating (or refusing), the food menu comes back with the same
@@ -464,7 +465,7 @@ final class TomomixViewModel {
     /// play it (Sync decides; when the pet is on another device its page
     /// says so instead). True: still stopped, so the input is ignored.
     private func inactive() -> Bool {
-        if isRunning { return false }
+        if isRunning || handlingWidgetAction { return false }
         SyncManager.shared.wakePageOnScreen()
         return !isRunning
     }
@@ -480,10 +481,11 @@ final class TomomixViewModel {
         // stopped between taps isn't "left alone", so an open menu or
         // highlighted icon stays for the next tap instead of closing.
         if WatchRemote.silenced { lastInput = Date() }
-        tick()
+        tick(publishIfDue: false)
         loop = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(250))
+                do { try await Task.sleep(for: .milliseconds(250)) }
+                catch { return }
                 self?.tick()
             }
         }
@@ -493,11 +495,16 @@ final class TomomixViewModel {
         loop?.cancel()
         loop = nil
         isRunning = false
+        beeper.stop()
+        // Capture the visible screen before dismissing a running game.
+        publishWidgetFrame()
+        finishSession()
+    }
+
+    private func finishSession() {
         gameTask?.cancel()
         gameTask = nil
         if case .game = screen { screen = .main }
-        beeper.stop()
-        publishWidgetFrame()
         save()
         // Rides on this save, at most hourly (see SavePaths.makeBackup):
         // nothing runs in the background for it.
@@ -508,7 +515,7 @@ final class TomomixViewModel {
         TomomixNotifications.schedule(for: saveFile)
     }
 
-    private func tick() {
+    private func tick(publishIfDue: Bool = true) {
         let now = Date()
         let before = brain.clock
         // The sky waits for the player: no clock until a star is caught.
@@ -519,7 +526,7 @@ final class TomomixViewModel {
         handle(events, live: lived <= 180)
         if !paused, let m = moment, m.isOver(at: now) { endMoment() }
         replayMissedEvolution()
-        beeper.idleTick()
+        if isRunning { beeper.idleTick() }
         if let until = captionUntil, now >= until { caption = nil; captionUntil = nil }
         if case .game = screen, !brain.canPlay { endGameEarly() }
         if !brain.canCare, screen != .main { screen = .main; cursor = nil }
@@ -539,7 +546,7 @@ final class TomomixViewModel {
         // Born while the app was closed: ask its name once it's on screen.
         if brain.phase == .alive, petName == nil, prompt == nil, moment == nil { prompt = .petName }
         if !events.isEmpty || now.timeIntervalSince(lastSave) > 30 { save() }
-        if now.timeIntervalSince(lastWidgetFrame) > Self.widgetFrameInterval { publishWidgetFrame() }
+        if publishIfDue && now >= nextWidgetFrame { publishWidgetFrame() }
     }
 
     /// Grew up while the app was closed: opened within this long, the
@@ -1470,12 +1477,13 @@ final class TomomixViewModel {
     }
 
     private func beep(_ sound: TomoBeeper.Sound) {
-        guard !muted else { return }
+        guard isRunning, !handlingWidgetAction, !muted else { return }
         beeper.play(sound)
     }
 
     /// A sound a moment later (e.g. the happy chime once a cure has sunk in).
     private func beep(_ sound: TomoBeeper.Sound, after seconds: Double) {
+        guard !handlingWidgetAction else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             self?.beep(sound)
@@ -1504,13 +1512,33 @@ extension TomomixViewModel: SaveBackupHost {
     /// screen (it's also refreshed whenever the page leaves the screen).
     static let widgetFrameInterval: TimeInterval = 120
 
-    /// Hands the home-screen widget (and the backup list's preview) the
-    /// game screen as it looks right now. Does nothing while the page
-    /// isn't on screen, since there is nothing to draw from.
+    /// One main-actor operation, with no sleeps between input and capture.
+    /// A stopped Tomomix needs a clock update, not a UI, audio or a timer.
+    /// A live page (including the Watch) keeps ownership of its session.
+    func handleWidgetAction(_ button: InputController.Button?) {
+        handlingWidgetAction = true
+        defer { handlingWidgetAction = false }
+        if !isRunning {
+            lastInput = Date() // Don't time out the menu between widget taps.
+            tick(publishIfDue: false)
+        }
+        if let button {
+            press(button)
+            release(button)
+        }
+        if !isRunning { finishSession() }
+        publishWidgetFrame()
+    }
+
     func publishWidgetFrame() {
-        lastWidgetFrame = Date()
-        guard let frame = recordingFrame(side: 512) else { return }
-        WidgetSharedState.publish(image: frame, device: DeviceCatalog.tomomix)
+        guard let image = widgetImage(),
+              WidgetSharedState.publish(image: image, device: DeviceCatalog.tomomix) else {
+            // Keep the previous PNG and retry soon without redrawing every tick.
+            nextWidgetFrame = Date().addingTimeInterval(5)
+            WidgetPressLog.add("tomomix widget: kept previous frame")
+            return
+        }
+        nextWidgetFrame = Date().addingTimeInterval(Self.widgetFrameInterval)
     }
 
     func backupNow() {
@@ -1928,16 +1956,9 @@ extension TomomixViewModel: ScreenRecordable {
         let format = UIGraphicsImageRendererFormat()
         format.scale = side / view.bounds.width
         format.opaque = true
-        // Just the screen's own view: a full square, no rounded corners.
-        // In the background (a widget button press) the screen isn't on
-        // display, so drawHierarchy hands back a black picture. Drawing the
-        // layers directly works without the display.
-        // Only a widget tap (woken unseen, silenced) draws the layers: on
-        // leaving the app the scene is already inactive, but drawHierarchy
-        // still gets the real last screen there, while layer.render gave
-        // an old one (the widget looked stuck).
+        // Photos and video use the live display. The Watch can mirror the
+        // layers in the background. Widgets have their own still renderer.
         let onDisplay = !WatchRemote.silenced
-        WidgetPressLog.add("tomomix frame: onDisplay=\(onDisplay) size=\(view.bounds.size)")
         if !onDisplay { view.layoutIfNeeded() }
         let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { ctx in
             if onDisplay {
