@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -297,7 +298,7 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
                     radius = size.width * 0.62f, center = Offset(size.width / 2, size.height / 2 + 4.dp.toPx()),
                 )
             }
-            .buttonDisc(tint, dark)
+            .buttonDisc(tint, dark, pressed)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             // TalkBack: one labeled button that presses and releases once per
             // double-tap (its synthesized touch can't be relied on for that).
@@ -335,7 +336,15 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
  * One A/B/C disc's face: frosted white, or filled with its Button Colors
  * pick (Settings > Display). Shared by the play screen and the picker.
  */
-fun Modifier.buttonDisc(tint: Color?, dark: Boolean): Modifier = this
+fun Modifier.buttonDisc(tint: Color?, dark: Boolean, pressed: Boolean = false): Modifier = this
+    // A colored cap sits up off the backdrop: a soft glow of its own color
+    // under it (lower and tighter while pressed).
+    .then(if (tint == null) Modifier else Modifier.drawBehind {
+        val r = size.minDimension / 2
+        val c = Offset(size.width / 2, size.height / 2 + r * (if (pressed) 0.06f else 0.18f))
+        val glow = r * (if (pressed) 1.08f else 1.25f)
+        drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.50f), tint.copy(alpha = 0.18f), Color.Transparent), c, glow), glow, c)
+    })
     .clip(CircleShape)
     .background(
         Brush.verticalGradient(
@@ -346,7 +355,35 @@ fun Modifier.buttonDisc(tint: Color?, dark: Boolean): Modifier = this
             },
         ),
     )
+    .then(if (tint == null) Modifier else Modifier.buttonDome(pressed))
     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.06f))), CircleShape)
+
+/**
+ * What makes a colored button read as a rounded, pressable cap rather than
+ * a flat disc (iOS ButtonDome): light from the top left, the edge turning
+ * away into shade, a glossy highlight and a lit top rim. Pressed, the
+ * shading flips so the cap looks pushed in.
+ */
+private fun Modifier.buttonDome(pressed: Boolean): Modifier = drawWithContent {
+    drawContent()
+    val r = size.minDimension / 2
+    val w = size.width; val h = size.height
+    // Shade toward the edge.
+    val lit = if (pressed) Offset(w * 0.55f, h * 0.62f) else Offset(w * 0.40f, h * 0.32f)
+    drawCircle(Brush.radialGradient(
+        0f to Color.White.copy(alpha = if (pressed) 0f else 0.10f), 0.45f to Color.Transparent,
+        1f to Color.Black.copy(alpha = if (pressed) 0.14f else 0.26f), center = lit, radius = r * 1.56f), r, Offset(w / 2, h / 2))
+    // Glossy highlight on the upper half.
+    val hw = w * 0.62f; val hh = h * 0.40f; val top = h / 2 - h * 0.19f - hh / 2
+    drawOval(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (pressed) 0.18f else 0.55f), Color.White.copy(alpha = 0f)), top, top + hh),
+        Offset((w - hw) / 2, top), androidx.compose.ui.geometry.Size(hw, hh))
+    // Lit top rim, shaded bottom rim (reversed when pressed).
+    val stroke = maxOf(1.dp.toPx(), r * 0.06f)
+    drawCircle(Brush.verticalGradient(
+        if (pressed) listOf(Color.Black.copy(alpha = 0.22f), Color.White.copy(alpha = 0.35f))
+        else listOf(Color.White.copy(alpha = 0.70f), Color.Transparent, Color.Black.copy(alpha = 0.22f))),
+        r - stroke / 2, Offset(w / 2, h / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+}
 
 /** Draws a bitmap pixel-sharp (or smooth) into the whole box. */
 @Composable

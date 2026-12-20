@@ -227,6 +227,8 @@ private struct CaptureFrameLayout {
             HStack(spacing: ButtonPad.gap) {
                 ForEach(buttonTints.indices, id: \.self) { i in
                     FrostedShape(shape: Circle(), tint: buttonTints[i])
+                        .overlay { if buttonTints[i] != nil { ButtonDome() } }
+                        .background { if let tint = buttonTints[i] { ButtonDomeShadow(tint: tint) } }
                         .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
                 }
             }

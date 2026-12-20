@@ -245,6 +245,14 @@ class CaptureFrame private constructor(
         /** One A/B/C disc, as RoundButton draws it. */
         private fun roundButton(c: Canvas, r: RectF, dark: Boolean, tint: Int? = null) {
             val cx = r.centerX(); val cy = r.centerY() + 4 * U; val rad = r.width() * 0.62f
+            fun withAlpha(color: Int, a: Float) = (color and 0xFFFFFF) or ((a * 255).roundToInt() shl 24)
+            // A colored cap's glow of its own color (as buttonDisc).
+            if (tint != null) {
+                val gy = r.centerY() + r.width() * 0.09f; val g = r.width() * 0.625f
+                c.drawCircle(r.centerX(), gy, g, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(r.centerX(), gy, g, intArrayOf(withAlpha(tint, 0.5f), withAlpha(tint, 0.18f), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                })
+            }
             c.drawCircle(cx, cy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(cx, cy, rad, argb(0.18f, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
             })
@@ -254,6 +262,18 @@ class CaptureFrame private constructor(
                 val bottom = tint?.let { (it and 0xFFFFFF) or ((0.78f * 255).roundToInt() shl 24) } ?: if (dark) argb(0.10f, 1) else argb(0.55f, 1)
                 shader = LinearGradient(0f, r.top, 0f, r.bottom, top, bottom, Shader.TileMode.CLAMP)
             })
+            if (tint != null) {
+                // The dome (Shell.kt buttonDome): edge shade lit from the top left, then a glossy highlight.
+                val w = r.width(); val rr = w / 2
+                c.drawOval(r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(r.left + w * 0.40f, r.top + w * 0.32f, rr * 1.56f,
+                        intArrayOf(argb(0.10f, 1), Color.TRANSPARENT, argb(0.26f, 0)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+                })
+                val hw = w * 0.62f; val hh = w * 0.40f; val ht = r.centerY() - w * 0.19f - hh / 2
+                c.drawOval(RectF(r.centerX() - hw / 2, ht, r.centerX() + hw / 2, ht + hh), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(0f, ht, 0f, ht + hh, argb(0.55f, 1), argb(0f, 1), Shader.TileMode.CLAMP)
+                })
+            }
             c.drawOval(RectF(r).apply { inset(0.5f * U, 0.5f * U) }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; strokeWidth = 1 * U
                 shader = LinearGradient(0f, r.top, 0f, r.bottom, argb(0.9f, 1), argb(0.06f, 0), Shader.TileMode.CLAMP)

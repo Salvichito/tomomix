@@ -106,7 +106,7 @@ private struct ButtonView: View {
         // touch); this way the look can never affect input on any OS.
         Color.clear
             .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
-            .background { ButtonDisc(tint: tint).allowsHitTesting(false) }
+            .background { ButtonDisc(tint: tint, pressed: isPressed).allowsHitTesting(false) }
             .contentShape(Circle())
             .scaleEffect(isPressed ? 0.9 : 1)
             .animation(.easeOut(duration: 0.08), value: isPressed)
@@ -181,6 +181,8 @@ private struct ButtonView: View {
 /// fill it used to have there: the buttons were nearly invisible.
 struct ButtonDisc: View {
     let tint: Color?
+    /// A held button: its dome looks pushed in (shading flips).
+    var pressed: Bool = false
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
@@ -189,6 +191,8 @@ struct ButtonDisc: View {
                 Circle()
                     .fill(.clear)
                     .glassEffect((isEnabled ? Glass.regular : Glass.clear).tint(tint.opacity(isEnabled ? 0.85 : 0.5)), in: Circle())
+                    .overlay { ButtonDome(pressed: pressed).opacity(isEnabled ? 1 : 0.5) }
+                    .background { ButtonDomeShadow(tint: tint, pressed: pressed).opacity(isEnabled ? 1 : 0.4) }
             } else {
                 Circle()
                     .fill(.clear)
@@ -208,9 +212,76 @@ struct ButtonDisc: View {
                         lineWidth: 1
                     )
                 }
-                .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
+                .overlay { if tint != nil { ButtonDome(pressed: pressed) } }
+                .background { if let tint { ButtonDomeShadow(tint: tint, pressed: pressed) } }
+                .shadow(color: .black.opacity(tint == nil ? 0.14 : 0), radius: 6, y: 2)
                 .opacity(isEnabled ? 1 : 0.45)
         }
+    }
+}
+
+/// What makes a colored button read as a rounded, pressable cap rather
+/// than a flat disc, drawn over its glass: light falling from the top
+/// left, the edge turning away into shade, a soft glossy highlight and a
+/// lit top rim. Pressed, the shading flips so the cap looks pushed in.
+/// Plain gradients, so it also draws off-screen (framed captures).
+struct ButtonDome: View {
+    var pressed: Bool = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            ZStack {
+                // Shade toward the edge, lit from the top left.
+                Circle().fill(EllipticalGradient(
+                    colors: [.white.opacity(pressed ? 0 : 0.10), .clear, .black.opacity(pressed ? 0.14 : 0.26)],
+                    center: pressed ? UnitPoint(x: 0.55, y: 0.62) : UnitPoint(x: 0.40, y: 0.32),
+                    startRadiusFraction: 0, endRadiusFraction: 0.78
+                ))
+                // Glossy highlight on the upper half; dimmer when pushed in.
+                Ellipse()
+                    .fill(LinearGradient(colors: [.white.opacity(pressed ? 0.18 : 0.55), .white.opacity(0)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: side * 0.62, height: side * 0.40)
+                    .offset(y: -side * 0.19)
+                // Lit top rim, shaded bottom rim (reversed when pressed).
+                Circle().strokeBorder(
+                    LinearGradient(colors: pressed ? [.black.opacity(0.22), .white.opacity(0.35)]
+                                                   : [.white.opacity(0.70), .clear, .black.opacity(0.22)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: max(1, side * 0.03)
+                )
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.08), value: pressed)
+    }
+}
+
+/// The colored button's footprint: a soft glow of its own color under it
+/// and a tight dark contact shadow, so it sits up off the backdrop. Lower
+/// and smaller while pressed.
+struct ButtonDomeShadow: View {
+    let tint: Color
+    var pressed: Bool = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            ZStack {
+                Circle().fill(tint.opacity(0.45))
+                    .blur(radius: side * (pressed ? 0.06 : 0.12))
+                    .offset(y: side * (pressed ? 0.03 : 0.09))
+                Circle().fill(.black.opacity(pressed ? 0.12 : 0.20))
+                    .scaleEffect(0.92)
+                    .blur(radius: side * 0.04)
+                    .offset(y: side * (pressed ? 0.02 : 0.05))
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.08), value: pressed)
     }
 }
 
