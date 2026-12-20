@@ -265,11 +265,6 @@ object Settings {
 }
 
 /**
- * The per-Tama backdrop. Same set and colours as the iOS AppTheme. PHOTO is
- * the player's own picture (core/ThemePhotos), Premium like the colours; a
- * device without the picture (e.g. after Sync) shows the default instead.
- */
-/**
  * Settings > Display > Button Colors: what each on-screen button can be.
  * Glass is the default look; the rest tint it. Same ids and colors as iOS.
  */
@@ -295,6 +290,11 @@ enum class ButtonColor(val id: String, @androidx.annotation.StringRes private va
     }
 }
 
+/**
+ * The per-Tama backdrop. Same set and colours as the iOS AppTheme. PHOTO is
+ * the player's own picture (core/ThemePhotos), Premium like the colours; a
+ * device without the picture (e.g. after Sync) shows the default instead.
+ */
 enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Long>?, val dark: Pair<Long, Long>?) {
     AMBIENT("ambient", tr(R.string.ambient), null, null),
     PHOTO("photo", tr(R.string.your_photo), null, null),
