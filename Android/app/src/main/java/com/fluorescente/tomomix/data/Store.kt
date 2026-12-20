@@ -115,6 +115,20 @@ object Settings {
         get() = tracked { prefs.getString("logoStyle", "holoSparkly") ?: "holoSparkly" }
         set(v) { prefs.edit { putString("logoStyle", v) }; bump() }
 
+    /** Settings > Display: the play screen's camera/video and translate buttons (iOS: same, on by default). */
+    var showCaptureButtons: Boolean
+        get() = tracked { prefs.getBoolean("showCaptureButtons", true) }
+        set(v) { prefs.edit { putBoolean("showCaptureButtons", v) }; bump() }
+
+    var showTranslateButton: Boolean
+        get() = tracked { prefs.getBoolean("showTranslateButton", true) }
+        set(v) { prefs.edit { putBoolean("showTranslateButton", v) }; bump() }
+
+    /** Settings > Display > Button Colors (iOS ButtonColor): one pick per button, 0 = A, 1 = B, 2 = C, app-wide. */
+    fun buttonColor(button: Int): ButtonColor = tracked { ButtonColor.fromId(prefs.getString("buttonColor.${buttonKey(button)}", null)) }
+    fun setButtonColor(button: Int, c: ButtonColor) { prefs.edit { putString("buttonColor.${buttonKey(button)}", c.id) }; bump() }
+    private fun buttonKey(button: Int) = when (button) { 0 -> "a"; 1 -> "b"; else -> "c" }
+
     var sharpPixels: Boolean
         get() = tracked { prefs.getBoolean("sharpPixels", true) }
         set(v) { prefs.edit { putBoolean("sharpPixels", v) }; bump() }
@@ -255,6 +269,32 @@ object Settings {
  * the player's own picture (core/ThemePhotos), Premium like the colours; a
  * device without the picture (e.g. after Sync) shows the default instead.
  */
+/**
+ * Settings > Display > Button Colors: what each on-screen button can be.
+ * Glass is the default look; the rest tint it. Same ids and colors as iOS.
+ */
+enum class ButtonColor(val id: String, @androidx.annotation.StringRes private val labelRes: Int, val rgb: Long?) {
+    GLASS("glass", R.string.bc_glass, null),
+    RED("red", R.string.bc_red, 0xF2545B),
+    ORANGE("orange", R.string.bc_orange, 0xFF9F45),
+    YELLOW("yellow", R.string.bc_yellow, 0xFFD447),
+    GREEN("green", R.string.bc_green, 0x5CCB6F),
+    TURQUOISE("turquoise", R.string.bc_turquoise, 0x4FC3D0),
+    BLUE("blue", R.string.bc_blue, 0x4C8DF6),
+    PURPLE("purple", R.string.bc_purple, 0x9F7AEA),
+    PINK("pink", R.string.bc_pink, 0xF27BB5),
+    WHITE("white", R.string.bc_white, 0xF7F7F7),
+    BLACK("black", R.string.bc_black, 0x2B2B2E);
+
+    val label: String get() = tr(labelRes)
+    /** The color as ARGB, or null for glass. */
+    val argb: Int? get() = rgb?.let { (0xFF000000 or it).toInt() }
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: GLASS
+    }
+}
+
 enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Long>?, val dark: Pair<Long, Long>?) {
     AMBIENT("ambient", tr(R.string.ambient), null, null),
     PHOTO("photo", tr(R.string.your_photo), null, null),

@@ -260,7 +260,8 @@ fun ButtonPad(
             val hint = when (labels.getOrElse(i) { "" }) {
                 "A" -> tr(R.string.a11y_button_a_hint); "B" -> tr(R.string.a11y_button_b_hint); "C" -> tr(R.string.a11y_button_c_hint); else -> null
             }
-            RoundButton(enabled && b !in disabledButtons, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }, hint, icons.getOrNull(i))
+            RoundButton(enabled && b !in disabledButtons, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }, hint, icons.getOrNull(i),
+                Settings.buttonColor(b).argb?.let { Color(it) })
         }
     }
 }
@@ -279,7 +280,7 @@ data class ButtonPadSize(val button: Dp, val spacing: Dp) {
 }
 
 @Composable
-private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit, hint: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit, hint: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, tint: Color? = null) {
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
@@ -296,14 +297,7 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
                     radius = size.width * 0.62f, center = Offset(size.width / 2, size.height / 2 + 4.dp.toPx()),
                 )
             }
-            .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    if (dark) listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f))
-                    else listOf(Color.White.copy(alpha = 0.92f), Color.White.copy(alpha = 0.55f)),
-                ),
-            )
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.06f))), CircleShape)
+            .buttonDisc(tint, dark)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             // TalkBack: one labeled button that presses and releases once per
             // double-tap (its synthesized touch can't be relied on for that).
@@ -336,6 +330,23 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
             tint = if (dark) Color.White else Color.Black.copy(alpha = 0.78f), modifier = Modifier.size(diameter * 0.4f))
     }
 }
+
+/**
+ * One A/B/C disc's face: frosted white, or filled with its Button Colors
+ * pick (Settings > Display). Shared by the play screen and the picker.
+ */
+fun Modifier.buttonDisc(tint: Color?, dark: Boolean): Modifier = this
+    .clip(CircleShape)
+    .background(
+        Brush.verticalGradient(
+            when {
+                tint != null -> listOf(tint.copy(alpha = 0.95f), tint.copy(alpha = 0.78f))
+                dark -> listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f))
+                else -> listOf(Color.White.copy(alpha = 0.92f), Color.White.copy(alpha = 0.55f))
+            },
+        ),
+    )
+    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.06f))), CircleShape)
 
 /** Draws a bitmap pixel-sharp (or smooth) into the whole box. */
 @Composable

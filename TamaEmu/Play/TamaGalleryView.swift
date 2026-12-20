@@ -9,6 +9,9 @@ struct TamaGalleryView: View {
     @Environment(PurchaseManager.self) private var purchases
 
     @AppStorage(AppSettings.Keys.appearanceMode) private var appearanceModeRaw = AppSettings.AppearanceMode.system.rawValue
+    /// Settings > Display: users can hide the bottom bar's buttons.
+    @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
+    @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
 
     @State private var showingSettings = false
     @State private var showingFigureImporter = false
@@ -198,6 +201,11 @@ struct TamaGalleryView: View {
         }
         .onChange(of: NotificationRouter.shared.pendingDeviceID) { _, _ in
             if scenePhase == .active { showNotifiedDevice() }
+        }
+        // Hiding the camera/video buttons mid-recording would also hide
+        // its stop button: finish and save the clip instead.
+        .onChange(of: showCaptureButtons) { _, shown in
+            if !shown { stopRecording() }
         }
         .onChange(of: scenePhase) { _, newPhase in
             // Before reading the current page, so the Tama that comes to
@@ -468,6 +476,7 @@ struct TamaGalleryView: View {
         recordable: any ScreenRecordable,
         screenshot: @escaping () -> CGImage?
     ) -> some ToolbarContent {
+        if showCaptureButtons {
         ToolbarItem(placement: .bottomBar) {
             Button {
                 if !premiumOnly || purchases.isPremium {
@@ -490,6 +499,7 @@ struct TamaGalleryView: View {
                 Image(systemName: isRecording ? "stop.circle.fill" : "video")
                     .foregroundStyle(isRecording ? .red : .primary)
             }
+        }
         }
     }
 
@@ -618,7 +628,7 @@ struct TamaGalleryView: View {
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
-        if #available(iOS 27.0, *) {
+        if #available(iOS 27.0, *), showTranslateButton {
             ToolbarSpacer(.fixed, placement: .bottomBar)
             translateItem(isTranslating: viewModel.isTranslating) { viewModel.translateNow() }
         }
@@ -787,6 +797,7 @@ struct TamaGalleryView: View {
     /// capsule instead of fusing with that pair.
     @ToolbarContentBuilder
     private func bottomToolbarContent(viewModel: PlayViewModel) -> some ToolbarContent {
+        if showCaptureButtons {
         ToolbarItem(placement: .bottomBar) {
             Button {
                 if purchases.isPremium {
@@ -810,7 +821,8 @@ struct TamaGalleryView: View {
                     .foregroundStyle(isRecording ? .red : .primary)
             }
         }
-        if #available(iOS 27.0, *) {
+        }
+        if #available(iOS 27.0, *), showTranslateButton {
             // Its own capsule, not fused with camera/video — the spacer
             // above splits it off.
             ToolbarSpacer(.fixed, placement: .bottomBar)

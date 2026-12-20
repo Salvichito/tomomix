@@ -111,6 +111,7 @@ import com.fluorescente.tomomix.core.NativeEngine
 import com.fluorescente.tomomix.core.TamaController
 import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.data.AppTheme
+import com.fluorescente.tomomix.data.ButtonColor
 import com.fluorescente.tomomix.data.Backups
 import com.fluorescente.tomomix.data.SaveBackup
 import com.fluorescente.tomomix.data.GlobalClock
@@ -397,7 +398,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // Display. Only the color screens read the last two; the black-and-white
             // screens and Tomomix draw their own look and ignore them.
             val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) +
-                tr(R.string.photos_videos_clean_saves_just_the_scree)
+                tr(R.string.photos_videos_clean_saves_just_the_scree) + " " + tr(R.string.bc_display_hint)
             group(tr(R.string.display), if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX || device?.family == Family.SMART || device?.family == Family.PIX)) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
                 row {
                     Choice(tr(R.string.appearance), listOf(tr(R.string.auto), tr(R.string.light), tr(R.string.dark)), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
@@ -406,6 +407,11 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     }
                 }
                 row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }, device?.id) }
+                row { ButtonColorPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }, device?.id) }
+                row { Toggle(tr(R.string.camera_video_buttons), null, Settings.showCaptureButtons) { Settings.showCaptureButtons = it } }
+                if (device != null && com.fluorescente.tomomix.core.LiveTranslation.supports(device)) {
+                    row { Toggle(tr(R.string.translate_button), null, Settings.showTranslateButton) { Settings.showTranslateButton = it } }
+                }
                 row {
                     var style by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CaptureStyle.current) }
                     Choice(tr(R.string.photos_videos), CaptureStyle.labels, CaptureStyle.ids.indexOf(style).coerceAtLeast(0)) {
@@ -937,12 +943,7 @@ private fun greyOf(c: Color): Color {
 private fun LogoPicker(theme: AppTheme?, deviceId: String? = null) {
     val current = LogoStyle.current
     val dark = isAppDark()
-    val stops = theme?.let { if (dark) it.dark else it.light }
-    val brush = when {
-        theme == null -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerHighest))
-        stops != null -> Brush.verticalGradient(listOf(Color(0xFF000000 or stops.first), Color(0xFF000000 or stops.second)))
-        else -> Brush.sweepGradient(listOf(Color(0xFFFF9AC8), Color(0xFF9AD0FF), Color(0xFFB4F0B0), Color(0xFFFFE08A), Color(0xFFFF9AC8)))
-    }
+    val brush = backdropBrush(theme, dark)
     Item(supporting = {
         LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(LogoStyle.ids) { id ->
@@ -970,6 +971,82 @@ private fun LogoPicker(theme: AppTheme?, deviceId: String? = null) {
             }
         }
     }) { Text(tr(R.string.logo)) }
+}
+
+/** A picker tile's backdrop: this Tama's theme (Logo and Button Colors pickers). */
+@Composable
+private fun backdropBrush(theme: AppTheme?, dark: Boolean): Brush {
+    val stops = theme?.let { if (dark) it.dark else it.light }
+    return when {
+        theme == null -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerHighest))
+        stops != null -> Brush.verticalGradient(listOf(Color(0xFF000000 or stops.first), Color(0xFF000000 or stops.second)))
+        else -> Brush.sweepGradient(listOf(Color(0xFFFF9AC8), Color(0xFF9AD0FF), Color(0xFFB4F0B0), Color(0xFFFFE08A), Color(0xFFFF9AC8)))
+    }
+}
+
+/**
+ * Settings > Display > Button Colors (iOS ButtonColorPickerView): All / A /
+ * B / C picks which buttons the swatches color (each segment shows its
+ * button's color), then a row of swatches like the theme picker, each a
+ * disc over this Tama's own backdrop. Free, app-wide.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ButtonColorPicker(theme: AppTheme?, deviceId: String?) {
+    // -1 is all three buttons.
+    var target by remember { mutableStateOf(-1) }
+    val dark = isAppDark()
+    val brush = backdropBrush(theme, dark)
+    val picks = (0..2).map { Settings.buttonColor(it) }
+    // The highlighted swatch: the chosen button's color, or the one all share.
+    val selected = if (target >= 0) picks[target] else picks.distinct().singleOrNull()
+    Item(supporting = {
+        Column {
+            val options = listOf(tr(R.string.bc_all), "A", "B", "C")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                options.forEachIndexed { i, label ->
+                    SegmentedButton(
+                        selected = target == i - 1, onClick = { target = i - 1 },
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                        icon = {
+                            if (i == 0) SegmentedButtonDefaults.Icon(target == -1)
+                            else Box(Modifier.size(14.dp).buttonDisc(picks[i - 1].argb?.let { Color(it) }, dark))
+                        },
+                    ) { Text(label, maxLines = 1) }
+                }
+            }
+            LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(ButtonColor.entries) { choice ->
+                    val isSelected = choice == selected
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                            .selectable(isSelected, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                                if (target >= 0) Settings.setButtonColor(target, choice)
+                                else (0..2).forEach { Settings.setButtonColor(it, choice) }
+                            }
+                            .semantics { contentDescription = choice.label }
+                            .padding(2.dp),
+                    ) {
+                        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.matchParentSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(brush)
+                                    .border(if (isSelected) 3.dp else 1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                        RoundedCornerShape(16.dp)),
+                            ) { if (theme == AppTheme.PHOTO) PhotoBackdrop(deviceId, dark) }
+                            Box(Modifier.size(36.dp).buttonDisc(choice.argb?.let { Color(it) }, dark))
+                        }
+                        Text(choice.label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+            Text(tr(R.string.bc_picker_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
+    }) { Text(tr(R.string.button_colors)) }
 }
 
 /**

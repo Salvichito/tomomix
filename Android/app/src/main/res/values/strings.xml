@@ -936,4 +936,23 @@
     <string name="pix_switch">Switch camera</string>
     <string name="pix_fallback">Camera unavailable. Pix will use simulated colors.</string>
     <string name="extract_firmware">Extract the firmware first, then select the .bin or .u5 file.</string>
+    <string name="bc_glass">Glass</string>
+    <string name="bc_red">Red</string>
+    <string name="bc_orange">Orange</string>
+    <string name="bc_yellow">Yellow</string>
+    <string name="bc_green">Green</string>
+    <string name="bc_turquoise">Turquoise</string>
+    <string name="bc_blue">Blue</string>
+    <string name="bc_purple">Purple</string>
+    <string name="bc_pink">Pink</string>
+    <string name="bc_white">White</string>
+    <string name="bc_black">Black</string>
+    <string name="button_colors">Button Colors</string>
+    <string name="camera_video_buttons">Camera &amp; Video Buttons</string>
+    <string name="translate_button">Translate Button</string>
+    <string name="bc_custom">Custom</string>
+    <string name="bc_all">All</string>
+    <string name="bc_button">Button</string>
+    <string name="bc_picker_hint">Tap a button to color just that one, or choose All. Applies to every device.</string>
+    <string name="bc_display_hint">Button Colors changes the color of the A, B and C buttons on every device. Turn off Camera &amp; Video Buttons or Translate Button to hide them from the play screen.</string>
 </resources>

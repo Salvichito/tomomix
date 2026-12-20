@@ -936,4 +936,23 @@
     <string name="pix_switch">Cambia fotocamera</string>
     <string name="pix_fallback">Fotocamera non disponibile. Pix userà colori simulati.</string>
     <string name="extract_firmware">Estrai il firmware, poi scegli il file .bin o .u5.</string>
+    <string name="bc_glass">Vetro</string>
+    <string name="bc_red">Rosso</string>
+    <string name="bc_orange">Arancione</string>
+    <string name="bc_yellow">Giallo</string>
+    <string name="bc_green">Verde</string>
+    <string name="bc_turquoise">Turchese</string>
+    <string name="bc_blue">Blu</string>
+    <string name="bc_purple">Viola</string>
+    <string name="bc_pink">Rosa</string>
+    <string name="bc_white">Bianco</string>
+    <string name="bc_black">Nero</string>
+    <string name="button_colors">Colori dei tasti</string>
+    <string name="camera_video_buttons">Tasti foto e video</string>
+    <string name="translate_button">Tasto Traduci</string>
+    <string name="bc_custom">Personalizzato</string>
+    <string name="bc_all">Tutti</string>
+    <string name="bc_button">Tasto</string>
+    <string name="bc_picker_hint">Tocca un tasto per cambiare solo il suo colore, oppure scegli Tutti. Vale per tutti i dispositivi.</string>
+    <string name="bc_display_hint">Colori dei tasti cambia il colore dei tasti A, B e C su tutti i dispositivi. Disattiva Tasti foto e video o Tasto Traduci per nasconderli dalla schermata di gioco.</string>
 </resources>

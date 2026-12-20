@@ -21,6 +21,15 @@ struct ButtonPad: View {
     /// the screen is exactly this wide, so the two line up (ShellLogo).
     static let rowWidth: CGFloat = buttonSide * 3 + gap * 2
 
+    @AppStorage(AppSettings.Keys.buttonColorA) private var colorA = ButtonColor.glass.rawValue
+    @AppStorage(AppSettings.Keys.buttonColorB) private var colorB = ButtonColor.glass.rawValue
+    @AppStorage(AppSettings.Keys.buttonColorC) private var colorC = ButtonColor.glass.rawValue
+
+    private func tint(_ button: InputController.Button) -> Color? {
+        let raw = switch button { case .a: colorA; case .b: colorB; default: colorC }
+        return ButtonColor(rawValue: raw)?.color
+    }
+
     var body: some View {
         // Several glass shapes side by side belong in one container: it
         // gives the three a single shared backdrop sample, so they always
@@ -56,7 +65,7 @@ struct ButtonPad: View {
     private var row: some View {
         HStack(spacing: ButtonPad.gap) {
             ForEach(buttons, id: \.self) { button in
-                ButtonView(button: button, onPress: onPress, onRelease: onRelease, smartPaused: smartPaused)
+                ButtonView(button: button, onPress: onPress, onRelease: onRelease, smartPaused: smartPaused, tint: tint(button))
                     .disabled(smartPaused == true && button != .a)
             }
         }
@@ -69,6 +78,8 @@ private struct ButtonView: View {
     let onRelease: (InputController.Button) -> Void
 
     let smartPaused: Bool?
+    /// Settings > Display > Button Colors; nil is the plain glass.
+    let tint: Color?
 
     private var label: String {
         guard let smartPaused else { return Self.name(button) }
@@ -95,7 +106,7 @@ private struct ButtonView: View {
         // touch); this way the look can never affect input on any OS.
         Color.clear
             .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
-            .background { shape.allowsHitTesting(false) }
+            .background { ButtonDisc(tint: tint).allowsHitTesting(false) }
             .contentShape(Circle())
             .scaleEffect(isPressed ? 0.9 : 1)
             .animation(.easeOut(duration: 0.08), value: isPressed)
@@ -144,34 +155,49 @@ private struct ButtonView: View {
         default: String(localized: "a11y.button.c.hint", defaultValue: "Cancels or goes back")
         }
     }
+}
 
-    // Three looks, by OS:
-    //
-    // iOS 27+: real, untinted system Liquid Glass — matches the toolbar's
-    // "..." button and follows light/dark mode. Deliberately not
-    // .interactive(): that variant's own live touch tracking, next to the
-    // 60Hz-updating LCD, froze the whole screen on real hardware. Disabled
-    // (loading/paused) is shown by thinning to the clear variant, never by
-    // fading: `.opacity()` on Liquid Glass falls back to a flat grey disc.
-    //
-    // iOS 26: NOT system glass. There, regular glass picks light or dark
-    // by itself from whatever is behind it, and over the constantly
-    // changing ambient backdrop these three kept flipping white <-> black
-    // on a real iPad. The SDK has no switch to pin that, so iOS 26 gets a
-    // hand-drawn frosted disc instead (blur material + bright rim + soft
-    // shadow): it only ever follows the app's light/dark appearance.
-    //
-    // iOS 18 gets the same frosted disc. Don't bring back the old faint
-    // fill it used to have there: the buttons were nearly invisible.
-    @ViewBuilder
-    private var shape: some View {
+/// One button's disc, shared by the play screen and the Button Colors
+/// preview.
+///
+/// Three looks, by OS (untinted; a Button Colors pick tints the glass,
+/// or fills the frosted disc with that color):
+///
+/// iOS 27+: real, untinted system Liquid Glass — matches the toolbar's
+/// "..." button and follows light/dark mode. Deliberately not
+/// .interactive(): that variant's own live touch tracking, next to the
+/// 60Hz-updating LCD, froze the whole screen on real hardware. Disabled
+/// (loading/paused) is shown by thinning to the clear variant, never by
+/// fading: `.opacity()` on Liquid Glass falls back to a flat grey disc.
+///
+/// iOS 26: NOT system glass. There, regular glass picks light or dark
+/// by itself from whatever is behind it, and over the constantly
+/// changing ambient backdrop these three kept flipping white <-> black
+/// on a real iPad. The SDK has no switch to pin that, so iOS 26 gets a
+/// hand-drawn frosted disc instead (blur material + bright rim + soft
+/// shadow): it only ever follows the app's light/dark appearance.
+///
+/// iOS 18 gets the same frosted disc. Don't bring back the old faint
+/// fill it used to have there: the buttons were nearly invisible.
+struct ButtonDisc: View {
+    let tint: Color?
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         if #available(iOS 27.0, *) {
-            Circle()
-                .fill(.clear)
-                .glassEffect(isEnabled ? .regular : .clear, in: Circle())
+            if let tint {
+                Circle()
+                    .fill(.clear)
+                    .glassEffect((isEnabled ? Glass.regular : Glass.clear).tint(tint.opacity(isEnabled ? 0.85 : 0.5)), in: Circle())
+            } else {
+                Circle()
+                    .fill(.clear)
+                    .glassEffect(isEnabled ? .regular : .clear, in: Circle())
+            }
         } else {
             Circle()
-                .fill(.ultraThinMaterial)
+                .fill(tint.map { AnyShapeStyle(LinearGradient(colors: [$0.opacity(0.95), $0.opacity(0.78)], startPoint: .top, endPoint: .bottom)) }
+                      ?? AnyShapeStyle(.ultraThinMaterial))
                 .overlay {
                     Circle().strokeBorder(
                         LinearGradient(
@@ -185,5 +211,194 @@ private struct ButtonView: View {
                 .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
                 .opacity(isEnabled ? 1 : 0.45)
         }
+    }
+}
+
+/// Settings > Display > Button Colors: what each on-screen button can be.
+/// Glass is the default look; the rest tint it. Same ids and colors as
+/// Android's ButtonColor.
+enum ButtonColor: String, CaseIterable, Identifiable {
+    case glass, red, orange, yellow, green, turquoise, blue, purple, pink, white, black
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .glass: String(localized: "Glass")
+        case .red: String(localized: "Red")
+        case .orange: String(localized: "Orange")
+        case .yellow: String(localized: "Yellow")
+        case .green: String(localized: "Green")
+        case .turquoise: String(localized: "Turquoise")
+        case .blue: String(localized: "Blue")
+        case .purple: String(localized: "Purple")
+        case .pink: String(localized: "Pink")
+        case .white: String(localized: "White")
+        case .black: String(localized: "Black")
+        }
+    }
+
+    var hex: UInt32? {
+        switch self {
+        case .glass: nil
+        case .red: 0xF2545B
+        case .orange: 0xFF9F45
+        case .yellow: 0xFFD447
+        case .green: 0x5CCB6F
+        case .turquoise: 0x4FC3D0
+        case .blue: 0x4C8DF6
+        case .purple: 0x9F7AEA
+        case .pink: 0xF27BB5
+        case .white: 0xF7F7F7
+        case .black: 0x2B2B2E
+        }
+    }
+
+    var color: Color? {
+        hex.map { Color(red: Double(($0 >> 16) & 0xFF) / 255, green: Double(($0 >> 8) & 0xFF) / 255, blue: Double($0 & 0xFF) / 255) }
+    }
+
+    static func key(for button: InputController.Button) -> String {
+        switch button {
+        case .a: AppSettings.Keys.buttonColorA
+        case .b: AppSettings.Keys.buttonColorB
+        default: AppSettings.Keys.buttonColorC
+        }
+    }
+
+    /// The stored pick for one button (Glass when none).
+    static func stored(for button: InputController.Button) -> ButtonColor {
+        UserDefaults.standard.string(forKey: key(for: button)).flatMap(ButtonColor.init(rawValue:)) ?? .glass
+    }
+}
+
+/// Settings > Display > Button Colors: a preview of the three buttons over
+/// this device's theme, A/B/C/All to choose which to color, and a grid of
+/// colors, like the Theme and Logo pickers. Free, app-wide.
+struct ButtonColorPickerView: View {
+    let theme: AppTheme
+    var deviceID: String? = nil
+    @AppStorage(AppSettings.Keys.buttonColorA) private var colorA = ButtonColor.glass.rawValue
+    @AppStorage(AppSettings.Keys.buttonColorB) private var colorB = ButtonColor.glass.rawValue
+    @AppStorage(AppSettings.Keys.buttonColorC) private var colorC = ButtonColor.glass.rawValue
+    /// Which button the grid colors; nil is all three.
+    @State private var target: InputController.Button?
+
+    private static let buttons: [InputController.Button] = [.a, .b, .c]
+    private let columns = [GridItem(.adaptive(minimum: 80), spacing: 14)]
+
+    private func color(_ button: InputController.Button) -> ButtonColor {
+        let raw = switch button { case .a: colorA; case .b: colorB; default: colorC }
+        return ButtonColor(rawValue: raw) ?? .glass
+    }
+
+    private func set(_ choice: ButtonColor, for button: InputController.Button) {
+        switch button {
+        case .a: colorA = choice.rawValue
+        case .b: colorB = choice.rawValue
+        default: colorC = choice.rawValue
+        }
+    }
+
+    /// The highlighted tile: the targeted button's color, or with All, the
+    /// color all three share (none when they differ).
+    private var selected: ButtonColor? {
+        if let target { return color(target) }
+        let picks = Set(Self.buttons.map(color))
+        return picks.count == 1 ? picks.first : nil
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                preview
+                Picker("Button", selection: $target) {
+                    Text("All").tag(InputController.Button?.none)
+                    ForEach(Self.buttons, id: \.self) { button in
+                        Text(verbatim: ButtonColorPickerView.name(button)).tag(Optional(button))
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                LazyVGrid(columns: columns, spacing: 16) {
+                    ForEach(ButtonColor.allCases) { tile($0) }
+                }
+                Text("Tap a button to color just that one, or choose All. Applies to every device.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding()
+        }
+        .navigationTitle("Button Colors")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private static func name(_ button: InputController.Button) -> String {
+        switch button { case .a: "A"; case .b: "B"; default: "C" }
+    }
+
+    private var preview: some View {
+        ThemeBackground(theme: theme, deviceID: deviceID)
+            .frame(height: 110)
+            .overlay {
+                HStack(spacing: ButtonPad.gap) {
+                    ForEach(Self.buttons, id: \.self) { button in
+                        Button {
+                            target = target == button ? nil : button
+                        } label: {
+                            ButtonDisc(tint: color(button).color)
+                                .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
+                                .overlay {
+                                    Circle()
+                                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                                        .padding(-6)
+                                        .opacity(target == button ? 1 : 0)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: ButtonColorPickerView.name(button)))
+                        .accessibilityValue(color(button).label)
+                        .accessibilityAddTraits(target == button ? .isSelected : [])
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func tile(_ choice: ButtonColor) -> some View {
+        let isSelected = selected == choice
+        return Button {
+            if let target {
+                set(choice, for: target)
+            } else {
+                Self.buttons.forEach { set(choice, for: $0) }
+            }
+        } label: {
+            VStack(spacing: 6) {
+                ThemeBackground(theme: theme, deviceID: deviceID)
+                    .frame(height: 64)
+                    .overlay {
+                        ButtonDisc(tint: choice.color)
+                            .frame(width: 40, height: 40)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? Color.accentColor : Color.primary.opacity(0.12),
+                                lineWidth: isSelected ? 3 : 1
+                            )
+                    }
+                Text(choice.label)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(choice.label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

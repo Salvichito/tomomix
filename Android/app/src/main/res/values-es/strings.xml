@@ -936,4 +936,23 @@
     <string name="pix_switch">Cambiar de cámara</string>
     <string name="pix_fallback">Cámara no disponible. Pix usará colores simulados.</string>
     <string name="extract_firmware">Extrae el firmware y selecciona el archivo .bin o .u5.</string>
+    <string name="bc_glass">Vidrio</string>
+    <string name="bc_red">Rojo</string>
+    <string name="bc_orange">Naranja</string>
+    <string name="bc_yellow">Amarillo</string>
+    <string name="bc_green">Verde</string>
+    <string name="bc_turquoise">Turquesa</string>
+    <string name="bc_blue">Azul</string>
+    <string name="bc_purple">Morado</string>
+    <string name="bc_pink">Rosa</string>
+    <string name="bc_white">Blanco</string>
+    <string name="bc_black">Negro</string>
+    <string name="button_colors">Colores de los botones</string>
+    <string name="camera_video_buttons">Botones de cámara y video</string>
+    <string name="translate_button">Botón de traducir</string>
+    <string name="bc_custom">Personalizado</string>
+    <string name="bc_all">Todos</string>
+    <string name="bc_button">Botón</string>
+    <string name="bc_picker_hint">Toca un botón para cambiar solo su color, o elige Todos. Se aplica a todos los dispositivos.</string>
+    <string name="bc_display_hint">Colores de los botones cambia el color de los botones A, B y C en todos los dispositivos. Desactiva Botones de cámara y video o Botón de traducir para ocultarlos de la pantalla.</string>
 </resources>

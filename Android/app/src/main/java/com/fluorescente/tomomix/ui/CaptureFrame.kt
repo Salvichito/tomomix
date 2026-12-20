@@ -145,11 +145,12 @@ class CaptureFrame private constructor(
             logo(ctx, dark, logoW.roundToInt(), logoH.roundToInt())?.let { k.drawBitmap(it, (W - it.width) / 2f + LogoArt.shift(row), top - (it.height - logoH.roundToInt()) / 2f, null) }
             frosted(k, rim, corner + bezel, dark)
             name(ctx, k, device.title, dark, nameTop, nameH)
-            val count = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID).size else 3
+            val pads = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2)
+            val count = pads.size
             val rowW = count * button + (count - 1) * spacing
             for (i in 0 until count) {
                 val x = (W - rowW) / 2 + i * (button + spacing)
-                roundButton(k, RectF(x, buttonsTop, x + button, buttonsTop + button), dark)
+                roundButton(k, RectF(x, buttonsTop, x + button, buttonsTop + button), dark, Settings.buttonColor(pads[i]).argb)
             }
 
             val over = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
@@ -242,14 +243,16 @@ class CaptureFrame private constructor(
         }
 
         /** One A/B/C disc, as RoundButton draws it. */
-        private fun roundButton(c: Canvas, r: RectF, dark: Boolean) {
+        private fun roundButton(c: Canvas, r: RectF, dark: Boolean, tint: Int? = null) {
             val cx = r.centerX(); val cy = r.centerY() + 4 * U; val rad = r.width() * 0.62f
             c.drawCircle(cx, cy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(cx, cy, rad, argb(0.18f, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
             })
             c.drawOval(r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(0f, r.top, 0f, r.bottom,
-                    if (dark) argb(0.24f, 1) else argb(0.92f, 1), if (dark) argb(0.10f, 1) else argb(0.55f, 1), Shader.TileMode.CLAMP)
+                // A Button Colors pick fills the disc with that color instead.
+                val top = tint?.let { (it and 0xFFFFFF) or ((0.95f * 255).roundToInt() shl 24) } ?: if (dark) argb(0.24f, 1) else argb(0.92f, 1)
+                val bottom = tint?.let { (it and 0xFFFFFF) or ((0.78f * 255).roundToInt() shl 24) } ?: if (dark) argb(0.10f, 1) else argb(0.55f, 1)
+                shader = LinearGradient(0f, r.top, 0f, r.bottom, top, bottom, Shader.TileMode.CLAMP)
             })
             c.drawOval(RectF(r).apply { inset(0.5f * U, 0.5f * U) }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; strokeWidth = 1 * U

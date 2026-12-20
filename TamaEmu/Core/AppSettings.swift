@@ -35,6 +35,15 @@ enum AppSettings {
         /// UserDefaults is not a safe place for a secret — only this
         /// boolean choice.
         static let liveTranslationUsesCloud = "settings.liveTranslationUsesCloud"
+        /// Settings > Display: show the play screen's camera/video and
+        /// translate buttons (both on by default; users asked to hide them).
+        static let showCaptureButtons = "settings.showCaptureButtons"
+        static let showTranslateButton = "settings.showTranslateButton"
+        /// Settings > Display > Button Colors: a ButtonColor raw value per
+        /// on-screen button, app-wide like the Logo.
+        static let buttonColorA = "settings.buttonColor.a"
+        static let buttonColorB = "settings.buttonColor.b"
+        static let buttonColorC = "settings.buttonColor.c"
 
         /// Per-device keys — speed and stay-awake are the two settings that
         /// already have a per-instance home on the C Emu struct (rtc_mult,

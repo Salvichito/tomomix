@@ -586,8 +586,11 @@ private fun Page(
         val margin = 16.dp
         // The floating Settings / ⋯ buttons' band, side by side.
         val topBarBand = 60.dp
-        // Stacked: the picture / video / translate bar's band at the bottom.
-        val captureBand = 64.dp
+        // Stacked: the picture / video / translate bar's band at the bottom,
+        // none when Settings > Display hides all of them.
+        val hasCaptureBar = Settings.showCaptureButtons ||
+            (c is TamaController && LiveTranslation.supports(device) && Settings.showTranslateButton)
+        val captureBand = if (hasCaptureBar) 64.dp else 0.dp
         // Half open: the screen in the half before the fold, the logo,
         // name and buttons in the half after it (clear of the floating top
         // bar, side by side).
@@ -717,7 +720,7 @@ private fun Page(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (showLogo) ShellLogo(buttonSize.width(), Modifier.padding(bottom = if (compact) 8.dp else 16.dp).then(shakeMod))
                 controls()
-                if (!browser) {
+                if (!browser && hasCaptureBar) {
                     Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
                     CaptureBar(device, c, onPicture, onRecord, onPremium)
                 }
@@ -769,7 +772,7 @@ private fun Page(
         }
         // Stacked: picture, video and translate along the bottom, like
         // iOS's bottom toolbar (side by side they're under the buttons).
-        if (half == null && !landscape && !browser) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
+        if (half == null && !landscape && !browser && hasCaptureBar) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
             CaptureBar(device, c, onPicture, onRecord, onPremium)
         }
     }
@@ -789,7 +792,8 @@ private fun CaptureBar(
     val free = c is TomomixController
     val tc = c as? TamaController
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        androidx.compose.material3.Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        // Each part can be hidden in Settings > Display.
+        if (Settings.showCaptureButtons) androidx.compose.material3.Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
             contentColor = MaterialTheme.colorScheme.onSurface) {
             Row(Modifier.padding(horizontal = 4.dp)) {
                 androidx.compose.material3.IconButton({ if (free || Premium.isPremium) onPicture(c) else onPremium() }) {
@@ -800,7 +804,7 @@ private fun CaptureBar(
                 }
             }
         }
-        if (tc != null && LiveTranslation.supports(device)) {
+        if (tc != null && LiveTranslation.supports(device) && Settings.showTranslateButton) {
             val busy by LiveTranslation.busy.collectAsState()
             FilledTonalIconButton(
                 onClick = { if (Premium.isPremium) LiveTranslation.translateNow(device, tc) else onPremium() },

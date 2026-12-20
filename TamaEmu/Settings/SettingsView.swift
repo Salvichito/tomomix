@@ -150,6 +150,11 @@ struct SettingsView: View {
     @AppStorage(LogoStyle.key) private var logoStyleRaw = LogoStyle.default.rawValue
     @AppStorage(AppSettings.Keys.sharpPixels) private var sharpPixels = true
     @AppStorage(AppSettings.Keys.smartSkipFades) private var smartSkipFades = false
+    @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
+    @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
+    @AppStorage(AppSettings.Keys.buttonColorA) private var buttonColorA = ButtonColor.glass.rawValue
+    @AppStorage(AppSettings.Keys.buttonColorB) private var buttonColorB = ButtonColor.glass.rawValue
+    @AppStorage(AppSettings.Keys.buttonColorC) private var buttonColorC = ButtonColor.glass.rawValue
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
     @AppStorage(AppSettings.Keys.reminderNotificationsEnabled) private var reminderNotificationsEnabled = false
@@ -1082,6 +1087,16 @@ struct SettingsView: View {
             } label: {
                 LabeledContent("Logo", value: (LogoStyle(rawValue: logoStyleRaw) ?? .default).label)
             }
+            NavigationLink {
+                ButtonColorPickerView(theme: AppTheme.stored(themeRaw, for: device)
+                    .effective(isPremium: purchases.isPremium, device: device), deviceID: device.id)
+            } label: {
+                LabeledContent("Button Colors", value: buttonColorsSummary)
+            }
+            Toggle("Camera & Video Buttons", isOn: $showCaptureButtons)
+            if #available(iOS 27.0, *), target.isColor {
+                Toggle("Translate Button", isOn: $showTranslateButton)
+            }
             Picker("Photos & Videos", selection: $captureStyleRaw) {
                 ForEach(CaptureStyle.allCases) { style in
                     Text(style.label).tag(style.rawValue)
@@ -1113,11 +1128,18 @@ struct SettingsView: View {
         } header: {
             InfoHeader("Display") {
                 Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
+                Text("Button Colors changes the color of the A, B and C buttons on every device. Turn off Camera & Video Buttons or Translate Button to hide them from the play screen.")
                 if target.usesLCDView {
                     Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
                 }
             }
         }
+    }
+
+    /// The shared color's name, or "Custom" when the buttons differ.
+    private var buttonColorsSummary: String {
+        let picks = Set([buttonColorA, buttonColorB, buttonColorC].map { ButtonColor(rawValue: $0) ?? .glass })
+        return picks.count == 1 ? picks.first!.label : String(localized: "Custom")
     }
 
     // MARK: - Live Translation

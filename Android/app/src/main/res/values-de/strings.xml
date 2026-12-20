@@ -936,4 +936,23 @@
     <string name="pix_switch">Kamera wechseln</string>
     <string name="pix_fallback">Kamera nicht verfügbar. Pix verwendet simulierte Farben.</string>
     <string name="extract_firmware">Entpacke die Firmware und wähle dann die .bin- oder .u5-Datei aus.</string>
+    <string name="bc_glass">Glas</string>
+    <string name="bc_red">Rot</string>
+    <string name="bc_orange">Orange</string>
+    <string name="bc_yellow">Gelb</string>
+    <string name="bc_green">Grün</string>
+    <string name="bc_turquoise">Türkis</string>
+    <string name="bc_blue">Blau</string>
+    <string name="bc_purple">Lila</string>
+    <string name="bc_pink">Rosa</string>
+    <string name="bc_white">Weiß</string>
+    <string name="bc_black">Schwarz</string>
+    <string name="button_colors">Tastenfarben</string>
+    <string name="camera_video_buttons">Foto- und Videotasten</string>
+    <string name="translate_button">Übersetzen-Taste</string>
+    <string name="bc_custom">Eigene</string>
+    <string name="bc_all">Alle</string>
+    <string name="bc_button">Taste</string>
+    <string name="bc_picker_hint">Tippe auf eine Taste, um nur ihre Farbe zu ändern, oder wähle Alle. Gilt für alle Geräte.</string>
+    <string name="bc_display_hint">Tastenfarben ändert die Farbe der Tasten A, B und C auf allen Geräten. Schalte Foto- und Videotasten oder Übersetzen-Taste aus, um sie auf dem Spielbildschirm auszublenden.</string>
 </resources>

@@ -936,4 +936,23 @@
     <string name="pix_switch">カメラを切り替える</string>
     <string name="pix_fallback">カメラを使用できないため、Pixではシミュレートした色を使います。</string>
     <string name="extract_firmware">ファームウェアを解凍してから、.bin または .u5 ファイルを選択してください。</string>
+    <string name="bc_glass">ガラス</string>
+    <string name="bc_red">レッド</string>
+    <string name="bc_orange">オレンジ</string>
+    <string name="bc_yellow">イエロー</string>
+    <string name="bc_green">グリーン</string>
+    <string name="bc_turquoise">ターコイズ</string>
+    <string name="bc_blue">ブルー</string>
+    <string name="bc_purple">パープル</string>
+    <string name="bc_pink">ピンク</string>
+    <string name="bc_white">ホワイト</string>
+    <string name="bc_black">ブラック</string>
+    <string name="button_colors">ボタンの色</string>
+    <string name="camera_video_buttons">カメラ・ビデオボタン</string>
+    <string name="translate_button">翻訳ボタン</string>
+    <string name="bc_custom">カスタム</string>
+    <string name="bc_all">すべて</string>
+    <string name="bc_button">ボタン</string>
+    <string name="bc_picker_hint">ボタンをタップすると、そのボタンだけ色が変わります。「すべて」を選ぶと3つとも変わります。すべてのデバイスに適用されます。</string>
+    <string name="bc_display_hint">「ボタンの色」で、すべてのデバイスのA・B・Cボタンの色を変えられます。「カメラ・ビデオボタン」や「翻訳ボタン」をオフにすると、プレイ画面から隠せます。</string>
 </resources>

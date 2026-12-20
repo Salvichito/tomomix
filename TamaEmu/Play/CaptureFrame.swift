@@ -93,7 +93,7 @@ struct CaptureFrame {
             sky: sky,
             ambientSample: theme == .ambient ? sample : nil,
             title: device.title,
-            buttonCount: device.family == .v1 ? V1IconProfile.padButtons(for: device.modelID).count : 3,
+            buttonTints: (device.family == .v1 ? V1IconProfile.padButtons(for: device.modelID) : [.a, .b, .c]).map { ButtonColor.stored(for: $0).color },
             screen: CGRect(origin: screenOrigin, size: screen),
             corner: corner,
             logoTop: top,
@@ -200,7 +200,8 @@ private struct CaptureFrameLayout {
     let sky: Sky?
     let ambientSample: CGImage?
     let title: String
-    let buttonCount: Int
+    /// One per button, left to right: its Button Colors pick (nil = glass).
+    let buttonTints: [Color?]
     let screen: CGRect
     let corner: CGFloat
     let logoTop: CGFloat
@@ -224,8 +225,8 @@ private struct CaptureFrameLayout {
                 .frame(width: canvas.width - 60, height: nameHeight)
                 .position(x: canvas.width / 2, y: nameTop + nameHeight / 2)
             HStack(spacing: ButtonPad.gap) {
-                ForEach(0..<buttonCount, id: \.self) { _ in
-                    FrostedShape(shape: Circle())
+                ForEach(buttonTints.indices, id: \.self) { i in
+                    FrostedShape(shape: Circle(), tint: buttonTints[i])
                         .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
                 }
             }
@@ -310,12 +311,15 @@ private struct CaptureNameLabel: View {
 /// same recipe the app uses below iOS 27).
 private struct FrostedShape<S: Shape>: View {
     let shape: S
+    /// A Button Colors pick fills the disc with that color instead.
+    var tint: Color? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let dark = scheme == .dark
         shape
-            .fill(.white.opacity(dark ? 0.10 : 0.38))
+            .fill(tint.map { AnyShapeStyle(LinearGradient(colors: [$0.opacity(0.95), $0.opacity(0.78)], startPoint: .top, endPoint: .bottom)) }
+                  ?? AnyShapeStyle(Color.white.opacity(dark ? 0.10 : 0.38)))
             .overlay {
                 shape.stroke(
                     LinearGradient(
