@@ -51,6 +51,11 @@ enum WidgetSharedState {
         containerURL?.appendingPathComponent("latest_frame_\(device.id).png")
     }
 
+    /// The gallery and backup list use the original, fully decorated screen.
+    static func homeFramePath(for device: TamaDevice) -> URL? {
+        containerURL?.appendingPathComponent("home_frame_\(device.id).png")
+    }
+
     static var sharedDefaults: UserDefaults? {
         UserDefaults(suiteName: appGroupID)
     }
@@ -158,13 +163,19 @@ enum WidgetSharedState {
 
     /// Only report a new frame after its PNG has replaced the previous one.
     @discardableResult
-    static func publish(image: CGImage, device: TamaDevice) -> Bool {
+    static func publish(image: CGImage, device: TamaDevice, homeImage: CGImage? = nil) -> Bool {
         guard let framePath = latestFramePath(for: device) else { return false }
         // A Pix can switch off. Tomomix always has a full scene, even at night.
         if device.family == .pix && isScreenOff(image) { return false }
         if device.family == .tomomix && isScreenOff(image, requireFullFrame: true) { return false }
         guard let pngData = UIImage(cgImage: image).pngData() else { return false }
         do {
+            if let homeImage {
+                if device.family == .tomomix && isScreenOff(homeImage, requireFullFrame: true) { return false }
+                guard let homePath = homeFramePath(for: device),
+                      let homeData = UIImage(cgImage: homeImage).pngData() else { return false }
+                try homeData.write(to: homePath, options: .atomic)
+            }
             try pngData.write(to: framePath, options: .atomic)
         } catch {
             return false

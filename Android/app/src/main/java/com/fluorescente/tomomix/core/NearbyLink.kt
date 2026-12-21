@@ -66,8 +66,11 @@ object NearbyLink {
     fun canLink(a: String, b: String) = pairs.any { it == setOf(fam(a), fam(b)) }
     /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3). */
     /** 0 = burst mode, no lockstep (link_port.h, iOS LinkPort.burstsOnly): the Digimon waits over a second for an answer. */
-    fun window(id: String) = when {
+    /** -1 = turn mode (link_port.h, iOS LinkPort.takesTurns): P's with P's only, 4-6x faster online
+     *  (two iD L fail with it; both sides must use the same mode, hence the pair). */
+    fun window(id: String, peer: String?) = when {
         id.startsWith("digimon-") -> 0
+        // Turn mode (-1) off: a real P's visit failed with it (2026-12-21) though the headless test passed.
         id == "connection-v3" -> 2
         else -> 3
     }
@@ -158,7 +161,7 @@ object NearbyLink {
             runCatching { client().stopAdvertising(); client().stopDiscovery() }
             val name = (_phase.value as? Phase.Connecting)?.name ?: tr(R.string.a_friend)
             _phase.value = Phase.Connected(name, pendingPeerDevice)
-            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
+            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name, pendingPeerDevice)
         }
         override fun onDisconnected(id: String) {
             if (id != endpoint) return

@@ -20,7 +20,12 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
         }
         val byId = all.associateBy { it.id }.toMutableMap()
         // Each id once: the pager can't show two pages under one key.
-        val ordered = (Settings.ownedOrder().mapNotNull { byId.remove(it) } + all.filter { it.id in byId }).distinctBy { it.id }
+        val everything = (Settings.ownedOrder().mapNotNull { byId.remove(it) } + all.filter { it.id in byId }).distinctBy { it.id }
+        // Archived pets (Premium) stay off the pages; ids whose pet is gone are forgotten.
+        val archivedIds = Settings.archivedIds()
+        val ordered = everything.filter { it.id !in archivedIds }
+        _archived.value = archivedIds.mapNotNull { id -> everything.firstOrNull { it.id == id } }
+        if (_archived.value.size != archivedIds.size) persistArchived()
         _owned.value = ordered
         if (_selected.value == null || ordered.none { it.id == _selected.value }) _selected.value = ordered.firstOrNull()?.id
         persist()
@@ -49,6 +54,11 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
         controllers.remove(device.id)?.disappear()
         started.remove(device.id)
         if (live == device.id) live = null
+        // Importing over an archived pet brings it back to the pages.
+        if (_archived.value.any { it.id == device.id }) {
+            _archived.value = _archived.value.filter { it.id != device.id }
+            persistArchived()
+        }
         if (_owned.value.none { it.id == device.id }) _owned.value = _owned.value + device
         persist()
         _selected.value = device.id
@@ -65,7 +75,10 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
     }
 
     fun remove(device: TamaDevice) {
+        // An archived tomomix may have no controller yet (archived before this launch): make one,
+        // so its save is really removed (the branch below only covers emulated pets).
         val c = controllers.remove(device.id)
+            ?: if (device.family == Family.TOMOMIX && _archived.value.any { it.id == device.id }) TomomixController() else null
         started.remove(device.id)
         if (live == device.id) live = null
         when (c) {
@@ -76,6 +89,10 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
         _controllersVersion.value++
         if (device.family == Family.TOMOMIX) Settings.tomomixRemovedByPlayer = true
         _owned.value = _owned.value.filter { it.id != device.id }
+        if (_archived.value.any { it.id == device.id }) {
+            _archived.value = _archived.value.filter { it.id != device.id }
+            persistArchived()
+        }
         persist()
         if (_selected.value == device.id) _selected.value = _owned.value.firstOrNull()?.id
         syncLive()
@@ -93,6 +110,7 @@ object AndroidGalleryHost : GalleryHost {
         Settings.setOwnedOrder(owned.map { it.id })
         TamaWidget.refresh()
     }
+    override fun persistArchived(ids: List<String>) = Settings.setArchivedIds(ids)
     override fun soundForeground(on: Boolean) = SoundPolicy.foreground(on)
     override suspend fun moveFiles(from: String, to: String) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Paths.move(from, to) }

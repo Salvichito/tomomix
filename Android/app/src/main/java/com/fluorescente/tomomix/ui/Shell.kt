@@ -417,7 +417,7 @@ fun PausedBadge() {
 }
 
 @Composable
-fun LoadingBadge(text: String = tr(R.string.catching_up)) {
+fun LoadingBadge(text: String = tr(R.string.catching_up), percent: Int? = null) {
     Box(
         Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -427,6 +427,7 @@ fun LoadingBadge(text: String = tr(R.string.catching_up)) {
                 modifier = Modifier.size(28.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.2f),
             )
             Text(text, style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(top = 6.dp))
+            if (percent != null) Text("$percent%", style = MaterialTheme.typography.labelSmall, color = Color.White)
         }
     }
 }

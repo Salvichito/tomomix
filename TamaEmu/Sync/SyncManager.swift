@@ -279,6 +279,9 @@ final class SyncManager {
         lastError = nil
         setupStep = joining && !restoring ? .connecting : .settingUp
         defer { isWorking = false }
+        // Every pet here joins, archived ones too: they come back to the
+        // pages first (still paused), so join's copy numbering sees them.
+        gallery?.restoreAllArchived()
         let client = SyncClient(secret: secret, deviceID: Self.deviceID)
         do {
             let state = try await client.createOrJoinGroup(name: deviceName)
@@ -397,7 +400,7 @@ final class SyncManager {
         isWorking = true
         defer { isWorking = false; leaveProgress = nil }
         if !anyway, let gallery {
-            let held = gallery.ownedDevices.filter { isSynced($0.id) && holders[$0.id] == Self.deviceID }
+            let held = gallery.allDevices.filter { isSynced($0.id) && holders[$0.id] == Self.deviceID }
             if let id = gallery.selectedPage, let device = held.first(where: { $0.id == id }) {
                 gallery.flushForSync(device)
             }
@@ -575,7 +578,7 @@ final class SyncManager {
     /// Pets in the group that this device doesn't have.
     var missingHere: [(info: SyncPetInfo, meta: SyncPetMeta?)] {
         guard let state, let gallery else { return [] }
-        return state.pets.filter { gallery.device(withID: $0.id) == nil }.map { ($0, decodeMeta($0.meta)) }
+        return state.pets.filter { gallery.anyDevice(withID: $0.id) == nil }.map { ($0, decodeMeta($0.meta)) }
     }
 
     func decodeMeta(_ text: String?) -> SyncPetMeta? {

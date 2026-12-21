@@ -23,6 +23,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun stop() = nStop(handle)
     fun save(): Boolean = nSave(handle)
     fun releaseCore() = nReleaseCore(handle)
+    /** Ends a catch-up running on another thread soon (ForegroundCatchUp). */
+    fun abortCatchUp() = nAbortCatchUp(handle)
     fun destroy() = nDestroy(handle)
 
     fun smartTouch(quarter: Int) = nSmartTouch(handle, quarter)
@@ -74,6 +76,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nCreate(family: Int, id: String, root: String): Long
     private external fun nBoot(h: Long): Boolean
     private external fun nCatchUp(h: Long, secs: Double, budget: Double): Double
+    private external fun nAbortCatchUp(h: Long)
     private external fun nTakeCatchUpCall(h: Long): Boolean
     private external fun nStart(h: Long): Boolean
     private external fun nStop(h: Long)
@@ -114,6 +117,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         const val EV_CLOCK = 4
         @JvmStatic external fun nSetVolume(v: Float)
         @JvmStatic external fun nSmartSkipFades(on: Boolean)
+        /** Smart: seconds of time away still replayed in live play. */
+        @JvmStatic external fun nSmartOwedSeconds(): Long
         @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
         @JvmStatic external fun nPixGesture(code: Int)
         @JvmStatic external fun nPixCameraActive(): Boolean

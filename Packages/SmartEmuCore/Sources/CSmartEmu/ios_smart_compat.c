@@ -239,9 +239,11 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {
         while (owed && done < frames) { replay_frame(); done++; }
         return done;
     }
-    /* Live play with time still owed: replay in two thirds of the budget,
-     * then the frame itself. Replayed frames are not live time. */
-    while (owed && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC < max_ms * 2u / 3u) replay_frame();
+    /* Live play with time still owed: the whole budget replays (the app
+     * shows "Catching up" with a percent and keeps the buttons off), and
+     * no live frame runs until it's done. Replayed frames are not live time. */
+    while (owed && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC < max_ms) replay_frame();
+    if (owed) return 0;
     sm_set_rtc_mult(1);
     for (uint32_t asked = 0; asked < frames; asked++) {
         /* While a fade is hidden, up to 3 more frames, without their sound. */
@@ -287,6 +289,7 @@ void ios_smart_catch_up(int64_t seconds) {
     owed = t > CATCH_UP_MAX ? CATCH_UP_MAX : (uint32_t)t;
 }
 bool ios_smart_catching_up(void) { return running && owed; }
+int64_t ios_smart_owed_seconds(void) { return running ? (int64_t)(owed / 60u) : 0; }
 
 #define LCD_BYTES (SM_LCD_W * SM_LCD_H * 2u)
 #define PREFIX 16u

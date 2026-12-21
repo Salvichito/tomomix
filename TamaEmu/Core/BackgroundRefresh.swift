@@ -74,26 +74,25 @@ enum BackgroundRefresh {
 
     /// A Tama's screen after its catch-up, waiting to be drawn for the
     /// widget on the main thread.
-    private enum WidgetScreen {
+    enum WidgetScreen {
         case firstGen(TamaDevice, P1ScreenState)
         case t7(TamaDevice, T7ScreenState)
         case v3(TamaDevice, V3ScreenState)
 
+        /// Publish both variants from the same LCD state, including on background catch-up.
         @MainActor func publish() {
-            let image: CGImage?
-            let device: TamaDevice
+            func render(_ device: TamaDevice, _ snapshot: (Bool) -> CGImage?) {
+                guard let full = snapshot(false), let home = snapshot(true) else { return }
+                WidgetSharedState.publish(image: full, device: device, homeImage: home)
+            }
             switch self {
             case .firstGen(let d, let state):
-                device = d
-                image = renderP1Snapshot(state: state, deviceID: d.modelID, scale: 2)
+                render(d) { renderP1Snapshot(state: state, deviceID: d.modelID, scale: 2, widgetIconsOnly: $0) }
             case .t7(let d, let state):
-                device = d
-                image = renderT7Snapshot(state: state, isFriends: d.modelID == "tamagotchi-friends", scale: 2)
+                render(d) { renderT7Snapshot(state: state, isFriends: d.modelID == "tamagotchi-friends", scale: 2, widgetIconsOnly: $0) }
             case .v3(let d, let state):
-                device = d
-                image = renderV3Snapshot(state: state, scale: 2)
+                render(d) { renderV3Snapshot(state: state, scale: 2, widgetIconsOnly: $0) }
             }
-            if let image { WidgetSharedState.publish(image: image, device: device) }
         }
     }
 
@@ -104,7 +103,11 @@ enum BackgroundRefresh {
             !DevicePauseState.isPaused($0) && SyncManager.mayRunInBackground($0.id)
         }
         guard !owned.isEmpty else { return screens }
-        let ordered = BackgroundRefreshCursor.ordered(owned)
+        // The Smart replays far slower than the rest and always uses its
+        // whole share, so it goes last and gets what the others leave.
+        // Android: CatchUpWorker.
+        let byCursor = BackgroundRefreshCursor.ordered(owned)
+        let ordered = byCursor.filter { $0.family != .smart } + byCursor.filter { $0.family == .smart }
 
         // No UI is blocked here, unlike the foreground launch path, so this
         // can afford to catch up far more of the gap per wake-up — but now
@@ -142,6 +145,14 @@ enum BackgroundRefresh {
             BackgroundRefreshCursor.recordStoppedAfter(device)
         }
         return screens
+    }
+
+    /// ForegroundCatchUp's catch-up of one pet while the app is open: the
+    /// same headless catch-up + save (no notification: the app is active).
+    /// Caller holds its EngineGate. Widget pictures are left to the page or
+    /// the next background pass.
+    static func catchUpWhileOpen(_ device: TamaDevice, budget: TimeInterval, shouldAbort: @escaping () -> Bool) {
+        _ = refresh(device, budget: budget, shouldAbort: shouldAbort)
     }
 
     /// One Tama's headless catch-up + save. Caller holds its EngineGate.
@@ -484,14 +495,82 @@ final class EngineGate: @unchecked Sendable {
     }
 
     private let semaphore = DispatchSemaphore(value: 1)
+    private let waitLock = NSLock()
+    private var waiting = 0
 
     /// False if the gate is still held by someone else after `timeout`.
     func acquire(timeout: TimeInterval) -> Bool {
-        semaphore.wait(timeout: .now() + timeout) == .success
+        waitLock.lock(); waiting += 1; waitLock.unlock()
+        defer { waitLock.lock(); waiting -= 1; waitLock.unlock() }
+        return semaphore.wait(timeout: .now() + timeout) == .success
+    }
+
+    /// Someone is waiting for this gate right now (a page, the widget or
+    /// the watch starting): ForegroundCatchUp stops and lets them have it.
+    var isWanted: Bool {
+        waitLock.lock(); defer { waitLock.unlock() }
+        return waiting > 0
     }
 
     func release() {
         semaphore.signal()
+    }
+}
+
+/// When the app comes to the front, every other pet catches up at the same
+/// time, each family on its own core of the phone, so most are done before
+/// they're swiped to (Salvador, Dec 2026). A family's core is one set of C
+/// globals (one EngineGate), so its pets take turns; the color models each
+/// have their own. Anyone else asking for a gate (a page starting, the
+/// widget, the watch) makes that family stop at once; what was replayed is
+/// saved, and the page catches up the rest. Leaving the app stops them all.
+/// Android: ForegroundCatchUp.
+enum ForegroundCatchUp {
+    /// Under this much time away, a pet isn't worth booting here.
+    private static let minimumAway: TimeInterval = 60
+    /// Per pet; a page that wants it stops it long before.
+    private static let budget: TimeInterval = 300
+    private static let lock = NSLock()
+    private static var running = CancelFlag()
+
+    /// The app came to the front: catch up everyone but `current` (the
+    /// page on screen, which does its own).
+    static func start(except current: TamaDevice?) {
+        lock.lock()
+        running.cancel()
+        let flag = CancelFlag()
+        running = flag
+        lock.unlock()
+
+        let now = Date()
+        let currentGate = current.map { EngineGate.gate(for: $0) }
+        var groups: [ObjectIdentifier: [TamaDevice]] = [:]
+        for device in ActiveDeviceLookup.allImported() {
+            guard device.family != .tomomix, device.family != .j2me,
+                  !DevicePauseState.isPaused(device), SyncManager.mayRunInBackground(device.id),
+                  now.timeIntervalSince(SavePaths(device: device).lastSavedAt ?? now) > minimumAway else { continue }
+            let gate = EngineGate.gate(for: device)
+            if gate === currentGate { continue }
+            groups[ObjectIdentifier(gate), default: []].append(device)
+        }
+        for devices in groups.values {
+            DispatchQueue.global(qos: .utility).async {
+                for device in devices {
+                    guard !flag.isCancelled else { return }
+                    let gate = EngineGate.gate(for: device)
+                    guard gate.acquire(timeout: 0) else { return }
+                    BackgroundRefresh.catchUpWhileOpen(device, budget: budget) { flag.isCancelled || gate.isWanted }
+                    let wanted = gate.isWanted
+                    gate.release()
+                    if wanted { return }
+                }
+            }
+        }
+    }
+
+    /// The app left the front.
+    static func stopAll() {
+        lock.lock(); running.cancel(); lock.unlock()
     }
 }
 

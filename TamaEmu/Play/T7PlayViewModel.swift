@@ -18,7 +18,12 @@ final class T7PlayViewModel: SaveBackupHost {
     private(set) var errorMessage: String?
     /// True while a resume's catch-up pass (time spent away) is running
     /// off the main thread -- same meaning as V1PlayViewModel's own flag.
-    private(set) var isLoading = false
+    private(set) var isLoading = false {
+        didSet { if !isLoading { catchUpPercent = nil } }
+    }
+    /// How far the catch-up has come, 0-99, shown under "Catching up…"
+    /// once a pass hasn't finished it; nil otherwise.
+    private(set) var catchUpPercent: Int?
     /// Mirrors DevicePauseState, same as V1PlayViewModel's own: a paused
     /// Tama has no live engine and is skipped by catch-up, so no time
     /// passes for it until it's unpaused.
@@ -53,7 +58,7 @@ final class T7PlayViewModel: SaveBackupHost {
     /// unfinished catch-up and any time the live loop stalled.
     private var liveStartCaughtUpTo: Date?
 
-    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
     /// Gotchi Figures (Tama-Go only): the imported ones, and which one is
     /// plugged in (nil = none). Stays plugged in across app launches.
@@ -353,18 +358,11 @@ final class T7PlayViewModel: SaveBackupHost {
 
     // MARK: - Widget
 
-    /// Hands the home-screen widget this Tama's screen as it looks right
-    /// now: the same picture as a screenshot, at a smaller size. Called
-    /// when the page stops, and every couple of minutes while it plays
-    /// (same pace as Tomomix's).
+    /// Keep the gallery picture and the widget's active icons in sync.
     func publishWidgetFrame() {
         lastWidgetFrame = Date()
-        guard hasShownFrame, let image = widgetImage() else { return }
-        WidgetSharedState.publish(image: image, device: selectedDevice)
-    }
-
-    private func widgetImage() -> CGImage? {
-        renderT7Snapshot(state: screenState, isFriends: isFriends, scale: 2)
+        guard hasShownFrame else { return }
+        BackgroundRefresh.WidgetScreen.t7(selectedDevice, screenState).publish()
     }
 
     private func publishWidgetFrameIfDue() {
@@ -421,7 +419,8 @@ final class T7PlayViewModel: SaveBackupHost {
 
             var state = try? Data(contentsOf: paths.t7StatePath)
             var eeprom = try? Data(contentsOf: paths.t7EepromPath)
-            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
+            let catchUpFrom = caughtUpTo
             var madeProgress = false
             if let loaded = state {
                 var current = loaded
@@ -442,6 +441,10 @@ final class T7PlayViewModel: SaveBackupHost {
                     eeprom = result.eeprom
                     caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
                     madeProgress = true
+                    // Short passes, so the percent under "Catching up…" moves.
+                    guard let vm = self else { continue }
+                    let percent = CatchUpLimit.percent(from: catchUpFrom, reached: caughtUpTo)
+                    await MainActor.run { if vm.startGeneration == generation { vm.catchUpPercent = percent } }
                 }
                 state = current
             }

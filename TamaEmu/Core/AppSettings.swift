@@ -21,7 +21,6 @@ enum AppSettings {
         static let volume = "settings.volume.db"
         static let legacyVolume = "settings.volume"
         static let hapticsEnabled = "settings.hapticsEnabled"
-        static let catchUpCapHours = "settings.catchUpCapHours"
         static let appearanceMode = "settings.appearanceMode"
         static let sharpPixels = "settings.sharpPixels"
         static let smartSkipFades = "settings.smartSkipFades"
@@ -98,7 +97,6 @@ enum AppSettings {
     /// whole device faster and the phone does that much more work. 60× is
     /// as far as a phone runs it steadily (a ~1 h baby phase in ~1 min).
     static let wholeDeviceSpeedLadder = [1, 2, 5, 10, 30, 60]
-    static let catchUpCapOptions: [Double] = [0, 1, 6, 24]
     static let reminderIntervalOptions: [Double] = [4, 8, 12, 24]
 
     /// Read from PlayViewModel (not SwiftUI) when deciding which
@@ -170,18 +168,6 @@ enum AppSettings {
 
     static func setStayAwake(_ value: Bool, for device: TamaDevice) {
         UserDefaults.standard.set(value, forKey: Keys.stayAwake(for: device))
-    }
-
-    /// How much real elapsed time a single catch-up pass will attempt to
-    /// age through, in hours. 0 means "don't catch up at all" (the Tama
-    /// stays frozen until this is raised), matching the off position of
-    /// the Android port's own catch-up multiplier.
-    static var catchUpCapHours: Double {
-        get {
-            let stored = UserDefaults.standard.object(forKey: Keys.catchUpCapHours) as? Double ?? 24
-            return catchUpCapOptions.contains(stored) ? stored : 24
-        }
-        set { UserDefaults.standard.set(newValue, forKey: Keys.catchUpCapHours) }
     }
 
     static var sharpPixels: Bool {
@@ -280,6 +266,31 @@ enum AppSettings {
 /// Now", a new toy's first boot, or a sync asked for in Settings
 /// (`requestSyncForAll`), which each device takes the next time its
 /// engine starts. Tomomix has no clock of its own and follows at once.
+/// Time away is replayed for at most 7 days (Salvador, Dec 2026, both
+/// apps; the m!x, Smart and Pix cores have the same limit of their own).
+/// Anything older is skipped, and the device sets its clock to its own time
+/// the next time it starts (GlobalClock.requestSync), so it isn't left
+/// behind. Android: CatchUpLimit in Store.kt.
+enum CatchUpLimit {
+    static let seconds: TimeInterval = 7 * 86400
+
+    /// Where catch-up for `device` starts: `saved`, or 7 days ago if older.
+    static func start(_ saved: Date, for device: TamaDevice, now: Date = Date()) -> Date {
+        let earliest = now.addingTimeInterval(-seconds)
+        guard saved < earliest else { return saved }
+        GlobalClock.requestSync(for: device)
+        return earliest
+    }
+
+    /// How far a catch-up that began at `start` has come, 0-99, for the
+    /// percent under "Catching up…". Android: CatchUpLimit.percent.
+    static func percent(from start: Date, reached: Date, now: Date = Date()) -> Int {
+        let total = now.timeIntervalSince(start)
+        guard total > 0 else { return 99 }
+        return max(0, min(99, Int(reached.timeIntervalSince(start) / total * 100)))
+    }
+}
+
 enum GlobalClock {
     enum Keys {
         static let shifted = "settings.globalClock.shifted"

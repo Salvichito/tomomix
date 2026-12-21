@@ -1531,8 +1531,8 @@ extension TomomixViewModel: SaveBackupHost {
     }
 
     func publishWidgetFrame() {
-        guard let image = widgetImage(),
-              WidgetSharedState.publish(image: image, device: DeviceCatalog.tomomix) else {
+        guard let images = widgetImages(),
+              WidgetSharedState.publish(image: images.full, device: DeviceCatalog.tomomix, homeImage: images.home) else {
             // Keep the previous PNG and retry soon without redrawing every tick.
             nextWidgetFrame = Date().addingTimeInterval(5)
             WidgetPressLog.add("tomomix widget: kept previous frame")

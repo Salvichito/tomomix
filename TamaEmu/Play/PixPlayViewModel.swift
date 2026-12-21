@@ -294,7 +294,7 @@ final class PixPlayViewModel: SaveBackupHost {
 
             var state = try? Data(contentsOf: paths.pixStatePath)
             var game = try? Data(contentsOf: paths.pixGamePath)
-            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
             var madeProgress = false
             if let loaded = state {
                 let owed = Date().timeIntervalSince(caughtUpTo)

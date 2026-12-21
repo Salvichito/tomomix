@@ -13,6 +13,7 @@ struct V3ScreenView: View {
     /// corners -- see renderV3Snapshot.
     var rounded = true
 
+    var widgetIconsOnly = false
     @Environment(\.displayScale) private var displayScale
 
     static let cornerRadius: CGFloat = 16
@@ -34,10 +35,13 @@ struct V3ScreenView: View {
         "P1IconAttention" // 9 attention
     ]
 
-    // News, items and remedies replace the V3 discipline/medicine/light row.
+    // Uratama's own row, checked by opening each icon on v16.0: 5 news
+    // (NEWS / DELIVERY), 6 medicine (the pet shakes its head when healthy),
+    // 7 a menu of extras (JOB / ...UP / MEDICINE), 8 friends (FRIENDS /
+    // FAMILY / GRAVE).
     private static let uraAssets = [
         "P1IconStatus", "P1IconFood", "P1IconBathroom", "P1IconGame", "T7IconConnect",
-        "T7IconText", "T7IconJewelry", "P1IconMedicine", "T7IconMemory", "P1IconAttention"
+        "T7IconText", "P1IconMedicine", "T7IconJewelry", "T7IconMemory", "P1IconAttention"
     ]
     private static let blue = Color(red: 0.125, green: 0.224, blue: 0.455)
 
@@ -75,23 +79,28 @@ struct V3ScreenView: View {
             pixelGrid
                 .frame(width: gridWidth, height: gridHeight)
 
-            ForEach(0..<V3ScreenState.iconCount, id: \.self) { i in
-                let column = CGFloat(i % 5)
-                let x = side * (0.1 + column * 0.2)
-                let y = i < 5 ? band / 2 : side - band / 2
-                TappableIcon(
-                    enabled: onIconTap != nil && Self.isTappable(i),
-                    onTap: { onIconTap?(i) }
-                ) {
-                    Image((state.uratama ? Self.uraAssets : Self.iconAssets)[i])
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: iconSize, height: iconSize)
-                        .foregroundStyle(state.uratama ? Self.blue : Self.onColor)
-                        .opacity(state.icons[i] != 0 ? 1 : 0.12)
+            if widgetIconsOnly {
+                WidgetRingIndicators(levels: state.icons, assets: state.uratama ? Self.uraAssets : Self.iconAssets,
+                                     ink: state.uratama ? Self.blue : Self.onColor, side: side, iconSize: iconSize)
+            } else {
+                ForEach(0..<V3ScreenState.iconCount, id: \.self) { i in
+                    let column = CGFloat(i % 5)
+                    let x = side * (0.1 + column * 0.2)
+                    let y = i < 5 ? band / 2 : side - band / 2
+                    TappableIcon(
+                        enabled: onIconTap != nil && Self.isTappable(i),
+                        onTap: { onIconTap?(i) }
+                    ) {
+                        Image((state.uratama ? Self.uraAssets : Self.iconAssets)[i])
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: iconSize, height: iconSize)
+                            .foregroundStyle(state.uratama ? Self.blue : Self.onColor)
+                            .opacity(state.icons[i] != 0 ? 1 : 0.12)
+                    }
+                    .position(x: x, y: y)
                 }
-                .position(x: x, y: y)
             }
         }
         .frame(width: side, height: side)

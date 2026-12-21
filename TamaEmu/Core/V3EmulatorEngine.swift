@@ -123,7 +123,7 @@ final class V3EmulatorEngine {
     private var requestedLinkPort: LinkPort?
     /// Stepping thread only.
     private var attachedLinkPort: LinkPort?
-    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+    private static let linkWaitLimitNanos = LinkPort.maxWaitNanos
 
     /// Wires this Tama's infrared to `port` (nil unplugs it). Takes effect
     /// at the next frame. Safe from any thread, also before start().

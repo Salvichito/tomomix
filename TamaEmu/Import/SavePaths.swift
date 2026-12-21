@@ -199,6 +199,11 @@ struct SavePaths {
             try? fm.removeItem(at: newFrame)
             try? fm.moveItem(at: frame, to: newFrame)
         }
+        if let home = WidgetSharedState.homeFramePath(for: device),
+           let target = WidgetSharedState.homeFramePath(for: other.device) {
+            try? fm.removeItem(at: target)
+            if fm.fileExists(atPath: home.path) { try? fm.moveItem(at: home, to: target) }
+        }
         let prefixes = ["lastSavedAt.", "clockAnchor.", "paused.", "settings.theme.", "settings.stayAwake.",
                         "settings.speedMultiplier.", "settings.globalClock.ownOffset.", "settings.globalClock.ownOffsetHours.",
                         "settings.globalClock.usesRealTime.", "settings.globalClock.syncedGeneration.", "figure.plugged.",
@@ -417,6 +422,8 @@ struct SavePaths {
         }
         try? fm.removeItem(at: stateLockPath)
 
+        // A widget-only image from the previous save must never cover the restored frame.
+        if let home = WidgetSharedState.homeFramePath(for: device) { try? fm.removeItem(at: home) }
         let savedFrame = backup.folder.appendingPathComponent(SaveBackup.frameFileName)
         if let frame = WidgetSharedState.latestFramePath(for: device), fm.fileExists(atPath: savedFrame.path) {
             try? fm.removeItem(at: frame)

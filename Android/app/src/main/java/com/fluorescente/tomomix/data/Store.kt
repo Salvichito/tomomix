@@ -63,7 +63,6 @@ object Settings {
      *  that follows its clock), so Speed runs the whole device faster; 60× is as far
      *  as a phone runs it steadily. Same as iOS AppSettings.wholeDeviceSpeedLadder. */
     val wholeDeviceSpeedLadder = listOf(1, 2, 5, 10, 30, 60)
-    val catchUpCapOptions = listOf(0.0, 1.0, 6.0, 24.0)
     val reminderIntervalOptions = listOf(4.0, 8.0, 12.0, 24.0)
 
     private val _changes = MutableStateFlow(0)
@@ -100,10 +99,6 @@ object Settings {
     var haptics: Boolean
         get() = tracked { prefs.getBoolean("haptics", true) }
         set(v) { prefs.edit { putBoolean("haptics", v) }; bump() }
-
-    var catchUpCapHours: Double
-        get() = tracked { prefs.getFloat("catchUpCapHours", 24f).toDouble().takeIf { it in catchUpCapOptions } ?: 24.0 }
-        set(v) { prefs.edit { putFloat("catchUpCapHours", v.toFloat()) }; bump() }
 
     /** "system", "light" or "dark". */
     var appearance: String
@@ -232,6 +227,11 @@ object Settings {
         prefs.getString("owned", "")!!.split(',').filter { it.isNotBlank() }
     fun setOwnedOrder(ids: List<String>) { prefs.edit { putString("owned", ids.joinToString(",")) } }
 
+    /** Archived pets (Premium), oldest first: paused and off the pages. iOS: ArchivedDevices. */
+    fun archivedIds(): List<String> =
+        prefs.getString("archived", "")!!.split(',').filter { it.isNotBlank() }
+    fun setArchivedIds(ids: List<String>) { prefs.edit { putString("archived", ids.joinToString(",")) } }
+
     /** Moves a Tama's own settings to another id (Sync keeping two of the same pet). */
     fun moveId(from: String, to: String) {
         val all = prefs.all
@@ -338,5 +338,30 @@ enum class AppTheme(val id: String, val label: String, val light: Pair<Long, Lon
         fun supportsAmbient(d: TamaDevice) = d.family in setOf(com.fluorescente.tomomix.core.Family.CTAMA, com.fluorescente.tomomix.core.Family.T18,
             com.fluorescente.tomomix.core.Family.MIX, com.fluorescente.tomomix.core.Family.SMART, com.fluorescente.tomomix.core.Family.PIX)
         fun defaultFor(d: TamaDevice) = if (supportsAmbient(d)) AMBIENT else TOMOMIX
+    }
+}
+
+/**
+ * Time away is replayed for at most 7 days (Salvador, Dec 2026, both apps;
+ * the m!x, Smart and Pix cores have the same limit of their own). Anything
+ * older is skipped, and the device sets its clock to its own time the next
+ * time it starts (GlobalClock.requestSync). iOS: CatchUpLimit.
+ */
+object CatchUpLimit {
+    const val MS = 7L * 86_400_000L
+
+    /** Where catch-up for [device] starts: [saved], or 7 days ago if older. */
+    fun start(saved: Long, device: TamaDevice, now: Long = System.currentTimeMillis()): Long {
+        val earliest = now - MS
+        if (saved >= earliest) return saved
+        GlobalClock.requestSync(device)
+        return earliest
+    }
+
+    /** How far a catch-up that began at [start] has come, 0-99 (iOS CatchUpLimit.percent). */
+    fun percent(start: Long, reached: Long, now: Long = System.currentTimeMillis()): Int {
+        val total = now - start
+        if (total <= 0) return 99
+        return ((reached - start) * 100 / total).toInt().coerceIn(0, 99)
     }
 }

@@ -3,7 +3,9 @@ package com.fluorescente.tomomix.core
 import com.fluorescente.tomomix.R
 import android.graphics.Bitmap
 import com.fluorescente.tomomix.data.Backups
+import com.fluorescente.tomomix.data.CatchUpLimit
 import com.fluorescente.tomomix.data.Paths
+import com.fluorescente.tomomix.widget.WidgetLights
 import com.fluorescente.tomomix.data.SaveBackup
 import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.ui.Notifier
@@ -26,6 +28,10 @@ import java.util.Calendar
 
 data class PageState(
     val loading: Boolean = false,
+    /** How far the catch-up has come (0-99), under "Catching up…", once a
+     *  pass hasn't finished it; for the Smart also while play replays the
+     *  rest in fast motion (loading stays true). iOS: catchUpPercent. */
+    val catchUpPercent: Int? = null,
     val paused: Boolean = false,
     val fastForward: Boolean = false,
     val error: String? = null,
@@ -105,7 +111,7 @@ class TamaController(device: TamaDevice) : PageController {
     override fun disappear() {
         wantLive = false
         cancelStart = true
-        _state.update { it.copy(loading = false, fastForward = false) }
+        _state.update { it.copy(loading = false, catchUpPercent = null, fastForward = false) }
         scope.launch(worker) {
             stopAndSave()
             // Saved: the player's other devices get this copy.
@@ -151,7 +157,7 @@ class TamaController(device: TamaDevice) : PageController {
 
     fun beginFastForward() {
         val e = engine ?: return
-        if (_state.value.paused) return
+        if (_state.value.paused || _state.value.loading) return
         e.setFastForward(true)
         _state.update { it.copy(fastForward = true) }
     }
@@ -177,6 +183,8 @@ class TamaController(device: TamaDevice) : PageController {
         _state.update { it.copy(loading = true, error = null) }
         startJob = scope.launch(worker) {
             stopAndSave()
+            // A catch-up of this family started when the app opened: stop it, keep what it did.
+            ForegroundCatchUp.yieldTo(device)
             beforeBoot?.invoke()
             if (discardingGap) Settings.markSyncedNow(device.id)
             val e = NativeEngine(device.family, device.id, root)
@@ -196,19 +204,22 @@ class TamaController(device: TamaDevice) : PageController {
             }
             // Catch up on the time the Tama spent with the app closed.
             val now = System.currentTimeMillis()
-            var caughtUpTo = Settings.caughtUpTo(device.id) ?: now
-            // The catch-up setting is the color models' (iOS: Settings →
-            // Gameplay); every other model always catches up in full.
-            val capMs = if (device.family == Family.CTAMA) (Settings.catchUpCapHours * 3_600_000).toLong() else Long.MAX_VALUE
-            if (now - caughtUpTo > capMs) caughtUpTo = now - capMs // older than the cap: skipped
+            var caughtUpTo = CatchUpLimit.start(Settings.caughtUpTo(device.id) ?: now, device, now)
+            val catchUpFrom = caughtUpTo
+            // Always the whole gap, every model (the Off/1/6/24 h limit
+            // setting was removed on both apps, Dec 2026).
             var progressed = false
+            val gapSecs = (System.currentTimeMillis() - caughtUpTo) / 1000.0
             while (!cancelStart) {
                 val owed = (System.currentTimeMillis() - caughtUpTo) / 1000.0
-                if (owed < 0.5 || capMs == 0L) break
-                val advanced = e.catchUp(owed, 10.0)
+                if (owed < 0.5) break
+                // Short passes, so the percent under "Catching up…" moves.
+                val advanced = e.catchUp(owed, 2.0)
                 if (advanced <= 0) break
                 caughtUpTo += (advanced * 1000).toLong()
                 progressed = true
+                val percent = CatchUpLimit.percent(catchUpFrom, caughtUpTo)
+                withContext(Dispatchers.Main) { if (!cancelStart) _state.update { it.copy(catchUpPercent = percent) } }
             }
             if (progressed && e.save()) Settings.setCaughtUpTo(device.id, caughtUpTo)
             if (e.takeCatchUpCall()) Notifier.calling(device)
@@ -242,7 +253,28 @@ class TamaController(device: TamaDevice) : PageController {
             engine = e
             // The player is looking at it now: a call still lit later is news (CatchUpWorker).
             if (device.family == Family.J2ME) PhoneGameAlerts.set(device.id, false)
-            withContext(Dispatchers.Main) { _state.update { it.copy(loading = false) } }
+            if (device.family == Family.SMART && NativeEngine.nSmartOwedSeconds() > 0) {
+                withContext(Dispatchers.Main) { followLiveCatchUp(e, gapSecs) }
+            } else {
+                withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, catchUpPercent = null) } }
+            }
+        }
+    }
+
+    /** Smart: keeps "Catching up" up, with a percent, while play replays
+     *  what the first pass didn't reach (minutes for a night), then lets go
+     *  (iOS SmartPlayViewModel.followLiveCatchUp). */
+    private fun followLiveCatchUp(e: NativeEngine, gapSecs: Double) {
+        val total = maxOf(gapSecs, NativeEngine.nSmartOwedSeconds().toDouble())
+        scope.launch {
+            while (engine === e) {
+                val left = NativeEngine.nSmartOwedSeconds()
+                if (left <= 0) break
+                val percent = minOf(99, ((total - left) / total * 100).toInt())
+                _state.update { it.copy(loading = true, catchUpPercent = percent) }
+                kotlinx.coroutines.delay(500)
+            }
+            if (engine === e) _state.update { it.copy(loading = false, catchUpPercent = null) }
         }
     }
 
@@ -321,7 +353,8 @@ class TamaController(device: TamaDevice) : PageController {
             val out = Paths.frame(device.id)
             val tmp = File(out.path + ".tmp")
             FileOutputStream(tmp).use { f.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            tmp.renameTo(out)
+            if (!tmp.renameTo(out)) return
+            if (!device.family.hasColorScreen) WidgetLights.lcd(device, f.icons, f.lamps).save(device.id)
             com.fluorescente.tomomix.widget.TamaWidget.refresh()
         }
     }
@@ -541,10 +574,12 @@ class TamaController(device: TamaDevice) : PageController {
     // ---- Connect Nearby ----
 
     @Volatile private var linkSend: ((ByteArray) -> Unit)? = null
+    @Volatile private var linkPeerDevice: String? = null
 
-    /** Wires this Tama to another phone ([send] = null unplugs it). */
-    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?) {
+    /** Wires this Tama to another phone ([send] = null unplugs it); [peerDevice] = the other's model. */
+    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, peerDevice: String? = null) {
         linkSend = send
+        linkPeerDevice = peerDevice
         engine?.let { attachLink(it) }
         scope.launch(Dispatchers.Main) { _state.update { it.copy(linkPeer = if (send == null) null else peerName) } }
     }
@@ -552,7 +587,7 @@ class TamaController(device: TamaDevice) : PageController {
     private fun attachLink(e: NativeEngine) {
         val send = linkSend
         e.linkSender = send
-        e.linkEnable(send != null, NearbyLink.window(device.modelID))
+        e.linkEnable(send != null, NearbyLink.window(device.modelID, linkPeerDevice))
     }
 
     fun linkReceive(bytes: ByteArray): ByteArray? = engine?.linkReceive(bytes)
@@ -588,7 +623,7 @@ class TamaController(device: TamaDevice) : PageController {
         }
         wantLive = false
         cancelStart = true
-        _state.update { it.copy(loading = false, fastForward = false) }
+        _state.update { it.copy(loading = false, catchUpPercent = null, fastForward = false) }
         withContext(worker) { stopAndSave() }
     }
     internal fun engineForLink(): NativeEngine? = engine

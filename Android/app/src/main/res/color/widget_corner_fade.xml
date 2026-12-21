@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A vertical radius of 60 and a center just above the LCD give a 56dp fade. -->
+<gradient xmlns:android="http://schemas.android.com/apk/res/android"
+    android:type="radial"
+    android:centerX="0"
+    android:centerY="-4"
+    android:gradientRadius="60">
+    <item android:offset="0" android:color="#66000000" />
+    <item android:offset="0.35" android:color="#5D000000" />
+    <item android:offset="0.61" android:color="#2E000000" />
+    <item android:offset="0.85" android:color="#08000000" />
+    <item android:offset="1" android:color="#00000000" />
+</gradient>

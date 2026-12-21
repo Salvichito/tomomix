@@ -30,6 +30,7 @@ struct P1ScreenView: View {
     /// corners -- see renderP1Snapshot.
     var rounded: Bool = true
 
+    var widgetIconsOnly = false
     @Environment(\.displayScale) private var displayScale
 
     private let onColor = Color(red: 0.169, green: 0.165, blue: 0.157)
@@ -77,28 +78,45 @@ struct P1ScreenView: View {
                 .accessibilityLabel(String(localized: "a11y.p1.screen", defaultValue: "Screen"))
                 .accessibilityValue(Self.accessibilitySummary(state: state, profile: profile))
 
-            ForEach(profile.slots.indices, id: \.self) { i in
-                let slot = profile.slots[i]
-                if let button = slot.button {
-                    LampButton(
-                        lit: state.lamps & slot.lamp != 0,
-                        size: Self.lampSize,
-                        icon: icon(sheetSlot: i, asset: slot.asset),
-                        onChange: onButton.map { handler in { handler(button, $0) } }
-                    )
-                    .position(x: slot.x * side, y: slot.y * side)
-                } else {
-                    let tappable = onIconTap != nil && V1IconProfile.isTappable(light: slot.light, for: deviceID)
-                    TappableIcon(enabled: tappable, onTap: { onIconTap?(slot.light) }) {
-                        icon(sheetSlot: i, asset: slot.asset)
-                            .opacity(state.icons[slot.light] ? 1.0 : 0.35)
+            if widgetIconsOnly {
+                let lit = profile.slots.indices.filter { i in
+                    let slot = profile.slots[i]
+                    return slot.button == nil ? state.icons[slot.light] : state.lamps & slot.lamp != 0
+                }
+                // Tamaotch has eight selectable slots. Digimon calls its attention light "call".
+                let attention = lit.first { profile.slots[$0].asset == "P1IconAttention" }
+                if let selected = lit.first(where: { $0 != attention }) {
+                    icon(sheetSlot: selected, asset: profile.slots[selected].asset)
+                        .widgetIndicator(side: side, attention: false)
+                }
+                if let attention {
+                    icon(sheetSlot: attention, asset: profile.slots[attention].asset)
+                        .widgetIndicator(side: side, attention: true)
+                }
+            } else {
+                ForEach(profile.slots.indices, id: \.self) { i in
+                    let slot = profile.slots[i]
+                    if let button = slot.button {
+                        LampButton(
+                            lit: state.lamps & slot.lamp != 0,
+                            size: Self.lampSize,
+                            icon: icon(sheetSlot: i, asset: slot.asset),
+                            onChange: onButton.map { handler in { handler(button, $0) } }
+                        )
+                        .position(x: slot.x * side, y: slot.y * side)
+                    } else {
+                        let tappable = onIconTap != nil && V1IconProfile.isTappable(light: slot.light, for: deviceID)
+                        TappableIcon(enabled: tappable, onTap: { onIconTap?(slot.light) }) {
+                            icon(sheetSlot: i, asset: slot.asset)
+                                .opacity(state.icons[slot.light] ? 1.0 : 0.35)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Self.spokenName(slot.label))
+                        .accessibilityAddTraits(state.icons[slot.light] ? .isSelected : [])
+                        .accessibilityAddTraits(tappable ? .isButton : [])
+                        .accessibilityAction { if tappable { onIconTap?(slot.light) } }
+                        .position(x: slot.x * side, y: slot.y * side)
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Self.spokenName(slot.label))
-                    .accessibilityAddTraits(state.icons[slot.light] ? .isSelected : [])
-                    .accessibilityAddTraits(tappable ? .isButton : [])
-                    .accessibilityAction { if tappable { onIconTap?(slot.light) } }
-                    .position(x: slot.x * side, y: slot.y * side)
                 }
             }
         }

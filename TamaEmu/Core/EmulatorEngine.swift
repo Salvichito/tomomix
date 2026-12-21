@@ -116,11 +116,8 @@ final class EmulatorEngine {
         attachedLinkPort = nil
     }
 
-    /// How long a Tama in the middle of a conversation will hold still for
-    /// the other one before dropping it and carrying on alone. Long enough
-    /// to ride out a bad wireless hiccup; a friend who paused or closed
-    /// the app freezes this Tama for at most this long, once.
-    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+    /// See LinkPort.maxWaitNanos.
+    private static let linkWaitLimitNanos = LinkPort.maxWaitNanos
 
     /// Before this frame's CPU stepping: take the other Tama's next frame
     /// and hand it to the core -- waiting for it if it hasn't arrived yet
@@ -205,12 +202,15 @@ final class EmulatorEngine {
     /// Whether another budgeted catch-up pass would make progress --
     /// PlayViewModel keeps running passes (continueCatchUp) while this
     /// page stays visible, rather than leaving the rest for the next time
-    /// this engine is loaded. False when catch-up is switched off in
-    /// Settings: the gap then just stays owed (as it always has) instead
-    /// of being retried in a loop that can never shrink it.
+    /// this engine is loaded. Always the whole gap (Dec 2026: the
+    /// Off/1/6/24 h catch-up limit setting was removed on both apps).
     var canContinueCatchUp: Bool {
-        owedSeconds > 0.5 && AppSettings.catchUpCapHours > 0
+        owedSeconds > 0.5
     }
+
+    /// Seconds still owed, for the percent under "Catching up…". Only
+    /// meaningful while the emulator thread isn't running.
+    var secondsBehind: TimeInterval { owedSeconds }
 
     /// Polled between batches of steps during catch-up; returning true
     /// stops the pass early. Whatever it didn't reach stays owed.
@@ -325,7 +325,8 @@ final class EmulatorEngine {
             // is carried as-is so the next stretch away absorbs it, but
             // anything further ahead than that is a changed device clock,
             // not something to wait out.
-            let caughtUpTo = isPaused ? now : (savePaths.wallTime(forEmuSecs: e.pointee.emu_secs) ?? now)
+            let saved = isPaused ? now : (savePaths.wallTime(forEmuSecs: e.pointee.emu_secs) ?? now)
+            let caughtUpTo = CatchUpLimit.start(saved, for: device, now: now)
             anchorWall = caughtUpTo.timeIntervalSince(now) > 3600 ? now : caughtUpTo
             if !isPaused {
                 catchUp(wallClockBudget: catchUpWallClockBudget)
@@ -629,8 +630,7 @@ final class EmulatorEngine {
     /// Fast-forwards simulated time with no real-time pacing, to catch up
     /// on real time that passed while nothing was running (app closed,
     /// between background wake-ups) — mirrors the Android port's own
-    /// catch-up behavior: capped at 24h of simulated time, same as theirs.
-    /// Also capped on wall-clock compute time (checked periodically, not
+    /// catch-up behavior. Capped on wall-clock compute time (checked periodically, not
     /// every step, since that would dominate the cost of catching up
     /// millions of instructions) since BGAppRefreshTask has a strict
     /// execution budget — stopping early here just means less of the gap
@@ -638,9 +638,9 @@ final class EmulatorEngine {
     private func catchUp(wallClockBudget: TimeInterval = 5.0) {
         // Whatever is owed right now, measured fresh -- not handed in by
         // the caller -- so there's no stale figure to go wrong. Anything
-        // beyond the cap, or beyond what this pass's budget reaches, just
-        // stays owed for the next pass.
-        let cappedSeconds = min(owedSeconds, AppSettings.catchUpCapHours * 3600)
+        // beyond what this pass's budget reaches just stays owed for the
+        // next pass.
+        let cappedSeconds = owedSeconds
         guard cappedSeconds > 0 else { return }
         let startSecs = emu.pointee.emu_secs
         let targetSecs = startSecs + cappedSeconds
@@ -708,6 +708,8 @@ final class EmulatorEngine {
         // until real time catches back up to where emu_secs already is —
         // paying the excess back instead of banking it.
         var targetSecs = emu.pointee.emu_secs
+        var wakeHold = 0
+        var wakeRest = 0
 
         while true {
             stopLock.lock(); let stop = shouldStop; stopLock.unlock()
@@ -745,7 +747,23 @@ final class EmulatorEngine {
             // changes nothing about btn_mask's value or when the ITC edge
             // fires relative to wall-clock time, only how many of this
             // frame's instructions get to react to it.
-            periph_buttons(emu, input.currentMask())
+            // Stay awake (Salvador, Dec 2026): the moment the firmware puts
+            // its panel to sleep (Sleep In / Display Off), press C for 9
+            // frames. With the panel off, a press only wakes it, so nothing
+            // is chosen, and the pet keeps moving instead of freezing on its
+            // last picture (also right after catching up). Then 2 s before
+            // another try. Android: fam_ctama.c fc_frame.
+            var mask = input.currentMask()
+            let panelAsleep = !emu.pointee.lcd.sleep_out || !emu.pointee.lcd.disp_on
+            if mask == 0, emu.pointee.stay_awake, panelAsleep, wakeHold == 0, wakeRest == 0 { wakeHold = 9 }
+            if wakeHold > 0 {
+                mask |= 0b100
+                wakeHold -= 1
+                if wakeHold == 0 { wakeRest = 120 }
+            } else if wakeRest > 0 {
+                wakeRest -= 1
+            }
+            periph_buttons(emu, mask)
             syncLink(to: currentRequestedLinkPort())
             if !deliverLinkInput() { break }
             // The stepping runs in batches inside C (cpu_run_frame), not

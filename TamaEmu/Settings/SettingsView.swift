@@ -144,7 +144,6 @@ struct SettingsView: View {
     @AppStorage private var themeRaw: String?
     /// The App Icon row's current icon; read again each time Settings shows.
     @State private var appIconLabel = ""
-    @AppStorage(AppSettings.Keys.catchUpCapHours) private var catchUpCapHours = 24.0
     @AppStorage(AppSettings.Keys.appearanceMode) private var appearanceModeRaw = AppSettings.AppearanceMode.system.rawValue
     @AppStorage(CaptureStyle.key) private var captureStyleRaw = CaptureStyle.default.rawValue
     @AppStorage(LogoStyle.key) private var logoStyleRaw = LogoStyle.default.rawValue
@@ -263,7 +262,6 @@ struct SettingsView: View {
                 soundSection
                 displaySection
                 clockSection
-                if ownsColorDevice { catchUpSection }
                 if !controllerMapping.controllers.isEmpty { controllerSection }
                 remindersSection
                 if #available(iOS 27.0, *), target.isColor {
@@ -628,7 +626,7 @@ struct SettingsView: View {
             allDevicesHeader
         } footer: {
             if !purchases.isPremium {
-                Text("Unlocks more than one device, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
+                Text("Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
             }
         }
     }
@@ -713,28 +711,6 @@ struct SettingsView: View {
         } header: {
             Text("Gameplay")
         }
-    }
-
-    /// Catch-up is stored once for the app and read by every color
-    /// device, so it sits in the All Devices & App part, shown while
-    /// any color device is owned.
-    private var catchUpSection: some View {
-        Section {
-            Picker("Catch-up when away", selection: $catchUpCapHours) {
-                Text("Off").tag(0.0)
-                Text("Up to 1 hour").tag(1.0)
-                Text("Up to 6 hours").tag(6.0)
-                Text("Up to 24 hours").tag(24.0)
-            }
-        } header: {
-            InfoHeader("Gameplay") {
-                Text("Catch-up sets how much time the color devices age through the next time they're opened or refreshed in the background.")
-            }
-        }
-    }
-
-    private var ownsColorDevice: Bool {
-        target.isColor || ActiveDeviceLookup.allImported().contains { $0.family == .ctama }
     }
 
     // MARK: - Part headers

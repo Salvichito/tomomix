@@ -63,8 +63,15 @@ static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
         ios_mix_run_frames(30, 0);
         if (now_secs() >= deadline || e->stop) break;
     }
-    /* What's left stays owed inside the session and is replayed live. */
-    return (double)(int64_t)secs;
+    /* Only what was replayed, so the caller runs another pass for the rest
+     * (as with Meets) instead of the clock racing in play. Past the core's
+     * 7-day cap, the time away is skipped once that much is replayed. */
+    int64_t owed = (int64_t)secs, cap = 7 * 86400, left = ios_mix_owed_seconds();
+    if (left == 0) return (double)owed;
+    int64_t done = (owed < cap ? owed : cap) - left;
+    /* None of it replayed (the toy never sat idle on a normal screen): keep it
+     * all owed inside the session; play replays it on a normal screen. */
+    return done > 0 ? (double)done : (double)owed;
 }
 
 static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set) {

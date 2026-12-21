@@ -8,6 +8,9 @@ import TamaCore
 struct WelcomeView: View {
     var onStartTomomix: () -> Void
     var onImported: (TamaDevice) -> Void
+    /// Every device archived: a way back to them (Archived sheet).
+    var archivedCount = 0
+    var onShowArchived: () -> Void = {}
 
     @State private var showingImport = false
     @State private var appeared = false
@@ -57,6 +60,15 @@ struct WelcomeView: View {
                     .multilineTextAlignment(.center)
                     .padding(.top, 4)
                     .opacity(appeared ? 1 : 0)
+                if archivedCount > 0 {
+                    Button(action: onShowArchived) {
+                        Label(String(localized: "Archived (\(archivedCount))"), systemImage: "archivebox.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.white)
+                    .padding(.top, 6)
+                }
                 Spacer(minLength: 20)
                 Spacer(minLength: 20)
             }

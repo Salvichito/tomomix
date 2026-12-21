@@ -133,6 +133,10 @@ struct DeviceSwitcherView: View {
     let onPick: (TamaDevice) -> Void
     var onPickMissing: (SyncManager.MissingPet) -> Void = { _ in }
     let onRearrange: () -> Void
+    /// Archived devices (not shown as cards): a button below the grid
+    /// opens their list.
+    var archivedCount = 0
+    var onShowArchived: () -> Void = {}
 
     @State private var frames: [TamaDevice.ID: UIImage] = [:]
 
@@ -164,6 +168,13 @@ struct DeviceSwitcherView: View {
                     }
                     .padding(.vertical, 16)
                     .padding(.horizontal, side)
+                    if archivedCount > 0 {
+                        Button(action: onShowArchived) {
+                            Label(String(localized: "Archived (\(archivedCount))"), systemImage: "archivebox.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .padding(.bottom, 20)
+                    }
                 }
             }
             .ignoresSafeArea(.container, edges: .horizontal)
@@ -534,6 +545,126 @@ struct FoldSplitLayout: Layout {
             let half = i == 0 ? halves.0 : halves.1
             view.place(at: CGPoint(x: half.midX, y: half.midY), anchor: .center,
                        proposal: ProposedViewSize(half.size))
+        }
+    }
+}
+
+// MARK: - Archived devices (Premium)
+
+/// The devices the player archived: paused and off the pages. Restore
+/// brings one back to the end of the pages, still paused; Delete is the
+/// same as Settings' delete. Opened from ⋯, the Devices grid, or the
+/// welcome screen when everything is archived. Android: ArchivedSheet.
+struct ArchivedDevicesView: View {
+    let gallery: GalleryViewModel
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var frames: [TamaDevice.ID: UIImage] = [:]
+    @State private var deleting: TamaDevice?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(gallery.archivedDevices) { device in
+                        row(device)
+                            .swipeActions {
+                                Button("Delete") { deleting = device }
+                                    .tint(.red)
+                            }
+                            .contextMenu {
+                                Button {
+                                    restore(device)
+                                } label: {
+                                    Label("Restore", systemImage: "arrow.uturn.backward")
+                                }
+                                Button(role: .destructive) {
+                                    deleting = device
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                    }
+                } footer: {
+                    if !gallery.archivedDevices.isEmpty {
+                        Text("Archived devices are paused, so their time stops. A restored device comes back paused: resume it from the ⋯ menu.")
+                    }
+                }
+            }
+            .overlay {
+                if gallery.archivedDevices.isEmpty {
+                    ContentUnavailableView("No Archived Devices", systemImage: "archivebox")
+                }
+            }
+            .navigationTitle("Archived")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .confirmationDialog(
+                deleting.map { $0.family == .tomomix ? String(localized: "Delete your tomomix?") : String(localized: "Delete \($0.title)?") } ?? "",
+                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Delete", role: .destructive) {
+                    if let device = deleting { gallery.removeDevice(device) }
+                    deleting = nil
+                }
+                Button("Cancel", role: .cancel) { deleting = nil }
+            } message: {
+                if deleting?.family == .tomomix {
+                    Text("Your tomomix and its progress will be gone. You can add a new one later from the ⋯ menu.")
+                } else {
+                    Text("This deletes its firmware and save data from this device. It can be re-imported later, but progress will be lost.")
+                }
+            }
+        }
+        .task {
+            let list = gallery.archivedDevices
+            frames = await Task.detached(priority: .userInitiated) {
+                var out: [TamaDevice.ID: UIImage] = [:]
+                for d in list {
+                    if let url = WidgetSharedState.latestFramePath(for: d),
+                       let image = UIImage(contentsOfFile: url.path) { out[d.id] = image }
+                }
+                return out
+            }.value
+        }
+    }
+
+    private func restore(_ device: TamaDevice) {
+        gallery.restore(device)
+        dismiss()
+    }
+
+    private func row(_ device: TamaDevice) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemBackground))
+                if let image = frames[device.id] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .padding(4)
+                } else {
+                    Image(systemName: device.family == .tomomix ? "sparkles" : "gamecontroller")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 52, height: 52)
+            .opacity(0.75)
+            .accessibilityHidden(true)
+            Text(device.title)
+                .font(.body.weight(.medium))
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("Restore") { restore(device) }
+                .buttonStyle(.bordered)
         }
     }
 }

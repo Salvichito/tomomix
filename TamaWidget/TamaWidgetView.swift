@@ -46,6 +46,12 @@ struct TamaWidgetView: View {
                         .lcdScreenEffect(enabled: entry.screenEffect && !isAccented)
                         // Dims while a button press is on its way.
                         .invalidatableContent()
+                        .overlay {
+                            WidgetCornerFades(
+                                showRefresh: entry.showRefresh && entry.deviceID != nil,
+                                showTime: entry.appClosedAt != nil
+                            )
+                        }
                 } else {
                     VStack(spacing: 4) {
                         // The Tomomix app icon, a copy of the main app's
@@ -65,12 +71,7 @@ struct TamaWidgetView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .topTrailing) {
-                // Only once there's an actual Tama on screen to be neglected
-                // — the "long-press to choose a Tama" placeholder has
-                // nothing to count. A dark capsule behind the text keeps it
-                // legible over whatever colors the LCD frame underneath
-                // happens to have, unlike the lock screen widget's flat
-                // system tint.
+                // Only show time away when there's a pet image, never on the placeholder.
                 if entry.isPremium, let appClosedAt = entry.appClosedAt, entry.image != nil {
                     WidgetBadge { Text(WidgetSharedState.formatNeglectDuration(max(0, entry.date.timeIntervalSince(appClosedAt)))) }
                         .padding([.top, .trailing], 6)
@@ -141,9 +142,38 @@ private struct WidgetButtonRow: View {
     }
 }
 
-/// The look shared by the two corner badges (time away, refresh), so they
-/// match in size, height and opacity: a dark capsule behind white text,
-/// legible over any LCD colors.
+/// The fades sit on the LCD, behind the controls and outside their hit testing.
+private struct WidgetCornerFades: View {
+    let showRefresh: Bool
+    let showTime: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            if showRefresh {
+                fade(horizontalRadius: 102).position(x: 14, y: -4)
+            }
+            if showTime {
+                fade(horizontalRadius: 114).position(x: geo.size.width - 28, y: -4)
+            }
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func fade(horizontalRadius: CGFloat) -> some View {
+        EllipticalGradient(stops: [
+            .init(color: .black.opacity(0.40), location: 0),
+            .init(color: .black.opacity(0.364), location: 0.35),
+            .init(color: .black.opacity(0.18), location: 0.61),
+            .init(color: .black.opacity(0.032), location: 0.85),
+            .init(color: .black.opacity(0), location: 1)
+        ], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+        .frame(width: horizontalRadius * 2, height: 120)
+    }
+}
+
+/// Keep the full padded label tappable when used as the refresh button.
 private struct WidgetBadge<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -151,9 +181,10 @@ private struct WidgetBadge<Content: View>: View {
         content
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.85), radius: 1, y: 0.5)
             .frame(minWidth: 14, minHeight: 15)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Capsule().fill(Color.black.opacity(0.55)))
+            .contentShape(Rectangle())
     }
 }

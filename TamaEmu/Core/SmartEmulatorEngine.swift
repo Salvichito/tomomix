@@ -262,6 +262,9 @@ final class SmartEmulatorEngine {
 extension SmartEmulatorEngine {
     func touch(_ quarter: Int) { ios_smart_touch(Int32(quarter)) }
 
+    /// Time away still being replayed in live play, in seconds.
+    var catchUpSecondsLeft: TimeInterval { TimeInterval(ios_smart_owed_seconds()) }
+
     /// Replays the time away with the game's clock running fast (see
     /// ios_smart_compat.c), like the m!x.
     static func catchUp(
@@ -284,7 +287,8 @@ extension SmartEmulatorEngine {
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true { break }
         }
         // Not finished in time: the rest is still owed inside the session
-        // and the core keeps replaying it once play starts.
+        // and the core keeps replaying it once play starts, in fast motion
+        // under "Catching up" (SmartPlayViewModel.catchUpPercent).
         guard let state = saveStateNow() else { return (stateData, gameData, 0) }
         return (state, saveGameNow() ?? gameData, TimeInterval(owed))
     }

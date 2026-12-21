@@ -1,4 +1,5 @@
 import AVFoundation
+import QuartzCore
 import SwiftUI
 
 /// Renders the LCD pixels exactly as TamaPageView shows them — same
@@ -14,12 +15,45 @@ func renderLCDSnapshot(image: CGImage?, side: CGFloat, scale: CGFloat = 3) -> CG
     return renderer.cgImage
 }
 
+/// A widget has its own refresh, timer and A/B/C controls. Use two clear
+/// spots for the lit icons rather than putting them under those controls.
+extension View {
+    func widgetIndicator(side: CGFloat, attention: Bool) -> some View {
+        position(x: side * (attention ? 0.89 : 0.37), y: side * (attention ? 0.88 : 0.095))
+    }
+}
+
+/// V3 and Tama-Go/Friends share nine menu lights and an independent call light.
+struct WidgetRingIndicators: View {
+    let levels: [UInt8]
+    let assets: [String]
+    let ink: Color
+    let side: CGFloat
+    let iconSize: CGFloat
+
+    var body: some View {
+        let menu = levels.dropLast()
+        let selected = menu.indices.max { menu[$0] < menu[$1] }
+        ForEach(levels.indices, id: \.self) { i in
+            if levels[i] > 0 && (i == selected || i == 9) {
+                Image(assets[i])
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: iconSize, height: iconSize)
+                    .foregroundStyle(ink)
+                    .widgetIndicator(side: side, attention: i == 9)
+            }
+        }
+    }
+}
+
 /// The P1 screen as a square picture -- drawn at the size it has in the
 /// gallery (its icons are a fixed size, so the proportions only hold
 /// there) and unrounded, for the same reason as renderLCDSnapshot above.
 @MainActor
-func renderP1Snapshot(state: P1ScreenState, deviceID: String, scale: CGFloat = 3) -> CGImage? {
-    let renderer = ImageRenderer(content: P1ScreenView(state: state, deviceID: deviceID, rounded: false).frame(width: 280, height: 280).environment(\.displayScale, scale))
+func renderP1Snapshot(state: P1ScreenState, deviceID: String, scale: CGFloat = 3, widgetIconsOnly: Bool = false) -> CGImage? {
+    let renderer = ImageRenderer(content: P1ScreenView(state: state, deviceID: deviceID, rounded: false, widgetIconsOnly: widgetIconsOnly).frame(width: 280, height: 280).environment(\.displayScale, scale))
     renderer.scale = scale
     return renderer.cgImage
 }
@@ -27,8 +61,8 @@ func renderP1Snapshot(state: P1ScreenState, deviceID: String, scale: CGFloat = 3
 /// The Tama-Go/Friends screen as a square picture, the same way as
 /// renderP1Snapshot above.
 @MainActor
-func renderT7Snapshot(state: T7ScreenState, isFriends: Bool, scale: CGFloat = 3) -> CGImage? {
-    let renderer = ImageRenderer(content: T7ScreenView(state: state, isFriends: isFriends, rounded: false).frame(width: 280, height: 280).environment(\.displayScale, scale))
+func renderT7Snapshot(state: T7ScreenState, isFriends: Bool, scale: CGFloat = 3, widgetIconsOnly: Bool = false) -> CGImage? {
+    let renderer = ImageRenderer(content: T7ScreenView(state: state, isFriends: isFriends, rounded: false, widgetIconsOnly: widgetIconsOnly).frame(width: 280, height: 280).environment(\.displayScale, scale))
     renderer.scale = scale
     return renderer.cgImage
 }
@@ -36,8 +70,8 @@ func renderT7Snapshot(state: T7ScreenState, isFriends: Bool, scale: CGFloat = 3)
 /// The Connection V3 screen as a square picture, the same way as
 /// renderT7Snapshot above.
 @MainActor
-func renderV3Snapshot(state: V3ScreenState, scale: CGFloat = 3) -> CGImage? {
-    let renderer = ImageRenderer(content: V3ScreenView(state: state, rounded: false).frame(width: 280, height: 280).environment(\.displayScale, scale))
+func renderV3Snapshot(state: V3ScreenState, scale: CGFloat = 3, widgetIconsOnly: Bool = false) -> CGImage? {
+    let renderer = ImageRenderer(content: V3ScreenView(state: state, rounded: false, widgetIconsOnly: widgetIconsOnly).frame(width: 280, height: 280).environment(\.displayScale, scale))
     renderer.scale = scale
     return renderer.cgImage
 }
@@ -89,6 +123,14 @@ final class ScreenRecorder: @unchecked Sendable {
     private var pixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var audioInput: AVAssetWriterInput?
     private var frameCount: Int64 = 0
+    /// When recording started (CACurrentMediaTime), and the last frame's
+    /// timestamp. Frames are stamped with the real time they were taken,
+    /// never `frameCount / frameRate`: the timer can't always keep up with
+    /// 30 fps (the Tomomix frame makes every frame much heavier to draw,
+    /// and a busy main thread skips ticks), and counting frames then made
+    /// the picture play faster than the sound and run out before it.
+    private var startTime: CFTimeInterval = 0
+    private var lastVideoTime: CMTime = .invalid
     private var audioSampleCount: Int64 = 0
     private var audioSampleRate: Double = 44_100
     private var captureTimer: Timer?
@@ -144,6 +186,8 @@ final class ScreenRecorder: @unchecked Sendable {
         self.pixelBufferAdaptor = adaptor
         self.audioInput = audioInput
         self.frameCount = 0
+        self.startTime = CACurrentMediaTime()
+        self.lastVideoTime = .invalid
         self.audioSampleCount = 0
         self.audioSampleRate = audioFormat.sampleRate
         self.viewModel = viewModel
@@ -187,15 +231,33 @@ final class ScreenRecorder: @unchecked Sendable {
         }
         CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
 
-        pixelBufferAdaptor?.append(pixelBuffer, withPresentationTime: CMTime(value: frameCount, timescale: frameRate))
-        frameCount += 1
+        // Real elapsed time, so a slow or skipped tick just holds the
+        // previous picture a little longer instead of speeding the video
+        // up. The first frame sits at zero so the video doesn't open on
+        // nothing; later ones always move forward by at least one tick.
+        var time = frameCount == 0
+            ? CMTime.zero
+            : CMTime(seconds: CACurrentMediaTime() - startTime, preferredTimescale: 600)
+        if lastVideoTime.isValid, time <= lastVideoTime {
+            time = lastVideoTime + CMTime(value: 1, timescale: 600)
+        }
+        if pixelBufferAdaptor?.append(pixelBuffer, withPresentationTime: time) == true {
+            lastVideoTime = time
+            frameCount += 1
+        }
     }
 
     /// Runs on AVAudioEngine's real-time render thread, not the main actor
     /// — touches only `audioInput`/`audioSampleCount`/`audioSampleRate`,
     /// each written by this thread alone for the life of one recording.
     private func appendAudio(_ buffer: AVAudioPCMBuffer) {
-        guard let audioInput, audioInput.isReadyForMoreMediaData else { return }
+        guard let audioInput else { return }
+        // A buffer the writer can't take is skipped, but its time still
+        // passes, so the sound after it stays in step with the picture.
+        guard audioInput.isReadyForMoreMediaData else {
+            audioSampleCount += Int64(buffer.frameLength)
+            return
+        }
 
         var asbd = buffer.format.streamDescription.pointee
         var formatDescription: CMAudioFormatDescription?

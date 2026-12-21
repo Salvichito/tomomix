@@ -61,7 +61,8 @@ static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
         ios_smart_run_frames(60, 0);
         if (now_secs() >= deadline || e->stop) break;
     }
-    /* What's left stays owed inside the session and is replayed live. */
+    /* What's left stays owed inside the session and is replayed live, in
+     * fast motion under "Catching up" (TamaController.followLiveCatchUp). */
     return (double)(int64_t)secs;
 }
 

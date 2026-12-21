@@ -10,6 +10,8 @@ interface GalleryHost {
     fun makeController(device: TamaDevice): PageController
     /** Remembers the owned pets' order (and refreshes the widget). */
     fun persist(owned: List<TamaDevice>)
+    /** Remembers which pets are archived (Premium), oldest first. */
+    fun persistArchived(ids: List<String>) {}
     fun soundForeground(on: Boolean)
     /** The pet's files and settings move to another id (renumbering a copy). */
     suspend fun moveFiles(from: String, to: String)
@@ -30,6 +32,14 @@ open class GalleryCore(private val host: GalleryHost) {
     protected val _owned = MutableStateFlow<List<TamaDevice>>(emptyList())
     val owned: StateFlow<List<TamaDevice>> = _owned.asStateFlow()
 
+    /** Put away by the player (Premium): paused, and off the pages, dots, widget picker and
+     *  switcher grid until restored. Oldest archived first. iOS: GalleryViewModel.archivedDevices. */
+    protected val _archived = MutableStateFlow<List<TamaDevice>>(emptyList())
+    val archived: StateFlow<List<TamaDevice>> = _archived.asStateFlow()
+
+    /** Every pet on this device, on the pages or archived. */
+    val allDevices get() = _owned.value + _archived.value
+
     /**
      * Bumped whenever a page's controller is swapped for a new one (its firmware
      * was replaced), so the screen lets go of the old one. Without it the page
@@ -47,14 +57,18 @@ open class GalleryCore(private val host: GalleryHost) {
     protected var live: String? = null
 
     protected fun persist() = host.persist(_owned.value)
+    protected fun persistArchived() = host.persistArchived(_archived.value.map { it.id })
 
     fun controller(device: TamaDevice): PageController = controllers.getOrPut(device.id) { host.makeController(device) }
 
     fun device(id: String) = _owned.value.firstOrNull { it.id == id }
 
-    /** Tamas that count toward the free tier's limit (Tomomix doesn't). */
-    val emulatedCount get() = _owned.value.count { it.family != Family.TOMOMIX }
-    val hasTomomix get() = _owned.value.any { it.family == Family.TOMOMIX }
+    /** Like [device], but archived pets count too. */
+    fun anyDevice(id: String) = allDevices.firstOrNull { it.id == id }
+
+    /** Tamas that count toward the free tier's limit (Tomomix doesn't). Archived ones count. */
+    val emulatedCount get() = allDevices.count { it.family != Family.TOMOMIX }
+    val hasTomomix get() = allDevices.any { it.family == Family.TOMOMIX }
 
     fun select(id: String?) {
         if (_selected.value == id) return
@@ -153,12 +167,18 @@ open class GalleryCore(private val host: GalleryHost) {
         host.moveFiles(device.id, target.id)
         val moved = host.copyOf(device, number)
         _owned.value = _owned.value.map { if (it.id == device.id) moved else it }
+        if (_archived.value.any { it.id == device.id }) {
+            _archived.value = _archived.value.map { if (it.id == device.id) moved else it }
+            persistArchived()
+        }
         persist()
         if (_selected.value == device.id) _selected.value = moved.id
         syncLive()
     }
 
     fun addTomomix() {
+        // An archived tomomix comes back instead of a second one.
+        _archived.value.firstOrNull { it.family == Family.TOMOMIX }?.let { restore(it); return }
         if (hasTomomix) return
         host.createNewTomomix()
         _owned.value = _owned.value + Catalog.tomomix
@@ -172,7 +192,54 @@ open class GalleryCore(private val host: GalleryHost) {
         host.setTamaName(device.id, name)
         val renamed = device.withTitle(name)
         _owned.value = _owned.value.map { if (it.id == device.id) renamed else it }
+        _archived.value = _archived.value.map { if (it.id == device.id) renamed else it }
         controllers[device.id]?.renamed(renamed)
+        persist()
+    }
+
+    // Archive (Premium)
+
+    /** Puts a pet away: pauses it (its clock stops, like Pause in ⋯, which also saves it) and
+     *  moves it off the pages into Archived. Nothing on disk is deleted. iOS: GalleryViewModel.archive. */
+    fun archive(device: TamaDevice) {
+        val index = _owned.value.indexOfFirst { it.id == device.id }
+        if (index < 0) return
+        val c = controller(device)
+        if (!c.state.value.paused) c.togglePause()
+        if (live == device.id) {
+            if (started.remove(device.id)) c.disappear()
+            live = null
+        }
+        _owned.value = _owned.value.filter { it.id != device.id }
+        _archived.value = _archived.value + device
+        persistArchived()
+        persist()
+        if (_selected.value == device.id) {
+            // The page next to it takes its place (the one before, at the end).
+            val rest = _owned.value
+            _selected.value = if (rest.isEmpty()) null else rest[minOf(index, rest.size - 1)].id
+        }
+        syncLive()
+    }
+
+    /** Brings an archived pet back, at the end of the pages and still paused: Resume in ⋯ (or a
+     *  tap on its screen) starts its time again. */
+    fun restore(device: TamaDevice) {
+        if (_archived.value.none { it.id == device.id }) return
+        _archived.value = _archived.value.filter { it.id != device.id }
+        _owned.value = _owned.value + device
+        persistArchived()
+        persist()
+        _selected.value = device.id
+        syncLive()
+    }
+
+    /** Sync setup: every pet here joins the group, so archived ones come back first (still paused). */
+    fun restoreAllArchived() {
+        if (_archived.value.isEmpty()) return
+        _owned.value = _owned.value + _archived.value
+        _archived.value = emptyList()
+        persistArchived()
         persist()
     }
 }

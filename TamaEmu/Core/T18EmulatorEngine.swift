@@ -250,7 +250,7 @@ final class T18EmulatorEngine {
     /// Stepping thread only.
     private var attachedLinkPort: LinkPort?
     private var linkEnabledInCore = false
-    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+    private static let linkWaitLimitNanos = LinkPort.maxWaitNanos
 
     /// Wires this Tama's infrared port to `port` (nil unplugs it). Takes
     /// effect at the next frame. Safe from any thread, also before start().

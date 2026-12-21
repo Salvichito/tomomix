@@ -111,7 +111,6 @@
     <string name="care">Care</string>
     <string name="catch_a_new_star">Catch a new star?</string>
     <string name="catch_a_shooting_star">Catch a shooting star</string>
-    <string name="catch_up_when_away">Catch-up when away</string>
     <string name="catching_up">Catching up…</string>
     <string name="change">Change</string>
     <string name="change_app_icon">Change App Icon?</string>
@@ -561,16 +560,13 @@
     <string name="type_the_6_letter_code_from_your_friend">Type the 6-letter code from your friend\'s invite.</string>
     <string name="unlock_premium">Unlock Premium…</string>
     <string name="unlocks">Unlocks</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">Unlocks more than one device, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It\'s completely optional, but every bit of support helps. Thank you!</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It\'s completely optional, but every bit of support helps. Thank you!</string>
     <string name="unnamed_download">Unnamed download</string>
-    <string name="up_to_1_hour">Up to 1 hour</string>
-    <string name="up_to_24_hours">Up to 24 hours</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">Up to 4 digits (max 9999). This replaces the current total.</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">Up to 5 digits (max 99999). This replaces the current total.</string>
     <string name="up_to_5_letters_a_z_and">Up to 5 letters: A–Z, ! and ?</string>
     <string name="up_to_5_letters_a_z_numbers_and">Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪</string>
     <string name="up_to_5_letters_this_device_only_has_hir">Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび).</string>
-    <string name="up_to_6_hours">Up to 6 hours</string>
     <string name="up_to_8_letters_a_z_and_numbers">Up to 8 letters: A–Z and numbers.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Up to 8 letters: A–Z, numbers, and . ! ?</string>
     <string name="up_to_8_letters_a_z_numbers_hiragana_or">Up to 8 letters: A–Z, numbers, hiragana or katakana.</string>
@@ -760,7 +756,6 @@
     <string name="all_devices_app">All Devices &amp; App</string>
     <string name="all_devices_app_hint">These apply to every device and to the app itself.</string>
     <string name="this_device_only_hint">These settings are for this device only.</string>
-    <string name="catch_up_hint_all">Catch-up sets how much time the color devices age through the next time they\'re opened or refreshed in the background.</string>
     <string name="more_info">More Info</string>
     <string name="widget_buttons">Buttons</string>
     <string name="widget_refresh_button">Refresh Button</string>
@@ -943,4 +938,14 @@
     <string name="bc_saturation">Saturation</string>
     <string name="bc_brightness">Brightness</string>
     <string name="widget_disclaimer">A widget shows a picture of your device, not a live screen. Buttons work, but each tap takes a moment and the picture can lag a few seconds behind. Your phone also decides how often widgets update on their own, so tap ↻ for the latest picture, and open the app for real play.</string>
+    <string name="archive_ellipsis">Archive…</string>
+    <string name="archive_ellipsis_premium">Archive… (Premium)</string>
+    <string name="archived_count">Archived (%1$d)</string>
+    <string name="archive_x_q">Archive %1$s?</string>
+    <string name="archive">Archive</string>
+    <string name="archive_confirm_msg">It will be paused and moved to Archived, so its time stops. You can restore it from Archived in the ⋯ menu.</string>
+    <string name="no_archived_devices">No Archived Devices</string>
+    <string name="archived">Archived</string>
+    <string name="archived_footer">Archived devices are paused, so their time stops. A restored device comes back paused: resume it from the ⋯ menu.</string>
+    <string name="premium_sub_archive">Pause pets you\'re not playing and tuck them away, then bring them back anytime.</string>
 </resources>

@@ -319,7 +319,8 @@ final class OnlineLinkSession: NSObject {
         let name = String(localized: "your friend's \(title)")
 
         let port = LinkPort(window: LinkPort.window(for: device.modelID),
-                            bursts: LinkPort.burstsOnly(for: device.modelID))
+                            bursts: LinkPort.burstsOnly(for: device.modelID),
+                            turns: LinkPort.takesTurns(for: device.modelID, with: theirDevice))
         let tag = Self.infraredMessage
         port.setSendHandler { [socket] data in
             var message = Data([tag])

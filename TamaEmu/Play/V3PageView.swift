@@ -46,6 +46,10 @@ struct V3PageView: View {
                             .tint(.white)
                         Text("Catching up…")
                             .font(.caption2)
+                        if let percent = viewModel.catchUpPercent {
+                            Text(verbatim: "\(percent)%")
+                                .font(.caption2.monospacedDigit())
+                        }
                     }
                     .foregroundStyle(.white)
                     .padding(10)

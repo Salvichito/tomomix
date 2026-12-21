@@ -111,7 +111,6 @@
     <string name="care">Soins</string>
     <string name="catch_a_new_star">Attraper une nouvelle étoile ?</string>
     <string name="catch_a_shooting_star">Attrape une étoile filante</string>
-    <string name="catch_up_when_away">Rattrapage en ton absence</string>
     <string name="catching_up">Rattrapage…</string>
     <string name="change">Changer</string>
     <string name="change_app_icon">Changer l\'icône de l\'app ?</string>
@@ -561,16 +560,13 @@
     <string name="type_the_6_letter_code_from_your_friend">Saisis le code à 6 lettres de l\'invitation de ton ami.</string>
     <string name="unlock_premium">Débloquer Premium…</string>
     <string name="unlocks">Débloque</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">Débloque plusieurs appareils, la Synchro, l’invitation d’un ami en ligne, le fond Ambiance et les thèmes de couleur, d’autres icônes d’app, la Traduction en direct, l’Avance rapide, les photos/vidéos, les astuces de points et les widgets. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C’est entièrement facultatif, mais chaque soutien compte. Merci !</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">Débloque plusieurs appareils, l’archivage, la Synchro, l’invitation d’un ami en ligne, le fond Ambiance et les thèmes de couleur, d’autres icônes d’app, la Traduction en direct, l’Avance rapide, les photos/vidéos, les astuces de points et les widgets. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C’est entièrement facultatif, mais chaque soutien compte. Merci !</string>
     <string name="unnamed_download">Téléchargement sans nom</string>
-    <string name="up_to_1_hour">Jusqu\'à 1 heure</string>
-    <string name="up_to_24_hours">Jusqu\'à 24 heures</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">Jusqu\'à 4 chiffres (max 9999). Cela remplace le total actuel.</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">Jusqu\'à 5 chiffres (max 99999). Cela remplace le total actuel.</string>
     <string name="up_to_5_letters_a_z_and">Jusqu\'à 5 lettres : A–Z, ! et ?</string>
     <string name="up_to_5_letters_a_z_numbers_and">Jusqu\'à 5 lettres : A–Z, chiffres, et . , ! ? ~ ♥ ★ ♪</string>
     <string name="up_to_5_letters_this_device_only_has_hir">Jusqu\'à 5 lettres. Cet appareil n\'a que des hiragana : écris en japonais, ou en lettres latines (« sarubi » devient さるび).</string>
-    <string name="up_to_6_hours">Jusqu\'à 6 heures</string>
     <string name="up_to_8_letters_a_z_and_numbers">Jusqu\'à 8 lettres : A–Z et chiffres.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Jusqu\'à 8 lettres : A–Z, chiffres, et . ! ?</string>
     <string name="up_to_8_letters_a_z_numbers_hiragana_or">Jusqu\'à 8 lettres : A–Z, chiffres, hiragana ou katakana.</string>
@@ -760,7 +756,6 @@
     <string name="all_devices_app">Tous les appareils et l\'app</string>
     <string name="all_devices_app_hint">Ils s\'appliquent à tous les appareils et à l\'app elle-même.</string>
     <string name="this_device_only_hint">Ces réglages concernent uniquement cet appareil.</string>
-    <string name="catch_up_hint_all">Le rattrapage règle combien de temps les appareils couleur vieillissent la prochaine fois qu\'ils sont ouverts ou actualisés en arrière-plan.</string>
     <string name="more_info">Plus d\'infos</string>
     <string name="widget_buttons">Boutons</string>
     <string name="widget_refresh_button">Bouton d\'actualisation</string>
@@ -943,4 +938,14 @@
     <string name="bc_saturation">Saturation</string>
     <string name="bc_brightness">Luminosité</string>
     <string name="widget_disclaimer">Un widget affiche une image de ton appareil, pas un écran en direct. Les boutons fonctionnent, mais chaque appui prend un instant et l\'image peut avoir quelques secondes de retard. Ton téléphone décide aussi à quelle fréquence les widgets se mettent à jour tout seuls : touche ↻ pour voir l\'image la plus récente, et ouvre l\'app pour vraiment jouer.</string>
+    <string name="archive_ellipsis">Archiver…</string>
+    <string name="archive_ellipsis_premium">Archiver… (Premium)</string>
+    <string name="archived_count">Archivés (%1$d)</string>
+    <string name="archive_x_q">Archiver %1$s ?</string>
+    <string name="archive">Archiver</string>
+    <string name="archive_confirm_msg">Il sera mis en pause et déplacé dans Archivés : son temps s’arrête. Tu peux le restaurer depuis Archivés dans le menu ⋯.</string>
+    <string name="no_archived_devices">Aucun appareil archivé</string>
+    <string name="archived">Archivés</string>
+    <string name="archived_footer">Les appareils archivés sont en pause : leur temps s’arrête. Un appareil restauré revient en pause : reprends-le depuis le menu ⋯.</string>
+    <string name="premium_sub_archive">Mets en pause les compagnons avec lesquels tu ne joues pas et range-les, puis fais-les revenir quand tu veux.</string>
 </resources>

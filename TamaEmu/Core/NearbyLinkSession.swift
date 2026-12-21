@@ -243,7 +243,8 @@ final class NearbyLinkSession: NSObject {
         incomingInviteName = nil
 
         let port = LinkPort(window: LinkPort.window(for: device?.modelID ?? ""),
-                            bursts: LinkPort.burstsOnly(for: device?.modelID ?? ""))
+                            bursts: LinkPort.burstsOnly(for: device?.modelID ?? ""),
+                            turns: LinkPort.takesTurns(for: device?.modelID ?? "", with: knownPeerDevices[peerID] ?? ""))
         let tag = Self.infraredMessage
         port.setSendHandler { [session] data in
             var message = Data([tag])

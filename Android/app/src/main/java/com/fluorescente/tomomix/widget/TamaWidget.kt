@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,7 +19,9 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -49,9 +52,9 @@ import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.TomomixApp
 import com.fluorescente.tomomix.core.Catalog
 import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.ui.Premium
 import androidx.compose.ui.graphics.Color
-import androidx.glance.unit.ColorProvider
 import androidx.glance.text.FontWeight
 import com.fluorescente.tomomix.data.Paths
 import com.fluorescente.tomomix.data.Settings
@@ -78,6 +81,8 @@ internal fun widgetPets() = Settings.ownedOrder().mapNotNull(Catalog::find)
  * by anything running in the background on its own.
  */
 class TamaWidget : GlanceAppWidget() {
+    private data class WidgetFrame(val image: Bitmap, val lights: WidgetLights?)
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val chosenId = currentState<Preferences>()[widgetPetId]
@@ -86,7 +91,7 @@ class TamaWidget : GlanceAppWidget() {
             val device = available.firstOrNull { it.id == chosenId } ?: available.firstOrNull()
             // Reset the bitmap when the selected pet changes within an active Glance session.
             key(device?.id) {
-                val frame by produceState<Bitmap?>(null, revision) {
+                val frame by produceState<WidgetFrame?>(null, revision) {
                     value = device?.let { withContext(Dispatchers.IO) { loadFrame(it.id, it.family) } }
                 }
                 // Premium, like iOS, except Tomomix, which is always free.
@@ -98,13 +103,14 @@ class TamaWidget : GlanceAppWidget() {
                 val closedAt = androidx.compose.runtime.remember(revision) { Settings.appClosedAt }
                 val buttons = currentState<Preferences>()[widgetButtons] ?: false
                 val refresh = currentState<Preferences>()[widgetRefresh] ?: true
-                GlanceTheme { Content(context, device?.id, device?.title, frame, unlocked, closedAt?.let { now - it }, buttons, refresh) }
+                GlanceTheme { Content(context, device, frame, unlocked, closedAt?.let { now - it }, buttons, refresh) }
             }
         }
     }
 
     @Composable
-    private fun Content(context: Context, deviceId: String?, title: String?, frame: Bitmap?, unlocked: Boolean, closedFor: Long?, buttons: Boolean, refresh: Boolean) {
+    private fun Content(context: Context, device: TamaDevice?, frame: WidgetFrame?, unlocked: Boolean, closedFor: Long?, buttons: Boolean, refresh: Boolean) {
+        val deviceId = device?.id
         // Opens the app on this widget's own Tama (its per-Tama id, so a
         // second iD L opens that one). The data URI makes each pet's tap
         // a distinct PendingIntent, so two widgets never share one target.
@@ -129,9 +135,22 @@ class TamaWidget : GlanceAppWidget() {
             } else if (frame != null) {
                 Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
                     Image(
-                        ImageProvider(frame), title, GlanceModifier.fillMaxSize(),
+                        ImageProvider(frame.image), device?.title, GlanceModifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
+                    // Keep both fades above the cropped LCD and below every tap target.
+                    val showRefresh = refresh && deviceId != null
+                    if (showRefresh) {
+                        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                            Image(ImageProvider(R.drawable.widget_refresh_fade), null,
+                                GlanceModifier.size(116.dp, 56.dp), contentScale = ContentScale.FillBounds)
+                        }
+                    }
+                    if (closedFor != null) {
+                        Image(ImageProvider(R.drawable.widget_time_fade), null,
+                            GlanceModifier.size(142.dp, 56.dp), contentScale = ContentScale.FillBounds)
+                    }
+                    if (device != null && frame.lights != null) WidgetIndicators(device, frame.lights, buttons)
                     if (buttons && deviceId != null) {
                         Box(GlanceModifier.fillMaxSize().padding(bottom = 8.dp), contentAlignment = Alignment.BottomCenter) {
                             ButtonRow(deviceId)
@@ -140,7 +159,7 @@ class TamaWidget : GlanceAppWidget() {
                     // Its own switch on the settings screen. Top left, away from the
                     // time-away badge and drawn exactly like it. Redraws this Tama
                     // only and leaves that timer alone.
-                    if (refresh && deviceId != null) {
+                    if (showRefresh) {
                         Box(GlanceModifier.fillMaxSize().padding(top = 6.dp, start = 6.dp), contentAlignment = Alignment.TopStart) {
                             Badge("↻", GlanceModifier.clickable(actionRunCallback<WidgetPressAction>(actionParametersOf(
                                 WidgetPressAction.device to deviceId, WidgetPressAction.button to WidgetPressAction.REFRESH))))
@@ -193,16 +212,17 @@ class TamaWidget : GlanceAppWidget() {
     /** The look shared by the two corner badges (time away, refresh), so they match. */
     @Composable
     private fun Badge(text: String, modifier: GlanceModifier = GlanceModifier) {
-        Text(
-            text,
-            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color.White)),
-            modifier = modifier.background(Color(0x8C000000)).cornerRadius(10.dp)
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-        )
+        // Glance Text has no shadow. The padded TextView sizes the clickable wrapper.
+        val badge = RemoteViews(LocalContext.current.packageName, R.layout.widget_badge).apply {
+            setTextViewText(R.id.widget_badge_text, text)
+        }
+        AndroidRemoteViews(remoteViews = badge, modifier = modifier)
     }
 
-    private fun loadFrame(deviceId: String, family: Family): Bitmap? {
-        var bitmap = BitmapFactory.decodeFile(Paths.frame(deviceId).path) ?: return null
+    private fun loadFrame(deviceId: String, family: Family): WidgetFrame? {
+        val file = Paths.frame(deviceId)
+        val modified = file.lastModified()
+        var bitmap = BitmapFactory.decodeFile(file.path) ?: return null
         // Dot-screen Tamas save only their dark dots on a see-through
         // picture; on a dark launcher that was dark on dark. Lay them on
         // the same light screen color the app draws behind them.
@@ -220,7 +240,8 @@ class TamaWidget : GlanceAppWidget() {
         val scale = 384f / maxOf(bitmap.width, bitmap.height)
         val width = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
         val height = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, width, height, false)
+        val lights = if (!family.hasColorScreen || family == Family.TOMOMIX) WidgetLights.load(deviceId, modified) else null
+        return WidgetFrame(Bitmap.createScaledBitmap(bitmap, width, height, false), lights)
     }
 
     companion object {
@@ -271,7 +292,10 @@ class WidgetPressAction : ActionCallback {
             if (running) {
                 // On screen right now: just press it.
                 when (c) {
-                    is com.fluorescente.tomomix.core.TamaController -> if (b == REFRESH) c.publishFrameNow() else { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
+                    is com.fluorescente.tomomix.core.TamaController -> {
+                        if (b != REFRESH) { c.press(b); kotlinx.coroutines.delay(150); c.release(b) }
+                        if (b == REFRESH || !pet.family.hasColorScreen) c.publishFrameNow()
+                    }
                     is com.fluorescente.tomomix.tomomix.TomomixController -> if (b == REFRESH) c.publishFrameNow() else c.handleWidgetAction(b)
                 }
                 return@withContext

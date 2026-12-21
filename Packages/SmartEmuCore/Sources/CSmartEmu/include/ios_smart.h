@@ -21,6 +21,8 @@ uint32_t ios_smart_get_frame_rgba(uint8_t *out);
  * pass); in live play it replays first, then runs the frame. */
 void ios_smart_catch_up(int64_t seconds);
 bool ios_smart_catching_up(void);
+/* Seconds of time away not replayed yet (the app shows a percent). */
+int64_t ios_smart_owed_seconds(void);
 
 /* UI thread. The screen quarter under the finger, 1..4 in reading order,
  * or 0 when it lifts. Call again whenever it changes. */

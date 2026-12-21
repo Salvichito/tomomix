@@ -39,7 +39,12 @@ final class GalleryViewModel {
     /// background, before or without any screen being built.
     static let shared = GalleryViewModel()
 
+    /// The devices on the play pages, in gallery order. Archived ones are
+    /// in `archivedDevices` instead.
     private(set) var ownedDevices: [TamaDevice]
+    /// Put away by the player (Premium): paused, and off the pages, dots,
+    /// widget picker and Watch until restored. Oldest archived first.
+    private(set) var archivedDevices: [TamaDevice]
     var selectedPage: TamaDevice.ID?
     var showingImport = false {
         didSet { if !showingImport { importTarget = nil } }
@@ -79,7 +84,12 @@ final class GalleryViewModel {
 
     init() {
         // No pets yet: the welcome screen offers Tomomix or a ROM import.
-        ownedDevices = Self.restoreOrder(of: ActiveDeviceLookup.allImported())
+        let all = Self.restoreOrder(of: ActiveDeviceLookup.allImported())
+        let archivedIDs = ArchivedDevices.ids()
+        ownedDevices = all.filter { !archivedIDs.contains($0.id) }
+        archivedDevices = archivedIDs.compactMap { id in all.first { $0.id == id } }
+        // Forget archived ids whose device is gone (deleted elsewhere).
+        if archivedDevices.count != archivedIDs.count { ArchivedDevices.set(archivedDevices.map(\.id)) }
         selectedPage = ownedDevices.first?.id
         WidgetSharedState.publishOwnedDevices(ownedDevices)
         SyncManager.shared.gallery = self
@@ -129,14 +139,22 @@ final class GalleryViewModel {
     }
 
     /// Whether "Add Tomomix" should be offered (it isn't in the gallery).
-    var canAddTomomix: Bool { !ownedDevices.contains { $0.family == .tomomix } }
+    var canAddTomomix: Bool { !allDevices.contains { $0.family == .tomomix } }
+
+    /// Every device on this phone, on the pages or archived.
+    var allDevices: [TamaDevice] { ownedDevices + archivedDevices }
 
     /// Tamas that count toward the free tier's one-Tama limit: the
     /// built-in tomomix doesn't.
-    var emulatedDeviceCount: Int { ownedDevices.filter { $0.family != .tomomix }.count }
+    var emulatedDeviceCount: Int { allDevices.filter { $0.family != .tomomix }.count }
 
     /// Adds the built-in pet: a new shooting star lands in its page.
     func addTomomix() {
+        // An archived tomomix comes back instead of a second one.
+        if let archived = archivedDevices.first(where: { $0.family == .tomomix }) {
+            restore(archived)
+            return
+        }
         guard canAddTomomix else { return }
         TomomixStore.removedByPlayer = false
         let vm = TomomixViewModel()
@@ -214,6 +232,14 @@ final class GalleryViewModel {
         return id == DeviceCatalog.tomomix.id ? tomomix : nil
     }
 
+    /// The page on screen is still catching up on time away (its
+    /// "Catching up…" spinner shows). TamaGalleryView keeps the phone's
+    /// screen on meanwhile. Android: GalleryScreen keepScreenOn.
+    var selectedPageIsCatchingUp: Bool {
+        guard let id = selectedPage, let page = cachedEngine(for: id) as? WatchMirrorable else { return false }
+        return page.watchIsLoading
+    }
+
     /// Whichever kind of view-model backs this device, as far as the
     /// backup/restore screen is concerned.
     func backupHost(for device: TamaDevice) -> SaveBackupHost? {
@@ -233,6 +259,11 @@ final class GalleryViewModel {
 
     func device(withID id: TamaDevice.ID) -> TamaDevice? {
         ownedDevices.first { $0.id == id }
+    }
+
+    /// Like `device(withID:)`, but archived devices count too.
+    func anyDevice(withID id: TamaDevice.ID) -> TamaDevice? {
+        allDevices.first { $0.id == id }
     }
 
     /// A page became the one on screen — bring its engine up if it isn't
@@ -334,8 +365,16 @@ final class GalleryViewModel {
         if !live {
             page.stopEngine()
             WatchRemote.silenced = false
+        } else {
+            // An already running page won't publish on stop after a widget press.
+            switch device.family {
+            case .v1: v1ViewModel(for: device).publishWidgetFrame()
+            case .t7: t7ViewModel(for: device).publishWidgetFrame()
+            case .v3: v3ViewModel(for: device).publishWidgetFrame()
+            default: break
+            }
         }
-        WidgetPressLog.add("pressed and stopped")
+        WidgetPressLog.add("widget press finished")
     }
 
     /// The watch opened while the phone app is in the background: start
@@ -422,6 +461,11 @@ final class GalleryViewModel {
         t18ViewModels[device.id] = nil
         v3ViewModels[device.id] = nil
         j2meViewModels[device.id] = nil
+        // Importing over an archived device brings it back to the pages.
+        if archivedDevices.contains(where: { $0.id == device.id }) {
+            archivedDevices.removeAll { $0.id == device.id }
+            ArchivedDevices.set(archivedDevices.map(\.id))
+        }
         if !ownedDevices.contains(where: { $0.id == device.id }) {
             ownedDevices.append(device)
         }
@@ -466,6 +510,10 @@ final class GalleryViewModel {
         if let index = ownedDevices.firstIndex(where: { $0.id == device.id }) {
             ownedDevices[index] = moved
         }
+        if let index = archivedDevices.firstIndex(where: { $0.id == device.id }) {
+            archivedDevices[index] = moved
+            ArchivedDevices.set(archivedDevices.map(\.id))
+        }
         WidgetSharedState.publishOwnedDevices(ownedDevices)
         if selectedPage == device.id { selectedPage = moved.id }
     }
@@ -478,6 +526,9 @@ final class GalleryViewModel {
         let renamed = device.withTitle(name)
         if let index = ownedDevices.firstIndex(where: { $0.id == device.id }) {
             ownedDevices[index] = renamed
+        }
+        if let index = archivedDevices.firstIndex(where: { $0.id == device.id }) {
+            archivedDevices[index] = renamed
         }
         viewModels[device.id]?.selectedDevice = renamed
         v1ViewModels[device.id]?.selectedDevice = renamed
@@ -522,6 +573,10 @@ final class GalleryViewModel {
         v3ViewModels[device.id] = nil
         j2meViewModels[device.id] = nil
         ownedDevices.removeAll { $0.id == device.id }
+        if archivedDevices.contains(where: { $0.id == device.id }) {
+            archivedDevices.removeAll { $0.id == device.id }
+            ArchivedDevices.set(archivedDevices.map(\.id))
+        }
         TamaNames.setName(nil, for: device.id)
         WidgetSharedState.publishOwnedDevices(ownedDevices)
         if selectedPage == device.id {
@@ -529,6 +584,65 @@ final class GalleryViewModel {
             if let newSelection = selectedPage, let newDevice = self.device(withID: newSelection) {
                 pageDidAppear(newDevice)
             }
+        }
+    }
+
+    // MARK: - Archive (Premium)
+
+    /// Puts a device away: pauses it (its clock stops, like Pause in ⋯),
+    /// saves it, and moves it off the pages into Archived. Nothing on disk
+    /// is deleted. Android: Gallery.archive.
+    func archive(_ device: TamaDevice) {
+        guard let index = ownedDevices.firstIndex(where: { $0.id == device.id }) else { return }
+        pause(device)
+        pageDidDisappear(device)
+        ownedDevices.remove(at: index)
+        archivedDevices.append(device)
+        ArchivedDevices.set(archivedDevices.map(\.id))
+        WidgetSharedState.publishOwnedDevices(ownedDevices)
+        if device.family == .tomomix { TomomixNotifications.cancel() }
+        if selectedPage == device.id {
+            // The page next to it takes its place (the one before, at the end).
+            let next = ownedDevices.isEmpty ? nil : ownedDevices[min(index, ownedDevices.count - 1)]
+            selectedPage = next?.id
+            if let next { pageDidAppear(next) }
+        }
+    }
+
+    /// Brings an archived device back, at the end of the pages and still
+    /// paused: Resume in ⋯ (or a tap on its screen) starts its time again.
+    func restore(_ device: TamaDevice) {
+        guard archivedDevices.contains(where: { $0.id == device.id }) else { return }
+        archivedDevices.removeAll { $0.id == device.id }
+        ArchivedDevices.set(archivedDevices.map(\.id))
+        ownedDevices.append(device)
+        WidgetSharedState.publishOwnedDevices(ownedDevices)
+        selectedPage = device.id
+    }
+
+    /// Sync setup: every pet here joins the group, so archived ones come
+    /// back to the pages first (still paused).
+    func restoreAllArchived() {
+        guard !archivedDevices.isEmpty else { return }
+        ownedDevices.append(contentsOf: archivedDevices)
+        archivedDevices = []
+        ArchivedDevices.set([])
+        WidgetSharedState.publishOwnedDevices(ownedDevices)
+    }
+
+    /// Pauses a device the same way its ⋯ Pause does (which also saves it).
+    private func pause(_ device: TamaDevice) {
+        switch device.family {
+        case .ctama: let vm = viewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .v1: let vm = v1ViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .t7: let vm = t7ViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .t18: let vm = t18ViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .v3: let vm = v3ViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .mix: let vm = mixViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .smart: let vm = smartViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .pix: let vm = pixViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .j2me: let vm = j2meViewModel(for: device); if !vm.isPaused { vm.togglePause() }
+        case .tomomix: let vm = tomomixViewModel(); if !vm.paused { vm.togglePause() }
         }
     }
 }

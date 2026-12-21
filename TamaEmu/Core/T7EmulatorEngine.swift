@@ -189,7 +189,7 @@ final class T7EmulatorEngine {
     /// listening (1.5 s, as Paramix), so an old one can't wait around for
     /// the next connection.
     private static let linkListenFrames: UInt64 = 90
-    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+    private static let linkWaitLimitNanos = LinkPort.maxWaitNanos
 
     /// Wires this Tama-Go's infrared to `port` (nil unplugs it). Takes
     /// effect at the next frame. Safe from any thread, also before start().

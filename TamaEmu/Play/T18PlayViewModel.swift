@@ -21,7 +21,12 @@ final class T18PlayViewModel: SaveBackupHost {
     /// The screen's most vivid color, for the Ambient theme's glow.
     private(set) var glowColor: Color = .white
     private(set) var errorMessage: String?
-    private(set) var isLoading = false
+    private(set) var isLoading = false {
+        didSet { if !isLoading { catchUpPercent = nil } }
+    }
+    /// How far the catch-up has come, 0-99, shown under "Catching up…"
+    /// once a pass hasn't finished it; nil otherwise.
+    private(set) var catchUpPercent: Int?
     private(set) var isPaused: Bool
     private(set) var isFastForwarding = false
     private var hasShownFrame = false
@@ -52,7 +57,7 @@ final class T18PlayViewModel: SaveBackupHost {
     /// See T7PlayViewModel.liveStartCaughtUpTo.
     private var liveStartCaughtUpTo: Date?
 
-    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
     init(device: TamaDevice) {
         selectedDevice = device
@@ -371,7 +376,8 @@ final class T18PlayViewModel: SaveBackupHost {
 
             var state = try? Data(contentsOf: paths.t18StatePath)
             var flash = try? Data(contentsOf: paths.t18FlashPath)
-            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
+            let catchUpFrom = caughtUpTo
             var madeProgress = false
             if let loaded = state {
                 var current = loaded
@@ -391,6 +397,10 @@ final class T18PlayViewModel: SaveBackupHost {
                     flash = result.flash
                     caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
                     madeProgress = true
+                    // Short passes, so the percent under "Catching up…" moves.
+                    guard let vm = self else { continue }
+                    let percent = CatchUpLimit.percent(from: catchUpFrom, reached: caughtUpTo)
+                    await MainActor.run { if vm.startGeneration == generation { vm.catchUpPercent = percent } }
                 }
                 state = current
             }

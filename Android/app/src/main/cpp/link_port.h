@@ -32,17 +32,31 @@ typedef struct {
     bool bursts;
     bool in_burst;
     int burst_quiet;  /* quiet frames played since the burst's last event */
+    /* Turn mode (window < 0 at lp_init, P's with P's; iOS
+     * LinkPort.takesTurns): the Tama that has just finished transmitting
+     * "follows" -- plays the other's frames one per frame, holding still
+     * when the next hasn't arrived, starting from the frame in which the
+     * other saw the end of its transmission -- while the other "leads" at
+     * full speed. Roles swap each time one side finishes transmitting, so
+     * a round trip is paid once per turn instead of once per frame, and
+     * the follower still hears every answer at exactly the moment of its
+     * own time it was sent. */
+    bool turns, leader, prev_tx, prev_played_ev;
+    uint32_t align_min;          /* follower: skip quiet peer frames sent before the peer saw this many of ours */
+    uint32_t qp[LP_QUEUE];       /* per queued frame: how many of our frames the peer had played */
 } LinkPort;
 
 /* Outgoing message buffer (filled by the calls below, sent by the caller). */
 typedef struct { uint8_t b[LP_MAXEV + 8]; int n; } LpMsg;
 
-/* window 0 = burst mode (see LinkPort.bursts). */
-void lp_init(LinkPort *p, uint32_t window);
+/* window 0 = burst mode (see LinkPort.bursts), < 0 = turn mode (LinkPort.turns). */
+void lp_init(LinkPort *p, int window);
 /* 1: run this frame with events in out (len in *n); 0: wait. *confirm gets a
  * message to send (n = 0 if none). */
 int  lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm);
 void lp_finish_frame(LinkPort *p, const uint8_t *events, int n, LpMsg *msg);
 void lp_give_up(LinkPort *p, LpMsg *msg);
+/* Turn mode on or off for the next conversation (the partner changed). */
+void lp_set_turns(LinkPort *p, bool on);
 void lp_receive(LinkPort *p, const uint8_t *m, int n, LpMsg *reply);
 #endif

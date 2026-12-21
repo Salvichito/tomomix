@@ -45,6 +45,8 @@ uint32_t ios_mix_get_frame_rgba(uint8_t *out);
  * the core). catching_up stays true until they all are. */
 void ios_mix_catch_up(int64_t seconds);
 bool ios_mix_catching_up(void);
+/// Seconds of time away not replayed yet.
+int64_t ios_mix_owed_seconds(void);
 
 /* Sound for live play, same scheme as ios_v3 (a ring the audio thread pulls
  * from, resampled to sample_rate). speed: fast-forward factor; only one in

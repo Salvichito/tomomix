@@ -398,11 +398,26 @@ static int l27_req(unsigned v)
 
 static void l27_irq_check(void)
 {
-  unsigned v, best = 0, bl = 0;
-  for (v = 16; v <= 44; v++) {
-    unsigned l;
+  /* Tomomix: same scan as upstream's loop over vectors 16-44, but only over
+   * the vectors l27_req can raise and with the cheap checks inline: it runs
+   * after every instruction and was most of the m!x's running time. */
+  static const uint8_t vecs[] = { 16, 17, 18, 19, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 38 };
+  const uint8_t *io = s.io;
+  unsigned i, best = 0, bl = 0;
+  if (!((io[0x34A] & io[0x348] & 0xF) | (io[0x34B] & io[0x349] & 0xF) |
+        ((io[0x373] & 1) && (io[0x372] & 3)) |
+        (io[0x120F] & io[0x120E] & 7) | (io[0x121F] & io[0x121E] & 7) |
+        (io[0x116C] & io[0x116A] & 0x3F) | (io[0x117C] & io[0x117A] & 0x3F) |
+        (io[0x118C] & io[0x118A] & 0x3F) | (io[0x119C] & io[0x119A] & 0x3F) |
+        (io[0x1108] & io[0x1109] & 1) | (io[0x1118] & io[0x1119] & 1) | (io[0x1128] & io[0x1129] & 1) |
+        (io[0x1138] & io[0x1139] & 1) | (io[0x1148] & io[0x1149] & 1) | (io[0x1158] & io[0x1159] & 1) |
+        (io[0xA00] & io[0xA01] & 1) | (io[0x2000] & io[0x2001] & 1) | l27_req(32) |
+        ((io[0xE14] & 0x70) && l27_req(34))))
+    return; /* nothing is requesting */
+  for (i = 0; i < sizeof vecs; i++) {
+    unsigned v = vecs[i], l;
     if (!l27_req(v)) continue;
-    l = s.io[0x210 + (v - 16)] & 7;
+    l = io[0x210 + (v - 16)] & 7;
     if (l > bl) { bl = l; best = v; }
   }
   if (!bl) return;
@@ -1016,6 +1031,9 @@ static uint32_t io_read(uint32_t o, int size)
   v = s.io[o];
   if (size >= 2) v |= (uint32_t)s.io[o + 1] << 8;
   if (size == 4) v |= (uint32_t)s.io[o + 2] << 16 | (uint32_t)s.io[o + 3] << 24;
+  /* Tomomix: P33 is the m!x's factory test pad, pulled up on the board.
+     Read low, each C press nudged the clock ahead (5 minutes, a day). */
+  if (l27 && o == 0x306) v |= 0x08u;
   if (l27 && o == 0x302) /* m!x buttons on P12-P14, active low */
     v = (v & ~0x1Cu) | ((~s.keys & 7u) << 2);
   if (!l27 && o == 0x380)
@@ -1652,6 +1670,7 @@ static void co_run_to(uint64_t end)
       /* catching up: the next second arrives as soon as the last one is done */
       s.io[0xA00] |= 1;
       s.l27_owed--;
+      s.wall++; /* Tomomix: the RTC moves with it; the m!x shows the RTC's time */
       irq_check();
     }
   }
@@ -1766,6 +1785,12 @@ void co_catch_up(int64_t seconds)
 int co_catching_up(void)
 {
   return l27 && s.l27_owed;
+}
+
+/* Tomomix: so the app can finish the replay before play starts. */
+uint32_t co_owed(void)
+{
+  return l27 ? s.l27_owed : 0;
 }
 
 /* A savestate is the console's state and save area; after that come its

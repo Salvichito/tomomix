@@ -278,7 +278,7 @@ object OnlineLink {
             }
             val name = tr(R.string.your_friend_s_x, title)
             _phase.value = Phase.Connected(name, theirs)
-            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name)
+            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, theirs)
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

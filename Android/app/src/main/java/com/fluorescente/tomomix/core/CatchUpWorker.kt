@@ -9,6 +9,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.fluorescente.tomomix.data.CatchUpLimit
 import com.fluorescente.tomomix.data.Paths
 import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.tomomix.TomomixStore
@@ -30,23 +31,19 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         if (inFront) return@withContext Result.success()
         // A synced pet another of the player's devices holds is that device's to run.
         if (TomomixStore.exists() && Sync.mayRunInBackground(Catalog.tomomix.id) && TomomixStore.catchUp()) { /* Tomomix schedules its own calls */ }
-        for (id in Settings.ownedOrder()) {
+        // The Smart replays far slower than the rest, so it goes last (iOS BackgroundRefresh).
+        for (id in Settings.ownedOrder().sortedBy { Catalog.find(it)?.family == Family.SMART }) {
             val d = Catalog.find(id) ?: continue
             if (d.family == Family.TOMOMIX || Settings.isPaused(id) || !Paths.rom(id).exists()) continue
             if (!Sync.mayRunInBackground(id)) continue
             if (d.family == Family.J2ME) { checkPhoneGame(d); continue }
-            // The catch-up setting is the color models' (iOS); the others always catch up.
-            val color = d.family == Family.CTAMA
-            if (color && Settings.catchUpCapHours == 0.0) continue
             val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
             try {
                 e.setOptions(Settings.speed(d), d.family == Family.T18 || Settings.stayAwake(d))
                 Figures.pluggedData(d)?.let { e.setFigure(it) }
                 if (!e.boot()) continue
                 val now = System.currentTimeMillis()
-                var caughtUpTo = Settings.caughtUpTo(id) ?: now
-                val capMs = if (color) (Settings.catchUpCapHours * 3_600_000).toLong() else Long.MAX_VALUE
-                if (now - caughtUpTo > capMs) caughtUpTo = now - capMs
+                val caughtUpTo = CatchUpLimit.start(Settings.caughtUpTo(id) ?: now, d, now)
                 val owed = (now - caughtUpTo) / 1000.0
                 if (owed > 1) {
                     val adv = e.catchUp(owed, 20.0)

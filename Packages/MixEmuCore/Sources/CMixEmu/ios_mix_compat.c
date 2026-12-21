@@ -163,6 +163,7 @@ uint32_t ios_mix_get_frame_rgba(uint8_t *out) {
 
 void ios_mix_catch_up(int64_t seconds) { if (g_rom && seconds > 0) co_catch_up(seconds); }
 bool ios_mix_catching_up(void) { return g_rom && co_catching_up(); }
+int64_t ios_mix_owed_seconds(void) { return g_rom ? (int64_t)co_owed() : 0; }
 
 uint32_t ios_mix_save_state(uint8_t *buf, uint32_t len) {
     if (!g_rom) return 0;

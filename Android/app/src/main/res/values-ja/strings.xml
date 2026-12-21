@@ -111,7 +111,6 @@
     <string name="care">お世話</string>
     <string name="catch_a_new_star">新しい星をつかまえる？</string>
     <string name="catch_a_shooting_star">流れ星をつかまえよう</string>
-    <string name="catch_up_when_away">留守中の進行</string>
     <string name="catching_up">進行中…</string>
     <string name="change">変更</string>
     <string name="change_app_icon">アプリアイコンを変更しますか？</string>
@@ -561,16 +560,13 @@
     <string name="type_the_6_letter_code_from_your_friend">友だちの招待にある6文字のコードを入力してください。</string>
     <string name="unlock_premium">Premiumを購入…</string>
     <string name="unlocks">使える機能</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">複数のデバイス、同期、オンラインでの友だち招待、アンビエント背景とカラーテーマ、追加のアプリアイコン、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザ、ウィジェットが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">複数のデバイス、アーカイブ、同期、オンラインでの友だち招待、アンビエント背景とカラーテーマ、追加のアプリアイコン、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザ、ウィジェットが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！</string>
     <string name="unnamed_download">名前のないダウンロード</string>
-    <string name="up_to_1_hour">最大1時間</string>
-    <string name="up_to_24_hours">最大24時間</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">4けたまで（最大9999）。今の合計と置き換わります。</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">5けたまで（最大99999）。今の合計と置き換わります。</string>
     <string name="up_to_5_letters_a_z_and">5文字まで：A–Z、!、?</string>
     <string name="up_to_5_letters_a_z_numbers_and">5文字まで：A–Z、数字、. , ! ? ~ ♥ ★ ♪</string>
     <string name="up_to_5_letters_this_device_only_has_hir">5文字まで。このデバイスはひらがなのみです。日本語で入力するか、ローマ字で入力してください（「sarubi」は さるび になります）。</string>
-    <string name="up_to_6_hours">最大6時間</string>
     <string name="up_to_8_letters_a_z_and_numbers">8文字まで：A–Zと数字。</string>
     <string name="up_to_8_letters_a_z_numbers_and">8文字まで：A–Z、数字、. ! ?</string>
     <string name="up_to_8_letters_a_z_numbers_hiragana_or">8文字まで：A–Z、数字、ひらがな、カタカナ。</string>
@@ -760,7 +756,6 @@
     <string name="all_devices_app">全デバイスとアプリ</string>
     <string name="all_devices_app_hint">すべてのデバイスとアプリ全体に適用されます。</string>
     <string name="this_device_only_hint">この設定はこのデバイスだけに適用されます。</string>
-    <string name="catch_up_hint_all">「留守中の進行」は、カラーのデバイスを次に開いたときやバックグラウンドで更新されたときに、どれだけの時間を進めるかを決めます。</string>
     <string name="more_info">詳しい情報</string>
     <string name="widget_buttons">ボタン</string>
     <string name="widget_refresh_button">更新ボタン</string>
@@ -943,4 +938,14 @@
     <string name="bc_saturation">彩度</string>
     <string name="bc_brightness">明るさ</string>
     <string name="widget_disclaimer">ウィジェットに表示されるのはデバイスの画像で、ライブ画面ではありません。ボタンは使えますが、タップのたびに少し時間がかかり、画像が数秒遅れることがあります。また、ウィジェットが自動で更新される頻度はスマホが決めます。最新の画像は↻をタップ、しっかり遊ぶときはアプリを開いてください。</string>
+    <string name="archive_ellipsis">アーカイブ…</string>
+    <string name="archive_ellipsis_premium">アーカイブ…（Premium）</string>
+    <string name="archived_count">アーカイブ済み（%1$d）</string>
+    <string name="archive_x_q">%1$sをアーカイブしますか？</string>
+    <string name="archive">アーカイブ</string>
+    <string name="archive_confirm_msg">一時停止してアーカイブ済みに移動するので、時間が止まります。⋯メニューのアーカイブ済みからいつでも戻せます。</string>
+    <string name="no_archived_devices">アーカイブ済みのデバイスはありません</string>
+    <string name="archived">アーカイブ済み</string>
+    <string name="archived_footer">アーカイブ済みのデバイスは一時停止中で、時間が止まっています。戻したデバイスは一時停止のままなので、⋯メニューから再開してください。</string>
+    <string name="premium_sub_archive">遊んでいないペットを一時停止してしまっておき、いつでも戻せます。</string>
 </resources>

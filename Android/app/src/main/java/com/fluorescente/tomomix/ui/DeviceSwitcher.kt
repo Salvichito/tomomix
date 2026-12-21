@@ -21,6 +21,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as listItems
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.runtime.collectAsState
+import com.fluorescente.tomomix.core.Gallery
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -133,6 +144,8 @@ fun DeviceSwitcherSheet(
     onDismiss: () -> Unit,
     missing: List<com.fluorescente.tomomix.core.Sync.MissingPet> = emptyList(),
     onPickMissing: (com.fluorescente.tomomix.core.Sync.MissingPet) -> Unit = {},
+    archivedCount: Int = 0,
+    onShowArchived: () -> Unit = {},
 ) {
     var frames by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
     LaunchedEffect(devices) {
@@ -160,6 +173,15 @@ fun DeviceSwitcherSheet(
                 }
                 items(missing, key = { "sync-missing:" + it.device.id }) { m ->
                     MissingSwitcherCard(m) { onPickMissing(m) }
+                }
+                // Archived pets aren't cards: one button opens their list (iOS: same).
+                if (archivedCount > 0) item(key = "archived", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.OutlinedButton(onShowArchived) {
+                            Icon(Icons.Rounded.Inventory2, null, Modifier.size(18.dp))
+                            Text(tr(R.string.archived_count, archivedCount), Modifier.padding(start = 8.dp))
+                        }
+                    }
                 }
             }
         }
@@ -283,5 +305,63 @@ fun DeviceThumbnail(device: TamaDevice, size: Dp) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/**
+ * The pets the player archived (Premium): paused and off the pages. Restore brings one back to the
+ * end of the pages, still paused; Delete is the same as Settings' delete. Opened from ⋯, the
+ * Devices grid, or the welcome screen when every pet is archived. iOS: ArchivedDevicesView.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ArchivedSheet(onDismiss: () -> Unit) {
+    val archived by Gallery.archived.collectAsState()
+    var deleting by remember { mutableStateOf<TamaDevice?>(null) }
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Text(tr(R.string.archived), style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
+            if (archived.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.Inventory2, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr(R.string.no_archived_devices), style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+                }
+            } else {
+                LazyColumn {
+                    listItems(archived, key = { it.id }) { d ->
+                        TomoListItem(
+                            headlineContent = { Text(d.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            leadingContent = { Box(Modifier.alpha(0.75f)) { DeviceThumbnail(d, 52.dp) } },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    FilledTonalButton({ Gallery.restore(d); onDismiss() }) { Text(tr(R.string.restore)) }
+                                    IconButton({ deleting = d }) { Icon(Icons.Rounded.DeleteOutline, tr(R.string.delete)) }
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                    item(key = "footer") {
+                        Text(tr(R.string.archived_footer), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+                    }
+                }
+            }
+        }
+    }
+    deleting?.let { d ->
+        val tomomix = d.family == Family.TOMOMIX
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(if (tomomix) tr(R.string.delete_your_tomomix) else tr(R.string.delete_x, d.title)) },
+            text = { Text(if (tomomix) tr(R.string.your_tomomix_and_its_progress_will_be_go) else tr(R.string.this_deletes_its_firmware_and_save_data)) },
+            confirmButton = {
+                TextButton({ deleting = null; Gallery.remove(d) }) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ deleting = null }) { Text(tr(R.string.cancel)) } },
+        )
     }
 }

@@ -37,6 +37,11 @@ struct TamaGalleryView: View {
     /// open Rearrange next (one sheet at a time).
     @State private var showingSwitcher = false
     @State private var rearrangeAfterSwitcher = false
+    /// Archived devices (Premium): the list sheet, the archive confirm,
+    /// and whether closing the Devices grid should open Archived next.
+    @State private var showingArchived = false
+    @State private var showingArchiveConfirm = false
+    @State private var archivedAfterSwitcher = false
     /// The pager's usable size, for the side-by-side layout (PlayPageStack).
     @State private var pageArea: CGSize = .zero
     /// Side by side or stacked. Kept here (never saved) so it can switch
@@ -153,13 +158,20 @@ struct TamaGalleryView: View {
                 // No pets at all: start the built-in one, or bring a ROM.
                 WelcomeView(
                     onStartTomomix: { gallery.addTomomix() },
-                    onImported: { gallery.deviceImported($0) }
+                    onImported: { gallery.deviceImported($0) },
+                    archivedCount: gallery.archivedDevices.count,
+                    onShowArchived: { showingArchived = true }
                 )
             } else {
                 galleryStack
             }
         }
         .preferredColorScheme((AppSettings.AppearanceMode(rawValue: appearanceModeRaw) ?? .system).colorScheme)
+        // Here, not on the pages, so it also opens from the welcome screen
+        // when every device is archived.
+        .sheet(isPresented: $showingArchived) {
+            ArchivedDevicesView(gallery: gallery)
+        }
         .onChange(of: gallery.selectedPage) { old, new in
             if let old, old != new, let oldDevice = gallery.device(withID: old) {
                 gallery.pageDidDisappear(oldDevice)
@@ -168,12 +180,18 @@ struct TamaGalleryView: View {
                 gallery.pageDidAppear(newDevice)
             }
         }
+        // Catching up can take a while: don't let the phone lock meanwhile.
+        .onChange(of: gallery.selectedPageIsCatchingUp, initial: true) { _, catchingUp in
+            UIApplication.shared.isIdleTimerDisabled = catchingUp
+        }
         // Tapping a Tama's notification opens the app on that Tama.
         // Picked up here on a cold launch (the tap arrived before this
         // view existed), when coming forward (below), or right away if
         // the app was already open.
         .onAppear {
             showNotifiedDevice()
+            // A cold launch is already active (no scenePhase change below).
+            ForegroundCatchUp.start(except: gallery.selectedPage.flatMap { gallery.device(withID: $0) })
         }
         // A friend's invite link was opened: open Connect on a Tama that
         // can answer it (the one on screen if it can), which joins.
@@ -230,6 +248,7 @@ struct TamaGalleryView: View {
                    let save = TomomixStore.load() {
                     TomomixNotifications.schedule(for: save)
                 }
+                ForegroundCatchUp.stopAll()
                 BackgroundRefresh.scheduleNext()
                 ReminderNotificationScheduler.scheduleIfEnabled()
                 SyncManager.shared.stopBeats()
@@ -240,6 +259,8 @@ struct TamaGalleryView: View {
                 WidgetSharedState.recordAppClosed()
             case .active:
                 gallery.pageDidAppear(current)
+                // Everyone else catches up meanwhile, on the other cores.
+                ForegroundCatchUp.start(except: current)
                 ReminderNotificationScheduler.cancel()
                 // Catch up on where synced pets are, then keep telling
                 // the other devices which one is open here.
@@ -460,6 +481,27 @@ struct TamaGalleryView: View {
                         gallery.showingReorder = true
                     } label: {
                         Label("Rearrange Devices", systemImage: "arrow.up.arrow.down")
+                    }
+                    if selectedDevice != nil {
+                        Button {
+                            if purchases.isPremium {
+                                showingArchiveConfirm = true
+                            } else {
+                                showingPaywall = true
+                            }
+                        } label: {
+                            Label(
+                                purchases.isPremium ? String(localized: "Archive…") : String(localized: "Archive… (Premium)"),
+                                systemImage: purchases.isPremium ? "archivebox" : "star.fill"
+                            )
+                        }
+                    }
+                    if !gallery.archivedDevices.isEmpty {
+                        Button {
+                            showingArchived = true
+                        } label: {
+                            Label(String(localized: "Archived (\(gallery.archivedDevices.count))"), systemImage: "archivebox.fill")
+                        }
                     }
                 }
             } label: {
@@ -979,6 +1021,10 @@ struct TamaGalleryView: View {
                         rearrangeAfterSwitcher = false
                         gallery.showingReorder = true
                     }
+                    if archivedAfterSwitcher {
+                        archivedAfterSwitcher = false
+                        showingArchived = true
+                    }
                 }) {
                     DeviceSwitcherView(
                         devices: gallery.ownedDevices,
@@ -995,8 +1041,25 @@ struct TamaGalleryView: View {
                         onRearrange: {
                             rearrangeAfterSwitcher = true
                             showingSwitcher = false
+                        },
+                        archivedCount: gallery.archivedDevices.count,
+                        onShowArchived: {
+                            archivedAfterSwitcher = true
+                            showingSwitcher = false
                         }
                     )
+                }
+                .confirmationDialog(
+                    selectedDevice.map { String(localized: "Archive \($0.title)?") } ?? "",
+                    isPresented: $showingArchiveConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("Archive") {
+                        if let device = selectedDevice { withAnimation { gallery.archive(device) } }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("It will be paused and moved to Archived, so its time stops. You can restore it from Archived in the ⋯ menu.")
                 }
                 .confirmationDialog(
                     "Send a new shooting star?",

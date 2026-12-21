@@ -81,10 +81,9 @@ struct TamaProvider: AppIntentTimelineProvider {
         }
         // The tomomix is free in full, its widget included.
         let isPremium = WidgetSharedState.isPremium || device.family == .tomomix
-        var image: UIImage?
-        if let path = WidgetSharedState.latestFramePath(for: device), let data = try? Data(contentsOf: path) {
-            image = UIImage(data: data)
-        }
+        // Existing installs and restored backups may only have the full frame until the next refresh.
+        let image = [WidgetSharedState.homeFramePath(for: device), WidgetSharedState.latestFramePath(for: device)]
+            .lazy.compactMap { $0.flatMap { UIImage(contentsOfFile: $0.path) } }.first
         return TamaEntry(
             date: date,
             image: image,

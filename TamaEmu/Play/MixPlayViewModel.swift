@@ -19,7 +19,12 @@ final class MixPlayViewModel: SaveBackupHost {
     private(set) var glowColor: Color = .white
     private(set) var errorMessage: String?
     /// True while a resume's catch-up pass (time spent away) is running.
-    private(set) var isLoading = false
+    private(set) var isLoading = false {
+        didSet { if !isLoading { catchUpPercent = nil } }
+    }
+    /// How far the catch-up has come, 0-99, shown under "Catching up…"
+    /// once a pass hasn't finished it; nil otherwise.
+    private(set) var catchUpPercent: Int?
     /// Mirrors DevicePauseState: a paused Tama has no live engine and no
     /// time passes for it.
     private(set) var isPaused: Bool
@@ -37,7 +42,7 @@ final class MixPlayViewModel: SaveBackupHost {
     /// See T7PlayViewModel.liveStartCaughtUpTo.
     private var liveStartCaughtUpTo: Date?
 
-    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
     init(device: TamaDevice) {
         selectedDevice = device
@@ -282,26 +287,35 @@ final class MixPlayViewModel: SaveBackupHost {
 
             var state = try? Data(contentsOf: paths.mixStatePath)
             var game = try? Data(contentsOf: paths.mixGamePath)
-            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
+            let catchUpFrom = caughtUpTo
             var madeProgress = false
             if let loaded = state {
-                let owed = Date().timeIntervalSince(caughtUpTo)
-                if owed > 1, !cancel.isCancelled {
+                // Pass after pass until caught up, like T18PlayViewModel, so
+                // play never starts with time still to replay.
+                var current = loaded
+                while !cancel.isCancelled {
+                    let owed = Date().timeIntervalSince(caughtUpTo)
+                    guard owed > 1 else { break }
                     let result = MixEmulatorEngine.catchUp(
                         romData: romData,
                         gameData: game,
-                        from: loaded,
+                        from: current,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
                     )
-                    if result.advancedSeconds > 0 {
-                        state = result.state
-                        game = result.game
-                        caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
-                        madeProgress = true
-                    }
+                    guard result.advancedSeconds > 0 else { break }
+                    current = result.state
+                    game = result.game
+                    caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+                    madeProgress = true
+                    // Short passes, so the percent under "Catching up…" moves.
+                    guard let vm = self else { continue }
+                    let percent = CatchUpLimit.percent(from: catchUpFrom, reached: caughtUpTo)
+                    await MainActor.run { if vm.startGeneration == generation { vm.catchUpPercent = percent } }
                 }
+                state = current
             }
 
             func persistProgress() {

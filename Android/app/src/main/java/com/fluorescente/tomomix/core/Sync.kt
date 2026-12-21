@@ -271,6 +271,9 @@ open class SyncEngine(private val host: SyncHost) {
     private suspend fun start(s: SyncSecret, joining: Boolean, restoring: Boolean = false) {
         _working.value = true; lastError.value = null
         _setupStep.value = if (joining && !restoring) SetupStep.Connecting else SetupStep.SettingUp
+        // Every pet here joins, archived ones too: they come back to the pages first (still
+        // paused), so join's copy numbering sees them.
+        gallery.restoreAllArchived()
         try {
             val st = SyncClient(s, deviceId, host.server).createOrJoinGroup(deviceName)
             storeSecret(s)
@@ -372,7 +375,7 @@ open class SyncEngine(private val host: SyncHost) {
         _working.value = true
         try {
             if (!anyway) {
-                val held = gallery.owned.value.filter { isSynced(it.id) && holders[it.id] == deviceId }
+                val held = gallery.allDevices.filter { isSynced(it.id) && holders[it.id] == deviceId }
                 held.firstOrNull { it.id == gallery.selected.value }?.let { gallery.flushForSync(it) }
                 leaveProgress.value = 0 to held.size
                 var failed = 0
@@ -489,7 +492,7 @@ open class SyncEngine(private val host: SyncHost) {
     }
 
     /** Pets in the group that this device doesn't have. */
-    fun missingHere(): List<SyncPetInfo> = _state.value?.pets?.filter { gallery.device(it.id) == null } ?: emptyList()
+    fun missingHere(): List<SyncPetInfo> = _state.value?.pets?.filter { gallery.anyDevice(it.id) == null } ?: emptyList()
 
 
     fun missingPets(): List<MissingPet> {

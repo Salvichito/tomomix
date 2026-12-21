@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
             override fun onStart(owner: LifecycleOwner) {
                 leftByUser = false
                 Gallery.setForeground(true)
+                // Everyone else catches up meanwhile (iOS ForegroundCatchUp).
+                com.fluorescente.tomomix.core.ForegroundCatchUp.start(Gallery.current()?.device)
                 com.fluorescente.tomomix.core.OnlineLink.appForegrounded()
                 com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
                 com.fluorescente.tomomix.widget.WidgetTicker.stop(this@MainActivity)
@@ -98,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 com.fluorescente.tomomix.core.OnlineLink.appBackgrounded()
                 com.fluorescente.tomomix.core.Sync.stopBeats()
                 Gallery.setForeground(false)
+                com.fluorescente.tomomix.core.ForegroundCatchUp.stopAll()
                 com.fluorescente.tomomix.core.ReminderWorker.scheduleIfEnabled(this@MainActivity)
                 // The widget's neglect timer starts now (iOS recordAppClosed).
                 com.fluorescente.tomomix.data.Settings.appClosedAt = System.currentTimeMillis()

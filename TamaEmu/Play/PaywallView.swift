@@ -2,7 +2,7 @@ import StoreKit
 import SwiftUI
 
 /// Shown whenever a free user taps a premium-gated control (a second Tama,
-/// Sync, an online invite, a color theme or app icon, live translation,
+/// archiving, Sync, an online invite, a color theme or app icon, live translation,
 /// fast-forward, photo/video capture, a points hack or a widget). Keep
 /// this list, Settings' Premium footer and the Android PremiumDialog the
 /// same: everything Premium unlocks. One flat unlock, no tiers — so this is just
@@ -31,6 +31,11 @@ struct PaywallView: View {
                         "More than one device",
                         subtitle: "Raise multiple classic pets at once.",
                         systemImage: "square.grid.2x2.fill"
+                    )
+                    featureRow(
+                        "Archive",
+                        subtitle: "Pause pets you're not playing and tuck them away, then bring them back anytime.",
+                        systemImage: "archivebox.fill"
                     )
                     featureRow(
                         "Sync (Beta)",

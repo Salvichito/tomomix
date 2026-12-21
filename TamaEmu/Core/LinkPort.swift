@@ -45,6 +45,9 @@ final class LinkPort: @unchecked Sendable {
     private var talking = false
     /// The other Tama's frames, not yet played.
     private var waiting: [Data] = []
+    /// Per waiting frame: how many of our frames the other side had played
+    /// when it sent it (turn mode).
+    private var waitingPlayed: [UInt32] = []
     /// Frames sent / frames the other side has confirmed playing.
     private var sent: UInt32 = 0
     private var confirmedByPeer: UInt32 = 0
@@ -76,10 +79,50 @@ final class LinkPort: @unchecked Sendable {
     /// longest).
     private static let burstEnd = 6
 
+    /// Turn mode (`takesTurns(for:with:)`): see `nextTurnStep()`.
+    private let turns: Bool
+    /// Turn mode: running freely (true) or following the other frame by
+    /// frame (false); whether the last frame transmitted / played events;
+    /// and, while following, the first of the other's frames to play.
+    private var leader = true
+    private var transmittedLastFrame = false
+    private var playedEventsLastFrame = false
+    private var alignMin: UInt32 = 0
+
     /// `window`: see `window(for:)`. `bursts`: see `burstsOnly(for:)`.
-    init(window: UInt32 = 3, bursts: Bool = false) {
+    /// `turns`: see `takesTurns(for:with:)`.
+    init(window: UInt32 = 3, bursts: Bool = false, turns: Bool = false) {
         self.window = max(1, window)
         self.bursts = bursts
+        self.turns = turns && !bursts
+    }
+
+    /// Two P's take turns instead of stepping together
+    /// frame by frame. Lockstep pays a full network round trip for every
+    /// frame of a conversation, and a P's visit is about 1,200 frames, so
+    /// over the internet it took minutes. Their infrared talk goes back and
+    /// forth in turns (about 160 in a P's visit), and while one side is
+    /// waiting for an answer nothing it does matters to the other: so the
+    /// side that has just finished transmitting follows (plays the other's
+    /// frames one per frame, holding still when the next hasn't arrived,
+    /// starting from the frame in which the other saw the end of its
+    /// transmission), and the other leads at full speed. A round trip is
+    /// paid once per turn, and the follower still hears every answer at
+    /// the very moment of its own time it was sent, as on one wire. Two
+    /// emulated P's (headless, 2026-12-20, Android's identical
+    /// link_port.c): a visit completes at 0, 40, 75 and 150+0-400 ms
+    /// one-way, 4-6x faster than lockstep. When both sides follow at once
+    /// it is simply the lockstep again, so nothing can deadlock.
+    ///
+    /// Only P's with P's: two iD L fail this way even at 10 ms of delay
+    /// (same test; their sender repeats itself every 14 frames whatever the
+    /// other does, so "whoever just transmitted waits" doesn't hold), so the
+    /// iD family, and a P's with an iD L, keep the lockstep. Both sides must
+    /// use the same mode, hence the pair.
+    static func takesTurns(for deviceID: String, with peerDeviceID: String) -> Bool {
+        // Off: Salvador's real P's visit failed with it (2026-12-21) though
+        // the headless test passed. Lockstep until that's understood.
+        false
     }
 
     /// The Digimon waits well over a second for an answer (measured
@@ -109,6 +152,18 @@ final class LinkPort: @unchecked Sendable {
     static func window(for deviceID: String) -> UInt32 {
         deviceID == "connection-v3" ? 2 : 3
     }
+    /// How long a Tama in the middle of a conversation holds still for the
+    /// other one before dropping it and carrying on alone (every engine
+    /// uses this). It was half a second, which internet play hits all the
+    /// time: a relay hop now and then stalls for longer, and the P's,
+    /// whose exchange runs for minutes over the internet, failed every
+    /// time (measured headless 2026-12-20: two P's through this port with
+    /// 150 ms +0-400 ms of delay fail at 0.5 s, complete at 5 s). Holding
+    /// still costs nothing: the Tama's own time stops with it. A friend
+    /// who vanishes without the connection closing freezes this Tama for
+    /// at most this long, once.
+    static let maxWaitNanos: UInt64 = 5_000_000_000
+
     /// Silence, in frames, after which the conversation counts as over (2
     /// s; the Tamas resend about once a second while they are trying).
     private static let quietToStop = 120
@@ -136,6 +191,7 @@ final class LinkPort: @unchecked Sendable {
         lock.lock()
         guard talking else { lock.unlock(); return .run(Data()) }
         if bursts { return nextBurstStep() }
+        if turns { return nextTurnStep() }
         if sent &- confirmedByPeer >= window || waiting.isEmpty {
             let confirm = confirmationIfNeeded()
             let handler = sendHandler
@@ -144,6 +200,7 @@ final class LinkPort: @unchecked Sendable {
             return .wait
         }
         let events = waiting.removeFirst()
+        waitingPlayed.removeFirst()
         played &+= 1
         playedEventsThisFrame = !events.isEmpty
         lock.unlock()
@@ -154,8 +211,7 @@ final class LinkPort: @unchecked Sendable {
     private func nextBurstStep() -> Step {
         // Behind on quiet frames: skip them (they only space bursts out).
         while !inBurst && waiting.count > 1 && waiting[0].isEmpty {
-            waiting.removeFirst()
-            played &+= 1
+            dropFirstWaiting()
         }
         if waiting.isEmpty {
             if inBurst {
@@ -170,6 +226,7 @@ final class LinkPort: @unchecked Sendable {
             return .run(Data())
         }
         let events = waiting.removeFirst()
+        waitingPlayed.removeFirst()
         played &+= 1
         if !events.isEmpty {
             inBurst = true
@@ -183,13 +240,50 @@ final class LinkPort: @unchecked Sendable {
         return .run(events)
     }
 
+    /// nextStep() in turn mode. Called with the lock held; unlocks.
+    private func nextTurnStep() -> Step {
+        if leader {
+            // Run freely. The follower only sends quiet frames; skip any we
+            // are behind on.
+            while waiting.count > 1 && waiting[0].isEmpty { dropFirstWaiting() }
+            if waiting.isEmpty {
+                playedEventsThisFrame = false
+                playedEventsLastFrame = false
+                lock.unlock()
+                return .run(Data())
+            }
+        } else {
+            // Start from the frame in which the other saw the end of our
+            // transmission.
+            while let first = waiting.first, first.isEmpty, Int32(bitPattern: waitingPlayed[0] &- alignMin) < 0 {
+                dropFirstWaiting()
+            }
+            if waiting.isEmpty {
+                let confirm = confirmationIfNeeded()
+                let handler = sendHandler
+                lock.unlock()
+                if let confirm { handler?(confirm) }
+                return .wait
+            }
+        }
+        let events = waiting.removeFirst()
+        waitingPlayed.removeFirst()
+        played &+= 1
+        playedEventsThisFrame = !events.isEmpty
+        // The other has finished transmitting: our turn to lead.
+        if !leader && events.isEmpty && playedEventsLastFrame { leader = true }
+        playedEventsLastFrame = !events.isEmpty
+        lock.unlock()
+        return .run(events)
+    }
+
     /// At the end of each frame, with what this Tama transmitted during
     /// it (usually nothing).
     func finishFrame(_ events: Data) {
         lock.lock()
         if !talking {
             guard !events.isEmpty else { lock.unlock(); return }
-            startTalking()
+            startTalking(leads: true)
         }
         if events.isEmpty && !playedEventsThisFrame {
             quietFrames += 1
@@ -208,6 +302,15 @@ final class LinkPort: @unchecked Sendable {
             message.append(events)
             sent &+= 1
             playedReported = played
+            if turns {
+                // Just finished transmitting: follow until the other has
+                // seen all of it.
+                if events.isEmpty && transmittedLastFrame {
+                    leader = false
+                    alignMin = sent
+                }
+                transmittedLastFrame = !events.isEmpty
+            }
         }
         let handler = sendHandler
         lock.unlock()
@@ -235,7 +338,8 @@ final class LinkPort: @unchecked Sendable {
         switch kind {
         case .frame:
             guard body.count >= 5 else { break }
-            noteConfirmed(readCount(body))
+            let peerPlayed = readCount(body)
+            noteConfirmed(peerPlayed)
             peerQuietFrames = Int(body[body.startIndex + 4])
             let events = Data(body.dropFirst(5))
             if !talking && events.isEmpty {
@@ -244,8 +348,9 @@ final class LinkPort: @unchecked Sendable {
                 played &+= 1
                 reply = confirmationIfNeeded()
             } else {
-                if !talking { startTalking() }
+                if !talking { startTalking(leads: false) }
                 waiting.append(events)
+                waitingPlayed.append(peerPlayed)
             }
         case .confirm:
             guard body.count >= 4 else { break }
@@ -260,11 +365,22 @@ final class LinkPort: @unchecked Sendable {
 
     // MARK: - Helpers (call with the lock held)
 
-    private func startTalking() {
+    /// `leads`: this side started it by transmitting (turn mode).
+    private func startTalking(leads: Bool) {
         talking = true
         quietFrames = 0
         peerQuietFrames = 0
         playedEventsThisFrame = false
+        leader = leads
+        transmittedLastFrame = false
+        playedEventsLastFrame = false
+        alignMin = 0
+    }
+
+    private func dropFirstWaiting() {
+        waiting.removeFirst()
+        waitingPlayed.removeFirst()
+        played &+= 1
     }
 
     private func stopTalking() {
@@ -273,6 +389,7 @@ final class LinkPort: @unchecked Sendable {
         // Nothing is owed in either direction any more.
         played &+= UInt32(waiting.count)
         waiting.removeAll()
+        waitingPlayed.removeAll()
         confirmedByPeer = sent
     }
 

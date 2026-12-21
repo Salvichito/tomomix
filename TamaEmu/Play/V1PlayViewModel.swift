@@ -24,7 +24,12 @@ final class V1PlayViewModel: SaveBackupHost {
     /// off the main thread -- the screen still shows the last saved
     /// frame during this (see WidgetSharedState in PlayViewModel's own
     /// equivalent), it just isn't live/interactive yet.
-    private(set) var isLoading = false
+    private(set) var isLoading = false {
+        didSet { if !isLoading { catchUpPercent = nil } }
+    }
+    /// How far the catch-up has come, 0-99, shown under "Catching up…"
+    /// once a pass hasn't finished it; nil otherwise.
+    private(set) var catchUpPercent: Int?
     /// Mirrors DevicePauseState, same as PlayViewModel's own: a paused
     /// Tama has no live engine and is skipped by catch-up, so no time
     /// passes for it at all until it's unpaused.
@@ -72,7 +77,7 @@ final class V1PlayViewModel: SaveBackupHost {
     /// rather than stamping "now" and forgetting it.
     private var owedAtLiveStart: TimeInterval = 0
 
-    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
     init(device: TamaDevice) {
         selectedDevice = device
@@ -334,18 +339,11 @@ final class V1PlayViewModel: SaveBackupHost {
 
     // MARK: - Widget
 
-    /// Hands the home-screen widget this Tama's screen as it looks right
-    /// now: the same picture as a screenshot, at a smaller size. Called
-    /// when the page stops, and every couple of minutes while it plays
-    /// (same pace as Tomomix's).
+    /// Keep the gallery picture and the widget's active icons in sync.
     func publishWidgetFrame() {
         lastWidgetFrame = Date()
-        guard hasShownFrame, let image = widgetImage() else { return }
-        WidgetSharedState.publish(image: image, device: selectedDevice)
-    }
-
-    private func widgetImage() -> CGImage? {
-        renderP1Snapshot(state: screenState, deviceID: selectedDevice.modelID, scale: 2)
+        guard hasShownFrame else { return }
+        BackgroundRefresh.WidgetScreen.firstGen(selectedDevice, screenState).publish()
     }
 
     private func publishWidgetFrameIfDue() {
@@ -398,7 +396,8 @@ final class V1PlayViewModel: SaveBackupHost {
             // Read only now, inside the gate: whoever held it a moment ago
             // may have just written a newer state and lastSavedAt.
             var state = try? Data(contentsOf: paths.v1StatePath)
-            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
+            let catchUpFrom = caughtUpTo
             var madeProgress = false
             if let loaded = state {
                 let words = V1EmulatorEngine.parseROM(romData)
@@ -422,6 +421,10 @@ final class V1PlayViewModel: SaveBackupHost {
                     current = result.state
                     caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
                     madeProgress = true
+                    // Short passes, so the percent under "Catching up…" moves.
+                    guard let vm = self else { continue }
+                    let percent = CatchUpLimit.percent(from: catchUpFrom, reached: caughtUpTo)
+                    await MainActor.run { if vm.startGeneration == generation { vm.catchUpPercent = percent } }
                 }
                 state = current
             }

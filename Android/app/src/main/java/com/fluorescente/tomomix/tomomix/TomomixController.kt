@@ -10,6 +10,7 @@ import com.fluorescente.tomomix.core.PageState
 import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.data.Backups
 import com.fluorescente.tomomix.data.Paths
+import com.fluorescente.tomomix.widget.WidgetLights
 import com.fluorescente.tomomix.data.SaveBackup
 import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.tomomix.TomoBeeper.Sound
@@ -135,6 +136,8 @@ class TomomixController : PageController {
     enum class Prompt { playerName, petName }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Rapid widget presses must write each scene and its indicators in order.
+    private val widgetWriter = Dispatchers.IO.limitedParallelism(1)
     private val _state = MutableStateFlow(PageState())
     override val state: StateFlow<PageState> = _state.asStateFlow()
 
@@ -457,7 +460,9 @@ class TomomixController : PageController {
                 tick()
             }
             if (button != null) { press(button); release(button) }
-            if (!isRunning) {
+            if (isRunning) {
+                publishFrame()
+            } else {
                 gameTask?.cancel(); gameTask = null
                 if (screen is Screen.Game) screen = Screen.Main
                 publishFrame()
@@ -545,7 +550,8 @@ class TomomixController : PageController {
         if (outdoors && brain.phase == TomoBrain.Phase.alive && (brain.asleep || !brain.lightsOn)) outdoors = false
         if (brain.phase == TomoBrain.Phase.alive && petName == null && prompt == null && moment == null) prompt = Prompt.petName
         if (events.isNotEmpty() || t - lastSave > 30_000) save()
-        if (t - lastWidgetFrame > widgetFrameInterval) publishFrame()
+        // handleWidgetAction publishes once, after applying the input.
+        if (!handlingWidgetAction && t - lastWidgetFrame > widgetFrameInterval) publishFrame()
         changed()
     }
 
@@ -1339,16 +1345,23 @@ class TomomixController : PageController {
 
     private fun publishFrame() {
         lastWidgetFrame = now
-        val bmp = snapshot?.invoke(512) ?: return
+        // A widget action can start the process before the Compose screen has ever opened.
+        val bmp = snapshot?.invoke(512) ?: if (handlingWidgetAction) {
+            Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also {
+                TomoSceneRenderer().draw(android.graphics.Canvas(it), 512f, this, now, Settings.tomoPaper)
+            }
+        } else return
         // A tomomix always has a full scene, even at night: never replace a
         // good widget picture with a missing or half-drawn one (iOS: same).
         if (!isFullScene(bmp)) return
-        scope.launch(Dispatchers.IO) {
+        val lights = WidgetLights.tomo(this)
+        scope.launch(widgetWriter) {
             runCatching {
                 val out = Paths.frame(device.id)
                 val tmp = File(out.path + ".tmp")
                 FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                tmp.renameTo(out)
+                if (!tmp.renameTo(out)) return@launch
+                lights.save(device.id)
                 com.fluorescente.tomomix.widget.TamaWidget.refresh()
             }
         }

@@ -14,6 +14,7 @@ typedef struct {
     CallDetect calls;
     uint32_t last[PANEL_W * PANEL_H];
     Link *link;
+    int wake_hold, wake_rest; /* see fc_frame */
 } Ct;
 
 #define CT(e) ((Ct *)(e)->priv)
@@ -103,6 +104,14 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     c->target_secs += (1.0 / 60.0) * mult;
     double mclk = m->cmu.mclk_hz > 0 ? m->cmu.mclk_hz : m->dev.osc3_hz;
     uint64_t ceiling = m->cycles + (uint64_t)(mclk / 60.0 * mult) + 100000;
+    /* Stay awake (Salvador, Dec 2026): the moment the firmware puts its
+     * panel to sleep (Sleep In / Display Off), press C for 9 frames. With
+     * the panel off, a press only wakes it, so nothing is chosen, and the
+     * pet keeps moving instead of freezing on its last picture (also right
+     * after catching up). Then 2 s before another try. iOS: EmulatorEngine.runLoop. */
+    if (!mask && m->stay_awake && (!m->lcd.sleep_out || !m->lcd.disp_on) && !c->wake_hold && !c->wake_rest) c->wake_hold = 9;
+    if (c->wake_hold) { mask |= 4; if (--c->wake_hold == 0) c->wake_rest = 120; }
+    else if (c->wake_rest) c->wake_rest--;
     periph_buttons(m, mask);
     fc_link_sync(e);
     if (c->link) {

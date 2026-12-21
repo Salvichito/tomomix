@@ -142,7 +142,7 @@ final class V1EmulatorEngine {
     private var requestedLinkPort: LinkPort?
     /// Stepping thread only.
     private var attachedLinkPort: LinkPort?
-    private static let linkWaitLimitNanos: UInt64 = 500_000_000
+    private static let linkWaitLimitNanos = LinkPort.maxWaitNanos
 
     /// Wires this Digimon's battle contacts to `port` (nil unplugs them).
     /// Takes effect at the next frame. Safe from any thread, also before

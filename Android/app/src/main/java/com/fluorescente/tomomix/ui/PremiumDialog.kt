@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.FastForward
@@ -68,6 +69,7 @@ fun PremiumDialog(activity: ComponentActivity, onDismiss: () -> Unit) {
             Text(tr(R.string.unlocks), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             Feature(Icons.AutoMirrored.Rounded.ViewList, tr(R.string.more_than_one_device), tr(R.string.premium_sub_devices))
+            Feature(Icons.Rounded.Archive, tr(R.string.archive), tr(R.string.premium_sub_archive))
             Feature(Icons.Rounded.Sync, tr(R.string.sync), tr(R.string.premium_sub_sync))
             Feature(Icons.Rounded.Public, tr(R.string.invite_a_friend_online), tr(R.string.premium_sub_online))
             Feature(Icons.Rounded.Gradient, tr(R.string.ambient_background_colors), tr(R.string.premium_sub_ambient))

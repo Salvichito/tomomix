@@ -111,7 +111,6 @@
     <string name="care">Cure</string>
     <string name="catch_a_new_star">Prendere una nuova stella?</string>
     <string name="catch_a_shooting_star">Prendi una stella cadente</string>
-    <string name="catch_up_when_away">Recupero quando sei via</string>
     <string name="catching_up">Recupero in corso…</string>
     <string name="change">Cambia</string>
     <string name="change_app_icon">Cambiare l\'icona dell\'app?</string>
@@ -561,16 +560,13 @@
     <string name="type_the_6_letter_code_from_your_friend">Scrivi il codice di 6 lettere dell\'invito del tuo amico.</string>
     <string name="unlock_premium">Sblocca Premium…</string>
     <string name="unlocks">Sblocca</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">Sblocca più di un dispositivo, Sincronizza, l’invito di un amico online, lo sfondo Ambiente e i temi di colore, altre icone dell’app, Traduzione dal vivo, Avanti veloce, foto/video, i trucchi punti e i widget. Premium aiuta a coprire i costi di gestione e manutenzione di questa app e ne sostiene lo sviluppo. È del tutto facoltativo, ma ogni aiuto conta. Grazie!</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">Sblocca più di un dispositivo, l’archiviazione, Sincronizza, l’invito di un amico online, lo sfondo Ambiente e i temi di colore, altre icone dell’app, Traduzione dal vivo, Avanti veloce, foto/video, i trucchi punti e i widget. Premium aiuta a coprire i costi di gestione e manutenzione di questa app e ne sostiene lo sviluppo. È del tutto facoltativo, ma ogni aiuto conta. Grazie!</string>
     <string name="unnamed_download">Download senza nome</string>
-    <string name="up_to_1_hour">Fino a 1 ora</string>
-    <string name="up_to_24_hours">Fino a 24 ore</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">Fino a 4 cifre (max 9999). Sostituisce il totale attuale.</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">Fino a 5 cifre (max 99999). Sostituisce il totale attuale.</string>
     <string name="up_to_5_letters_a_z_and">Fino a 5 lettere: A–Z, ! e ?</string>
     <string name="up_to_5_letters_a_z_numbers_and">Fino a 5 lettere: A–Z, numeri e . , ! ? ~ ♥ ★ ♪</string>
     <string name="up_to_5_letters_this_device_only_has_hir">Fino a 5 lettere. Questo dispositivo ha solo hiragana: scrivi in giapponese o con lettere latine («sarubi» diventa さるび).</string>
-    <string name="up_to_6_hours">Fino a 6 ore</string>
     <string name="up_to_8_letters_a_z_and_numbers">Fino a 8 lettere: A–Z e numeri.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Fino a 8 lettere: A–Z, numeri e . ! ?</string>
     <string name="up_to_8_letters_a_z_numbers_hiragana_or">Fino a 8 lettere: A–Z, numeri, hiragana o katakana.</string>
@@ -760,7 +756,6 @@
     <string name="all_devices_app">Tutti i dispositivi e l\'app</string>
     <string name="all_devices_app_hint">Valgono per tutti i dispositivi e per l\'app stessa.</string>
     <string name="this_device_only_hint">Queste impostazioni valgono solo per questo dispositivo.</string>
-    <string name="catch_up_hint_all">Il recupero regola quanto tempo vivono i dispositivi a colori la prossima volta che vengono aperti o aggiornati in background.</string>
     <string name="more_info">Altre info</string>
     <string name="widget_buttons">Pulsanti</string>
     <string name="widget_refresh_button">Pulsante Aggiorna</string>
@@ -943,4 +938,14 @@
     <string name="bc_saturation">Saturazione</string>
     <string name="bc_brightness">Luminosità</string>
     <string name="widget_disclaimer">Un widget mostra un\'immagine del tuo dispositivo, non uno schermo in diretta. I tasti funzionano, ma ogni tocco richiede un attimo e l\'immagine può restare indietro di qualche secondo. Inoltre è il telefono a decidere ogni quanto i widget si aggiornano da soli: tocca ↻ per l\'immagine più recente e apri l\'app per giocare davvero.</string>
+    <string name="archive_ellipsis">Archivia…</string>
+    <string name="archive_ellipsis_premium">Archivia… (Premium)</string>
+    <string name="archived_count">Archiviati (%1$d)</string>
+    <string name="archive_x_q">Archiviare %1$s?</string>
+    <string name="archive">Archivia</string>
+    <string name="archive_confirm_msg">Verrà messo in pausa e spostato in Archiviati, quindi il suo tempo si ferma. Puoi ripristinarlo da Archiviati nel menu ⋯.</string>
+    <string name="no_archived_devices">Nessun dispositivo archiviato</string>
+    <string name="archived">Archiviati</string>
+    <string name="archived_footer">I dispositivi archiviati sono in pausa, quindi il loro tempo si ferma. Un dispositivo ripristinato torna in pausa: riprendilo dal menu ⋯.</string>
+    <string name="premium_sub_archive">Metti in pausa gli animaletti con cui non giochi e mettili da parte, poi riprendili quando vuoi.</string>
 </resources>

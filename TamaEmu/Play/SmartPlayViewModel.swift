@@ -19,8 +19,12 @@ final class SmartPlayViewModel: SaveBackupHost {
     private(set) var screenImage: CGImage?
     private(set) var glowColor: Color = .white
     private(set) var errorMessage: String?
-    /// True while a resume's catch-up pass (time spent away) is running.
+    /// True while a resume's catch-up pass (time spent away) is running,
+    /// and while play then replays the rest in fast motion.
     private(set) var isLoading = false
+    /// How much of the time away has been replayed, 0-99, while play
+    /// replays the rest in fast motion; nil otherwise. Android: PageState.catchUpPercent.
+    private(set) var catchUpPercent: Int?
     /// Mirrors DevicePauseState: a paused Tama has no live engine and no
     /// time passes for it.
     private(set) var isPaused: Bool
@@ -72,7 +76,7 @@ final class SmartPlayViewModel: SaveBackupHost {
     }
 
     func beginFastForward() {
-        guard !isPaused, !isFastForwarding, let engine else { return }
+        guard !isPaused, !isLoading, !isFastForwarding, let engine else { return }
         isFastForwarding = true
         engine.setFastForward(true)
     }
@@ -81,6 +85,29 @@ final class SmartPlayViewModel: SaveBackupHost {
         guard isFastForwarding else { return }
         isFastForwarding = false
         engine?.setFastForward(false)
+    }
+
+    /// Keeps "Catching up" up, with a percent, while play replays what the
+    /// first pass didn't reach (minutes for a night), then lets go.
+    private func followLiveCatchUp(_ engine: SmartEmulatorEngine, gap: TimeInterval) {
+        let left = engine.catchUpSecondsLeft
+        guard left > 0 else {
+            catchUpPercent = nil
+            isLoading = false
+            return
+        }
+        let total = max(gap, left)
+        Task { [weak self] in
+            var left = left
+            while let self, self.engine === engine, left > 0 {
+                self.catchUpPercent = min(99, Int((total - left) / total * 100))
+                try? await Task.sleep(for: .milliseconds(500))
+                left = engine.catchUpSecondsLeft
+            }
+            guard let self, self.engine === engine else { return }
+            self.catchUpPercent = nil
+            self.isLoading = false
+        }
     }
 
     private func show(_ state: SmartScreenState) {
@@ -122,6 +149,7 @@ final class SmartPlayViewModel: SaveBackupHost {
         loadCancel?.cancel()
         loadCancel = nil
         isLoading = false
+        catchUpPercent = nil
         isFastForwarding = false
         guard let engine else { return }
         engine.stop()
@@ -306,10 +334,12 @@ final class SmartPlayViewModel: SaveBackupHost {
 
             var state = try? Data(contentsOf: paths.smartStatePath)
             var game = try? Data(contentsOf: paths.smartGamePath)
-            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
             var madeProgress = false
+            var gap: TimeInterval = 0
             if let loaded = state {
                 let owed = Date().timeIntervalSince(caughtUpTo)
+                gap = owed
                 if owed > 1, !cancel.isCancelled {
                     let result = SmartEmulatorEngine.catchUp(
                         romData: romData,
@@ -348,6 +378,7 @@ final class SmartPlayViewModel: SaveBackupHost {
             let gameToLoad = game
             let stateCaughtUpTo = caughtUpTo
             let didCatchUp = madeProgress
+            let passGap = gap
             await MainActor.run {
                 guard self.startGeneration == generation else { releaseGate(); return }
                 let newEngine = SmartEmulatorEngine(onFrame: { [weak self] state in
@@ -365,8 +396,8 @@ final class SmartPlayViewModel: SaveBackupHost {
                 self.liveStartCaughtUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
-                self.isLoading = false
                 self.engine = newEngine
+                self.followLiveCatchUp(newEngine, gap: passGap)
             }
         }
     }

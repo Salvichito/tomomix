@@ -26,7 +26,12 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// True while an engine load (catch-up included) is in flight off the
     /// main thread — the screen already shows the last known frame during
     /// this (see startEngine()), but it isn't live/interactive yet.
-    private(set) var isLoading = false
+    private(set) var isLoading = false {
+        didSet { if !isLoading { catchUpPercent = nil } }
+    }
+    /// How far the catch-up has come, 0-99, shown under "Catching up…"
+    /// once a pass hasn't finished it; nil otherwise.
+    private(set) var catchUpPercent: Int?
     /// Mirrors DevicePauseState, cached here so SwiftUI observes changes —
     /// a paused Tama is excluded from catch-up and, if it happens to be the
     /// visible page right now, its engine is stopped immediately so the
@@ -551,7 +556,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// pass can take however long it actually needs without the app ever
     /// appearing to hang. A larger per-attempt budget is safe now that
     /// nothing is waiting on it.
-    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
     private func startEngine(syncClockToNow: Bool = false) {
         stopEngine()
@@ -606,7 +611,13 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
                 // this page is the one actually on screen. Without this, a
                 // big gap used to only get chipped away at one visit at a
                 // time, needing several swipes away and back to finish.
+                let behindAtFirst = newEngine.secondsBehind
                 while newEngine.canContinueCatchUp, !cancel.isCancelled {
+                    // Short passes, so the percent under "Catching up…" moves.
+                    if let vm = self, behindAtFirst > 0 {
+                        let percent = max(0, min(99, Int((behindAtFirst - newEngine.secondsBehind) / behindAtFirst * 100)))
+                        await MainActor.run { if vm.startGeneration == generation { vm.catchUpPercent = percent } }
+                    }
                     newEngine.continueCatchUp(wallClockBudget: Self.catchUpWallClockBudget)
                 }
                 guard !cancel.isCancelled, let self else {

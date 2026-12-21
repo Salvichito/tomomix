@@ -109,7 +109,12 @@ static void send_link(Eng *e, JNIEnv *env, jmethodID mid, const LpMsg *m) {
 }
 
 /* Before a frame: the other Tama's next frame of events, waiting for it if
- * needed (at most 0.5 s, then carry on alone). False if asked to stop. */
+ * needed (at most LINK_MAX_WAIT, then carry on alone). False if asked to stop. */
+/* 5 s, as iOS LinkPort.maxWaitNanos: half a second gave up on every
+ * internet hiccup, and the P's (minutes of exchange over the relay) then
+ * always failed. Holding still costs nothing; the Tama's time stops too. */
+#define LINK_MAX_WAIT 5.0
+
 static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
     LinkPort *p = e->link_on ? e->port : NULL;
     if (!p) return true;
@@ -122,7 +127,7 @@ static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
         send_link(e, env, send, &confirm);
         if (run) break;
         if (e->stop) return false;
-        if (now_secs() - started > 0.5) {
+        if (now_secs() - started > LINK_MAX_WAIT) {
             LpMsg done; lp_give_up(p, &done); send_link(e, env, send, &done);
             n = 0;
             break;
@@ -267,6 +272,12 @@ JNIEXPORT jdouble JNICALL FN(nCatchUp)(JNIEnv *env, jobject self, jlong h, jdoub
     return adv;
 }
 
+/* From another thread: the catch-up loops check stop and end soon
+ * (ForegroundCatchUp). nStart clears it. */
+JNIEXPORT void JNICALL FN(nAbortCatchUp)(JNIEnv *env, jobject self, jlong h) {
+    H(h)->stop = true;
+}
+
 JNIEXPORT jboolean JNICALL FN(nTakeCatchUpCall)(JNIEnv *env, jobject self, jlong h) {
     Eng *e = H(h);
     bool c = e->catchup_called;
@@ -337,6 +348,10 @@ JNIEXPORT void JNICALL FN(nPixGesture)(JNIEnv *env, jclass cls, jint code) {
 
 JNIEXPORT void JNICALL FN(nSmartSkipFades)(JNIEnv *env, jclass cls, jboolean on) {
     ios_smart_skip_fades(on);
+}
+
+JNIEXPORT jlong JNICALL FN(nSmartOwedSeconds)(JNIEnv *env, jclass cls) {
+    return (jlong)ios_smart_owed_seconds();
 }
 
 JNIEXPORT jboolean JNICALL FN(nPixCameraActive)(JNIEnv *env, jclass cls) {
@@ -522,8 +537,11 @@ JNIEXPORT void JNICALL FN(nLinkEnable)(JNIEnv *env, jobject self, jlong h, jbool
     e->link_out_len = 0;
     if (on && !e->port) {
         LinkPort *p = malloc(sizeof *p);
-        lp_init(p, (uint32_t)window);
+        lp_init(p, (int)window);
         e->port = p;
+    } else if (on) {
+        /* The port lives as long as the engine: turn mode depends on the partner. */
+        lp_set_turns(e->port, window < 0);
     }
     e->link_on = on;
     pthread_mutex_unlock(&e->link_lock);

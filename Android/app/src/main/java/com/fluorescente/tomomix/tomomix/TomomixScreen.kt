@@ -98,7 +98,7 @@ private val PANEL: Color @Composable get() =
 private val GREEN = Color(0xFF7BC188)
 private val RED = Color(0xFFEC4646)
 
-private fun iconArt(i: TomomixController.Icon) = when (i) {
+internal fun iconArt(i: TomomixController.Icon) = when (i) {
     TomomixController.Icon.album -> "t7-icon-memory"
     else -> "tomo-icon-${i.name}"
 }

@@ -41,6 +41,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.clickable
@@ -135,7 +137,11 @@ fun GalleryScreen(
     onPremium: () -> Unit,
 ) {
     val owned by Gallery.owned.collectAsState()
+    val archived by Gallery.archived.collectAsState()
     val selected by Gallery.selected.collectAsState()
+    // Archived pets (Premium): their list, also reachable from the welcome screen when every pet is archived.
+    var showArchived by remember { mutableStateOf(false) }
+    if (showArchived) ArchivedSheet { showArchived = false }
     @Suppress("UNUSED_VARIABLE") val tick by Settings.changes.collectAsState()
     // A replaced firmware swaps the page's controller: read again when it does.
     val controllersVersion by Gallery.controllersVersion.collectAsState()
@@ -149,7 +155,8 @@ fun GalleryScreen(
         )
     }
     if (owned.isEmpty()) {
-        WelcomeScreen(onAddTomomix = onAddTomomix, onImport = onImport)
+        WelcomeScreen(onAddTomomix = onAddTomomix, onImport = onImport,
+            archivedCount = archived.size, onShowArchived = { showArchived = true })
         return
     }
     // Synced pets whose ROM isn't on this device: faded pages after the others.
@@ -239,6 +246,8 @@ fun GalleryScreen(
         onPick = { d -> switcher = false; Gallery.select(d.id) },
         onRearrange = { switcher = false; reorder = true },
         onDismiss = { switcher = false },
+        archivedCount = archived.size,
+        onShowArchived = { switcher = false; showArchived = true },
         missing = missing,
         onPickMissing = { m ->
             switcher = false
@@ -300,7 +309,8 @@ fun GalleryScreen(
                     else OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
                         onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
                         onMarriage = { marriageFor = controller as? TamaController },
-                        onMixingMeets = { mixingMeetsFor = controller as? TamaController }, onPremium = onPremium)
+                        onMixingMeets = { mixingMeetsFor = controller as? TamaController }, onPremium = onPremium,
+                        archivedCount = archived.size, onShowArchived = { showArchived = true })
                 }
             },
         ) { pad ->
@@ -364,8 +374,10 @@ private fun OverflowMenu(
     device: TamaDevice, c: PageController, paused: Boolean, linkPeer: String?, onImport: () -> Unit, onAddTomomix: () -> Unit,
     onLink: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
     onMarriage: () -> Unit, onMixingMeets: () -> Unit, onPremium: () -> Unit,
+    archivedCount: Int = 0, onShowArchived: () -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
+    var confirmArchive by remember { mutableStateOf(false) }
     var confirmClock by remember { mutableStateOf(false) }
     var askPoints by remember { mutableStateOf(false) }
     var confirmNewStar by remember { mutableStateOf(false) }
@@ -436,8 +448,25 @@ private fun OverflowMenu(
                 onClick = { open = false; onAddTomomix() })
             DropdownMenuItem(text = { Text(tr(R.string.rearrange_devices)) }, leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
                 onClick = { open = false; onReorder() })
+            // Archive (Premium): pause this device and put it away. iOS: same two items.
+            DropdownMenuItem(
+                text = { Text(if (premium) tr(R.string.archive_ellipsis) else tr(R.string.archive_ellipsis_premium)) },
+                leadingIcon = { Icon(if (premium) Icons.Rounded.Archive else Icons.Rounded.Star, null) },
+                onClick = { open = false; if (Premium.isPremium) confirmArchive = true else onPremium() },
+            )
+            if (archivedCount > 0) DropdownMenuItem(
+                text = { Text(tr(R.string.archived_count, archivedCount)) }, leadingIcon = { Icon(Icons.Rounded.Inventory2, null) },
+                onClick = { open = false; onShowArchived() },
+            )
         }
     }
+    if (confirmArchive) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmArchive = false },
+        title = { Text(tr(R.string.archive_x_q, device.title)) },
+        text = { Text(tr(R.string.archive_confirm_msg)) },
+        confirmButton = { androidx.compose.material3.TextButton({ confirmArchive = false; Gallery.archive(device) }) { Text(tr(R.string.archive)) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmArchive = false }) { Text(tr(R.string.cancel)) } },
+    )
     if (confirmClock) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmClock = false },
         title = {
@@ -518,6 +547,14 @@ private fun Page(
     onPicture: (PageController) -> Unit = {}, onRecord: (PageController) -> Unit = {},
 ) {
     val state by c.state.collectAsState()
+    // Catching up can take a while: keep the phone's screen on meanwhile
+    // (iOS: GalleryViewModel.selectedPageIsCatchingUp).
+    val view = androidx.compose.ui.platform.LocalView.current
+    val catchingUp = isCurrent && state.loading && !state.paused
+    androidx.compose.runtime.DisposableEffect(view, catchingUp) {
+        if (catchingUp) view.keepScreenOn = true
+        onDispose { if (catchingUp) view.keepScreenOn = false }
+    }
     // Angel, Morino, Umino: tapping around the screen, or shaking the
     // phone, taps the shell's sensor. The sensor runs only while live.
     val sensor = c is TamaController && com.fluorescente.tomomix.core.ShakeDetector.hasTapSensor(device.modelID)
@@ -913,7 +950,7 @@ private fun EmulatedScreen(
             LiveScreen(device, c, side)
             if (state.fastForward && !state.paused) FastForwardChip(Modifier.align(Alignment.TopEnd))
             AnimatedVisibility(state.paused, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { PausedBadge() }
-            AnimatedVisibility(state.loading && !state.paused, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { LoadingBadge() }
+            AnimatedVisibility(state.loading && !state.paused, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) { LoadingBadge(percent = state.catchUpPercent) }
         }
     }
 }
@@ -933,7 +970,7 @@ private fun LiveScreen(device: TamaDevice, c: TamaController, side: androidx.com
  * the night Tomomix itself starts in, always dark.
  */
 @Composable
-fun WelcomeScreen(onAddTomomix: () -> Unit, onImport: () -> Unit) {
+fun WelcomeScreen(onAddTomomix: () -> Unit, onImport: () -> Unit, archivedCount: Int = 0, onShowArchived: () -> Unit = {}) {
     Box(Modifier.fillMaxSize()) {
         TomoSkyBackdrop(null, tint = false)
         Column(
@@ -952,6 +989,16 @@ fun WelcomeScreen(onAddTomomix: () -> Unit, onImport: () -> Unit) {
             Text(tr(R.string.choose_one_to_get_started_you_can_add_mo),
                 style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            // Every pet archived: a way back to them.
+            if (archivedCount > 0) {
+                Spacer(Modifier.height(18.dp))
+                androidx.compose.material3.OutlinedButton(onShowArchived,
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                    Icon(Icons.Rounded.Inventory2, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr(R.string.archived_count, archivedCount))
+                }
+            }
         }
     }
 }

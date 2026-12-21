@@ -16,7 +16,12 @@ final class V3PlayViewModel: SaveBackupHost {
     private(set) var screenState: V3ScreenState = .blank
     private(set) var errorMessage: String?
     /// True while a resume's catch-up pass (time spent away) is running.
-    private(set) var isLoading = false
+    private(set) var isLoading = false {
+        didSet { if !isLoading { catchUpPercent = nil } }
+    }
+    /// How far the catch-up has come, 0-99, shown under "Catching up…"
+    /// once a pass hasn't finished it; nil otherwise.
+    private(set) var catchUpPercent: Int?
     /// Mirrors DevicePauseState: a paused Tama has no live engine and no
     /// time passes for it.
     private(set) var isPaused: Bool
@@ -41,7 +46,7 @@ final class V3PlayViewModel: SaveBackupHost {
     /// See T7PlayViewModel.liveStartCaughtUpTo.
     private var liveStartCaughtUpTo: Date?
 
-    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
     init(device: TamaDevice) {
         selectedDevice = device
@@ -279,13 +284,11 @@ final class V3PlayViewModel: SaveBackupHost {
 
     // MARK: - Widget
 
-    /// Hands the home-screen widget this Tama's screen as it looks now.
-    /// Called when the page stops and every couple of minutes while it
-    /// plays (same pace as the other models).
+    /// Keep the gallery picture and the widget's active icons in sync.
     func publishWidgetFrame() {
         lastWidgetFrame = Date()
-        guard hasShownFrame, let image = renderV3Snapshot(state: screenState, scale: 2) else { return }
-        WidgetSharedState.publish(image: image, device: selectedDevice)
+        guard hasShownFrame else { return }
+        BackgroundRefresh.WidgetScreen.v3(selectedDevice, screenState).publish()
     }
 
     private func publishWidgetFrameIfDue() {
@@ -346,7 +349,8 @@ final class V3PlayViewModel: SaveBackupHost {
 
             var state = try? Data(contentsOf: paths.v3StatePath)
             var eeprom = try? Data(contentsOf: paths.v3EepromPath)
-            var caughtUpTo = paths.lastSavedAt ?? Date()
+            var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
+            let catchUpFrom = caughtUpTo
             var madeProgress = false
             if let loaded = state {
                 var current = loaded
@@ -366,6 +370,10 @@ final class V3PlayViewModel: SaveBackupHost {
                     eeprom = result.eeprom
                     caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
                     madeProgress = true
+                    // Short passes, so the percent under "Catching up…" moves.
+                    guard let vm = self else { continue }
+                    let percent = CatchUpLimit.percent(from: catchUpFrom, reached: caughtUpTo)
+                    await MainActor.run { if vm.startGeneration == generation { vm.catchUpPercent = percent } }
                 }
                 state = current
             }

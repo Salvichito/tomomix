@@ -20,6 +20,7 @@ struct T7ScreenView: View {
     /// corners -- see renderT7Snapshot.
     var rounded = true
 
+    var widgetIconsOnly = false
     @Environment(\.displayScale) private var displayScale
 
     static let cornerRadius: CGFloat = 16
@@ -96,23 +97,28 @@ struct T7ScreenView: View {
             pixelGrid
                 .frame(width: side, height: gridHeight)
 
-            ForEach(0..<Int(IOS_T7_ICON_COUNT), id: \.self) { i in
-                let column = CGFloat(i % 5)
-                let x = side * (0.1 + column * 0.2)
-                let y = i < 5 ? band / 2 : side - band / 2
-                TappableIcon(
-                    enabled: onIconTap != nil && Self.isTappable(i, isFriends: isFriends),
-                    onTap: { onIconTap?(i) }
-                ) {
-                    Image(iconAssets[i])
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: iconSize, height: iconSize)
-                        .foregroundStyle(Self.onColor)
-                        .opacity(state.icons[i] > 0 ? Double(state.icons[i]) / 3.0 * 0.65 + 0.35 : 0.12)
+            if widgetIconsOnly {
+                WidgetRingIndicators(levels: state.icons, assets: iconAssets,
+                                     ink: Self.onColor, side: side, iconSize: iconSize)
+            } else {
+                ForEach(0..<Int(IOS_T7_ICON_COUNT), id: \.self) { i in
+                    let column = CGFloat(i % 5)
+                    let x = side * (0.1 + column * 0.2)
+                    let y = i < 5 ? band / 2 : side - band / 2
+                    TappableIcon(
+                        enabled: onIconTap != nil && Self.isTappable(i, isFriends: isFriends),
+                        onTap: { onIconTap?(i) }
+                    ) {
+                        Image(iconAssets[i])
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: iconSize, height: iconSize)
+                            .foregroundStyle(Self.onColor)
+                            .opacity(state.icons[i] > 0 ? Double(state.icons[i]) / 3.0 * 0.65 + 0.35 : 0.12)
+                    }
+                    .position(x: x, y: y)
                 }
-                .position(x: x, y: y)
             }
         }
         .frame(width: side, height: side)

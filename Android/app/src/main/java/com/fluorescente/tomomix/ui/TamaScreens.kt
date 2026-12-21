@@ -142,8 +142,8 @@ object IconProfiles {
         R.drawable.t7_icon_connect, R.drawable.t7_icon_text, R.drawable.t7_icon_jewelry, R.drawable.t7_icon_memory,
         R.drawable.p1_icon_medicine, R.drawable.p1_icon_attention)
     val uratama = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.p1_icon_game,
-        R.drawable.t7_icon_connect, R.drawable.t7_icon_text, R.drawable.t7_icon_jewelry, R.drawable.p1_icon_medicine,
-        R.drawable.t7_icon_memory, R.drawable.p1_icon_attention)
+        R.drawable.t7_icon_connect, R.drawable.t7_icon_text, R.drawable.p1_icon_medicine, R.drawable.t7_icon_jewelry,
+        R.drawable.t7_icon_memory, R.drawable.p1_icon_attention)  // same order as iOS V3ScreenView.uraAssets
     val v3 = listOf(R.drawable.p1_icon_status, R.drawable.p1_icon_food, R.drawable.p1_icon_bathroom, R.drawable.p1_icon_game,
         R.drawable.t7_icon_connect, R.drawable.t7_icon_talk, R.drawable.p1_icon_medicine, R.drawable.p1_icon_light,
         R.drawable.t7_icon_memory, R.drawable.p1_icon_attention)

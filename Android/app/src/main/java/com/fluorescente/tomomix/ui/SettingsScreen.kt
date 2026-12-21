@@ -454,19 +454,6 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 }
             }
 
-            // Catch-up: stored once, read by every color device, so it's here,
-            // shown while any color device is owned (iOS catchUpSection).
-            if (owned.any { it.family == Family.CTAMA }) {
-                group(tr(R.string.gameplay), tr(R.string.catch_up_hint_all)) {
-                    row {
-                        Picker(tr(R.string.catch_up_when_away), listOf(tr(R.string.off), tr(R.string.up_to_1_hour), tr(R.string.up_to_6_hours), tr(R.string.up_to_24_hours)),
-                            Settings.catchUpCapOptions.indexOf(Settings.catchUpCapHours)) {
-                            Settings.catchUpCapHours = Settings.catchUpCapOptions[it]
-                        }
-                    }
-                }
-            }
-
             // Controller: only while one is connected (iOS shows it the same way).
             if (controllers.isNotEmpty()) {
                 val name = com.fluorescente.tomomix.core.GamepadInput.device(controllers.first())?.name ?: tr(R.string.controller)

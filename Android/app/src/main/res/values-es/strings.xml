@@ -111,7 +111,6 @@
     <string name="care">Cuidados</string>
     <string name="catch_a_new_star">¿Atrapar una nueva estrella?</string>
     <string name="catch_a_shooting_star">Atrapa una estrella fugaz</string>
-    <string name="catch_up_when_away">Ponerse al día al volver</string>
     <string name="catching_up">Poniéndose al día…</string>
     <string name="change">Cambiar</string>
     <string name="change_app_icon">¿Cambiar el icono de la app?</string>
@@ -561,16 +560,13 @@
     <string name="type_the_6_letter_code_from_your_friend">Escribe el código de 6 letras de la invitación de tu amigo.</string>
     <string name="unlock_premium">Desbloquear Premium…</string>
     <string name="unlocks">Desbloquea</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">Desbloquea más de un dispositivo, Sincronizar, invitar a un amigo en línea, Fondo ambiente y temas de color, más iconos de la app, Traducción en vivo, Avance rápido, capturas de fotos y videos, los trucos de puntos y los widgets. Premium ayuda a cubrir los gastos de mantener esta app en marcha y a seguir desarrollándola. Es totalmente opcional, pero cada ayuda cuenta. ¡Gracias!</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">Desbloquea más de un dispositivo, archivar, Sincronizar, invitar a un amigo en línea, Fondo ambiente y temas de color, más iconos de la app, Traducción en vivo, Avance rápido, capturas de fotos y videos, los trucos de puntos y los widgets. Premium ayuda a cubrir los gastos de mantener esta app en marcha y a seguir desarrollándola. Es totalmente opcional, pero cada ayuda cuenta. ¡Gracias!</string>
     <string name="unnamed_download">Descarga sin nombre</string>
-    <string name="up_to_1_hour">Hasta 1 hora</string>
-    <string name="up_to_24_hours">Hasta 24 horas</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">Hasta 4 cifras (máx. 9999). Esto reemplaza el total actual.</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">Hasta 5 cifras (máx. 99999). Esto reemplaza el total actual.</string>
     <string name="up_to_5_letters_a_z_and">Hasta 5 letras: A–Z, ! y ?</string>
     <string name="up_to_5_letters_a_z_numbers_and">Hasta 5 letras: A–Z, números y . , ! ? ~ ♥ ★ ♪</string>
     <string name="up_to_5_letters_this_device_only_has_hir">Hasta 5 letras. Este dispositivo solo tiene hiragana: escribe en japonés o en letras latinas (\"sarubi\" se convierte en さるび).</string>
-    <string name="up_to_6_hours">Hasta 6 horas</string>
     <string name="up_to_8_letters_a_z_and_numbers">Hasta 8 letras: A–Z y números.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Hasta 8 letras: A–Z, números y . ! ?</string>
     <string name="up_to_8_letters_a_z_numbers_hiragana_or">Hasta 8 letras: A–Z, números, hiragana o katakana.</string>
@@ -760,7 +756,6 @@
     <string name="all_devices_app">Todos los dispositivos y la app</string>
     <string name="all_devices_app_hint">Se aplican a todos los dispositivos y a la propia app.</string>
     <string name="this_device_only_hint">Estos ajustes son solo para este dispositivo.</string>
-    <string name="catch_up_hint_all">Ponerse al día controla cuánto tiempo envejecen los dispositivos a color la próxima vez que se abren o se actualizan en segundo plano.</string>
     <string name="more_info">Más información</string>
     <string name="widget_buttons">Botones</string>
     <string name="widget_refresh_button">Botón de actualizar</string>
@@ -943,4 +938,14 @@
     <string name="bc_saturation">Saturación</string>
     <string name="bc_brightness">Brillo</string>
     <string name="widget_disclaimer">Un widget muestra una imagen de tu dispositivo, no una pantalla en vivo. Los botones funcionan, pero cada toque tarda un momento y la imagen puede ir unos segundos por detrás. Además, tu teléfono decide cada cuánto se actualizan los widgets solos, así que toca ↻ para ver la imagen más reciente y abre la app para jugar de verdad.</string>
+    <string name="archive_ellipsis">Archivar…</string>
+    <string name="archive_ellipsis_premium">Archivar… (Premium)</string>
+    <string name="archived_count">Archivados (%1$d)</string>
+    <string name="archive_x_q">¿Archivar %1$s?</string>
+    <string name="archive">Archivar</string>
+    <string name="archive_confirm_msg">Se pausará y pasará a Archivados, así que su tiempo se detiene. Puedes restaurarlo desde Archivados en el menú ⋯.</string>
+    <string name="no_archived_devices">No hay dispositivos archivados</string>
+    <string name="archived">Archivados</string>
+    <string name="archived_footer">Los dispositivos archivados están en pausa, así que su tiempo se detiene. Al restaurar uno, vuelve en pausa: reanúdalo desde el menú ⋯.</string>
+    <string name="premium_sub_archive">Pausa las mascotas con las que no juegas y guárdalas aparte; recupéralas cuando quieras.</string>
 </resources>

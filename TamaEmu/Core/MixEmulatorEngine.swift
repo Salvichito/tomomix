@@ -274,9 +274,17 @@ extension MixEmulatorEngine {
             frames += UInt64(ios_mix_run_frames(30, 0))
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true { break }
         }
-        // Not finished in time: the rest is still owed inside the session
-        // and the core keeps replaying it once play starts.
+        // Report only what was replayed, so callers run another pass for
+        // the rest (as with Meets) instead of the clock racing in play.
+        // Past the core's 7-day cap, the time away is skipped once that much
+        // is replayed.
+        // If none of it could be replayed (the toy never sat idle on a
+        // normal screen during the pass), keep it all owed in the session:
+        // play replays it once the toy is back on a normal screen.
+        let left = ios_mix_owed_seconds()
+        var advanced = left == 0 ? owed : min(owed, 7 * 86400) - left
+        if advanced <= 0 { advanced = owed }
         guard let state = saveStateNow() else { return (stateData, gameData, 0) }
-        return (state, saveGameNow() ?? gameData, TimeInterval(owed))
+        return (state, saveGameNow() ?? gameData, TimeInterval(advanced))
     }
 }

@@ -86,7 +86,7 @@ private struct TomoStill {
     let scene: CGImage
     let retro: Bool
 
-    @MainActor static func render(_ model: TomomixViewModel) -> CGImage? {
+    @MainActor static func render(_ model: TomomixViewModel) -> (full: CGImage, home: CGImage)? {
         let defaults = UserDefaults.standard
         let retro = defaults.bool(forKey: TomoRetroScreen.settingKey)
         let paper = defaults.object(forKey: TomoPaperCut.settingKey) as? Bool ?? true
@@ -112,12 +112,15 @@ private struct TomoStill {
         guard let image = draw(scene, pixels: retro ? TomoRetroScreen.pixelsAcross : 512),
               !WidgetSharedState.isScreenOff(image, requireFullFrame: true) else { return nil }
         let still = TomoStill(date: date, scene: image, retro: retro)
-        return draw(TomoScreen(model: model, still: still), pixels: 512)
+        // Reuse the scene, timestamp and Retro Screen treatment for both pictures.
+        guard let full = draw(TomoScreen(model: model, still: still), pixels: 512),
+              let home = draw(TomoScreen(model: model, still: still, widgetIconsOnly: true), pixels: 512) else { return nil }
+        return (full, home)
     }
 }
 
 extension TomomixViewModel {
-    func widgetImage() -> CGImage? { TomoStill.render(self) }
+    func widgetImages() -> (full: CGImage, home: CGImage)? { TomoStill.render(self) }
 }
 
 /// A still needs one consistent instant, even when iOS has suspended the
@@ -149,6 +152,7 @@ private extension View {
 private struct TomoScreen: View {
     let model: TomomixViewModel
     var still: TomoStill? = nil
+    var widgetIconsOnly = false
     @Environment(\.colorScheme) private var scheme
 
     // UIKit's live blur isn't available to ImageRenderer.
@@ -265,10 +269,22 @@ private struct TomoScreen: View {
             // Twice a second, so a stuck player's needed icon can blink.
             TomoTimeline(date: still?.date, schedule: .periodic(from: .now, by: 0.5)) { now in
                 ZStack {
-                    VStack(spacing: 0) {
-                        iconRow([.food, .light, .game, .medicine, .star], top: true, side: side, now: now)
-                        Spacer(minLength: 0)
-                        iconRow([.clean, .status, .discipline, .album, .attention], top: false, side: side, now: now)
+                    if widgetIconsOnly {
+                        // A suggested action can blink in the app without being selected.
+                        if let icon = model.cursor, icon != .attention {
+                            TomoIcon(icon: icon, lit: true, onDark: iconsOnDark(top: true))
+                                .widgetIndicator(side: side, attention: false)
+                        }
+                        if model.brain.attention {
+                            TomoIcon(icon: .attention, lit: true, onDark: iconsOnDark(top: false))
+                                .widgetIndicator(side: side, attention: true)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            iconRow([.food, .light, .game, .medicine, .star], top: true, side: side, now: now)
+                            Spacer(minLength: 0)
+                            iconRow([.clean, .status, .discipline, .album, .attention], top: false, side: side, now: now)
+                        }
                     }
                     // Captions and hints: on the floor in front of the tomomix,
                     // just above the bottom icons, so they never cover it.
