@@ -12,6 +12,7 @@ struct TamaGalleryView: View {
     /// Settings > Display: users can hide the bottom bar's buttons.
     @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
     @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
+    @AppStorage(AppSettings.Keys.copyPicturesToClipboard) private var copyPicturesToClipboard = true
 
     @State private var showingSettings = false
     @State private var showingFigureImporter = false
@@ -348,7 +349,7 @@ struct TamaGalleryView: View {
     /// Renders the LCD exactly as it looks on screen — same sharp-pixels/
     /// scanline settings LCDView itself reads from AppStorage, via the
     /// same renderLCDSnapshot ScreenRecorder samples once per video frame
-    /// — then saves it to Photos.
+    /// — then saves it to Photos and, unless turned off in Settings, copies it.
     private func saveScreenshot(of viewModel: PlayViewModel) {
         saveScreenshot(renderLCDSnapshot(image: viewModel.lcdImage, side: 512))
     }
@@ -368,7 +369,16 @@ struct TamaGalleryView: View {
                 PHAssetChangeRequest.creationRequestForAsset(from: uiImage)
             }) { success, error in
                 DispatchQueue.main.async {
-                    toast = success ? String(localized: "Saved to Photos.") : (error?.localizedDescription ?? String(localized: "Couldn't save the screenshot."))
+                    guard success else {
+                        toast = error?.localizedDescription ?? String(localized: "Couldn't save the screenshot.")
+                        return
+                    }
+                    if copyPicturesToClipboard {
+                        UIPasteboard.general.image = uiImage
+                        toast = String(localized: "Saved to Photos and copied.")
+                    } else {
+                        toast = String(localized: "Saved to Photos.")
+                    }
                 }
             }
         }

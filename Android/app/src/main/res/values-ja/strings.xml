@@ -954,4 +954,6 @@
     <string name="archived">アーカイブ済み</string>
     <string name="archived_footer">アーカイブ済みのデバイスは一時停止中で、時間が止まっています。戻したデバイスは一時停止のままなので、⋯メニューから再開してください。</string>
     <string name="premium_sub_archive">遊んでいないペットを一時停止してしまっておき、いつでも戻せます。</string>
+    <string name="copy_pictures_to_clipboard">画像をクリップボードにコピー</string>
+    <string name="picture_saved_and_copied">画像を写真に保存し、コピーしました</string>
 </resources>

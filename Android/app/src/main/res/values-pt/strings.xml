@@ -954,4 +954,6 @@
     <string name="archived">Arquivados</string>
     <string name="archived_footer">Os dispositivos arquivados ficam em pausa, e o seu tempo para. Um dispositivo restaurado volta em pausa: retome-o no menu ⋯.</string>
     <string name="premium_sub_archive">Pause os bichinhos que não estão em uso e guarde-os; traga-os de volta quando quiser.</string>
+    <string name="copy_pictures_to_clipboard">Copiar imagens para a área de transferência</string>
+    <string name="picture_saved_and_copied">Imagem salva em Fotos e copiada</string>
 </resources>

@@ -954,4 +954,6 @@
     <string name="archived">Archivados</string>
     <string name="archived_footer">Los dispositivos archivados están en pausa, así que su tiempo se detiene. Al restaurar uno, vuelve en pausa: reanúdalo desde el menú ⋯.</string>
     <string name="premium_sub_archive">Pausa las mascotas con las que no juegas y guárdalas aparte; recupéralas cuando quieras.</string>
+    <string name="copy_pictures_to_clipboard">Copiar fotos al portapapeles</string>
+    <string name="picture_saved_and_copied">Foto guardada en Fotos y copiada</string>
 </resources>

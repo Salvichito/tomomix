@@ -954,4 +954,6 @@
     <string name="archived">Archiviert</string>
     <string name="archived_footer">Archivierte Geräte sind pausiert, ihre Zeit steht also still. Ein wiederhergestelltes Gerät kommt pausiert zurück: Setze es über das ⋯-Menü fort.</string>
     <string name="premium_sub_archive">Pausiere Haustiere, mit denen du gerade nicht spielst, räum sie weg und hol sie jederzeit zurück.</string>
+    <string name="copy_pictures_to_clipboard">Bilder in die Zwischenablage kopieren</string>
+    <string name="picture_saved_and_copied">Bild in Fotos gespeichert und kopiert</string>
 </resources>

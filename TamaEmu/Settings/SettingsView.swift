@@ -151,6 +151,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.smartSkipFades) private var smartSkipFades = false
     @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
     @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
+    @AppStorage(AppSettings.Keys.copyPicturesToClipboard) private var copyPicturesToClipboard = true
     /// This device's Button Colors, for the row's summary.
     @AppStorage private var buttonColorA: String
     @AppStorage private var buttonColorB: String
@@ -1122,6 +1123,7 @@ struct SettingsView: View {
                     Text(style.label).tag(style.rawValue)
                 }
             }
+            Toggle("Copy Pictures to Clipboard", isOn: $copyPicturesToClipboard)
             // Only the color screens (LCDView) read these two; the B&W
             // screens and Tomomix draw their own look and ignore them.
             if target.usesLCDView {

@@ -954,4 +954,6 @@
     <string name="archived">Archived</string>
     <string name="archived_footer">Archived devices are paused, so their time stops. A restored device comes back paused: resume it from the ⋯ menu.</string>
     <string name="premium_sub_archive">Pause pets you\'re not playing and tuck them away, then bring them back anytime.</string>
+    <string name="copy_pictures_to_clipboard">Copy Pictures to Clipboard</string>
+    <string name="picture_saved_and_copied">Picture saved to Photos and copied</string>
 </resources>

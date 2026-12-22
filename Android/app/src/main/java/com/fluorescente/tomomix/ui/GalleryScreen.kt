@@ -340,8 +340,14 @@ fun GalleryScreen(
                     browserTop = if (mixingMeetsFor != null && mixingPanelHeight > 0.dp) windowHeight - mixingPanelHeight else null,
                     onPicture = { pc ->
                         scope.launch {
-                            val ok = Media.savePicture(ctx, d, pc)
-                            snackbar.showSnackbar(if (ok) tr(R.string.picture_saved_to_photos) else tr(R.string.couldn_t_save_the_picture))
+                            val picture = Media.savePicture(ctx, d, pc)
+                            val copied = picture != null && Settings.copyPicturesToClipboard && Media.copyPicture(ctx, picture)
+                            // Android 13 and up shows its own preview of what was copied; older versions show nothing.
+                            snackbar.showSnackbar(when {
+                                picture == null -> tr(R.string.couldn_t_save_the_picture)
+                                copied && android.os.Build.VERSION.SDK_INT < 33 -> tr(R.string.picture_saved_and_copied)
+                                else -> tr(R.string.picture_saved_to_photos)
+                            })
                         }
                     },
                     onRecord = onRecord) }

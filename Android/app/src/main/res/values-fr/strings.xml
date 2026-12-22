@@ -954,4 +954,6 @@
     <string name="archived">Archivés</string>
     <string name="archived_footer">Les appareils archivés sont en pause : leur temps s’arrête. Un appareil restauré revient en pause : reprends-le depuis le menu ⋯.</string>
     <string name="premium_sub_archive">Mets en pause les compagnons avec lesquels tu ne joues pas et range-les, puis fais-les revenir quand tu veux.</string>
+    <string name="copy_pictures_to_clipboard">Copier les images dans le presse-papiers</string>
+    <string name="picture_saved_and_copied">Image enregistrée dans Photos et copiée</string>
 </resources>

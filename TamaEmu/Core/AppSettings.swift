@@ -38,6 +38,9 @@ enum AppSettings {
         /// translate buttons (both on by default; users asked to hide them).
         static let showCaptureButtons = "settings.showCaptureButtons"
         static let showTranslateButton = "settings.showTranslateButton"
+        /// Settings > Display: a picture taken in the app is also copied to
+        /// the clipboard (on by default; pictures only, never videos).
+        static let copyPicturesToClipboard = "settings.copyPicturesToClipboard"
         /// Settings > Button Colors: a ButtonColor raw value (or "#RRGGBB")
         /// per on-screen button, kept per device like its theme.
         static func buttonColor(_ letter: String, for deviceID: String) -> String {

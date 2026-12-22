@@ -954,4 +954,6 @@
     <string name="archived">Archiviati</string>
     <string name="archived_footer">I dispositivi archiviati sono in pausa, quindi il loro tempo si ferma. Un dispositivo ripristinato torna in pausa: riprendilo dal menu ⋯.</string>
     <string name="premium_sub_archive">Metti in pausa gli animaletti con cui non giochi e mettili da parte, poi riprendili quando vuoi.</string>
+    <string name="copy_pictures_to_clipboard">Copia le immagini negli appunti</string>
+    <string name="picture_saved_and_copied">Immagine salvata in Foto e copiata</string>
 </resources>

@@ -437,6 +437,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         CaptureStyle.current = style
                     }
                 }
+                row { Toggle(tr(R.string.copy_pictures_to_clipboard), null, Settings.copyPicturesToClipboard) { Settings.copyPicturesToClipboard = it } }
                 if (device?.family?.usesLcdView == true) {
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
                     row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) {

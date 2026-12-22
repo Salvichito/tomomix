@@ -119,6 +119,11 @@ object Settings {
         get() = tracked { prefs.getBoolean("showTranslateButton", true) }
         set(v) { prefs.edit { putBoolean("showTranslateButton", v) }; bump() }
 
+    /** Settings > Display: a picture taken in the app is also copied (iOS: same, on by default; never videos). */
+    var copyPicturesToClipboard: Boolean
+        get() = tracked { prefs.getBoolean("copyPicturesToClipboard", true) }
+        set(v) { prefs.edit { putBoolean("copyPicturesToClipboard", v) }; bump() }
+
     /** Settings > Button Colors (iOS ButtonColor): each device keeps one pick per button, 0 = A, 1 = B, 2 = C, like its theme. */
     /** The preset picked for a button, or null when it has a Custom color (stored as "#RRGGBB", as on iOS). */
     fun buttonColor(deviceId: String, button: Int): ButtonColor? = tracked {
