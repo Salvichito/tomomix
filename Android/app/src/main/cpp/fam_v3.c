@@ -81,6 +81,7 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     pthread_mutex_lock(&e->req_lock);
     int light = e->req_nav_light; e->req_nav_light = -1;
     int points = e->req_points; e->req_points = -1;
+    bool hearts = e->req_hearts; e->req_hearts = false;
     int nlen = e->req_name_len, kind = e->req_name_kind; uint8_t name[32];
     memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
     pthread_mutex_unlock(&e->req_lock);
@@ -91,6 +92,7 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     }
     if (mask != v->last_mask) { ios_v3_set_buttons(mask & 7); v->last_mask = mask; }
     if (points >= 0) ios_v3_set_points(points);
+    if (hearts) ios_v3_fill_hearts();
     if (nlen == 5) { if (kind == 1) ios_v3_set_pet_name(name); else ios_v3_set_owner_name(name); }
 
     if (e->link_on) {

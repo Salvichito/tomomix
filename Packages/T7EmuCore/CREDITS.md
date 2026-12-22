@@ -76,3 +76,6 @@ persist APIs, plus the public `ios_t7_*` entry points this port adds on top of t
 declared in `include/ios_t7.h` -- both new code written for this port, not upstream
 source, carrying no GPL obligation beyond the GPLv3 the rest of this repository is
 already under.
+
+The hunger and happiness addresses in `ios_t7_fill_hearts()` ("Fill Hearts") come from Paramix
+Studio's FULL CARE table.

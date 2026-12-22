@@ -22,8 +22,8 @@ struct TamaEntry: TimelineEntry {
     let isPremium: Bool
     /// Per-widget choice for tinted / clear Home Screens (Edit Widget).
     var tintedLook: TintedLook = .tinted
-    /// Scanlines + glass, only where the app itself draws them: color
-    /// Tamas and Meets/On (both use LCDView), and only while the LCD
+    /// Scanlines + glass, only where the app itself draws them: every
+    /// color device (TamaDeviceFamily.usesLCDView), and only while the LCD
     /// Screen Effect setting is on. Other models have no such effect, and
     /// Tomomix's own Retro Screen is already in its published picture.
     var screenEffect: Bool = false
@@ -92,7 +92,7 @@ struct TamaProvider: AppIntentTimelineProvider {
             appClosedAt: WidgetSharedState.appClosedAt,
             isPremium: isPremium,
             tintedLook: configuration.tintedLook ?? .tinted,
-            screenEffect: WidgetSharedState.lcdEffectEnabled && [.ctama, .t18].contains(device.family),
+            screenEffect: WidgetSharedState.lcdEffectEnabled && device.family.usesLCDView,
             deviceID: device.id,
             showButtons: (configuration.showButtons ?? false) && isPremium && image != nil,
             showRefresh: (configuration.showRefresh ?? true) && isPremium && image != nil

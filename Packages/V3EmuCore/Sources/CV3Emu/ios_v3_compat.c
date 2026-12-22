@@ -283,6 +283,23 @@ void ios_v3_set_points(int n) {
     ram(0x155)[0] = (uint8_t)((n / 1000) << 4 | n / 100 % 10);
 }
 
+/* Happiness and hunger are 4 hearts each. An open call would still count as
+ * ignored when its counters ran out, full hearts or not, so the two calls
+ * for food and play end here as the game ends them. Addresses from Paramix
+ * Studio's V3Emu. */
+bool ios_v3_fill_hearts(void) {
+    if (!g_rom || g_ura) return false;
+    ram(0xA1)[0] = 4;
+    ram(0xA2)[0] = 4;
+    uint8_t *reasons = ram(0xC8), *bell = ram(0x6D);
+    reasons[0] &= (uint8_t)~6u;                  /* unhappy 2, hungry 4 (1 = lights) */
+    memset(ram(0xDC), 0x0F, 4);                  /* their counters; 0x0F = stopped */
+    bool lights = reasons[0] & 1, scolding = ram(0x94)[0] & 1, sick = ram(0xDB)[0] != 0x0F;
+    if (!lights && !scolding && !sick) bell[0] &= (uint8_t)~1u;
+    if (!sick && ram(0xDA)[0] == 0x0F && ram(0xE0)[0] == 0x0F && ram(0xE1)[0] == 0x0F) bell[0] &= 7;
+    return true;
+}
+
 /* ---- saves ---- */
 uint32_t ios_v3_save_state(uint8_t *buf, uint32_t len) {
     if (!g_rom) return 0;

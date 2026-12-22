@@ -46,7 +46,9 @@ marked with an `// iOS port:` comment at the change site.
 4. **`cpu_kmask_fix` and the one-shot buzzer (`bz_shot`).** Upstream writes the K00-K03 interrupt
    mask into the serial slot, so key interrupts never arrive, and ignores the one-shot buzzer
    (0xF75 bit 3). The Digimon ROMs depend on both. `cpu_kmask_fix` is switched on for the Digimon
-   only, so every Tamagotchi ROM keeps upstream's behaviour. Both from V1Emu.
+   only, so every Tamagotchi ROM keeps upstream's behaviour. Both from V1Emu. The one-shot's
+   length (0xF74 bit 3: 62.5 ms, else 31.25 ms), its read-back while it sounds, and not starting
+   again before it ends follow V1Emu 1.7.7 (`V1_BZ_HW`).
 
 ## `hw.c` / `include/hw.h`
 
@@ -70,3 +72,6 @@ Everything else in `Sources/CTamaLib/` — `hal_types.h`, `ios_hal.h`, `hal_ios.
 written for this port (TamaLib's README calls this the required "abstraction layer between
 TamaLIB and your OS or SDK"), not upstream source, and carries no GPL obligation beyond the
 GPLv3 the rest of this repository is already under.
+
+The addresses in `ios_hal_fill_hearts()` (`hal_ios.c`, "Fill Hearts") come from V1Emu's FULL CARE
+table.

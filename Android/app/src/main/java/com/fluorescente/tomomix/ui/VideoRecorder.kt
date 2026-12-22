@@ -18,6 +18,7 @@ import com.fluorescente.tomomix.tomomix.TomomixController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -207,7 +208,9 @@ class VideoRecorder(private val c: PageController, private val title: String) {
 
     /** Stops and saves to Movies/Tomomix. True if a video was saved. */
     suspend fun stop(ctx: Context): Boolean = withContext(Dispatchers.Default) {
-        job?.cancel(); job = null
+        // Wait for the capture loop to really end: it uses the same
+        // encoders, and touching them from two threads at once can crash.
+        job?.cancelAndJoin(); job = null
         when (c) {
             is TamaController -> c.setRecording(false)
             is TomomixController -> c.beeper.onPlay = null

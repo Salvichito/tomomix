@@ -33,6 +33,10 @@ typedef struct {
 /* the SPU reads sample and envelope words through this */
 typedef uint16_t (*spu_read_fn)(uint32_t word_addr);
 
+/* Tomomix: counts how often the sample at spu_watch (word address) starts (call
+   alerts). Outside gpl_spu_t, which snapshots store. */
+extern uint32_t spu_watch, spu_watch_hits;
+
 void spu_reset(gpl_spu_t *s);
 uint16_t spu_ctrl_r(gpl_spu_t *s, unsigned off);
 void spu_ctrl_w(gpl_spu_t *s, unsigned off, uint16_t v);

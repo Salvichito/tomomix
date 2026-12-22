@@ -63,6 +63,14 @@ final class MixPlayViewModel: SaveBackupHost {
         startEngine()
     }
 
+    /// ⋯ "Sync Clock to Now": the clock jumps to the real time and nothing
+    /// ages in between. Never automatic.
+    func syncClockToNow() {
+        guard engine != nil, !isPaused else { return }
+        stopEngine()
+        startEngine(discardingGap: true, syncClock: true)
+    }
+
     /// Tapping the screen, or Pause/Resume in the ⋯ menu. Unpausing owes
     /// nothing for the time paused.
     func togglePause() {
@@ -79,6 +87,12 @@ final class MixPlayViewModel: SaveBackupHost {
         guard !isPaused, !isFastForwarding, let engine else { return }
         isFastForwarding = true
         engine.setFastForward(true)
+    }
+
+    /// Settings → Speed changed: on the running game at once (each start
+    /// also sets it).
+    func applySpeed() {
+        engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
     }
 
     func endFastForward() {
@@ -129,6 +143,7 @@ final class MixPlayViewModel: SaveBackupHost {
         isFastForwarding = false
         guard let engine else { return }
         engine.stop()
+        AutoSave.finish()
         publishWidgetFrame()
         let paths = SavePaths(device: selectedDevice)
         try? paths.ensureDirectoriesExist()
@@ -263,7 +278,7 @@ final class MixPlayViewModel: SaveBackupHost {
     }
 
     /// `discardingGap` is for unpausing: the time spent paused is not owed.
-    private func startEngine(discardingGap: Bool = false) {
+    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
@@ -343,19 +358,27 @@ final class MixPlayViewModel: SaveBackupHost {
                 let newEngine = MixEmulatorEngine(onFrame: { [weak self] state in
                     self?.show(state)
                     self?.publishWidgetFrameIfDue()
+                }, onCallDetected: {
+                    NotificationScheduler.fireCallingNotification(device: device)
                 })
-                guard newEngine.start(romData: romData, gameData: gameToLoad, stateData: stateToLoad) else {
+                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 1
+                let livedUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
+                self.liveStartCaughtUpTo = livedUpTo
+                newEngine.autoSaveTo = (SavePaths(device: device), livedUpTo)
+                guard newEngine.start(
+                    romData: romData, gameData: gameToLoad, stateData: stateToLoad,
+                    setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)
+                ) else {
                     releaseGate()
                     self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
                     self.isLoading = false
                     return
                 }
-                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 1
-                self.liveStartCaughtUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
                 self.engine = newEngine
+                newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
             }
         }
     }

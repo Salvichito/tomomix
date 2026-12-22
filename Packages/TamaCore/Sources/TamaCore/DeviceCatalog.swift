@@ -24,6 +24,16 @@ public enum TamaDeviceFamily: Hashable, Sendable {
     /// Tomomix, the built-in original pet: no ROM, no emulator core. Its
     /// rules live in the app (TamaEmu/Tomomix), not in this package.
     case tomomix
+
+    /// The color devices (the app's LCDView draws their screen): Sharp
+    /// pixels and LCD Screen Effect apply to them, in the app and on the
+    /// widget. A new color family belongs here.
+    public var usesLCDView: Bool {
+        switch self {
+        case .ctama, .t18, .mix, .smart, .pix: true
+        case .v1, .t7, .v3, .j2me, .tomomix: false
+        }
+    }
 }
 
 public struct TamaDevice: Identifiable, Hashable, Sendable {

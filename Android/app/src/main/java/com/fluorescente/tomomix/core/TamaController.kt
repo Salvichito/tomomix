@@ -173,7 +173,7 @@ class TamaController(device: TamaDevice) : PageController {
     fun applySettings() { engine?.setOptions(speed(), stayAwake()) }
 
     /** The color models' and Meets/On's clock speed, or the whole-device speed of the rest. */
-    private fun speed() = if (device.family.hasWholeDeviceSpeed) Settings.wholeDeviceSpeed(device) else Settings.speed(device)
+    private fun speed() = if (device.family.speedStopsAt60) Settings.wholeDeviceSpeed(device) else Settings.speed(device)
 
     /** Speed is the color models' and Meets/On's setting, stay-awake the color models'; Meets/On always stays awake, like iOS. */
     private fun stayAwake() = if (device.family == Family.T18) true else Settings.stayAwake(device)
@@ -289,6 +289,14 @@ class TamaController(device: TamaDevice) : PageController {
             }
         }
         if (events and NativeEngine.EV_CALL != 0) Notifier.calling(device)
+        if (events and NativeEngine.EV_SAVED != 0) markCaughtUp(e.savedSeconds())
+    }
+
+    /** A save holding this much live play ([NativeEngine.liveSeconds]) is on disk. */
+    private fun markCaughtUp(lived: DoubleArray) {
+        val (live, ffExtra) = lived
+        val now = System.currentTimeMillis()
+        Settings.setCaughtUpTo(device.id, minOf(liveStartCaughtUpTo + (live * 1000).toLong(), now + (ffExtra * 1000).toLong()))
     }
 
     /** Stops the live core and writes everything to disk. Worker only. */
@@ -297,12 +305,8 @@ class TamaController(device: TamaDevice) : PageController {
         engine = null
         e.stop()
         if (device.family == Family.T18) NativeEngine.nWebStop()
-        val (live, ffExtra) = e.liveSeconds().let { it[0] to it[1] }
-        if (e.save()) {
-            val now = System.currentTimeMillis()
-            val caughtUpTo = minOf(liveStartCaughtUpTo + (live * 1000).toLong(), now + (ffExtra * 1000).toLong())
-            Settings.setCaughtUpTo(device.id, caughtUpTo)
-        }
+        val lived = e.liveSeconds()
+        if (e.save()) markCaughtUp(lived)
         e.releaseCore()
         e.destroy()
         publishFrame()
@@ -409,7 +413,7 @@ class TamaController(device: TamaDevice) : PageController {
 
     /** Every model whose clock the app can set (not the Digimon, not the phone games). */
     val supportsGlobalClock: Boolean get() = when (device.family) {
-        Family.CTAMA, Family.T7, Family.T18, Family.V3 -> true
+        Family.CTAMA, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
         Family.V1 -> !device.modelID.startsWith("digimon")
         else -> false
     }
@@ -439,6 +443,7 @@ class TamaController(device: TamaDevice) : PageController {
     }
 
     fun setPoints(value: Int) = poke { it.setPoints(value) }
+    fun fillHearts() = poke { it.fillHearts() }
     fun setName(bytes: ByteArray, kind: Int = 0) = poke { it.setName(bytes, kind) }
 
     // --- Gotchi Figures (Tama-Go) ---

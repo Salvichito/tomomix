@@ -209,6 +209,10 @@ int ios_t18_get_points(void);
  * firmware's Param block doesn't hold a name there. */
 bool ios_t18_set_owner_name(const uint8_t *pairs, uint32_t len);
 bool ios_t18_set_points(int value);
+/* Fills hunger and mood and ends a hungry or unhappy call. Call between runs.
+ * False, changing nothing, while the toy is switched off (it reloads these
+ * from its flash when it wakes), for an egg, and for a pet that is gone. */
+bool ios_t18_fill_hearts(void);
 
 /* Session: CPU and chip state plus the 128 KB SRAM. Pass buf=NULL to get
  * the size needed. Load after ios_t18_flash_load. */

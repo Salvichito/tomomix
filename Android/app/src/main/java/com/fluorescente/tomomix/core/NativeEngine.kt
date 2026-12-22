@@ -34,6 +34,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun renderNow(out: ByteArray): Int = nRenderNow(handle, out)
     fun setClock(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) = nSetClock(handle, y, mo, d, h, mi, s)
     fun setPoints(v: Int) = nSetPoints(handle, v)
+    fun fillHearts() = nFillHearts(handle)
     /** Global Clock's shift, for the clocks the core sets on its own. */
     fun setClockShift(seconds: Long) = nSetClockShift(handle, seconds)
     fun setName(bytes: ByteArray, kind: Int) = nSetName(handle, bytes, kind)
@@ -50,6 +51,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun dlcFree(kind: Int, slot: Int): Boolean = nDlcFree(handle, kind, slot)
     /** Emulated seconds this live session advanced, and the fast-forward part of that. */
     fun liveSeconds(): DoubleArray = nLiveSecs(handle)
+    /** The same two, as they stood at the save [EV_SAVED] told about. */
+    fun savedSeconds(): DoubleArray = nSavedSecs(handle)
     fun sampleRate(): Int = nSampleRate(handle)
     fun setRecording(on: Boolean) = nSetRecording(handle, on)
     fun takeAudio(out: ShortArray): Int = nTakeAudio(handle, out)
@@ -91,6 +94,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nRenderNow(h: Long, out: ByteArray): Int
     private external fun nSetClock(h: Long, y: Int, mo: Int, d: Int, hh: Int, mi: Int, s: Int): Boolean
     private external fun nSetPoints(h: Long, v: Int): Boolean
+    private external fun nFillHearts(h: Long): Boolean
     private external fun nSetClockShift(h: Long, secs: Long)
     private external fun nSetName(h: Long, bytes: ByteArray, kind: Int): Boolean
     private external fun nGetPoints(h: Long): Int
@@ -101,6 +105,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nDlcInstall(h: Long, path: String): String?
     private external fun nDlcFree(h: Long, kind: Int, slot: Int): Boolean
     private external fun nLiveSecs(h: Long): DoubleArray
+    private external fun nSavedSecs(h: Long): DoubleArray
     private external fun nSampleRate(h: Long): Int
     private external fun nSetRecording(h: Long, on: Boolean)
     private external fun nTakeAudio(h: Long, out: ShortArray): Int
@@ -115,8 +120,13 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         const val EV_FRAME = 1
         const val EV_CALL = 2
         const val EV_CLOCK = 4
+        const val EV_SAVED = 8
         @JvmStatic external fun nSetVolume(v: Float)
         @JvmStatic external fun nSmartSkipFades(on: Boolean)
+        /** Smart motion sensor (g, gravity included), held shake, and microphone loudness 0..1. */
+        @JvmStatic external fun nSmartMotion(x: Float, y: Float, z: Float)
+        @JvmStatic external fun nSmartShake(on: Boolean)
+        @JvmStatic external fun nSmartMicLevel(level: Float)
         /** Smart: seconds of time away still replayed in live play. */
         @JvmStatic external fun nSmartOwedSeconds(): Long
         @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean

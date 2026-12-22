@@ -30,8 +30,7 @@ struct T7PageView: View {
                     isFriends: viewModel.isFriends,
                     onIconTap: buttonsDisabled ? nil : { viewModel.openMenuIcon(light: $0) }
                 )
-                    .frame(maxWidth: ScreenSize.side)
-                    .glassScreenFrame(cornerRadius: T7ScreenView.cornerRadius, glare: true)
+                    .glassScreenFrame(fixedCorner: T7ScreenView.cornerRadius, glare: true)
                     .shellLogo()
                     .overlay(alignment: .topTrailing) {
                         if viewModel.isFastForwarding && !viewModel.isPaused {

@@ -24,3 +24,9 @@ locally supplied dump. Uratama uses a separate 2 KB EEPROM and URS1 state.
 Connection V3 retains the 1 KB EEPROM and 3VS1 layout. Infrared and direct
 name/points edits are Connection V3 only. To run the optional local test,
 set URATAMA_ROM to the dump path when running swift test in this package.
+
+Taken over from upstream 1.7.8 (2026-12-21): interrupts end decimal mode on entry
+(`V3_IRQ_CLD`, `irq_enter`/`nmi_enter` in `v3cpu.c`), always on here. Without it an interrupt
+taken in the middle of a decimal sum could start the wrong melody.
+
+The addresses in `ios_v3_fill_hearts()` ("Fill Hearts") come from upstream's automatic care.

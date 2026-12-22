@@ -132,18 +132,11 @@ private struct PixLiveLCD: View {
     let viewModel: PixPlayViewModel
     let glow: Bool
 
-    static let width = ScreenSize.side
-    private static let corner = width * LCDView.cornerRadiusRatio
-
     var body: some View {
-        // Square like the other screens: the shutter row above takes height,
-        // which squeezed the frame wider than tall around the picture.
         let framed = LCDView(image: viewModel.screenImage)
-            .frame(maxWidth: Self.width)
-            .aspectRatio(1, contentMode: .fit)
-            .glassScreenFrame(cornerRadius: Self.corner)
+            .glassScreenFrame()
         if glow {
-            framed.rimGlow(color: viewModel.glowColor, cornerRadius: Self.corner + GlassScreenFrame.bezel)
+            framed.rimGlow(color: viewModel.glowColor)
         } else {
             framed
         }

@@ -86,6 +86,10 @@ void ios_v3_set_pet_name(const uint8_t codes[5]);
 int ios_v3_get_points(void);
 void ios_v3_set_points(int value);
 
+/* Fills hunger and happiness and ends a hungry or unhappy call. Call between
+ * frames. False on the Uratama, whose memory isn't mapped. */
+bool ios_v3_fill_hearts(void);
+
 /* Session: CPU, chips, RAM and the EEPROM (whole core state). NULL buf
  * returns the size. */
 uint32_t ios_v3_save_state(uint8_t *buf, uint32_t len);

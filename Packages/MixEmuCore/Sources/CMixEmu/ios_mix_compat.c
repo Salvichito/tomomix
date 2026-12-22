@@ -1,6 +1,7 @@
 /* Tomomix port: see include/ios_mix.h. Not upstream source (CREDITS.md). */
 #include "ios_mix.h"
 #include "colour.h"
+#include "call_melody.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -99,6 +100,31 @@ static int layout_mix(const uint8_t *rom, uint32_t len) {
 
 bool ios_mix_is_firmware(const uint8_t *rom, uint32_t len) { return layout_mix(rom, len) != 0; }
 
+/* Stay awake: see wake_before_frame. */
+static unsigned g_host_mask;
+static int g_wake_hold, g_wake_rest;
+static int g_dark; /* live frames with the panel off, after one with it on */
+
+/* Call alerts: see call_melody.h. */
+static CallMelody g_melody;
+static bool g_called;
+bool ios_mix_take_call(void) { bool c = g_called; g_called = false; return c; }
+
+/* Speed (a setting): only the toy's clock runs faster. The m!x lives by its
+ * clock chip's one-second interrupt, so each live frame owes it the extra
+ * seconds and they arrive as in catch-up, whenever the CPU rests; animation,
+ * buttons and sound keep their pace. What it can't take in within
+ * about a second (a busy screen) is dropped, so the clock doesn't race on
+ * after Speed is back at 1x. */
+static uint32_t g_speed = 1, g_speed_acc; /* acc in 1/60 s */
+void ios_mix_set_speed(uint32_t k) { g_speed = k < 1 ? 1 : (k > 60 ? 60 : k); }
+static void speed_before_frame(void) {
+    g_speed_acc += g_speed - 1;
+    uint32_t extra = g_speed_acc / 60;
+    g_speed_acc %= 60;
+    if (extra && co_owed() <= g_speed) co_catch_up((int64_t)co_owed() + extra);
+}
+
 bool ios_mix_start(const uint8_t *rom, uint32_t len) {
     ios_mix_stop();
     if (!ios_mix_is_firmware(rom, len)) return false;
@@ -109,6 +135,11 @@ bool ios_mix_start(const uint8_t *rom, uint32_t len) {
     if (!co_init(g_rom, g_len)) { free(g_rom); g_rom = NULL; return false; }
     co_set_wall((time_t)time(NULL));
     memset(g_last, 0, sizeof g_last);
+    g_host_mask = 0; g_wake_hold = g_wake_rest = 0;
+    g_dark = 1000;
+    memset(&g_melody, 0, sizeof g_melody);
+    g_called = false;
+    g_speed_acc = 0;
     g_seq++;
     return true;
 }
@@ -125,14 +156,58 @@ bool ios_mix_running(void) { return g_rom != NULL; }
 
 void ios_mix_set_wall(int64_t local_epoch) { if (g_rom) co_set_wall((time_t)local_epoch); }
 
-void ios_mix_set_buttons(int mask) { if (g_rom) co_set_buttons((unsigned)mask & 7u); }
+/* The m!x reads the time from its clock chip and ages by its ticks, so
+ * setting the chip is all its own clock menu does. */
+void ios_mix_set_clock(int64_t local_epoch) { if (g_rom) co_set_clock(local_epoch - (int64_t)co_owed()); }
+
+/* Stay awake (Salvador, Dec 2026): in live play, the moment the m!x turns
+ * its panel off to sleep, C is pressed for 9 frames. With the panel off a
+ * press only wakes it, so nothing is chosen, and the pet keeps moving. Then
+ * 2 s before another try. Same as the color devices (EmulatorEngine.runLoop,
+ * fam_ctama.c). Never during catch-up, which replays the toy as it was.
+ * It dozes off after 30 of its own seconds, half a second at 60x Speed, so
+ * with Speed the next try comes sooner. The panel is back within a frame or
+ * two; the last picture stays up meanwhile instead of a black flash. */
+#define WAKE_REST 120
+#define WAKE_REST_MIN 12
+#define DARK_SHOWN 15 /* frames with the panel off before the screen shows it */
+
+void ios_mix_set_buttons(int mask) {
+    if (!g_rom) return;
+    g_host_mask = (unsigned)mask & 7u;
+    co_set_buttons(g_host_mask | (g_wake_hold ? 4u : 0u));
+}
+
+static void wake_before_frame(void) {
+    if (!g_host_mask && !co_display_on() && !g_wake_hold && !g_wake_rest) {
+        g_wake_hold = 9;
+        co_set_buttons(4u);
+    }
+}
+
+static void wake_after_frame(void) {
+    if (g_wake_hold) {
+        if (--g_wake_hold == 0) {
+            g_wake_rest = WAKE_REST / (int)g_speed;
+            if (g_wake_rest < WAKE_REST_MIN) g_wake_rest = WAKE_REST_MIN;
+            co_set_buttons(g_host_mask);
+        }
+    } else if (g_wake_rest) {
+        g_wake_rest--;
+    }
+    if (co_display_on()) g_dark = 0;
+    else if (g_dark < DARK_SHOWN) g_dark++;
+}
 
 uint32_t ios_mix_run_frames(uint32_t frames, uint32_t max_ms) {
     if (!g_rom) return 0;
     clock_t start = clock();
     uint32_t done = 0;
     while (done < frames) {
+        if (max_ms) { wake_before_frame(); speed_before_frame(); }
         co_run(FRAME_CYCLES);
+        if (call_melody(&g_melody, (float)co_tone_hz())) g_called = true;
+        if (max_ms) wake_after_frame();
         done++;
         if (s_live) push_frame_sound();
         else co_audio(NULL, 0, CORE_RATE);
@@ -144,7 +219,8 @@ uint32_t ios_mix_run_frames(uint32_t frames, uint32_t max_ms) {
 uint32_t ios_mix_get_frame_rgba(uint8_t *out) {
     if (!g_rom) return g_seq;
     const uint16_t *fb = co_frame();
-    if (memcmp(fb, g_last, sizeof g_last) != 0) {
+    bool dozing = !co_display_on() && g_dark < DARK_SHOWN;
+    if (!dozing && memcmp(fb, g_last, sizeof g_last) != 0) {
         memcpy(g_last, fb, sizeof g_last);
         g_seq++;
     }
@@ -177,6 +253,7 @@ uint32_t ios_mix_save_state(uint8_t *buf, uint32_t len) {
 bool ios_mix_load_state(const uint8_t *buf, uint32_t len) {
     if (!g_rom || !buf || !len) return false;
     if (!co_state_load(buf, len)) return false;
+    g_dark = 1000;
     g_seq++;
     return true;
 }

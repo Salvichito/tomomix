@@ -392,6 +392,11 @@ struct TamaGalleryView: View {
     /// rather than sharing the camera button via tap-vs-hold.
     private func toggleRecording(for viewModel: any ScreenRecordable) {
         if isRecording {
+            // Starting can take a moment (the frame is drawn first), and a
+            // second tap made during it lands right after: that used to
+            // stop the clip before it had a single picture. Ignore taps in
+            // the first half second.
+            if let recordingStartDate, Date().timeIntervalSince(recordingStartDate) < 0.5 { return }
             stopRecording()
         } else {
             startRecording(for: viewModel)
@@ -556,8 +561,13 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             if viewModel.canSyncClock { syncClockButton(device: viewModel.selectedDevice) }
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
+            if viewModel.supportsHearts { fillHeartsButton { viewModel.fillHearts() } }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
+        translateButton(device: viewModel.selectedDevice, picture: .dots) {
+            let screen = viewModel.screenState
+            return ScreenImagePrep.dotPicture(columns: 32, rows: 16) { screen.pixel($0, $1) }
+        }
     }
 
     /// Same item on every model whose clock can be set; the confirmation
@@ -616,6 +626,12 @@ struct TamaGalleryView: View {
             run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
         } else if let viewModel = selectedV3ViewModel {
             run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        } else if let viewModel = selectedMixViewModel {
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        } else if let viewModel = selectedSmartViewModel {
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
+        } else if let viewModel = selectedPixViewModel {
+            run(paused: viewModel.isPaused, resume: { viewModel.togglePause() }, sync: { viewModel.syncClockToNow() })
         }
     }
 
@@ -651,6 +667,7 @@ struct TamaGalleryView: View {
             if viewModel.supportsFigures {
                 figureMenu(viewModel: viewModel)
             }
+            fillHeartsButton { viewModel.fillHearts() }
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
@@ -672,10 +689,11 @@ struct TamaGalleryView: View {
             } label: {
                 Label("Mixing Meets Web", systemImage: "globe")
             }
+            fillHeartsButton { viewModel.fillHearts() }
             setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
-        if #available(iOS 27.0, *), showTranslateButton {
+        if #available(iOS 27.0, *), offersTranslation(viewModel.selectedDevice) {
             ToolbarSpacer(.fixed, placement: .bottomBar)
             translateItem(isTranslating: viewModel.isTranslating) { viewModel.translateNow() }
         }
@@ -699,22 +717,27 @@ struct TamaGalleryView: View {
     private func mixToolbarContent(viewModel: MixPlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            syncClockButton(device: viewModel.selectedDevice)
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
+        translateButton(device: viewModel.selectedDevice, picture: .colorWhole) { viewModel.screenImage }
     }
 
     @ToolbarContentBuilder
     private func smartToolbarContent(viewModel: SmartPlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            syncClockButton(device: viewModel.selectedDevice)
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
+        translateButton(device: viewModel.selectedDevice, picture: .colorWhole) { viewModel.screenImage }
     }
 
     @ToolbarContentBuilder
     private func pixToolbarContent(viewModel: PixPlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            syncClockButton(device: viewModel.selectedDevice)
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
@@ -725,13 +748,40 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
-            if viewModel.selectedDevice.modelID == "connection-v3" { setPointsButton }
+            if viewModel.selectedDevice.modelID == "connection-v3" {
+                fillHeartsButton { viewModel.fillHearts() }
+                setPointsButton
+            }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
+        translateButton(device: viewModel.selectedDevice, picture: .dots) {
+            let screen = viewModel.screenState
+            return ScreenImagePrep.dotPicture(columns: V3ScreenState.width, rows: V3ScreenState.height) {
+                screen.dots[$1 * V3ScreenState.width + $0] != 0
+            }
+        }
     }
 
-    /// The one-tap translate button (Premium), its own capsule. Shared by
-    /// the color models and Meets/On.
+    /// The translate button shows only while its ROM may be in Japanese,
+    /// and can be hidden in Settings > Display.
+    private func offersTranslation(_ device: TamaDevice) -> Bool {
+        showTranslateButton && RomLanguage.shared.mayBeJapanese(device)
+    }
+
+    /// The translate button of the models that share ScreenTranslation.
+    @ToolbarContentBuilder
+    private func translateButton(
+        device: TamaDevice, picture: ScreenPicture, image: @escaping () -> CGImage?
+    ) -> some ToolbarContent {
+        if #available(iOS 27.0, *), offersTranslation(device) {
+            ToolbarSpacer(.fixed, placement: .bottomBar)
+            translateItem(isTranslating: ScreenTranslation.shared.isTranslating) {
+                ScreenTranslation.shared.translate(image(), picture: picture, deviceID: device.id)
+            }
+        }
+    }
+
+    /// The one-tap translate button (Premium), its own capsule.
     @available(iOS 27.0, *)
     private func translateItem(isTranslating: Bool, translate: @escaping () -> Void) -> some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
@@ -815,8 +865,22 @@ struct TamaGalleryView: View {
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             if EmulatorEngine.supportsPoints(viewModel.selectedDevice.modelID) {
+                fillHeartsButton { viewModel.applyToEngine { $0.fillHearts() } }
                 setPointsButton
             }
+        }
+    }
+
+    /// ⋯ "Fill Hearts" (Premium): hunger and happiness to full. Only on
+    /// the toys whose memory is mapped.
+    private func fillHeartsButton(_ fill: @escaping () -> Void) -> some View {
+        Button {
+            if purchases.isPremium { fill() } else { showingPaywall = true }
+        } label: {
+            Label(
+                purchases.isPremium ? String(localized: "Fill Hearts") : String(localized: "Fill Hearts (Premium)"),
+                systemImage: purchases.isPremium ? "heart.fill" : "star.fill"
+            )
         }
     }
 
@@ -869,7 +933,7 @@ struct TamaGalleryView: View {
             }
         }
         }
-        if #available(iOS 27.0, *), showTranslateButton {
+        if #available(iOS 27.0, *), offersTranslation(viewModel.selectedDevice) {
             // Its own capsule, not fused with camera/video — the spacer
             // above splits it off.
             ToolbarSpacer(.fixed, placement: .bottomBar)

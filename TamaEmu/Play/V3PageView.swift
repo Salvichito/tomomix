@@ -3,7 +3,7 @@ import SwiftUI
 /// One gallery page for a Connection V3 or Uratama. Same
 /// shape as V1PageView: tapping the screen toggles pause, holding it down
 /// fast-forwards at 2x for as long as the hold lasts (Premium, like the
-/// other models). No translation bubble.
+/// other models).
 struct V3PageView: View {
     let viewModel: V3PlayViewModel
     let ambientBackgroundEnabled: Bool
@@ -29,8 +29,7 @@ struct V3PageView: View {
                     state: viewModel.screenState,
                     onIconTap: buttonsDisabled ? nil : { viewModel.openMenuIcon(light: $0) }
                 )
-                    .frame(maxWidth: ScreenSize.side)
-                    .glassScreenFrame(cornerRadius: V3ScreenView.cornerRadius, glare: true)
+                    .glassScreenFrame(fixedCorner: V3ScreenView.cornerRadius, glare: true)
                     .shellLogo()
                     .overlay(alignment: .topTrailing) {
                         if viewModel.isFastForwarding && !viewModel.isPaused {
@@ -75,6 +74,7 @@ struct V3PageView: View {
                         )
                 }
             }
+            .screenTranslationBubble(deviceID: viewModel.selectedDevice.id)
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 

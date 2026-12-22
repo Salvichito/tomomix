@@ -19,6 +19,8 @@ typedef struct {
     int last_backlight;
     bool att_known, att;
     uint64_t wake_tap_until, next_wake_allowed;
+    bool want_hearts;          /* "Fill Hearts" asked for, see f18_frame */
+    uint64_t frames_on;
     bool off_known; uint64_t off_since;
     int sound_fast;
     uint64_t boost_until;
@@ -91,6 +93,11 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
             t->off_known = false;
         } else if (!t->off_known) { t->off_known = true; t->off_since = f; }
     } else if (ios_t18_power()) t->off_known = false;
+    /* "Fill Hearts": a toy that is off reloads the pet from its flash ~0.2 s
+     * after it wakes, over anything written before, so wake it and fill
+     * once it has been on for half a second (like the iOS engine). */
+    t->frames_on = ios_t18_power() ? t->frames_on + 1 : 0;
+    if (t->want_hearts && mask == 0 && !t->frames_on && f >= t->wake_tap_until + 60) t->wake_tap_until = f + 6;
     if (mask == 0 && f < t->wake_tap_until) mask = 1 << 2;
     if (mask) t->boost_until = f + 90;
     bool want_boost = f < t->boost_until;
@@ -99,9 +106,11 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
 
     pthread_mutex_lock(&e->req_lock);
     int points = e->req_points; e->req_points = -1;
+    if (e->req_hearts) { t->want_hearts = true; e->req_hearts = false; }
     int nlen = e->req_name_len; uint8_t name[32]; memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
     pthread_mutex_unlock(&e->req_lock);
     if (points >= 0) ios_t18_set_points(points);
+    if (t->want_hearts && t->frames_on >= 30) { ios_t18_fill_hearts(); t->want_hearts = false; }
     if (nlen) ios_t18_set_owner_name(name, (uint32_t)nlen);
     /* a marriage asked for (marry_jni.c); its steps then run inside ios_t18_run_us */
     pthread_mutex_lock(&e->req_lock);

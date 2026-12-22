@@ -90,6 +90,12 @@ final class V3PlayViewModel: SaveBackupHost {
     }
     private var pointsAwaitingEngine: Int?
 
+    /// ⋯ "Fill Hearts". Same timing as setPoints.
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    private var heartsAwaitEngine = false
+
     /// Settings → Your Name / Pet's Name (OwnerName's codes). Same timing
     /// as setPoints: kept while paused, applied when play resumes.
     func setOwnerName(_ codes: [UInt8]) {
@@ -170,6 +176,7 @@ final class V3PlayViewModel: SaveBackupHost {
         isFastForwarding = false
         guard let engine else { return }
         engine.stop()
+        AutoSave.finish()
         publishWidgetFrame()
         let paths = SavePaths(device: selectedDevice)
         try? paths.ensureDirectoriesExist()
@@ -407,6 +414,10 @@ final class V3PlayViewModel: SaveBackupHost {
                 }, onCallDetected: {
                     NotificationScheduler.fireCallingNotification(device: device)
                 })
+                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
+                let livedUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
+                self.liveStartCaughtUpTo = livedUpTo
+                newEngine.autoSaveTo = (SavePaths(device: device), livedUpTo)
                 // The game's clock stands until its own setup sets it;
                 // from then on it keeps the real time (Global Clock's).
                 guard newEngine.start(
@@ -420,8 +431,6 @@ final class V3PlayViewModel: SaveBackupHost {
                     self.isLoading = false
                     return
                 }
-                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
-                self.liveStartCaughtUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
@@ -437,6 +446,10 @@ final class V3PlayViewModel: SaveBackupHost {
                 if let points = self.pointsAwaitingEngine {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil
+                }
+                if self.heartsAwaitEngine {
+                    newEngine.fillHearts()
+                    self.heartsAwaitEngine = false
                 }
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))

@@ -219,6 +219,8 @@
     <string name="food">Comida</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">Para um amigo que não está por perto, no Android ou no iPhone. Envie o seu link de convite e joguem pela internet.</string>
     <string name="for_getting_through_a_phase_quickly_like">Para passar rápido por uma fase, como a de bebê. No %1$s, o dispositivo inteiro acelera, inclusive animações e botões, então volte para 1× para jogar. O relógio também adianta. O som desliga acima de 2×. A velocidade vale só para %1$s.</string>
+    <string name="speed_info_clock_only">Para passar rápido por uma fase, como a de bebê. O tempo passa mais rápido para %1$s, mas animações, botões e som continuam normais. O relógio também adianta. A velocidade vale só para %1$s.</string>
+    <string name="speed_info_smart">Para passar rápido por uma fase, como a de bebê. Até 10×, o tempo só passa mais rápido para %1$s. Em 30× e 60×, o dispositivo inteiro acelera, inclusive as animações, e o som desliga, então volte para 1× para jogar. O relógio também adianta. A velocidade vale só para %1$s.</string>
     <string name="free_software_under_the_gnu_gpl_v3_emula">Software livre sob a GNU GPL v3. Núcleos de emulação: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) e tamagotchi-libretro (Tamagotchi m!x / Smart, por TryTheSauceBoss), pelos seus autores; fonte Nunito sob a SIL Open Font License.</string>
     <string name="fuchsia">Fúcsia</string>
     <string name="full_remove_one_to_add_another">Cheio — remova um para adicionar outro</string>
@@ -227,6 +229,8 @@
     <string name="gemini_api_key">Chave de API do Gemini</string>
     <string name="genes">Genes</string>
     <string name="get_a_free_key_at_aistudio_google_com_no">Obtenha uma chave grátis em aistudio.google.com — sem cartão de crédito.</string>
+    <string name="fill_hearts">Encher corações</string>
+    <string name="fill_hearts_premium">Encher corações (Premium)</string>
     <string name="get_gotchi_points">Obter Gotchi Points</string>
     <string name="get_gotchi_points_2">Obter Gotchi Points…</string>
     <string name="get_gotchi_points_premium">Obter Gotchi Points… (Premium)</string>
@@ -465,6 +469,8 @@
     <string name="settings">Ajustes</string>
     <string name="sharp_pixels">Pixels nítidos</string>
     <string name="skip_fades">Pular transições</string>
+    <string name="shake">Agitar</string>
+    <string name="noise">Ruído</string>
     <string name="shh_sleeping">Psiu… está dormindo</string>
     <string name="silver">Prata</string>
     <string name="silver_sparkly">Prata brilhante</string>
@@ -641,7 +647,7 @@
     <string name="x_no_hearts_this_time">%1$s… sem corações desta vez</string>
     <string name="x_of_x">%1$s de %2$s</string>
     <string name="x_of_x_added">%1$s de %2$s adicionados</string>
-    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Pixels nítidos mantém o LCD nítido quando ampliado; desligado, suaviza a pixel art. Efeito de tela LCD adiciona linhas de varredura e um reflexo de vidro para imitar a tela de um dispositivo real. Estes ajustes valem para todos os dispositivos coloridos.</string>
+    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Pixels nítidos mantém o LCD nítido quando ampliado; desligado, suaviza a pixel art. Efeito de tela LCD adiciona linhas de varredura e um reflexo de vidro para imitar a tela de um dispositivo real, tanto na tela de jogo quanto no widget. Estes ajustes valem para todos os dispositivos coloridos.</string>
     <string name="x_then_x">%1$s, depois %2$s</string>
     <string name="x_took_too_long_try_again">%1$s demorou demais. Tente de novo.</string>
     <string name="x_waited_too_long_answer_calls_sooner">%1$s esperou demais… atenda as chamadas mais rápido</string>

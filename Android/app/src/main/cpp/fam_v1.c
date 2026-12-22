@@ -4,6 +4,7 @@
 #include "host.h"
 #include "ios_hal.h"
 #include "icon_nav.h"
+#include "tone_pcm.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,10 +22,29 @@ typedef struct {
     uint8_t last[32 * 16 + 8 + 1];
     int speed_fast;
     double qr_lead;   /* quick-response lead already in ff_extra_secs */
+    TonePcm *sound;
+    int sample_rate;
+    bool sound_on;    /* the last change written to sound */
+    float sound_hz;
     bool linked;      /* the Digimon's battle wire is plugged in (link_frame) */
 } V1;
 
 #define V1P(e) ((V1 *)(e)->priv)
+
+/* After every run of the core: hands over the sound up to there, and lets go
+ * of a press that waits for the toy's beep. */
+static void note_tone(Eng *e, V1 *v) {
+    bool on = ios_hal_tone_on();
+    float hz = ios_hal_tone_freq_dhz() / 10.0f;
+    tone_pcm_advance(v->sound, ios_hal_sound_secs());
+    if (on != v->sound_on || (on && hz != v->sound_hz)) {
+        tone_pcm_change(v->sound, 0, on, hz);
+        v->sound_on = on;
+        v->sound_hz = hz;
+    }
+    if (on && !v->last_tone) input_acknowledge(&e->input);
+    v->last_tone = on;
+}
 
 /* Leaves batched play. A quick-response lead (hal_ios.c) not given back
  * yet is kept for good from here on, so it stays in ff_extra_secs. */
@@ -72,6 +92,8 @@ static bool f1_boot(Eng *e) {
     for (uint32_t i = 0; i < v->nwords; i++) v->words[i] = (uint16_t)(data[2 * i] << 8 | data[2 * i + 1]);
     v->model = model_for(data, len);
     v->speed_fast = -1;
+    v->sound = tone_pcm_new();
+    v->sample_rate = 48000;
     free(data);
     e->priv = v;
 
@@ -93,7 +115,7 @@ static bool f1_boot(Eng *e) {
     bool ok = load_into_core(v, state, sn);
     if (!ok && state) ok = load_into_core(v, NULL, 0); /* unreadable save: fresh start */
     free(state);
-    if (!ok) { free(v->words); free(v); e->priv = NULL; return false; }
+    if (!ok) { tone_pcm_free(v->sound); free(v->words); free(v); e->priv = NULL; return false; }
     return true;
 }
 
@@ -150,7 +172,9 @@ static uint8_t forward_input(Eng *e, V1 *v, uint8_t mask) {
     pthread_mutex_lock(&e->req_lock);
     int light = e->req_nav_light, count = e->req_nav_count;
     e->req_nav_light = -1;
+    bool hearts = e->req_hearts; e->req_hearts = false;
     pthread_mutex_unlock(&e->req_lock);
+    if (hearts) ios_hal_fill_hearts();
     if (light >= 0) {
         icon_nav_start(&v->nav, (uint8_t)light, (uint8_t)count, ios_hal_elapsed_us());
         /* B leaves the Digimon's clock screen (icon_nav.h) */
@@ -186,14 +210,10 @@ static void link_frame(Eng *e, V1 *v, uint8_t mask_in) {
     int edges = 0;
     while (ios_hal_link_frame_run(200000) && edges < 256) {
         edges++;
-        bool tone = ios_hal_tone_on();
-        if (tone && !v->last_tone) input_acknowledge(&e->input);
-        v->last_tone = tone;
+        note_tone(e, v);
         forward_input(e, v, input_mask(&e->input));
     }
-    bool tone = ios_hal_tone_on();
-    if (tone && !v->last_tone) input_acknowledge(&e->input);
-    v->last_tone = tone;
+    note_tone(e, v);
     uint8_t buf[600];
     uint32_t n = ios_hal_wire_take(buf, sizeof buf);
     if (n) {
@@ -233,23 +253,20 @@ static void f1_frame(Eng *e, uint8_t mask_in, bool fast, bool *called, bool *clo
     if (v->speed_fast != k) { ios_hal_set_speed((uint8_t)k); v->speed_fast = k; }
     e->muted = k > 2;
     uint32_t t0 = ios_hal_elapsed_us();
-    uint8_t mask = forward_input(e, v, mask_in);
+    forward_input(e, v, mask_in);
     int edges = 0;
     while (ios_hal_run_to_now(200000) && edges < 256) {
         edges++;
-        bool tone = ios_hal_tone_on();
-        if (tone && !v->last_tone) input_acknowledge(&e->input);
-        v->last_tone = tone;
-        mask = forward_input(e, v, input_mask(&e->input));
+        note_tone(e, v);
+        forward_input(e, v, input_mask(&e->input));
     }
-    bool tone = ios_hal_tone_on();
-    if (tone && !v->last_tone) input_acknowledge(&e->input);
-    v->last_tone = tone;
+    note_tone(e, v);
+    /* Real seconds: the core's clock follows real time at any speed. */
     double adv = (uint32_t)(ios_hal_elapsed_us() - t0) / 1e6;
-    if (speed > 1) e->live_secs += adv / speed;
-    else {
+    e->live_secs += adv;
+    if (fast && speed <= 1) {
         e->live_secs += adv;
-        if (fast) e->ff_extra_secs += adv / 2;
+        e->ff_extra_secs += adv;
     }
     /* Quick response (hal_ios.c) runs the core ahead to the moment the
      * toy answers a press and gives the time back over the next second;
@@ -274,7 +291,8 @@ static int f1_render(Eng *e, uint8_t *out, bool *changed) {
 
 static bool f1_save(Eng *e) {
     V1 *v = V1P(e);
-    if (v->batched) unbatch(e, v);
+    /* The once-a-minute save leaves play as it is. */
+    if (v->batched && !save_deferring()) unbatch(e, v);
     uint32_t size = ios_hal_state_size();
     uint8_t *buf = malloc(size);
     uint32_t w = ios_hal_save_state(buf, size);
@@ -290,15 +308,24 @@ static void f1_release(Eng *e) {
     if (!v) return;
     ios_hal_set_speed(1);
     ios_hal_stop();
+    tone_pcm_free(v->sound);
     free(v->words);
     free(v);
     e->priv = NULL;
 }
 
-static void f1_tone(Eng *e, bool *on, float *hz) {
-    *on = ios_hal_tone_on();
-    *hz = ios_hal_tone_freq_dhz() / 10.0f;
+/* Sound: every note at its exact moment (tone_pcm.h). */
+static uint32_t f1_pcm(Eng *e, int16_t *out, uint32_t n, bool restarted) {
+    V1 *v = V1P(e);
+    tone_pcm_pull(v->sound, out, n, v->sample_rate, restarted);
+    return n;
 }
+
+static void f1_sound_live(Eng *e, bool on, int rate) {
+    if (on && rate > 0) V1P(e)->sample_rate = rate;
+}
+
+static bool f1_sound_busy(Eng *e) { return tone_pcm_busy(V1P(e)->sound); }
 
 static bool f1_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
     V1 *v = V1P(e);
@@ -314,6 +341,6 @@ static uint16_t f1_lights(Eng *e) {
 
 const FamOps fam_v1_ops = {
     .boot = f1_boot, .catchup = f1_catchup, .frame = f1_frame, .render = f1_render,
-    .save = f1_save, .release = f1_release, .tone = f1_tone, .set_clock = f1_set_clock,
-    .lights = f1_lights,
+    .save = f1_save, .release = f1_release, .pcm = f1_pcm, .sound_live = f1_sound_live,
+    .sound_busy = f1_sound_busy, .set_clock = f1_set_clock, .lights = f1_lights,
 };

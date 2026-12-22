@@ -1,4 +1,5 @@
 import AVFoundation
+import CTama
 import CTamaLib
 import Foundation
 import TamaCore
@@ -66,14 +67,30 @@ final class V1EmulatorEngine {
     private var lastAttentionOn: Bool?
     private var lampCalls = LampCallTracker()
 
-    private lazy var audioOutput = AudioOutput(
-        toneProvider: {
-            (ios_hal_tone_on(), Float(ios_hal_tone_freq_dhz()) / 10)
-        },
-        volumeProvider: {
-            Float(AppSettings.playbackVolume)
-        }
-    )
+    /// The buzzer as samples, every note at its exact moment and length
+    /// (tone_pcm.h). runLoop() writes it, the audio thread plays it.
+    private let sound: OpaquePointer = tone_pcm_new()
+
+    private lazy var audioOutput: AudioOutput = {
+        // The closures hold the pointer, not self: deinit frees it only
+        // after audioOutput's engine has been stopped by stop().
+        let sound = self.sound
+        // The render callback's rate is fixed when its engine is made.
+        let rate = AudioRate()
+        let output = AudioOutput(
+            toneProvider: { (tone_pcm_busy(sound), 0) },
+            volumeProvider: { Float(AppSettings.playbackVolume) },
+            pcmProvider: { out, count, restarted in
+                tone_pcm_pull(sound, out, UInt32(count), rate.hz, restarted)
+            }
+        )
+        rate.hz = output.outputFormat.sampleRate
+        return output
+    }()
+
+    private final class AudioRate { var hz = 48000.0 }
+
+    deinit { tone_pcm_free(sound) }
 
     /// Speed bookkeeping (hold-to-fast-forward and Settings → Speed).
     /// While fast-forward runs the core 2× fast, the Tama's own clock runs
@@ -88,7 +105,16 @@ final class V1EmulatorEngine {
     private var chosenSpeed = 1
     private var appliedSpeed = 1
     private var speedSegmentBeganAt: DispatchTime?
-    private(set) var fastForwardExtraSeconds: TimeInterval = 0
+    private(set) var fastForwardExtraSeconds: TimeInterval = 0 {
+        didSet { leadLock.lock(); leadForAutoSave = fastForwardExtraSeconds; leadLock.unlock() }
+    }
+    /// The same figure for the once-a-minute save, on the emulator thread.
+    private let leadLock = NSLock()
+    private var leadForAutoSave: TimeInterval = 0
+
+    /// Where the once-a-minute save goes (AutoSave), and the seconds this
+    /// Tama was still behind when it started. Set before start().
+    var autoSaveTo: (paths: SavePaths, owed: TimeInterval)?
 
     /// Twice real speed while on (or the Settings speed, if faster).
     /// Only meaningful on a running engine.
@@ -129,6 +155,13 @@ final class V1EmulatorEngine {
     }
     private let navLock = NSLock()
     private var pendingNav: (light: UInt8, count: UInt8)?
+
+    /// ⋯ "Fill Hearts" (not on the Mothra). Applied by the stepping thread
+    /// between two steps. Safe from any thread.
+    func fillHearts() {
+        navLock.lock(); pendingHearts = true; navLock.unlock()
+    }
+    private var pendingHearts = false
     /// Stepping thread only (start() resets it before the thread exists).
     private var nav = icon_nav_t()
     /// Set by start(); the shortcut needs B to leave the Digimon's clock.
@@ -316,7 +349,8 @@ final class V1EmulatorEngine {
 
     /// A snapshot of the live core's full state -- CPU, RAM, display,
     /// buzzer, and its own elapsed clock -- for resuming later via
-    /// start(romData:savedState:). Only safe to call after stop(), which
+    /// start(romData:savedState:). Only safe to call on the stepping thread
+    /// between frames (the once-a-minute save) or after stop(), which
     /// blocks until the stepping thread has actually exited -- see
     /// stoppedSemaphore's own doc comment.
     func saveState() -> Data? {
@@ -358,8 +392,12 @@ final class V1EmulatorEngine {
         var bitsBuf = [UInt8](repeating: 0, count: 64)
         var lastPublish = Date.distantPast
         var lastToneOn = false
+        var lastToneFreq: UInt32 = 0
+        // Whatever an earlier run left sounding.
+        tone_pcm_change(sound, 0, false, 0)
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        let autoSave = AutoSave()
 
         // Batched pacing (2026-11-28): TamaLib used to sleep until every
         // single instruction was due -- ~5,800 thread wake-ups a second on
@@ -379,7 +417,11 @@ final class V1EmulatorEngine {
             // Tap-an-icon shortcut: while it runs it drives the buttons
             // itself, timed by the core's own clock, until the user
             // presses anything.
-            navLock.lock(); let request = pendingNav; pendingNav = nil; navLock.unlock()
+            navLock.lock()
+            let request = pendingNav; pendingNav = nil
+            let hearts = pendingHearts; pendingHearts = false
+            navLock.unlock()
+            if hearts { _ = ios_hal_fill_hearts() }
             if let request {
                 icon_nav_start(&nav, request.light, request.count, ios_hal_elapsed_us())
                 if isDigimon { icon_nav_set_flags(&nav, UInt8(ICON_NAV_B_RETRY)) }
@@ -407,6 +449,20 @@ final class V1EmulatorEngine {
             return mask
         }
 
+        // After every run of the core: hands over the sound up to there,
+        // and lets go of a press that waits for the toy's beep
+        // (InputController.setAckHold; a no-op unless one waits).
+        func noteTone() {
+            let on = ios_hal_tone_on(), freq = ios_hal_tone_freq_dhz()
+            tone_pcm_advance(sound, ios_hal_sound_secs())
+            if on != lastToneOn || (on && freq != lastToneFreq) {
+                tone_pcm_change(sound, 0, on, Float(freq) / 10)
+            }
+            if on && !lastToneOn { input.acknowledge() }
+            lastToneOn = on
+            lastToneFreq = freq
+        }
+
         while true {
             stopLock.lock(); let stop = shouldStop; stopLock.unlock()
             if stop { break }
@@ -418,9 +474,7 @@ final class V1EmulatorEngine {
                 // (see setLinkPort). Time spent waiting on the other side
                 // is caught up by run_to_now once the link is unplugged.
                 let ran = runLinkedFrame(port, input: forwardInput) { buttons in
-                    let toneNow = ios_hal_tone_on()
-                    if toneNow && !lastToneOn { input.acknowledge() }
-                    lastToneOn = toneNow
+                    noteTone()
                     audioOutput.tick(buttonsDown: buttons != 0)
                 }
                 if !ran { break }
@@ -433,21 +487,24 @@ final class V1EmulatorEngine {
                 var edges = 0
                 while ios_hal_run_to_now(Self.maxStepsPerRun) && edges < 256 {
                     edges += 1
-                    // A new beep is the firmware's "got it" for a held press
-                    // (InputController.setAckHold; a no-op unless a press waits).
-                    let toneNow = ios_hal_tone_on()
-                    if toneNow && !lastToneOn { input.acknowledge() }
-                    lastToneOn = toneNow
+                    noteTone()
                     audioOutput.tick(buttonsDown: mask != 0)
                     mask = forwardInput()
                 }
             }
-            let toneNow = ios_hal_tone_on()
-            if toneNow && !lastToneOn { input.acknowledge() }
-            lastToneOn = toneNow
+            noteTone()
             audioOutput.tick(buttonsDown: mask != 0)
 
             publishIfDue(&lastPublish, &bitsBuf)
+
+            if let (paths, owed) = autoSaveTo {
+                autoSave.tick(linked: attachedLinkPort != nil, paths: paths) {
+                    leadLock.lock(); let held = leadForAutoSave; leadLock.unlock()
+                    let lead = held + Double(ios_hal_quick_response_lead_us()) / 1_000_000
+                    return (files: [(saveState(), paths.v1StatePath)],
+                            caughtUpTo: Date().addingTimeInterval(lead - owed))
+                }
+            }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds
             nextDeadlineNanos += frameNanos

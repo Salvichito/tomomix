@@ -219,6 +219,8 @@
     <string name="food">Essen</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">Für einen Freund, der nicht in der Nähe ist, mit Android oder iPhone. Schick ihm deinen Einladungslink, und ihr spielt über das Internet.</string>
     <string name="for_getting_through_a_phase_quickly_like">Um eine Phase schnell zu überspringen, etwa die Baby-Stufe. Bei %1$s läuft das ganze Gerät schneller, auch Animationen und Tasten, also stell zum Spielen wieder auf 1×. Seine Uhr läuft ebenfalls vor. Über 2× ist der Ton aus. Die Geschwindigkeit gilt nur für %1$s.</string>
+    <string name="speed_info_clock_only">Um eine Phase schnell zu überspringen, etwa die Baby-Stufe. Für %1$s vergeht die Zeit schneller, Animationen, Tasten und Ton bleiben normal. Seine Uhr läuft ebenfalls vor. Die Geschwindigkeit gilt nur für %1$s.</string>
+    <string name="speed_info_smart">Um eine Phase schnell zu überspringen, etwa die Baby-Stufe. Bis 10× vergeht für %1$s nur die Zeit schneller. Bei 30× und 60× läuft das ganze Gerät schneller, auch die Animationen, und der Ton ist aus, also stell zum Spielen wieder auf 1×. Seine Uhr läuft ebenfalls vor. Die Geschwindigkeit gilt nur für %1$s.</string>
     <string name="free_software_under_the_gnu_gpl_v3_emula">Freie Software unter der GNU GPL v3. Emulatorkerne: tamaemu, TamaLib, T7Emu, T18Emu, V3Emu, Tamacube (Pix · maragotchi) und tamagotchi-libretro (Tamagotchi m!x / Smart, von TryTheSauceBoss) von ihren Autoren; Schriftart Nunito unter der SIL Open Font License.</string>
     <string name="fuchsia">Fuchsia</string>
     <string name="full_remove_one_to_add_another">Voll – entferne eines, um ein weiteres hinzuzufügen</string>
@@ -227,6 +229,8 @@
     <string name="gemini_api_key">Gemini-API-Schlüssel</string>
     <string name="genes">Gene</string>
     <string name="get_a_free_key_at_aistudio_google_com_no">Hol dir einen kostenlosen Schlüssel auf aistudio.google.com – keine Kreditkarte nötig.</string>
+    <string name="fill_hearts">Herzen füllen</string>
+    <string name="fill_hearts_premium">Herzen füllen (Premium)</string>
     <string name="get_gotchi_points">Gotchi-Punkte holen</string>
     <string name="get_gotchi_points_2">Gotchi-Punkte holen…</string>
     <string name="get_gotchi_points_premium">Gotchi-Punkte holen… (Premium)</string>
@@ -465,6 +469,8 @@
     <string name="settings">Einstellungen</string>
     <string name="sharp_pixels">Scharfe Pixel</string>
     <string name="skip_fades">Überblendungen überspringen</string>
+    <string name="shake">Schütteln</string>
+    <string name="noise">Geräusch</string>
     <string name="shh_sleeping">Psst… es schläft</string>
     <string name="silver">Silber</string>
     <string name="silver_sparkly">Silber-Glitzer</string>
@@ -641,7 +647,7 @@
     <string name="x_no_hearts_this_time">%1$s… diesmal keine Herzen</string>
     <string name="x_of_x">%1$s von %2$s</string>
     <string name="x_of_x_added">%1$s von %2$s hinzugefügt</string>
-    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Scharfe Pixel hält das LCD beim Vergrößern scharf; ausgeschaltet wird die Pixelgrafik geglättet. LCD-Bildschirmeffekt fügt Scanlines und eine Glasspiegelung hinzu, wie beim Bildschirm eines echten Geräts. Das gilt für alle Farbgeräte.</string>
+    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Scharfe Pixel hält das LCD beim Vergrößern scharf; ausgeschaltet wird die Pixelgrafik geglättet. LCD-Bildschirmeffekt fügt Scanlines und eine Glasspiegelung hinzu, wie beim Bildschirm eines echten Geräts, auf dem Spielbildschirm und im Widget. Das gilt für alle Farbgeräte.</string>
     <string name="x_then_x">%1$s, dann %2$s</string>
     <string name="x_took_too_long_try_again">%1$s hat zu lange gebraucht. Versuch es noch einmal.</string>
     <string name="x_waited_too_long_answer_calls_sooner">%1$s hat zu lange gewartet… antworte schneller auf Rufe</string>

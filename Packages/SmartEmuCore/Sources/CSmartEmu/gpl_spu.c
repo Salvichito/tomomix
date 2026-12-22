@@ -96,8 +96,11 @@ static int16_t oki_clock(gpl_spu_t *s, unsigned c, unsigned nib)
   return (int16_t)diff;
 }
 
+uint32_t spu_watch, spu_watch_hits; /* Tomomix: see gpl_spu.h */
+
 static void start_channel(gpl_spu_t *s, unsigned c)
 {
+  if (spu_watch && wave_addr(s, c) == spu_watch) spu_watch_hits++;
   s->ctrl[C_STATUS] |= (uint16_t)(1u << c);
   s->env_addr[c] = env_addr_reg(s, c);
   set_env_count(s, c, env_load(s, c));

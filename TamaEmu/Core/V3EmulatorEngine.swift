@@ -88,6 +88,11 @@ final class V3EmulatorEngine {
     func setPoints(_ value: Int) {
         pointsLock.lock(); pendingPoints = max(0, min(9999, value)); pointsLock.unlock()
     }
+    private var pendingHearts = false
+    /// ⋯ "Fill Hearts". Same timing as points.
+    func fillHearts() {
+        pointsLock.lock(); pendingHearts = true; pointsLock.unlock()
+    }
 
     private var pendingOwnerName: [UInt8]?
     private var pendingPetName: [UInt8]?
@@ -348,9 +353,14 @@ final class V3EmulatorEngine {
         ios_v3_stop()
     }
 
+    /// Where the once-a-minute save goes (AutoSave), and up to when the
+    /// state this run starts from had been lived. Set before start().
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        let autoSave = AutoSave()
         var lastMask: UInt8 = 0
         var lastSeq: UInt32 = .max
         var lastAttention: Bool?
@@ -385,10 +395,12 @@ final class V3EmulatorEngine {
             }
             pointsLock.lock()
             let points = pendingPoints; pendingPoints = nil
+            let hearts = pendingHearts; pendingHearts = false
             let ownerName = pendingOwnerName; pendingOwnerName = nil
             let petName = pendingPetName; pendingPetName = nil
             pointsLock.unlock()
             if let points { ios_v3_set_points(Int32(points)) }
+            if hearts { _ = ios_v3_fill_hearts() }
             if let ownerName { ios_v3_set_owner_name(ownerName) }
             if let petName { ios_v3_set_pet_name(petName) }
 
@@ -459,6 +471,14 @@ final class V3EmulatorEngine {
                 let state = V3ScreenState(dots: dots, icons: icons, seq: seq, uratama: ios_v3_uratama_running())
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
+            }
+
+            if let (paths, livedUpTo) = autoSaveTo {
+                autoSave.tick(linked: attachedLinkPort != nil, paths: paths) {
+                    (files: [(Self.saveStateNow(), paths.v3StatePath), (Self.saveEepromNow(), paths.v3EepromPath)],
+                     caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
+                                     Date().addingTimeInterval(fastForwardExtraSeconds)))
+                }
             }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds

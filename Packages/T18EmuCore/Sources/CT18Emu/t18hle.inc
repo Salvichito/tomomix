@@ -25,6 +25,9 @@ static struct {
     uint8_t toff, kind, cnt, rec;    /* table offset, form, layer count and first record in the list */
     uint32_t sp, lr, a0, a1, a2, a3; /* the call in progress */
     uint16_t idx; uint8_t y, x, on;
+#ifdef T18_HLE_KEYFAST
+    uint16_t fpx;                    /* T18_HLE_KEYFAST: pixel budget (in the padding) */
+#endif
 } hv;
 static int32_t hf_hit;
 /* share of the firmware's cycles a native fill is charged with, in 1/16 (16 = as the firmware's code) */
@@ -32,6 +35,24 @@ static int32_t hf_hit;
 #define T18_HLE_Q 16u
 #endif
 uint32_t t18_hle_q = T18_HLE_Q;
+#ifdef T18_HLE_KEYFAST
+/* 1.7.7 T18_HLE_KEYFAST (rule from the T21Emu 0.9.18): after a key change the fill is charged cheaply (1/16 of the
+ * firmware's cycles) for at most 32768 pixels (two full pictures) within 400 ms, so menus answer at once. Otherwise
+ * as the firmware (t18_hle_q): animations without their own clock keep their speed. */
+#define T18_HLE_QFAST 1u
+#define T18_HLE_FAST_PX 32768u
+#define T18_HLE_FAST_MS 400u
+/* the hole is full: the pixel budget sits in the padding of hv (hv.fpx), the end of the window as the low 32 bits
+ * of the cycle count (400 ms are far below 2^31 cycles) */
+uint32_t t18_hle_fast_till;
+void t18_hle_key(arm7_t *c, uint32_t cyc_per_ms)
+{ hv.fpx = (uint16_t)T18_HLE_FAST_PX; t18_hle_fast_till = (uint32_t)c->cycles + cyc_per_ms * T18_HLE_FAST_MS; }
+static inline int hle_fast(arm7_t *c) { return hv.fpx && (int32_t)(t18_hle_fast_till - (uint32_t)c->cycles) > 0; }
+/* in the fast window also the firmware's small rectangle routine (menu titles, name bubble: raw palette numbers into
+ * the picture, the per-pixel routine for each point) natively; outside it, it runs as the firmware. It sits 0xA6
+ * before the fill in all 9 firmwares, checked by its code before each use. The per-pixel routine itself is left to
+ * the translator: its other callers are few (measured in the menus), and a stop at it would cost on every call. */
+#endif
 volatile uint32_t t18_hle_done;   /* fills finished (T18_PRES_FILL in main.c: a finished picture goes out) */
 int t18_hle_busy(void) { return hv.on; }
 /* guest byte reads (images in the flash, tables in the SRAM): one copy of rd8, not one per use */
@@ -47,6 +68,24 @@ static inline uint32_t im8(arm7_t *c, uint32_t a)
 static inline uint32_t g16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static inline uint32_t g32(const uint8_t *p) { return g16(p) | g16(p + 2) << 16; }
 static inline const uint8_t *sp_(uint32_t a) { return t18_sram + (a - 0xF8000000u); }
+#ifdef T18_HLE_HOLEREC
+/* 1.7.8 T18_HLE_HOLEREC (GitHub: Sanrio, the call icon a striped block in the room): the layer list lies 0x38 bytes
+ * higher in sanrio (0xF800E3F0) than in fairy; with 27 layers its last records (the call icon on top) reach into the
+ * hole from 0xE600, where the emulator keeps its own data. The guest's bytes there are in the hole pages: a record is
+ * read from its page, one across a page edge from a copy. */
+static uint8_t hrec_x[20];
+static const uint8_t *hle_rec(const uint8_t *R0, uint32_t i)
+{
+    uint32_t o = (uint32_t)(R0 - t18_sram) + 20u * i;
+    if (!t18_hole_n(o, 20u)) return t18_sram + o;
+    if ((o >> 9) == ((o + 19u) >> 9) && o >= T18_HOLE_LO) return t18_sram_rp(o);
+    for (uint32_t k = 0; k < 20u; k++) hrec_x[k] = *t18_sram_rp(o + k);
+    return hrec_x;
+}
+#define RREC(R0, i) hle_rec((R0), (uint32_t)(i))
+#else
+#define RREC(R0, i) ((R0) + 20u * (uint32_t)(i))
+#endif
 static inline uint32_t lit(uint32_t ins) { uint32_t op = g16(sp_(ins)); return g32(sp_(((ins + 4u) & ~3u) + (op & 0xFFu) * 4u)); }
 static inline uint32_t bl_tgt(uint32_t a) { const uint8_t *p = sp_(a); uint32_t h = g16(p), l = g16(p + 2); int32_t off = (int32_t)((h & 0x7FFu) << 21) >> 9; return a + 4u + (uint32_t)off + ((l & 0x7FFu) << 1); }
 
@@ -147,7 +186,7 @@ static void row_pick(arm7_t *c, hrow_t *rw, const uint8_t *R0, uint32_t n, uint3
     uint32_t pre = 0;
     rw->n = 0; rw->slow = 0;
     for (int32_t i = (int32_t)n - 1; i >= 0; i--) {
-        const uint8_t *e = R0 + 20u * (uint32_t)i;
+        const uint8_t *e = RREC(R0, i);
         uint32_t k = rej_kind(e, y);
         if (k) { pre += hc[k]; continue; }
         if (rw->n >= HLE_MAXR) { rw->slow = 1; return; }
@@ -182,7 +221,7 @@ static inline uint32_t pixel(arm7_t *c, const hrow_t *rw, const uint8_t *R0, uin
         if (dx >= (int32_t)E->w) { HKC(K_XB); continue; }
         uint32_t m = E->m, v;
         if (m & MFB) { HKC(K_FBP); *cy += E->pre; hf_hit = E->i; return rd16(c, fb + ((((y << 7) + x) & 0xFFFFu) << 1)); }
-        const uint8_t *e = R0 + 20u * E->i;
+        const uint8_t *e = RREC(R0, E->i);
         if (m & MSLOW) v = smp(c, e, (uint32_t)dx & 0xFFu, (y - g16(e + 6)) & 0xFFu, cy, hc);
         else {
             uint32_t xx = (m & MXF) ? E->w - 1u - (uint32_t)dx : (uint32_t)dx;
@@ -213,7 +252,7 @@ static inline uint32_t pixel(arm7_t *c, const hrow_t *rw, const uint8_t *R0, uin
 HLE_COLD static uint32_t pixel_all(arm7_t *c, const uint8_t *R0, uint32_t n, uint32_t x, uint32_t y, uint32_t fb, uint32_t *cy, const uint16_t *hc)
 {
     for (int32_t i = (int32_t)n - 1; i >= 0; i--) {
-        const uint8_t *e = R0 + 20u * (uint32_t)i;
+        const uint8_t *e = RREC(R0, i);
         uint32_t k = rej_kind(e, y);
         if (k) { *cy += hc[k]; continue; }
         int32_t dx = (int16_t)(uint16_t)(x - g16(e + 4));
@@ -234,7 +273,7 @@ HLE_COLD static uint32_t pixel_all(arm7_t *c, const uint8_t *R0, uint32_t n, uin
 /* the layers the walk passed above the hit (or all), by kind */
 static void rej_count(const uint8_t *R0, uint32_t n, uint32_t y)
 {
-    for (int32_t i = (int32_t)n - 1; i > hf_hit; i--) { uint32_t k = rej_kind(R0 + 20u * (uint32_t)i, y); if (k) hk[k]++; }
+    for (int32_t i = (int32_t)n - 1; i > hf_hit; i--) { uint32_t k = rej_kind(RREC(R0, i), y); if (k) hk[k]++; }
 }
 /* host/ref.c: the native fill into hf_dry (no guest writes, no cycles), the guest's code then runs and is compared */
 uint16_t *hf_dry;
@@ -273,6 +312,11 @@ HLE_OPT static int t18_hle_fill(arm7_t *c, uint64_t target)
     if (c->watch || n > T18_HLE_MAXL) return 0;
     const uint16_t *hc = HCT[hv.kind - 1u];
     uint32_t mult = c->cyc_mult, cyc = 0;
+#ifdef T18_HLE_KEYFAST
+    uint32_t q = hle_fast(c) ? T18_HLE_QFAST : t18_hle_q;
+#else
+    uint32_t q = t18_hle_q;
+#endif
     if (!(hv.on && hv.sp == c->r[13] && hv.lr == c->r[14] && hv.a0 == c->r[0] && hv.a1 == c->r[1] && hv.a2 == c->r[2] && hv.a3 == c->r[3])) {
         if (c->r[3] >= 255u || (c->r[1] & 0xFFu) == 255u) return 0;   /* would run forever in the firmware too */
         hv.sp = c->r[13]; hv.lr = c->r[14]; hv.a0 = c->r[0]; hv.a1 = c->r[1]; hv.a2 = c->r[2]; hv.a3 = c->r[3];
@@ -311,9 +355,12 @@ HLE_OPT static int t18_hle_fill(arm7_t *c, uint64_t target)
 #endif
             if (fp) *fp++ = (uint16_t)px; else wr16(c, fb + (idx << 1), px);
             idx = (idx + 1u) & 0xFFFFu; x = (x + 1u) & 0xFFu;
-            if (HF_SLICE && x <= x1 && c->cycles + (uint64_t)((cyc * t18_hle_q) >> 4) * mult >= target) {
+#ifdef T18_HLE_KEYFAST
+            if (q == T18_HLE_QFAST && hv.fpx) hv.fpx--;
+#endif
+            if (HF_SLICE && x <= x1 && c->cycles + (uint64_t)((cyc * q) >> 4) * mult >= target) {
                 hv.y = (uint8_t)y; hv.x = (uint8_t)x; hv.idx = (uint16_t)idx;
-                c->cycles += (uint64_t)((cyc * t18_hle_q) >> 4) * mult;
+                c->cycles += (uint64_t)((cyc * q) >> 4) * mult;
                 return 1;
             }
         }
@@ -332,12 +379,46 @@ HLE_OPT static int t18_hle_fill(arm7_t *c, uint64_t target)
 #ifdef T18_HLE_LOG
     { extern void t18_hle_log(arm7_t *, uint32_t, uint32_t, uint32_t, uint32_t); t18_hle_log(c, hv.a0, hv.a1, hv.a2, hv.a3); }
 #endif
-    c->cycles += (uint64_t)((cyc * t18_hle_q) >> 4) * mult;
+    c->cycles += (uint64_t)((cyc * q) >> 4) * mult;
     uint32_t lr = c->r[14];
     c->r[0] = lr; c->r[15] = lr & ~1u;
     if (!(lr & 1u)) c->cpsr &= ~ARM7_T;
     return 1;
 }
+
+#ifdef T18_HLE_KEYFAST
+static inline void hle_ret(arm7_t *c)
+{ uint32_t lr = c->r[14]; c->r[15] = lr & ~1u; if (!(lr & 1u)) c->cpsr &= ~ARM7_T; }
+/* 1: done natively (the fast window after a key), 0: the firmware's code runs */
+int t18_hle_fast2(arm7_t *c)
+{
+    if (!hle_fast(c) || c->watch || t18_hle_pc == 1u || hv.on) return 0;   /* hv.on: a fill is between slices */
+    const uint8_t *L = sp_(hv.L), *R0 = L + hv.rec;
+    uint32_t n = L[hv.cnt], cyc = 0, pc = c->r[15];
+    if (n > T18_HLE_MAXL) return 0;
+    const uint16_t *hc = HCT[hv.kind - 1u];
+    if (pc == t18_hle_pc - 0xA6u) {
+        const uint8_t *rp = sp_(pc);
+        if (g32(rp) != 0x465FB5F0u || g32(rp + 4) != 0x464D4656u || g32(rp + 8) != 0xB4F04644u || g32(rp + 12) != 0x4682B085u
+            || g16(rp + 16) != 0x468Bu || (g16(rp + 0x50) & 0xF800u) != 0xF000u || bl_tgt(pc + 0x50u) != bl_tgt(t18_hle_pc + 0xB0u)
+            || (g16(rp + 0x30) & 0xFF00u) != 0x4F00u) return 0;
+        uint32_t y = c->r[0], y1 = c->r[1], x0 = c->r[2], x1 = c->r[3];
+        if (y1 >= 255u || x1 >= 255u || x0 > 255u) return 0;   /* would wrap in the firmware: its code */
+        uint32_t fb = rd32a(c, lit(pc + 0x30u)), idx = (x0 + (y << 7)) & 0xFFFFu, adj = (x0 - x1 + 127u) & 0xFFFFu;
+        uint32_t fbp = rd32a(c, hv.fbv);
+        for (; y <= y1; y = (y + 1u) & 0xFFu) {
+            for (uint32_t x = x0; x <= x1; x++) {
+                wr16(c, fb + (idx << 1), pixel_all(c, R0, n, x, y, fbp, &cyc, hc));
+                idx = (idx + 1u) & 0xFFFFu; cyc += 60u; if (hv.fpx) hv.fpx--;
+            }
+            idx = (idx + adj) & 0xFFFFu;
+        }
+    } else return 0;
+    c->cycles += (uint64_t)((cyc * T18_HLE_QFAST) >> 4) * c->cyc_mult;
+    hle_ret(c);
+    return 1;
+}
+#endif
 
 /* find the fill routine in the guest's SRAM (the firmware copies its code there); 1 when found */
 HLE_COLD int t18_hle_find(void)
@@ -414,7 +495,7 @@ static void t18_hle_chk(arm7_t *c)
             fprintf(stderr, "  computed again at the end: %u differ\n", bad2);
             fprintf(stderr, "  %u pixels differ of %u x %u, args %x %x %x %x, layers %u\n", bad, ck.a3 + 1u - x0, y1 + 1u - y0, ck.a0, ck.a1, ck.a2, ck.a3, sp_(hv.L)[hv.cnt]);
             const uint8_t *R0 = sp_(hv.L) + hv.rec;
-            for (uint32_t i = 0; i < sp_(hv.L)[hv.cnt]; i++) { const uint8_t *e = R0 + 20u * i;
+            for (uint32_t i = 0; i < sp_(hv.L)[hv.cnt]; i++) { const uint8_t *e = RREC(R0, i);
                 fprintf(stderr, "   L%2u img %08x x %4x y %4x w %3u h %3u pal %4x f %04x off %4x\n", i, g32(e), g16(e+4), g16(e+6), e[8], e[9], g16(e+12), g16(e+14), g16(e+16)); }
         }
         if (bad) t18_hle_bad++; else t18_hle_ok++;

@@ -11,6 +11,13 @@
 bool ios_pix_start(const uint8_t *rom, uint32_t len);
 void ios_pix_stop(void);
 void ios_pix_set_buttons(int mask); /* A/B/C */
+/* Sets the toy's clock (date and time; local time, seconds since 1970), as
+ * its own clock menu does: the pet doesn't age. */
+void ios_pix_set_clock(int64_t local_epoch);
+/* Settings > Speed, 1-600: the toy's clock only, in live play. */
+void ios_pix_set_speed(uint32_t k);
+/* The toy started calling since the last time this was asked (live or catch-up). */
+bool ios_pix_take_call(void);
 uint32_t ios_pix_run_frames(uint32_t frames, uint32_t max_ms);
 uint32_t ios_pix_get_frame_rgba(uint8_t *out);
 uint32_t ios_pix_advance(uint32_t frames); /* 75 Hz, no input/audio */

@@ -38,6 +38,8 @@ final class PixEmulatorEngine {
     private let stoppedSemaphore = DispatchSemaphore(value: 0)
 
     private(set) var onFrame: ((PixScreenState) -> Void)?
+    /// The pet started calling. On the stepping thread.
+    private(set) var onCallDetected: (() -> Void)?
 
     /// Emulated 1/60 s frames the live loop stepped since start(). Written
     /// only by the stepping thread; read only after stop().
@@ -51,6 +53,15 @@ final class PixEmulatorEngine {
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
+
+    /// Settings → Speed: only the toy's clock runs faster (ios_pix_set_speed);
+    /// animations, buttons and sound keep their pace.
+    /// The extra time isn't counted in liveSecondsAdvanced: the toy keeps its lead.
+    private var speed = 1
+
+    func setSpeed(_ multiplier: Int) {
+        stopLock.lock(); speed = max(1, min(600, multiplier)); stopLock.unlock()
     }
 
     private lazy var audioOutput = AudioOutput(
@@ -75,8 +86,9 @@ final class PixEmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (PixScreenState) -> Void) {
+    init(onFrame: @escaping (PixScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
         self.onFrame = onFrame
+        self.onCallDetected = onCallDetected
     }
 
     /// romData: the user's 8 MB flash dump. gameData: the game's own save;
@@ -84,9 +96,13 @@ final class PixEmulatorEngine {
     /// with only the game save, the toy starts from it like after a battery
     /// change; with neither, it starts from what the dump itself holds.
     @discardableResult
-    func start(romData: Data, gameData: Data?, stateData: Data?) -> Bool {
+    func start(romData: Data, gameData: Data?, stateData: Data?, setClockTo clockTime: Date? = nil) -> Bool {
         guard thread == nil else { return true }
         guard Self.boot(romData: romData, gameData: gameData, stateData: stateData) else { return false }
+        // Its date and time; the pet doesn't age by it.
+        if let clockTime {
+            ios_pix_set_clock(Int64(clockTime.timeIntervalSince1970) + Int64(TimeZone.current.secondsFromGMT(for: clockTime)))
+        }
 
         // Sound only for live play: catch-up runs without it, faster.
         ios_pix_sound_live(true, UInt32(audioOutput.outputFormat.sampleRate.rounded()))
@@ -95,7 +111,7 @@ final class PixEmulatorEngine {
         liveFramesStepped = 0
         fastForwardExtraFrames = 0
         audioOutput.isMuted = false
-        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
             self?.stoppedSemaphore.signal()
@@ -183,9 +199,14 @@ final class PixEmulatorEngine {
         ios_pix_stop()
     }
 
+    /// Where the once-a-minute save goes (AutoSave), and up to when the
+    /// state this run starts from had been lived. Set before start().
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        let autoSave = AutoSave()
         var cameraActive = false
         var lastMask: UInt8 = 0
         var lastSeq: UInt32 = .max
@@ -193,7 +214,7 @@ final class PixEmulatorEngine {
         var rgba = [UInt8](repeating: 0, count: PixScreenState.byteCount)
 
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
             if stop { break }
 
             let mask = input.currentMask()
@@ -204,6 +225,7 @@ final class PixEmulatorEngine {
             }
 
             // The bridge tracks fractional steps between the two frame rates.
+            ios_pix_set_speed(UInt32(speed))
             liveFramesStepped += UInt64(ios_pix_run_frames(1, 12))
             if fast {
                 let extra = UInt64(ios_pix_run_frames(1, 4))
@@ -216,6 +238,7 @@ final class PixEmulatorEngine {
                 let callback = onCamera
                 DispatchQueue.main.async { callback?(camera) }
             }
+            if ios_pix_take_call() { onCallDetected?() }
             audioOutput.tick(buttonsDown: mask != 0)
             if fast != soundFast {
                 ios_pix_sound_speed(fast ? 2 : 1)
@@ -235,6 +258,14 @@ final class PixEmulatorEngine {
                 let state = PixScreenState(rgba: rgba, seq: seq)
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
+            }
+
+            if let (paths, livedUpTo) = autoSaveTo {
+                autoSave.tick(linked: false, paths: paths) {
+                    (files: [(Self.saveStateNow(), paths.pixStatePath), (Self.saveGameNow(), paths.pixGamePath)],
+                     caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
+                                     Date().addingTimeInterval(fastForwardExtraSeconds)))
+                }
             }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds
@@ -258,7 +289,8 @@ extension PixEmulatorEngine {
         from stateData: Data,
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
-        shouldAbort: (() -> Bool)? = nil
+        shouldAbort: (() -> Bool)? = nil,
+        onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, game: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 1 else { return (stateData, gameData, 0) }
         guard boot(romData: romData, gameData: gameData, stateData: stateData) else { return (stateData, gameData, 0) }
@@ -271,6 +303,7 @@ extension PixEmulatorEngine {
             let step = ios_pix_advance(min(owed - advanced, 750))
             if step == 0 { break }
             advanced += step
+            if ios_pix_take_call() { onCallDetected?() }
         }
         guard advanced > 0, let state = saveStateNow() else { return (stateData, gameData, 0) }
         return (state, saveGameNow() ?? gameData, TimeInterval(advanced) / 75)

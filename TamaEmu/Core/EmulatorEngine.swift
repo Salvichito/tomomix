@@ -234,15 +234,28 @@ final class EmulatorEngine {
     /// this flag — that's a real-time event, not a backlog replay.
     private let notifyOnCatchUpCalls: Bool
 
-    private lazy var audioOutput = AudioOutput(
-        toneProvider: { [weak self] in
-            guard let self else { return (false, 0) }
-            return (self.emu.pointee.tone_on != 0, self.emu.pointee.tone_freq)
-        },
-        volumeProvider: {
-            Float(AppSettings.playbackVolume)
-        }
-    )
+    /// The piezo as samples, every note at its exact moment and length
+    /// (tone_pcm.h). runLoop() writes it, the audio thread plays it.
+    private let sound: OpaquePointer = tone_pcm_new()
+
+    private lazy var audioOutput: AudioOutput = {
+        // The closures hold the pointer, not self: deinit frees it only
+        // after audioOutput's engine has been stopped by stop().
+        let sound = self.sound
+        // The render callback's rate is fixed when its engine is made.
+        let rate = AudioRate()
+        let output = AudioOutput(
+            toneProvider: { (tone_pcm_busy(sound), 0) },
+            volumeProvider: { Float(AppSettings.playbackVolume) },
+            pcmProvider: { out, count, restarted in
+                tone_pcm_pull(sound, out, UInt32(count), rate.hz, restarted)
+            }
+        )
+        rate.hz = output.outputFormat.sampleRate
+        return output
+    }()
+
+    private final class AudioRate { var hz = 48000.0 }
 
     /// `onCallDetected` must be supplied here, not assigned after — init()
     /// itself may run a catch-up pass that detects a call, and a handler
@@ -285,6 +298,9 @@ final class EmulatorEngine {
         let e = UnsafeMutablePointer<Emu>.allocate(capacity: 1)
         memset(e, 0, MemoryLayout<Emu>.stride)
         e.pointee.dev = profile.pointee
+        // Touches the store reader for the 4U's bingo and gashapon, as
+        // upstream does.
+        e.pointee.auto_touch = true
 
         let romSize = Int(profile.pointee.rom_size)
         let romBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: romSize)
@@ -315,6 +331,8 @@ final class EmulatorEngine {
                 state_load(e, base, bid, &why, why.count)
             }
         }
+        // Before any stepping: catch-up runs right below.
+        periph_set_crystal(e)
         let now = Date()
         anchorEmuSecs = e.pointee.emu_secs
         if result == STATE_LOADED {
@@ -343,8 +361,21 @@ final class EmulatorEngine {
     /// the core reads every tick, not something requiring a restart, and
     /// Android's own equivalent settings take effect immediately too.
     func applySettings() {
-        emu.pointee.rtc_mult = Int32(AppSettings.speedMultiplier(for: device))
+        // Only the toy's clock chip runs faster (rtc_mult), as in upstream's
+        // front ends; pictures, buttons and sound keep their pace. runLoop
+        // sets it, so never on time away. Android: fam_ctama.c fc_frame.
+        speedLock.lock(); speed = max(1, AppSettings.speedMultiplier(for: device)); speedLock.unlock()
         emu.pointee.stay_awake = AppSettings.stayAwake(for: device)
+    }
+
+    /// Settings → Speed. Set from the main thread, read every frame by
+    /// runLoop() on the emulator thread.
+    private let speedLock = NSLock()
+    private var speed = 1
+
+    private func currentSpeed() -> Int {
+        speedLock.lock(); defer { speedLock.unlock() }
+        return speed
     }
 
     /// Soft reset: same ROM/flash/RAM, just CPU state and the program
@@ -442,6 +473,13 @@ final class EmulatorEngine {
         return clamped
     }
 
+    /// ⋯ "Fill Hearts": hunger and happiness to full (care.c), on the same
+    /// models as Set Points. Call only while the engine's thread is
+    /// stopped, like `setPoints`.
+    func fillHearts() {
+        _ = care_fill_hearts(emu)
+    }
+
     /// Writes the owner's name (Settings → Your Name); `bytes` come from
     /// `OwnerName.encode`. Returns false for a model without a known spot.
     /// Call only while the engine's thread is stopped, like `setPoints`.
@@ -465,6 +503,7 @@ final class EmulatorEngine {
             rom.deallocate()
         }
         emu.deallocate()
+        tone_pcm_free(sound)
     }
 
     func start() {
@@ -552,10 +591,64 @@ final class EmulatorEngine {
         return result
     }
 
+    /// Set when the once-a-minute save couldn't write the flash image, so
+    /// the next save tries again. Only touched on the emulator thread's
+    /// behalf through this lock.
+    private let flashLock = NSLock()
+    private var flashUnsaved = false
+
+    private func setFlashUnsaved(_ value: Bool) {
+        flashLock.lock(); flashUnsaved = value; flashLock.unlock()
+    }
+
+    private func flashNeedsWriting() -> Bool {
+        flashLock.lock(); let unsaved = flashUnsaved; flashLock.unlock()
+        return emu.pointee.flash_dirty || unsaved
+            || !FileManager.default.fileExists(atPath: savePaths.liveFlashPath.path)
+    }
+
     /// Persists the full snapshot and, if the firmware has written to its
     /// flash, the live flash image too. Call only after stop() has
     /// returned — never while the emulator thread might still be running.
     func save() {
+        // The once-a-minute save writes the same files.
+        AutoSave.finish()
+        let writeFlash = flashNeedsWriting()
+        if Self.write(emu, to: savePaths, flash: writeFlash, caughtUpTo: stateWallTime) {
+            emu.pointee.flash_dirty = false
+            setFlashUnsaved(false)
+        }
+    }
+
+    /// The once-a-minute save (AutoSave): copies the whole core, flash image
+    /// included, between two frames on the emulator thread. Writing it, and
+    /// checksumming the flash image (megabytes), happens on AutoSave's queue
+    /// while the Tama plays on.
+    private func snapshotForSaving() -> (() -> Void)? {
+        guard let rom = emu.pointee.rom else { return nil }
+        let writeFlash = flashNeedsWriting()
+        let romSize = Int(emu.pointee.dev.rom_size)
+        let romCopy = UnsafeMutablePointer<UInt8>.allocate(capacity: romSize)
+        romCopy.initialize(from: rom, count: romSize)
+        let copy = UnsafeMutablePointer<Emu>.allocate(capacity: 1)
+        copy.initialize(from: emu, count: 1)
+        copy.pointee.rom = romCopy
+        copy.pointee.link = nil
+        let caughtUpTo = stateWallTime
+        emu.pointee.flash_dirty = false
+        setFlashUnsaved(false)
+        return { [savePaths, weak self] in
+            if !Self.write(copy, to: savePaths, flash: writeFlash, caughtUpTo: caughtUpTo) {
+                self?.setFlashUnsaved(true)
+            }
+            copy.deallocate()
+            romCopy.deallocate()
+        }
+    }
+
+    /// Writes one core's files. Returns false if its flash image was due and
+    /// couldn't be written.
+    private static func write(_ emu: UnsafeMutablePointer<Emu>, to savePaths: SavePaths, flash: Bool, caughtUpTo: Date) -> Bool {
         // Flash first, snapshot second. The snapshot records a checksum of
         // the flash it belongs with and is refused on the next load if the
         // file on disk doesn't match (the Tama then restarts from its
@@ -567,13 +660,10 @@ final class EmulatorEngine {
         // Also written whenever the file is simply missing, not only when
         // the firmware has changed it: with no file, the next load falls
         // back to the pristine firmware, which no snapshot matches.
-        if let rom = emu.pointee.rom,
-           emu.pointee.flash_dirty || !FileManager.default.fileExists(atPath: savePaths.liveFlashPath.path) {
-            let romSize = Int(emu.pointee.dev.rom_size)
-            let data = Data(bytes: rom, count: romSize)
-            if (try? data.write(to: savePaths.liveFlashPath, options: .atomic)) != nil {
-                emu.pointee.flash_dirty = false
-            }
+        var flashWritten = true
+        if flash, let rom = emu.pointee.rom {
+            let data = Data(bytesNoCopy: rom, count: Int(emu.pointee.dev.rom_size), deallocator: .none)
+            flashWritten = (try? data.write(to: savePaths.liveFlashPath, options: .atomic)) != nil
         }
         var why = [CChar](repeating: 0, count: 256)
         let saved = savePaths.stateBasePath.path.withCString { base in
@@ -587,10 +677,10 @@ final class EmulatorEngine {
             // actually ran, never from "now". The anchor is what the next
             // load trusts (see SavePaths.clockAnchor for why);
             // lastSavedAt is kept in step for anything still reading it.
-            let caughtUpTo = stateWallTime
             savePaths.clockAnchor = SavePaths.ClockAnchor(emuSecs: emu.pointee.emu_secs, wall: caughtUpTo)
             savePaths.lastSavedAt = caughtUpTo
         }
+        return flashWritten
     }
 
     func latestFrame() -> [UInt32]? {
@@ -710,11 +800,15 @@ final class EmulatorEngine {
         var targetSecs = emu.pointee.emu_secs
         var wakeHold = 0
         var wakeRest = 0
+        var tones = emu.pointee.tone_ev_w
+        let autoSave = AutoSave()
 
         while true {
             stopLock.lock(); let stop = shouldStop; stopLock.unlock()
             if stop { break }
 
+            // Settings → Speed: the clock chip's pace. Never while linked.
+            let speed = currentRequestedLinkPort() == nil ? currentSpeed() : 1
             let fastForward = currentFastForwardMultiplier()
             targetSecs += (1.0 / 60.0) * fastForward
             // Mirrors the Android port's own "notbremse" (emergency brake).
@@ -753,9 +847,12 @@ final class EmulatorEngine {
             // is chosen, and the pet keeps moving instead of freezing on its
             // last picture (also right after catching up). Then 2 s before
             // another try. Android: fam_ctama.c fc_frame.
+            // Above 1x Speed too, which keeps the toy awake
+            // (cpu_run_frame_awake) but can start with it already asleep.
             var mask = input.currentMask()
             let panelAsleep = !emu.pointee.lcd.sleep_out || !emu.pointee.lcd.disp_on
-            if mask == 0, emu.pointee.stay_awake, panelAsleep, wakeHold == 0, wakeRest == 0 { wakeHold = 9 }
+            let keepAwake = emu.pointee.stay_awake || speed > 1
+            if mask == 0, keepAwake, panelAsleep, wakeHold == 0, wakeRest == 0 { wakeHold = 9 }
             if wakeHold > 0 {
                 mask |= 0b100
                 wakeHold -= 1
@@ -771,12 +868,26 @@ final class EmulatorEngine {
             // bookkeeping in Swift cost more than the emulation itself in
             // Debug builds and made slower devices miss the 60Hz deadline
             // (everything in slow motion). It hands back control on every
-            // tone on/off edge, so the melody check after each return sees
-            // exactly the transitions a per-step check would.
+            // change of the tone, so the melody check after each return sees
+            // exactly the transitions a per-step check would, and the sound
+            // gets each note at its exact moment.
+            let frameStartSecs = emu.pointee.emu_secs
+            emu.pointee.rtc_mult = Int32(speed)
             while emu.pointee.emu_secs < targetSecs && emu.pointee.cycles < cycleCeiling && !emu.pointee.stopped {
-                cpu_run_frame(emu, targetSecs, cycleCeiling)
+                if keepAwake {
+                    cpu_run_frame_awake(emu, targetSecs, cycleCeiling)
+                } else {
+                    cpu_run_frame(emu, targetSecs, cycleCeiling)
+                }
+                if emu.pointee.tone_ev_w != tones {
+                    tones = emu.pointee.tone_ev_w
+                    let at = (emu.pointee.emu_secs - frameStartSecs) / fastForward * 60
+                    tone_pcm_change(sound, at, emu.pointee.tone_on != 0, emu.pointee.tone_freq)
+                }
                 checkCallDetection()
             }
+            emu.pointee.rtc_mult = 1
+            tone_pcm_end_frame(sound)
             collectLinkOutput()
             audioOutput.tick(buttonsDown: input.currentMask() != 0)
 
@@ -784,6 +895,7 @@ final class EmulatorEngine {
                 lcd_render(emu, buf.baseAddress, &w, &h)
             }
             frameStore.write(pixels)
+            autoSave.tick(linked: attachedLinkPort != nil) { self.snapshotForSaving() }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds
             if nextDeadlineNanos > nowNanos {

@@ -131,6 +131,11 @@ final class ScreenRecorder: @unchecked Sendable {
     /// the picture play faster than the sound and run out before it.
     private var startTime: CFTimeInterval = 0
     private var lastVideoTime: CMTime = .invalid
+    /// Guards the writer inputs between the audio thread and stop(): the
+    /// tap can still fire for a moment after stop() asks for its removal,
+    /// and appending after markAsFinished throws (a crash).
+    private let finishLock = NSLock()
+    private var finished = false
     private var audioSampleCount: Int64 = 0
     private var audioSampleRate: Double = 44_100
     private var captureTimer: Timer?
@@ -204,7 +209,7 @@ final class ScreenRecorder: @unchecked Sendable {
 
     @MainActor
     private func captureFrame() {
-        guard let videoInput, videoInput.isReadyForMoreMediaData,
+        guard !finished, let videoInput, videoInput.isReadyForMoreMediaData,
               let pool = pixelBufferAdaptor?.pixelBufferPool,
               let image = viewModel?.recordingFrame(side: frame?.screenSidePoints ?? width)
         else { return }
@@ -251,7 +256,9 @@ final class ScreenRecorder: @unchecked Sendable {
     /// — touches only `audioInput`/`audioSampleCount`/`audioSampleRate`,
     /// each written by this thread alone for the life of one recording.
     private func appendAudio(_ buffer: AVAudioPCMBuffer) {
-        guard let audioInput else { return }
+        finishLock.lock()
+        defer { finishLock.unlock() }
+        guard !finished, let audioInput else { return }
         // A buffer the writer can't take is skipped, but its time still
         // passes, so the sound after it stays in step with the picture.
         guard audioInput.isReadyForMoreMediaData else {
@@ -259,6 +266,9 @@ final class ScreenRecorder: @unchecked Sendable {
             return
         }
 
+        // The buffer's own rate, which is what the mixer really runs at
+        // (it can differ from the one read when recording started).
+        audioSampleRate = buffer.format.sampleRate
         var asbd = buffer.format.streamDescription.pointee
         var formatDescription: CMAudioFormatDescription?
         guard CMAudioFormatDescriptionCreate(
@@ -313,10 +323,20 @@ final class ScreenRecorder: @unchecked Sendable {
     func stop(discard: Bool, completion: @escaping (URL?) -> Void) {
         captureTimer?.invalidate()
         captureTimer = nil
+        // A stop right after the start (before the first timer tick, or
+        // before the Tama had a picture) used to finish a file with no
+        // video at all, which Photos refuses (PHPhotosErrorDomain 3302).
+        // Take one last picture now so the clip always has one.
+        if !discard, frameCount == 0 { captureFrame() }
         viewModel?.removeRecordingTap()
         viewModel = nil
 
-        guard let writer, !discard else {
+        finishLock.lock()
+        finished = true
+        let audioEnd = CMTime(value: audioSampleCount, timescale: Int32(audioSampleRate))
+        finishLock.unlock()
+
+        guard let writer, !discard, frameCount > 0, writer.status == .writing else {
             writer?.cancelWriting()
             completion(nil)
             return
@@ -324,6 +344,10 @@ final class ScreenRecorder: @unchecked Sendable {
         let url = writer.outputURL
         videoInput?.markAsFinished()
         audioInput?.markAsFinished()
+        // The video lasts as long as the longer track, the last picture
+        // held to the end, so neither track is cut short.
+        let videoEnd = lastVideoTime + CMTime(value: 1, timescale: frameRate)
+        writer.endSession(atSourceTime: max(videoEnd, audioEnd))
         // finishWriting's completion handler is itself `@Sendable`
         // (AVFoundation's doing), so it can't capture the local `writer`
         // constant directly — only `self` (capturing it here, `[self]`,

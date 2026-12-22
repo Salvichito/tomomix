@@ -4,6 +4,7 @@
  * host (t18/host/ref.c in mameise/Paramix-Studio). See CREDITS.md. */
 #include "ios_t18.h"
 #include "t18soc.h"
+#include "t18cpu.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -63,6 +64,32 @@ static uint32_t find_param(const uint8_t *fw, uint32_t len) {
     return 0;
 }
 
+/* ---- the game's picture routine done natively (upstream's T18_HLE_FILL) ----
+ * The game copies the routine into SRAM as it runs; t18_hle_find looks for it
+ * there and t18_hle_pc says where it is (1 = not found). A firmware it doesn't
+ * know runs its own code, as before. With T18_HLE_KEYFAST the first pictures
+ * after a button cost almost no game time, so the menus answer at once. */
+#define FILL_NONE 1u
+#define FILL_LOOK_US 1000000u          /* game time between looks at first... */
+#define FILL_LOOK_MAX_US 32000000u     /* ...doubling up to this */
+int t18_hle_find(void);
+static uint32_t s_fill_wait, s_fill_gap;
+/* The core's own note of where a picture was interrupted belongs to the
+ * session being replaced: t18_hle_find clears it when it finds the routine. */
+static void fill_forget(void) {
+    t18_hle_pc = FILL_NONE;
+    s_fill_wait = 0;
+    s_fill_gap = FILL_LOOK_US;
+}
+static void fill_look(uint32_t us) {
+    if (t18_hle_pc != FILL_NONE) return;
+    if (s_fill_wait > us) { s_fill_wait -= us; return; }
+    if (!tg18_power(g_t)) return;
+    if (t18_hle_find()) { s_fill_gap = FILL_LOOK_US; return; }
+    s_fill_wait = s_fill_gap;
+    if (s_fill_gap < FILL_LOOK_MAX_US) s_fill_gap *= 2;
+}
+
 void ios_t18__mm_reset(void);   /* ios_t18_marry.c */
 bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     if (!ios_t18_is_firmware(rom, len)) return false;
@@ -80,6 +107,7 @@ bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     tg18_init(g_t, g_flash, IOS_T18_FLASH_SIZE);
     tg18_set_param_addr(g_t, find_param(g_flash, IOS_T18_FLASH_SIZE));
     g_boost = 1;
+    fill_forget();
     return true;
 }
 
@@ -104,6 +132,7 @@ tg18_t *ios_t18__core(void) { return g_t; }   /* for ios_t18_marry.c */
 static uint8_t s_ir_in[IRQ_SIZE], s_ir_out[IRQ_SIZE];
 static uint32_t s_in_h, s_in_t, s_out_h, s_out_t;
 static bool s_link_on;
+static uint32_t s_given[3];   /* s_in_t after the last three gives, newest first */
 void tg18_link_ir_out(uint8_t b) {
     if (!s_link_on || s_out_t - s_out_h >= IRQ_SIZE) return;   /* nobody listening: the light goes nowhere */
     s_ir_out[s_out_t++ & (IRQ_SIZE - 1)] = b;
@@ -114,6 +143,10 @@ int tg18_link_ir_in(uint8_t *b) {
     *b = s_ir_in[s_in_h++ & (IRQ_SIZE - 1)];
     return 1;
 }
+/* T18_LINK_IRSEQ: bytes still unread three gives (frames) later mean this side
+ * has fallen behind the other; the core then takes them without the line's
+ * pause between bytes, until it has caught up. */
+int tg18_link_ir_late(void) { return (int32_t)(s_given[2] - s_in_h) > 0; }
 /* The Bluetooth module's side of a phone app (MyMeets-style marriages): the
  * core hands each notification for the phone to tg18_link_out; the phone's
  * writes go in with tg18_ble_from_phone. Notifications wait in a small queue
@@ -153,10 +186,14 @@ uint32_t ios_t18_ble_take(uint8_t *out, uint32_t max) {
 void ios_t18_link_enable(bool on) {
     s_link_on = on;
     s_in_h = s_in_t = s_out_h = s_out_t = 0;
+    memset(s_given, 0, sizeof s_given);
 }
 void ios_t18_link_give(const uint8_t *bytes, uint32_t n) {
     if (!s_link_on || !bytes) return;
     for (uint32_t i = 0; i < n && s_in_t - s_in_h < IRQ_SIZE; i++) s_ir_in[s_in_t++ & (IRQ_SIZE - 1)] = bytes[i];
+    s_given[2] = s_given[1];
+    s_given[1] = s_given[0];
+    s_given[0] = s_in_t;
 }
 uint32_t ios_t18_link_take(uint8_t *out, uint32_t max) {
     uint32_t n = 0;
@@ -233,6 +270,7 @@ bool ios_t18_sound_busy(void) { return s_live && s_quiet_ms < 200; }
 
 void ios_t18_run_us(uint32_t us) {
     if (!g_t) return;
+    fill_look(us);
     /* A marriage in progress (ios_t18_marry.c) talks to the toy a millisecond at a time, as MyMeets does */
     if (ios_t18_mm_active()) {
         while (us && g_t) {
@@ -366,6 +404,31 @@ bool ios_t18_set_points(int value) {
     if (value < 0) value = 0;
     if (value > 65535) value = 65535;
     return tg18_param_set16(g_t, 0x20, value) == 0;
+}
+
+/* One byte of the game's Param block, -1 / no-op if unknown. */
+static int param_get8(uint32_t off) {
+    int w = tg18_param_get16(g_t, off & ~1u);
+    return w < 0 ? -1 : (off & 1) ? w >> 8 : w & 0xFF;
+}
+static void param_set8(uint32_t off, int v) {
+    int w = tg18_param_get16(g_t, off & ~1u);
+    if (w >= 0) tg18_param_set16(g_t, off & ~1u, (off & 1) ? (w & 0xFF) | v << 8 : (w & 0xFF00) | v);
+}
+
+/* Param offsets from Paramix Studio's FULL CARE (T18Emu): hunger +0x05 (0-6)
+ * with its timer +0x06, mood +0x11 (30 when small, 100 for an adult), open
+ * calls +0x0C (1 hungry, 2 unhappy, 4 poop, 8 ill), stage +0x52. */
+bool ios_t18_fill_hearts(void) {
+    if (!g_t || !tg18_power(g_t)) return false;
+    int stage = param_get8(0x52);
+    if (stage < 1 || stage > 8 || (param_get8(0x16) & 0x10)) return false;   /* egg, or gone */
+    int mood = stage >= 4 ? 100 : 30;
+    if (param_get8(0x05) < 6) param_set8(0x05, 6);
+    tg18_param_set16(g_t, 0x06, 0);
+    if (param_get8(0x11) < mood) param_set8(0x11, mood);
+    param_set8(0x0C, param_get8(0x0C) & ~3);
+    return true;
 }
 
 /* ---- downloads: MyMeets "TAMAGO" records into the game's own save ----
@@ -875,6 +938,7 @@ bool ios_t18_load_state(const uint8_t *buf, uint32_t len) {
     if (core != tg18_state_size(g_t) || len < 8 + core + T18_SRAM_SIZE) return false;
     /* SRAM first: load_state hands the DMA channels back in SRAM */
     memcpy(t18_sram, buf + 8 + core, T18_SRAM_SIZE);
+    fill_forget();
     return tg18_load_state(g_t, buf + 8, core) == 0;
 }
 

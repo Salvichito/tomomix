@@ -4,8 +4,16 @@ package com.fluorescente.tomomix.core
 enum class Family(val code: Int, val hasColorScreen: Boolean) {
     CTAMA(0, true), V1(1, false), T7(2, false), T18(3, true), V3(4, false), J2ME(5, true), MIX(6, true), SMART(7, true), PIX(8, true), TOMOMIX(9, true);
 
+    /** The color devices: Sharp pixels and LCD Screen Effect apply to them, in the app and on
+     *  the widget (iOS TamaDeviceFamily.usesLCDView). A new color family belongs here. */
+    val usesLcdView: Boolean get() = this == CTAMA || this == T18 || this == MIX || this == SMART || this == PIX
+
     /** Settings → Speed runs the whole device faster (up to 60×) rather than just its clock. */
     val hasWholeDeviceSpeed: Boolean get() = this == V1 || this == T7 || this == V3 || this == J2ME
+
+    /** Speed stops at 60×: the whole-device ones, the m!x (its game can't take in its clock's
+     *  seconds faster) and the Smart (its clock up to 10×, the whole toy beyond). */
+    val speedStopsAt60: Boolean get() = hasWholeDeviceSpeed || this == MIX || this == SMART
 }
 
 /**

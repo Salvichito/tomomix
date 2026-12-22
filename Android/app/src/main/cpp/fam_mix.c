@@ -55,12 +55,12 @@ static bool fm_boot(Eng *e) {
 /* The m!x counts its own clock, so the core replays the time away as
  * clock ticks (capped at 7 days upstream) while it runs. */
 static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
-    (void)called;
     if (secs < 1) return 0;
     double deadline = now_secs() + budget;
     ios_mix_catch_up((int64_t)secs);
     while (ios_mix_catching_up()) {
         ios_mix_run_frames(30, 0);
+        if (ios_mix_take_call()) *called = true;
         if (now_secs() >= deadline || e->stop) break;
     }
     /* Only what was replayed, so the caller runs another pass for the rest
@@ -75,9 +75,10 @@ static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
 }
 
 static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set) {
-    (void)called; (void)clock_set;
+    (void)clock_set;
     Mix *m = MIXP(e);
     if (mask != m->last_mask) { ios_mix_set_buttons(mask & 7); m->last_mask = mask; }
+    ios_mix_set_speed((uint32_t)whole_device_speed(e)); /* its clock only */
     /* At most ~12 ms of the 16.7 ms frame, so a slower phone runs the toy
      * a little slower instead of falling behind. */
     if (ios_mix_run_frames(1, 12)) e->live_secs += 1.0 / 60;
@@ -85,6 +86,7 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
         e->live_secs += 1.0 / 60;
         e->ff_extra_secs += 1.0 / 60;
     }
+    if (ios_mix_take_call()) *called = true;
     int k = fast ? 2 : 1;
     if (m->sound_fast != k) { ios_mix_sound_speed((uint32_t)k); m->sound_fast = k; }
     bool want = audio_wanted(e->audio);
@@ -138,9 +140,15 @@ static uint32_t fm_pcm(Eng *e, int16_t *out, uint32_t n, bool restarted) {
 }
 static void fm_sound_live(Eng *e, bool on, int rate) { (void)e; ios_mix_sound_live(on, (uint32_t)rate); }
 static bool fm_busy(Eng *e) { (void)e; return ios_mix_sound_busy(); }
+static bool fm_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
+    (void)e;
+    struct tm t = { .tm_year = y - 1900, .tm_mon = mo - 1, .tm_mday = d, .tm_hour = h, .tm_min = mi, .tm_sec = s };
+    ios_mix_set_clock((int64_t)timegm(&t));
+    return true;
+}
 
 const FamOps fam_mix_ops = {
     .boot = fm_boot, .catchup = fm_catchup, .frame = fm_frame, .render = fm_render,
     .save = fm_save, .release = fm_release, .pcm = fm_pcm, .sound_live = fm_sound_live,
-    .sound_busy = fm_busy,
+    .sound_busy = fm_busy, .set_clock = fm_set_clock,
 };

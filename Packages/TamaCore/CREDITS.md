@@ -20,82 +20,18 @@ and marked with a `// iOS port:` comment at the change site.
    ([TamaEmu_Android/CORE-CHANGES.md](https://github.com/mameise/TamaEmu_Android/blob/main/CORE-CHANGES.md)),
    applied here independently after hitting the identical build error.
 
-## `device.c` and `include/emu.h`
+## `device.c`, `periph.c` and `include/emu.h`
 
-1. **`osc3_hz` lowered from the `20000000.0` datasheet value for `plus-color`
-   and `plus-color-hexa`, currently `12000000.0`.** Idle blink-animation
-   speed was measured against real Ps/Mix hardware (a careful stopwatch
-   blink-count, not a guess) running about 1.7-1.8x too fast at the
-   datasheet value. `osc3_hz` feeds the CMU/PLL math in `periph.c` that
-   paces every CPU cycle, so it's the right lever for a uniform
-   animation-speed scale factor.
+1. **`periph_set_crystal()` (Dec 2026).** Upstream's front ends set `cmu.osc3_hz` from the
+   device profile before running; both apps never did, so the core ignored every clock change
+   the firmware asked for. The Plus Color and Hexagontchi switch between 20 and 10 MHz all the
+   time, so their pace was wrong, and from October 2026 that was papered over by lowering their
+   `osc3_hz` to 12 and then 14 MHz. Both are back at upstream's 20 MHz. Checked headless next
+   to tamaemu-web: the first set-up screen appears after 3.8 s and the cursor changes every
+   0.50 s in both. The function also repairs snapshots saved before it existed.
 
-   This was first believed to be a port-side bug (a missing cycle ceiling in
-   the iOS app's `EmulatorEngine.swift` `runLoop()`, matching a "notbremse"
-   guard Android's own port has) and the constant was briefly reverted to
-   `20000000.0` while that fix was tried instead. The cycle-ceiling fix is
-   real and worth keeping (it prevents a genuine edge case — a firmware
-   sleep/wake clock-rate transition making a handful of cycles masquerade as
-   many seconds of simulated time — see the comments at that fix site) but
-   testing showed it is not sufficient on its own: Android's unmodified
-   reference core, with that same guard already in place, still runs idle
-   animation measurably too fast on real Android hardware (most noticeable
-   in the arcade minigames). That rules "the datasheet value is simply
-   correct" back out — `12000000.0` is restored.
-
-2. **Added a `tone_hz` field to `DeviceProfile`** (zero for every device
-   except `plus-color`/`plus-color-hexa`, where it's `20000000.0`),
-   consumed in `periph.c`'s `tone_update()` and T2-restart audio-pitch
-   calculation in place of `osc3_hz`/`mclk_hz` when set. Audio pitch and the
-   melody-timer interrupt read the exact same CMU-derived clock as CPU/
-   animation timing, so lowering `osc3_hz` alone dropped pitch too — and it
-   had been correct at `20000000.0`. `tone_hz` decouples it.
-
-   Melody *tempo* (not pitch) is not independent of `osc3_hz` the way pitch
-   is, and neither are a few other things discovered since: minigame pacing
-   (apple-catching felt slow) and part of at least one longer intro
-   animation. First guess was that tempo shared the T16 hardware-timer
-   mechanism (`periph_tick()`'s "Timer clocks use MCLK-derived
-   prescalers"), so a `tone_hz`-style rescale of every T16 channel's
-   prescaler divisor was tried. That was reverted: `periph_tick()`'s six
-   T16 channels are shared by more than melody tempo (the 12MHz `osc3_hz`
-   value was itself tuned against a real-hardware blink-count measurement,
-   which strongly suggests idle/egg-phase blink animation also rides one or
-   more of these same channels), so rescaling all six for tempo's sake sped
-   up blinking past real hardware too — confirmed by a user-measured blink
-   count (~20 blinks/10s on real hardware vs. 50+ and visibly uneven with
-   the rescale applied).
-
-   Temporary debug logging (added and removed in the same pass — see git
-   history, not left in the tree) then traced an actual melody frame by
-   frame: no T16 channel fires anywhere near the note-change rate. Tempo is
-   instead a plain firmware busy-wait loop counting raw CPU cycles — the
-   same clock as general CPU/animation throughput, with no separate timer
-   involved at all (the gap between notes measured out to a fixed 2,457,600
-   cycles, which is exactly 0.12288s at the real 20MHz clock — a classic
-   round crystal-divisor number — confirming the loop's cycle count is
-   fixed and its real-world duration is purely a function of `osc3_hz`).
-   This means tempo, minigame pacing, and any other cycle-counted firmware
-   delay are structurally tied to `osc3_hz` with no clean way to decouple
-   them the way `tone_hz` decouples pitch (which sidesteps the issue
-   entirely by recomputing frequency from register values instead of
-   counting ticks) — short of detecting specific ROM address ranges and
-   giving them their own cycle rate, which is fragile, firmware-version-
-   specific reverse-engineering, not attempted here.
-
-   Given that, `osc3_hz` is inherently a compromise, not a value that makes
-   everything correct: blinking and tempo/minigame-pacing pull it in
-   opposite directions (raising it from `12000000.0` toward the datasheet
-   value helps the cycle-counted stuff but makes blinking faster than
-   ideal, and vice versa), so there is no single number that's right for
-   both. `14000000.0` was tried as a middle ground and reverted by direct
-   side-by-side comparison against this value — it made blink/animation
-   speed noticeably worse without melody tempo or minigame pacing feeling
-   enough better to justify that. `12000000.0` — prioritizing blink-
-   animation accuracy — is the preferred value until proven otherwise.
-
-See `EmulatorEngine.swift`'s `runLoop()` in the iOS app for the cycle-ceiling
-fix mentioned above.
+2. **`tone_hz` in `DeviceProfile`** held the pitch still while `osc3_hz` was lowered. No device
+   sets it any more; the field stays so that saved snapshots keep their size.
 
 ## Download installer (`dlc.c`, `dlc_names_4u.c`, `include/dlc.h`)
 
@@ -109,6 +45,24 @@ own `dlc_inject()` edits a save file while the emulator is closed, which makes t
 restart afterwards; the iOS app instead writes into the stopped engine's flash buffer (see
 `EmulatorEngine.editFlash`), so the Tama carries on where it was. Their functions take the
 device by name because Swift can't import `DlcDevice`.
+
+`tone_pcm.c` and `include/tone_pcm.h` are also **new files written for this port**: the piezo
+as audio samples, each note at the moment and for the length the firmware played it.
+
+`care.c` and `include/care.h` ("Fill Hearts") are new files too. Where each firmware keeps its
+hunger and happiness comes from the FULL CARE tables in
+[mameise/Paramix-Studio](https://github.com/mameise/Paramix-Studio) (GPL-3.0-or-later).
+
+`cpu.c`/`include/emu.h` also gain (Dec 2026):
+
+- `cpu_run_frame_awake()`, for Stay awake and Settings → Speed. It does what upstream's front
+  ends do (`hold_awake` in tamaemu-web): clear the firmware's idle-sleep flag before every
+  instruction, with `rtc_mult` as the speed. A P's at 600x goes from egg to adult in 341 s of
+  real time, the same as tamaemu-web.
+- The flag's address for each firmware build, checked on each one; a build not in the list is
+  left alone. Two iD L ones are upstream's front end's; the 15th Anniversary and Plus Color v040
+  ones are ours (upstream's Plus Color address holds something else in v040).
+- `cpu_run_frame()` also returns when the piezo changes pitch.
 
 Nothing else in the core is modified. `main.c` and `panel.c` from the upstream project are
 not part of this port at all — they are the SDL desktop front end, replaced here by Swift

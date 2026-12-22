@@ -8,6 +8,7 @@
 #include <android/log.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +56,7 @@ uint8_t *read_file(const char *path, uint32_t *len) {
     return b;
 }
 
-bool write_file_atomic(const char *path, const uint8_t *data, uint32_t len) {
+static bool write_now(const char *path, const uint8_t *data, uint32_t len) {
     char tmp[700];
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -69,6 +70,96 @@ bool write_file_atomic(const char *path, const uint8_t *data, uint32_t len) {
     fsync(fd);
     close(fd);
     return rename(tmp, path) == 0;
+}
+
+/* ---- the once-a-minute save ---------------------------------------------- */
+
+/* While a pet is open its save is refreshed every minute (iOS AutoSave.swift),
+ * so a crash or the system closing the app costs a minute at most. The live
+ * thread copies what to write between two frames; writing it (and, on the
+ * color models, checksumming megabytes) happens on a thread of its own. */
+#define AUTOSAVE_SECS 60.0
+
+typedef struct {
+    bool (*write)(void *arg);
+    void (*drop)(void *arg);
+    void *arg;
+} SaveStep;
+
+typedef struct SaveJob {
+    pthread_t thread;
+    atomic_bool done;
+    bool ok;
+    int n;
+    SaveStep step[4];
+} SaveJob;
+
+/* Set on the live thread while a family's save() is being collected. */
+static _Thread_local SaveJob *t_collecting;
+
+bool save_deferring(void) { return t_collecting != NULL; }
+
+void save_defer(bool (*write)(void *arg), void (*drop)(void *arg), void *arg) {
+    SaveJob *j = t_collecting;
+    if (j->n < (int)(sizeof j->step / sizeof *j->step)) j->step[j->n++] = (SaveStep){write, drop, arg};
+    else { j->ok = false; drop(arg); }
+}
+
+typedef struct { char path[600]; uint32_t len; uint8_t data[]; } FileCopy;
+
+static bool write_copy(void *arg) { FileCopy *f = arg; return write_now(f->path, f->data, f->len); }
+
+bool write_file_atomic(const char *path, const uint8_t *data, uint32_t len) {
+    if (!save_deferring()) return write_now(path, data, len);
+    FileCopy *f = malloc(sizeof *f + len);
+    if (!f) return false;
+    snprintf(f->path, sizeof f->path, "%s", path);
+    f->len = len;
+    memcpy(f->data, data, len);
+    save_defer(write_copy, free, f);
+    return true;
+}
+
+static void *save_thread(void *arg) {
+    SaveJob *j = arg;
+    for (int i = 0; i < j->n; i++) {
+        if (!j->step[i].write(j->step[i].arg)) j->ok = false;
+        j->step[i].drop(j->step[i].arg);
+    }
+    atomic_store(&j->done, true);
+    return NULL;
+}
+
+/* Waits for the save being written, if any; whether it all reached the disk. */
+static bool autosave_finish(Eng *e) {
+    SaveJob *j = e->save_job;
+    if (!j) return false;
+    pthread_join(j->thread, NULL);
+    bool ok = j->ok;
+    free(j);
+    e->save_job = NULL;
+    return ok;
+}
+
+/* Live thread, between frames. True once a save has reached the disk. Not
+ * while linked, nor for the phone games, whose save closes the game. */
+static bool autosave(Eng *e) {
+    if (e->save_job) return atomic_load(&e->save_job->done) && autosave_finish(e);
+    double now = now_secs();
+    if (now < e->save_due || e->link_on || e->family == FAM_J2ME) return false;
+    e->save_due = now + AUTOSAVE_SECS;
+    SaveJob *j = calloc(1, sizeof *j);
+    if (!j) return false;
+    j->ok = true;
+    t_collecting = j;
+    bool ok = fam_ops(e->family)->save(e);
+    t_collecting = NULL;
+    e->saved_live = e->live_secs;
+    e->saved_ff = e->ff_extra_secs;
+    if (ok && j->n && pthread_create(&j->thread, NULL, save_thread, j) == 0) { e->save_job = j; return false; }
+    for (int i = 0; i < j->n; i++) j->step[i].drop(j->step[i].arg);
+    free(j);
+    return false;
 }
 
 bool file_exists(const char *path) { struct stat st; return stat(path, &st) == 0; }
@@ -201,6 +292,7 @@ static void *run_loop(void *arg) {
         }
         if (called) events |= EV_CALL;
         if (clock_set) events |= EV_CLOCK;
+        if (autosave(e)) events |= EV_SAVED;
         if (events) notify(e, env, mid, events);
 
         /* One sleep per frame, to an absolute deadline. */
@@ -247,7 +339,7 @@ JNIEXPORT jlong JNICALL FN(nCreate)(JNIEnv *env, jobject self, jint family, jstr
     e->req_points = -1;
     e->rtc_mult = 1;
     e->stay_awake = true;
-    e->sound_pcm = family == FAM_T7 || family == FAM_T18 || family == FAM_V3 || family == FAM_J2ME || family == FAM_MIX || family == FAM_SMART || family == FAM_PIX;
+    e->sound_pcm = family == FAM_CTAMA || family == FAM_V1 || family == FAM_T7 || family == FAM_T18 || family == FAM_V3 || family == FAM_J2ME || family == FAM_MIX || family == FAM_SMART || family == FAM_PIX;
     e->jvm_obj = (*env)->NewGlobalRef(env, self);
     return (jlong)(intptr_t)e;
 }
@@ -296,6 +388,7 @@ JNIEXPORT jboolean JNICALL FN(nStart)(JNIEnv *env, jobject self, jlong h) {
     e->stop = false;
     e->live_secs = 0;
     e->ff_extra_secs = 0;
+    e->save_due = now_secs() + AUTOSAVE_SECS;
     e->muted = false;
     e->running = true;
     if (pthread_create(&e->thread, NULL, run_loop, e) != 0) {
@@ -312,6 +405,7 @@ JNIEXPORT void JNICALL FN(nStop)(JNIEnv *env, jobject self, jlong h) {
     if (!e->running) return;
     e->stop = true;
     pthread_join(e->thread, NULL);
+    autosave_finish(e);   /* before the final save writes the same files */
     e->running = false;
     e->ff = 0;
     audio_close(e->audio);
@@ -348,6 +442,19 @@ JNIEXPORT void JNICALL FN(nPixGesture)(JNIEnv *env, jclass cls, jint code) {
 
 JNIEXPORT void JNICALL FN(nSmartSkipFades)(JNIEnv *env, jclass cls, jboolean on) {
     ios_smart_skip_fades(on);
+}
+
+/* Smart motion sensor and microphone (SmartSensors.kt): any thread. */
+JNIEXPORT void JNICALL FN(nSmartMotion)(JNIEnv *env, jclass cls, jfloat x, jfloat y, jfloat z) {
+    ios_smart_motion(x, y, z);
+}
+
+JNIEXPORT void JNICALL FN(nSmartShake)(JNIEnv *env, jclass cls, jboolean on) {
+    ios_smart_shake(on);
+}
+
+JNIEXPORT void JNICALL FN(nSmartMicLevel)(JNIEnv *env, jclass cls, jfloat level) {
+    ios_smart_mic_level(level);
 }
 
 JNIEXPORT jlong JNICALL FN(nSmartOwedSeconds)(JNIEnv *env, jclass cls) {
@@ -452,6 +559,18 @@ JNIEXPORT jboolean JNICALL FN(nSetPoints)(JNIEnv *env, jobject self, jlong h, ji
     return JNI_TRUE;
 }
 
+JNIEXPORT jboolean JNICALL FN(nFillHearts)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    if (e->family == FAM_CTAMA) {
+        if (e->running || !e->priv) return JNI_FALSE;
+        return fam_ops(e->family)->fill_hearts(e);
+    }
+    pthread_mutex_lock(&e->req_lock);
+    e->req_hearts = true;
+    pthread_mutex_unlock(&e->req_lock);
+    return JNI_TRUE;
+}
+
 JNIEXPORT jboolean JNICALL FN(nSetName)(JNIEnv *env, jobject self, jlong h, jbyteArray bytes, jint kind) {
     Eng *e = H(h);
     jsize n = (*env)->GetArrayLength(env, bytes);
@@ -498,6 +617,15 @@ JNIEXPORT void JNICALL FN(nSetGameLanguage)(JNIEnv *env, jobject self, jlong h, 
 JNIEXPORT jdoubleArray JNICALL FN(nLiveSecs)(JNIEnv *env, jobject self, jlong h) {
     Eng *e = H(h);
     jdouble v[2] = {e->live_secs, e->ff_extra_secs};
+    jdoubleArray a = (*env)->NewDoubleArray(env, 2);
+    (*env)->SetDoubleArrayRegion(env, a, 0, 2, v);
+    return a;
+}
+
+/* The same two, as they stood at the save EV_SAVED told about. */
+JNIEXPORT jdoubleArray JNICALL FN(nSavedSecs)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    jdouble v[2] = {e->saved_live, e->saved_ff};
     jdoubleArray a = (*env)->NewDoubleArray(env, 2);
     (*env)->SetDoubleArrayRegion(env, a, 0, 2, v);
     return a;

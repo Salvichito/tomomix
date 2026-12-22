@@ -23,3 +23,20 @@ The upstream libretro frontend and firmware are not included.
 
 Sound level (Dec 2026): ios_smart_compat.c removes the SPU output's DC offset
 and raises it 36 dB (the MAME mix leaves it about 40 dB under the other devices).
+
+Motion sensor and microphone (Dec 2026): smart.c models the toy's I2C
+accelerometer (an ST LIS3DH-style chip at 0x18 behind 0x78C0-0x78C3, its
+32-sample queue filled at the chip's own rate from sm_set_motion, its INT1 pin
+on interrupt 2, which the shake games wait for) and lets the
+microphone hear noise as loud as sm_set_mic says when not linked. Worked out by
+tracing the Raw EN firmware; marked "Tomomix" in smart.c.
+
+Touch (Dec 2026): smart.c senses a touch half as strongly (CTS_TOUCH 10, was
+20), so the firmware's smoothing no longer stretches a tap into a hold.
+
+Speed and call alerts (Dec 2026): gpl_spu.c counts how often one sample starts
+(`spu_watch`, marked "Tomomix"), so ios_smart_compat.c hears the pet's call sound.
+Speed runs the clock chip faster, and beyond 15x the whole toy.
+
+Set clock (Dec 2026): `sm_set_clock` in smart.c sets the clock chip and the date the
+game keeps in RAM, as the toy's own clock menu does.

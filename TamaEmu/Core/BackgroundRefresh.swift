@@ -328,7 +328,8 @@ enum BackgroundRefresh {
                 from: savedState,
                 backlogSeconds: owed,
                 wallClockBudget: budget,
-                shouldAbort: shouldAbort
+                shouldAbort: shouldAbort,
+                onCallDetected: notifyCall
             )
             guard result.advancedSeconds > 0 else { return nil }
             try? paths.ensureDirectoriesExist()
@@ -357,7 +358,8 @@ enum BackgroundRefresh {
                 from: savedState,
                 backlogSeconds: owed,
                 wallClockBudget: budget,
-                shouldAbort: shouldAbort
+                shouldAbort: shouldAbort,
+                onCallDetected: notifyCall
             )
             guard result.advancedSeconds > 0 else { return nil }
             try? paths.ensureDirectoriesExist()
@@ -386,7 +388,8 @@ enum BackgroundRefresh {
                 from: savedState,
                 backlogSeconds: owed,
                 wallClockBudget: budget,
-                shouldAbort: shouldAbort
+                shouldAbort: shouldAbort,
+                onCallDetected: notifyCall
             )
             guard result.advancedSeconds > 0 else { return nil }
             try? paths.ensureDirectoriesExist()

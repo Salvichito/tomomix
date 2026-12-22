@@ -43,19 +43,42 @@ enum ScreenSize {
     static let side: CGFloat = 300
 }
 
+/// A screen's rounded square, or the rim around it, with corners worked out
+/// from the size it is really drawn at, so they always match the picture
+/// inside. `outset` is how far the shape reaches past the screen's edge.
+struct ScreenShape: InsettableShape {
+    /// Set on the screens whose corners don't scale (P1, V3, T7); nil means
+    /// LCDView's share of the side.
+    var fixedCorner: CGFloat?
+    var outset: CGFloat = 0
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let side = max(0, min(rect.width, rect.height) - 2 * outset)
+        let corner = (fixedCorner ?? side * LCDView.cornerRadiusRatio) + outset - inset
+        return RoundedRectangle(cornerRadius: max(0, corner), style: .continuous)
+            .path(in: rect.insetBy(dx: inset, dy: inset))
+    }
+
+    func inset(by amount: CGFloat) -> ScreenShape {
+        var shape = self
+        shape.inset += amount
+        return shape
+    }
+}
+
 /// Ambient's halo for a screen that keeps its glass rim: just the wide,
 /// soft glow, drawn behind the rim (so it tints the glass and bleeds into
 /// the backdrop) rather than hugging the bare screen.
 private struct RimGlow: ViewModifier {
     let color: Color
-    let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
         content
             .background {
                 GeometryReader { geo in
                     let side = min(geo.size.width, geo.size.height)
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    ScreenShape(outset: GlassScreenFrame.bezel)
                         .fill(color)
                         .blur(radius: side * 0.12)
                         .opacity(0.65)
@@ -66,10 +89,9 @@ private struct RimGlow: ViewModifier {
 }
 
 extension View {
-    /// Ambient glow behind a framed screen. `cornerRadius` is the outer
-    /// (rim) corner.
-    func rimGlow(color: Color, cornerRadius: CGFloat) -> some View {
-        modifier(RimGlow(color: color, cornerRadius: cornerRadius))
+    /// Ambient glow behind a framed screen.
+    func rimGlow(color: Color) -> some View {
+        modifier(RimGlow(color: color))
     }
 
     /// `color` is the Tama's current live frame's ambient color (see
@@ -88,20 +110,29 @@ extension View {
 /// shadow along its top edge and, for the printed-glass monochrome
 /// screens, a faint glare.
 ///
+/// It also sizes the screen: the largest square that fits the space the
+/// page has left, at most `ScreenSize.side`. The rim is built around that
+/// square, so it hugs the picture on any window size or ratio. Don't size a
+/// screen before framing it: a `maxWidth` there keeps its full width when
+/// the page is short on height, and the rim ends up wider than the picture.
+///
 /// The glass lives in its own tiny view (`GlassBezelBackdrop`) whose only
 /// input is a number, so a page that re-renders on every LCD frame never
 /// rebuilds the glass — rebuilding Liquid Glass that often made the A/B/C
 /// buttons flicker. It never takes touches, for the same reason the
 /// buttons' glass doesn't (see ButtonPad).
 struct GlassScreenFrame: ViewModifier {
-    let cornerRadius: CGFloat
+    /// The screen's own corner if it doesn't scale; nil: LCDView's.
+    let fixedCorner: CGFloat?
     let glare: Bool
 
     static let bezel: CGFloat = 10
 
     func body(content: Content) -> some View {
-        let screen = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let screen = ScreenShape(fixedCorner: fixedCorner)
         content
+            .frame(maxWidth: ScreenSize.side, maxHeight: ScreenSize.side)
+            .aspectRatio(1, contentMode: .fit)
             .overlay {
                 ZStack {
                     // Sunk in: shadow falls from the bezel's top lip.
@@ -134,17 +165,17 @@ struct GlassScreenFrame: ViewModifier {
             }
             .padding(Self.bezel)
             .background {
-                GlassBezelBackdrop(cornerRadius: cornerRadius + Self.bezel)
+                GlassBezelBackdrop(fixedCorner: fixedCorner)
                     .allowsHitTesting(false)
             }
     }
 }
 
 private struct GlassBezelBackdrop: View {
-    let cornerRadius: CGFloat
+    let fixedCorner: CGFloat?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = ScreenShape(fixedCorner: fixedCorner, outset: GlassScreenFrame.bezel)
         if #available(iOS 27.0, *) {
             shape
                 .fill(.clear)
@@ -169,9 +200,10 @@ private struct GlassBezelBackdrop: View {
 }
 
 extension View {
-    /// See GlassScreenFrame. `cornerRadius` is the screen's own corner.
-    func glassScreenFrame(cornerRadius: CGFloat, glare: Bool = false) -> some View {
-        modifier(GlassScreenFrame(cornerRadius: cornerRadius, glare: glare))
+    /// See GlassScreenFrame: sizes the screen and frames it. `fixedCorner`
+    /// is for screens whose corners don't scale with their size.
+    func glassScreenFrame(fixedCorner: CGFloat? = nil, glare: Bool = false) -> some View {
+        modifier(GlassScreenFrame(fixedCorner: fixedCorner, glare: glare))
     }
 }
 

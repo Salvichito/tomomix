@@ -10,6 +10,7 @@ struct SmartPageView: View {
     /// This Tama's theme; the screen glows only when it's Ambient.
     @AppStorage private var themeRaw: String?
     @State private var showingPaywall = false
+    @Environment(\.scenePhase) private var scenePhase
     init(viewModel: SmartPlayViewModel) {
         self.viewModel = viewModel
         _themeRaw = AppStorage(AppSettings.Keys.theme(for: viewModel.selectedDevice))
@@ -26,6 +27,16 @@ struct SmartPageView: View {
             .sheet(isPresented: $showingPaywall) {
                 PaywallView()
             }
+            // The toy's motion sensor (SmartSensors) runs only while this
+            // page is live and the app is in front.
+            .onChange(of: sensorsOn, initial: true) { _, on in
+                if on { SmartSensors.shared.start() } else { SmartSensors.shared.stop() }
+            }
+            .onDisappear { if sensorsOn { SmartSensors.shared.stop() } }
+    }
+
+    private var sensorsOn: Bool {
+        viewModel.engineIsLive && !viewModel.isPaused && !viewModel.isLoading && scenePhase == .active
     }
 
     private var pageContent: some View {
@@ -57,6 +68,7 @@ struct SmartPageView: View {
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
+            .screenTranslationBubble(deviceID: viewModel.selectedDevice.id)
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
@@ -74,6 +86,8 @@ struct SmartPageView: View {
             )
             .disabled(viewModel.isLoading)
             .onDisappear { viewModel.endFastForward() }
+            SmartSensorButtons()
+                .disabled(!sensorsOn)
             if let errorMessage = viewModel.errorMessage {
                 Text(errorMessage)
                     .font(.footnote)
@@ -86,25 +100,76 @@ struct SmartPageView: View {
     }
 }
 
+/// Shake and Noise, held: Shake for when shaking the phone isn't handy;
+/// Noise is what the toy's microphone hears (it only listens for noise).
+private struct SmartSensorButtons: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            HoldButton(title: "Shake", systemImage: "iphone.radiowaves.left.and.right") {
+                SmartSensors.shared.holdShake($0)
+            }
+            HoldButton(title: "Noise", systemImage: "waveform") {
+                SmartSensors.shared.holdNoise($0)
+            }
+        }
+    }
+}
+
+private struct HoldButton: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let hold: (Bool) -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var held = false
+    @GestureState private var pressing = false
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color(uiColor: .label).opacity(isEnabled ? 0.85 : 0.35))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: Capsule())
+            .scaleEffect(held ? 0.94 : 1)
+            .animation(.easeOut(duration: 0.1), value: held)
+            .contentShape(Capsule())
+            // @GestureState resets itself when the touch ends or is taken
+            // away (a page swipe), so a hold can never get stuck on.
+            .gesture(DragGesture(minimumDistance: 0).updating($pressing) { _, state, _ in state = true })
+            .onChange(of: pressing) { _, down in
+                let on = down && isEnabled
+                guard on != held else { return }
+                held = on
+                hold(on)
+            }
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled, held { held = false; hold(false) }
+            }
+            .onDisappear { if held { held = false; hold(false) } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                hold(true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { hold(false) }
+            }
+    }
+}
+
 /// The live screen on its own, so a new picture re-renders only this view
 /// and not the glass buttons next to it (see T18PageView's T18LiveLCD).
 private struct SmartLiveLCD: View {
     let viewModel: SmartPlayViewModel
     let glow: Bool
 
-    static let width = ScreenSize.side
-    private static let corner = width * LCDView.cornerRadiusRatio
-
     var body: some View {
         let framed = LCDView(image: viewModel.screenImage)
-            .frame(maxWidth: Self.width)
             .overlay {
                 SmartTouchLayer { viewModel.touch($0) }
                     .allowsHitTesting(!viewModel.isPaused && !viewModel.isLoading)
             }
-            .glassScreenFrame(cornerRadius: Self.corner)
+            .glassScreenFrame()
         if glow {
-            framed.rimGlow(color: viewModel.glowColor, cornerRadius: Self.corner + GlassScreenFrame.bezel)
+            framed.rimGlow(color: viewModel.glowColor)
         } else {
             framed
         }

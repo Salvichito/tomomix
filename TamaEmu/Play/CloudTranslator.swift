@@ -26,14 +26,13 @@ enum CloudTranslationError: Error {
 
 enum CloudTranslator {
     /// Text on success; on failure, a short player-facing reason.
-    /// wholeScreen: Meets/On (see ScreenTranslator.translate).
-    static func translate(_ cgImage: CGImage, apiKey: String, wholeScreen: Bool = false) async -> Result<String, CloudTranslationError> {
+    static func translate(_ cgImage: CGImage, apiKey: String, picture: ScreenPicture = .colorText) async -> Result<String, CloudTranslationError> {
         let apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !apiKey.isEmpty else { return .failure(.badKey) }
-        guard let upscaled = ScreenImagePrep.textAreaUpscaled(cgImage, wholeScreen: wholeScreen),
+        guard let upscaled = ScreenImagePrep.textAreaUpscaled(cgImage, picture: picture),
               let base64 = pngBase64(upscaled)
         else { return .failure(.unexpectedReply) }
-        let (request, body) = geminiRequest(base64, apiKey: apiKey, prompt: wholeScreen ? wholeScreenPromptText : promptText)
+        let (request, body) = geminiRequest(base64, apiKey: apiKey, prompt: prompt(for: picture))
         let json: [String: Any]
         switch await post(request, body: body) {
         case .success(let reply): json = reply
@@ -45,11 +44,24 @@ enum CloudTranslator {
         return trimmed.isEmpty ? .failure(.nothingLegible) : .success(trimmed)
     }
 
+    private static func prompt(for picture: ScreenPicture) -> String {
+        let opening = switch picture {
+        case .colorText: """
+            This is a cropped close-up of the text display area, in the middle of \
+            a Tamagotchi virtual pet toy's tiny LCD screen — the decorative \
+            stat-icon strips above and below it have already been cropped out.
+            """
+        case .colorWhole: """
+            This is the whole color screen of a Tamagotchi virtual pet toy, \
+            enlarged. Ignore the pictures and icons.
+            """
+        case .dots: ScreenPicture.dotsOpening
+        }
+        return opening + " " + promptText
+    }
+
     private static let promptText = """
-    This is a cropped close-up of the text display area, in the middle of \
-    a Tamagotchi virtual pet toy's tiny LCD screen — the decorative \
-    stat-icon strips above and below it have already been cropped out. It \
-    shows short Japanese UI text — a stat readout, a menu, a room name, a \
+    It shows short Japanese UI text — a stat readout, a menu, a room name, a \
     dialog prompt, or similar. Reply with ONLY the English translation of \
     exactly what's visible, as a single line — no transcription, no \
     labels, no explanation, and no extra items that aren't actually shown. \
@@ -60,12 +72,6 @@ enum CloudTranslator {
     """
 
     // MARK: Gemini
-
-    /// Meets/On: the same instructions for an uncropped color screen.
-    private static let wholeScreenPromptText = promptText.replacingOccurrences(
-        of: "This is a cropped close-up of the text display area, in the middle of a Tamagotchi virtual pet toy's tiny LCD screen — the decorative stat-icon strips above and below it have already been cropped out.",
-        with: "This is the whole color screen of a Tamagotchi Meets/On virtual pet toy, enlarged. Ignore the pictures and icons."
-    )
 
     private static func geminiRequest(_ base64: String, apiKey: String, prompt: String) -> (URLRequest, [String: Any]) {
         let body: [String: Any] = [

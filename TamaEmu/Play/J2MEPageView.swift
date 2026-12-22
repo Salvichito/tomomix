@@ -23,8 +23,7 @@ struct J2MEPageView: View {
                                onPressBegan: beginPress,
                                onPressEnded: endPress,
                                onSwipe: { holdTask?.cancel() })
-                .frame(width: ScreenSize.side, height: ScreenSize.side)
-                .glassScreenFrame(cornerRadius: ScreenSize.side * LCDView.cornerRadiusRatio, glare: true)
+                .glassScreenFrame(glare: true)
                 .shellLogo()
                 .overlay(alignment: .topTrailing) {
                     if viewModel.isFastForwarding && !viewModel.isPaused {

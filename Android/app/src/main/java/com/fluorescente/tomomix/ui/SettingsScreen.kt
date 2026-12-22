@@ -305,6 +305,21 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     }
                 }
 
+                // Gameplay for Pix and m!x (only the toy's clock runs faster) and the Smart
+                // (its clock up to 10×, the whole toy at 30× and 60×). iOS same.
+                if (tc != null && (device.family == Family.MIX || device.family == Family.SMART || device.family == Family.PIX)) {
+                    val info = if (device.family == Family.SMART) R.string.speed_info_smart else R.string.speed_info_clock_only
+                    group(tr(R.string.gameplay), tr(info, device.title)) {
+                        row {
+                            val ladder = if (device.family.speedStopsAt60) Settings.wholeDeviceSpeedLadder else Settings.speedLadder
+                            val now = if (device.family.speedStopsAt60) Settings.wholeDeviceSpeed(device) else Settings.speed(device)
+                            Picker(tr(R.string.speed), ladder.map { "${it}×" }, ladder.indexOf(now).coerceAtLeast(0)) {
+                                Settings.setSpeed(device, ladder[it]); tc.applySettings()
+                            }
+                        }
+                    }
+                }
+
                 // Clock, this device: Same as All Devices (the app-wide Clock below)
                 // or its own offset (0 = the phone's real time). iOS deviceClockSection.
                 if (tomomix != null || tc?.supportsGlobalClock == true) {
@@ -403,7 +418,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // screens and Tomomix draw their own look and ignore them.
             val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) +
                 tr(R.string.photos_videos_clean_saves_just_the_scree) + " " + tr(R.string.bc_display_hint)
-            group(tr(R.string.display), if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX || device?.family == Family.SMART || device?.family == Family.PIX)) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
+            group(tr(R.string.display), if (device?.family?.usesLcdView == true) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
                 row {
                     Choice(tr(R.string.appearance), listOf(tr(R.string.auto), tr(R.string.light), tr(R.string.dark)), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
                         icons = listOf(Icons.Rounded.BrightnessAuto, Icons.Rounded.LightMode, Icons.Rounded.DarkMode)) {
@@ -422,9 +437,12 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         CaptureStyle.current = style
                     }
                 }
-                if ((device?.family == Family.CTAMA || device?.family == Family.T18 || device?.family == Family.MIX || device?.family == Family.SMART || device?.family == Family.PIX)) {
+                if (device?.family?.usesLcdView == true) {
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
-                    row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) { Settings.lcdEffect = it } }
+                    row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) {
+                        Settings.lcdEffect = it
+                        com.fluorescente.tomomix.widget.TamaWidget.refresh()
+                    } }
                 }
                 row {
                     val iconName = androidx.compose.runtime.remember(dialog) { com.fluorescente.tomomix.core.AppIcons.current(ctxT).label }
@@ -638,6 +656,10 @@ internal fun supportsPoints(d: TamaDevice) = when (d.family) {
     Family.V3 -> d.modelID == "connection-v3"
     else -> false
 }
+
+/** Fill Hearts (⋯, Premium): the models whose hunger and happiness are mapped. */
+internal fun supportsHearts(d: TamaDevice) =
+    if (d.family == Family.V1) d.modelID != "mothra" else supportsPoints(d)
 
 /**
  * Rows of one settings section, drawn as a Material 3 Expressive segmented

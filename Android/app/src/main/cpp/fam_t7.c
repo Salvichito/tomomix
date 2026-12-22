@@ -9,8 +9,8 @@
 #include <string.h>
 
 #define T7_W IOS_T7_LCD_WIDTH
-#define T7_H IOS_T7_LCD_HEIGHT
-#define T7_N (T7_W * T7_H + IOS_T7_ICON_COUNT)
+#define T7_ROWS IOS_T7_LCD_HEIGHT
+#define T7_N (T7_W * T7_ROWS + IOS_T7_ICON_COUNT)
 
 typedef struct {
     uint8_t last_mask;
@@ -98,6 +98,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     pthread_mutex_lock(&e->req_lock);
     int light = e->req_nav_light; e->req_nav_light = -1;
     int points = e->req_points; e->req_points = -1;
+    bool hearts = e->req_hearts; e->req_hearts = false;
     int nlen = e->req_name_len; uint8_t name[32]; memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
     pthread_mutex_unlock(&e->req_lock);
     if (light >= 0) icon_nav_start(&t->nav, (uint8_t)light, 9, us);
@@ -109,6 +110,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     for (int b = 0; b < 3; b++) if (changed & (1 << b)) ios_t7_set_button(b, (mask >> b) & 1);
     t->last_mask = mask;
     if (points >= 0) write_points(points);
+    if (hearts) ios_t7_fill_hearts();
     for (int i = 0; i < nlen; i++) t7_ram_write((uint16_t)(0x308 + i), name[i]);
     uint8_t *fig; uint32_t flen;
     if (take_figure(e, &fig, &flen)) {
@@ -174,9 +176,9 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
 
 static int f7_render(Eng *e, uint8_t *out, bool *changed) {
     T7 *t = T7P(e);
-    ios_t7_get_frame(out, out + T7_W * T7_H);
+    ios_t7_get_frame(out, out + T7_W * T7_ROWS);
     t->lights = 0;
-    for (int i = 0; i < IOS_T7_ICON_COUNT; i++) if (out[T7_W * T7_H + i]) t->lights |= 1 << i;
+    for (int i = 0; i < IOS_T7_ICON_COUNT; i++) if (out[T7_W * T7_ROWS + i]) t->lights |= 1 << i;
     *changed = memcmp(out, t->last, T7_N) != 0;
     if (*changed) memcpy(t->last, out, T7_N);
     return T7_N;
@@ -220,7 +222,6 @@ static void f7_sound_live(Eng *e, bool on, int rate) { ios_t7_sound_live(on, (ui
 static bool f7_busy(Eng *e) { return ios_t7_sound_busy(); }
 static bool f7_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) { return ios_t7_set_clock(h, mi, s); }
 static uint16_t f7_lights(Eng *e) { return T7P(e)->lights; }
-static bool f7_attention(Eng *e) { return ios_t7_attention_on(); }
 
 const FamOps fam_t7_ops = {
     .boot = f7_boot, .catchup = f7_catchup, .frame = f7_frame, .render = f7_render,

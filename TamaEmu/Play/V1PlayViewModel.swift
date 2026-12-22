@@ -197,6 +197,7 @@ final class V1PlayViewModel: SaveBackupHost {
         isFastForwarding = false
         guard let engine else { return }
         engine.stop()
+        AutoSave.finish()
         publishWidgetFrame()
         if let data = engine.saveState() {
             let paths = SavePaths(device: selectedDevice)
@@ -331,6 +332,14 @@ final class V1PlayViewModel: SaveBackupHost {
         sensorTaps += 1
     }
 
+    /// ⋯ "Fill Hearts". Applied by the engine between two steps; while
+    /// paused, kept until play resumes. The Mothra's memory isn't mapped.
+    var supportsHearts: Bool { selectedDevice.modelID != "mothra" }
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    private var heartsAwaitEngine = false
+
     /// Tap-an-icon shortcut; see V1IconProfile.tappableMenuLights.
     func openMenuIcon(light: Int) {
         guard let count = V1IconProfile.tappableMenuLights(for: selectedDevice.modelID) else { return }
@@ -457,13 +466,6 @@ final class V1PlayViewModel: SaveBackupHost {
                 }, onCallDetected: {
                     NotificationScheduler.fireCallingNotification(device: device)
                 })
-                guard newEngine.start(romData: romData, savedState: stateToLoad,
-                                      setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)) else {
-                    releaseGate()
-                    self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
-                    self.isLoading = false
-                    return
-                }
                 // A saved state that can't be advanced at all (see the
                 // loop above) has nothing meaningful owed -- only carry a
                 // shortfall for a state that was actually being caught up.
@@ -474,10 +476,22 @@ final class V1PlayViewModel: SaveBackupHost {
                 // back can't leave this Tama "ahead" by days.
                 let owed = max(-3600, Date().timeIntervalSince(stateCaughtUpTo))
                 self.owedAtLiveStart = (stateToLoad == nil || (owed > 0.5 && !didCatchUp)) ? 0 : owed
+                newEngine.autoSaveTo = (SavePaths(device: device), self.owedAtLiveStart)
+                guard newEngine.start(romData: romData, savedState: stateToLoad,
+                                      setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)) else {
+                    releaseGate()
+                    self.errorMessage = String(localized: "Couldn't start this device's emulator core.")
+                    self.isLoading = false
+                    return
+                }
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
                 self.engine = newEngine
+                if self.heartsAwaitEngine {
+                    newEngine.fillHearts()
+                    self.heartsAwaitEngine = false
+                }
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
                 newEngine.setLinkPort(self.linkPort)
             }

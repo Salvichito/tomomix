@@ -10,3 +10,9 @@ import and persistence bridges. No firmware or download catalogue is bundled.
 Sound (Dec 2026): pix_audio.c plays the speaker pin as an even square at the
 note's pitch, its level set by the firmware's pulse width, instead of the narrow
 pulse itself (which sounded thin and nasal, and much quieter than the other devices).
+
+Speed and call alerts (Dec 2026): ios_pix.c can run the clock chip faster than the
+toy (Settings > Speed) and hears the call tune (call_melody.h).
+
+Set clock (Dec 2026): ios_pix.c sets the clock chip and the game's own copies of the
+time, as the toy's own clock menu does.

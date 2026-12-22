@@ -309,6 +309,12 @@ final class T18EmulatorEngine {
     func setPoints(_ value: Int) {
         pointsLock.lock(); pendingPoints = max(0, min(65535, value)); pointsLock.unlock()
     }
+    private var pendingHearts = false
+    /// ⋯ "Fill Hearts". Same timing as points, except that a toy that is
+    /// switched off is woken first (see runLoop).
+    func fillHearts() {
+        pointsLock.lock(); pendingHearts = true; pointsLock.unlock()
+    }
     private var pendingClockSpeed: Int?
     /// Settings → Speed (the game clock only, 1-600x). Same timing as
     /// points; set again after every start, since the core doesn't keep it.
@@ -476,9 +482,14 @@ final class T18EmulatorEngine {
         ios_t18_stop()
     }
 
+    /// Where the once-a-minute save goes (AutoSave), and up to when the
+    /// state this run starts from had been lived. Set before start().
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        let autoSave = AutoSave()
         var lastMask: UInt8 = 0
         var lastSeq: UInt32 = .max
         var lastBacklight = -1
@@ -491,6 +502,11 @@ final class T18EmulatorEngine {
         var wakeTapUntil: UInt64 = 0
         var nextWakeAllowed: UInt64 = 36
         var offSince: UInt64?
+        // "Fill Hearts" asked for. A toy that is off reloads the pet from
+        // its flash ~0.2 s after it wakes, over anything written before,
+        // so the fill waits until it has been on for half a second.
+        var wantsHearts = false
+        var framesOn = 0
         // Quick reactions: the game runs its chip at a quarter of its top
         // speed, so the real toy takes 0.5-0.8 s to answer a press. From
         // each press until 1.5 s after the last one, the CPU runs 4x
@@ -517,6 +533,10 @@ final class T18EmulatorEngine {
             } else if ios_t18_power() {
                 offSince = nil
             }
+            framesOn = ios_t18_power() ? framesOn + 1 : 0
+            if wantsHearts, mask == 0, framesOn == 0, liveFramesStepped >= wakeTapUntil + 60 {
+                wakeTapUntil = liveFramesStepped + 6
+            }
             if mask == 0, liveFramesStepped < wakeTapUntil { mask = 1 << 2 } // C
             if mask != 0 { boostUntil = liveFramesStepped + 90 }
             let wantBoost = liveFramesStepped < boostUntil
@@ -531,11 +551,16 @@ final class T18EmulatorEngine {
             }
             pointsLock.lock()
             let points = pendingPoints; pendingPoints = nil
+            if pendingHearts { wantsHearts = true; pendingHearts = false }
             let name = pendingName; pendingName = nil
             let clockSpeed = pendingClockSpeed; pendingClockSpeed = nil
             pointsLock.unlock()
             if let clockSpeed { ios_t18_set_clock_mult(Int32(clockSpeed)) }
             if let points { _ = ios_t18_set_points(Int32(points)) }
+            if wantsHearts, framesOn >= 30 {
+                _ = ios_t18_fill_hearts()
+                wantsHearts = false
+            }
             if let name { _ = name.withUnsafeBufferPointer { ios_t18_set_owner_name($0.baseAddress, UInt32($0.count)) } }
 
             runJobs()
@@ -587,6 +612,14 @@ final class T18EmulatorEngine {
                 let state = T18ScreenState(rgba: rgba, backlight: backlight, seq: seq)
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
+            }
+
+            if let (paths, livedUpTo) = autoSaveTo {
+                autoSave.tick(linked: attachedLinkPort != nil, paths: paths) {
+                    (files: [(Self.saveStateNow(), paths.t18StatePath), (Self.saveFlashNow(), paths.t18FlashPath)],
+                     caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
+                                     Date().addingTimeInterval(fastForwardExtraSeconds)))
+                }
             }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds

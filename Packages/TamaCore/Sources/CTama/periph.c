@@ -74,6 +74,13 @@ static void cmu_recalc(Emu *e)
     }
 }
 
+/* iOS port: see emu.h. */
+void periph_set_crystal(Emu *e)
+{
+    e->cmu.osc3_hz = e->dev.osc3_hz;
+    cmu_recalc(e);
+}
+
 static void cmu_write32(Emu *e, uint32_t a, uint32_t v)
 {
     Cmu *c = &e->cmu;

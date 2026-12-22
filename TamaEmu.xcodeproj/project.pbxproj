@@ -90,6 +90,7 @@
 		8B2D3F4E5C6071829304A5B6 /* LCDScreenEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F8E7D6C5B4A39281706F5E4 /* LCDScreenEffect.swift */; };
 		8C59B6254C9CEA768906CC68 /* MyMeetsParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFC5F609D25D6404A0CD9D9E /* MyMeetsParts.swift */; };
 		8DCF8788183AD7BA77EAD00B /* GalleryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291654CFB51D6F793B885E33 /* GalleryViewModel.swift */; };
+		A5A7E0010000000000000001 /* AutoSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A7E0010000000000000002 /* AutoSave.swift */; };
 		8E086556FC19C7BC3EA74E17 /* T18EmulatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD14E4B6BAD9088286020959 /* T18EmulatorEngine.swift */; };
 		8FA58851B1A7D70721182E97 /* T7PlayViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76E2ABE30C3A16622D447D9B /* T7PlayViewModel.swift */; };
 		931B3FCEFA653D6987E7FCBF /* T18PageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A4BB45DB10A24ED3BB552CB /* T18PageView.swift */; };
@@ -295,6 +296,7 @@
 		D84430D056A70D9AEBAA670C /* WatchScreenView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchScreenView.swift; sourceTree = "<group>"; };
 		D8974B5F9B6844D19EA081CD /* TamaWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TamaWidgetBundle.swift; sourceTree = "<group>"; };
 		DAC65AB60CC9468EB0045C7E /* TomomixAlbum.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TomomixAlbum.swift; sourceTree = "<group>"; };
+		A5A7E0010000000000000002 /* AutoSave.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutoSave.swift; sourceTree = "<group>"; };
 		DD14E4B6BAD9088286020959 /* T18EmulatorEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = T18EmulatorEngine.swift; sourceTree = "<group>"; };
 		DD6FF958D9CD425B0A3FFBF6 /* V3PageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = V3PageView.swift; sourceTree = "<group>"; };
 		E3FCEC1BBB9EB37D9735FAD1 /* PixPageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PixPageView.swift; sourceTree = "<group>"; };
@@ -470,6 +472,7 @@
 				FE3C508BA776F1D9C0AE5148 /* OnlineLinkSession.swift */,
 				A74CDF2367D838948F3C39F7 /* WatchRemote.swift */,
 				5BC71424FC7106D9C07D1549 /* OwnerName.swift */,
+				A5A7E0010000000000000002 /* AutoSave.swift */,
 				DD14E4B6BAD9088286020959 /* T18EmulatorEngine.swift */,
 				23C556A2E2ECE2535CE652EF /* V3EmulatorEngine.swift */,
 				9D1964B998812C9942E43E4D /* PixEmulatorEngine.swift */,
@@ -857,6 +860,7 @@
 				B34B2BFA530BD47927C3DBCC /* OnlineLinkSession.swift in Sources */,
 				8AF703F800B67A31255E1F4E /* WatchRemote.swift in Sources */,
 				8956F1A5060152F031FE8E39 /* OwnerName.swift in Sources */,
+				A5A7E0010000000000000001 /* AutoSave.swift in Sources */,
 				8E086556FC19C7BC3EA74E17 /* T18EmulatorEngine.swift in Sources */,
 				1CA22949743333AEBC477619 /* T18PlayViewModel.swift in Sources */,
 				931B3FCEFA653D6987E7FCBF /* T18PageView.swift in Sources */,
@@ -1111,12 +1115,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.12;
+				MARKETING_VERSION = 1.13;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;
@@ -1134,12 +1138,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.12;
+				MARKETING_VERSION = 1.13;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;

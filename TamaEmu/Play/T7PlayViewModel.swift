@@ -144,6 +144,12 @@ final class T7PlayViewModel: SaveBackupHost {
     }
     private var pointsAwaitingEngine: Int?
 
+    /// ⋯ "Fill Hearts". Same timing as setPoints.
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    private var heartsAwaitEngine = false
+
     /// Settings → Your Name. Same timing as setPoints.
     func setOwnerName(_ bytes: [UInt8]) {
         if let engine {
@@ -226,6 +232,7 @@ final class T7PlayViewModel: SaveBackupHost {
         isFastForwarding = false
         guard let engine else { return }
         engine.stop()
+        AutoSave.finish()
         publishWidgetFrame()
         let paths = SavePaths(device: selectedDevice)
         try? paths.ensureDirectoriesExist()
@@ -478,6 +485,12 @@ final class T7PlayViewModel: SaveBackupHost {
                 }, onCallDetected: {
                     NotificationScheduler.fireCallingNotification(device: device)
                 })
+                // A state the core couldn't advance at all has no
+                // meaningful gap to carry -- treat it as current.
+                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
+                let livedUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
+                self.liveStartCaughtUpTo = livedUpTo
+                newEngine.autoSaveTo = (SavePaths(device: device), livedUpTo)
                 guard newEngine.start(
                     romData: romData, eepromData: eepromToLoad, stateData: stateToLoad,
                     figure: figureData, setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)
@@ -487,10 +500,6 @@ final class T7PlayViewModel: SaveBackupHost {
                     self.isLoading = false
                     return
                 }
-                // A state the core couldn't advance at all has no
-                // meaningful gap to carry -- treat it as current.
-                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
-                self.liveStartCaughtUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
@@ -498,6 +507,10 @@ final class T7PlayViewModel: SaveBackupHost {
                 if let points = self.pointsAwaitingEngine {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil
+                }
+                if self.heartsAwaitEngine {
+                    newEngine.fillHearts()
+                    self.heartsAwaitEngine = false
                 }
                 if let name = self.nameAwaitingEngine {
                     newEngine.setOwnerName(name)

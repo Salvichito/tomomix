@@ -29,6 +29,7 @@ enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4, FA
 #define EV_FRAME   1  /* a new picture is ready */
 #define EV_CALL    2  /* the Tama just started calling for attention */
 #define EV_CLOCK   4  /* the app set the toy's clock by itself (V3) */
+#define EV_SAVED   8  /* the once-a-minute save is on disk (nSavedSecs) */
 
 typedef struct Eng Eng;
 
@@ -53,6 +54,7 @@ struct Eng {
     int req_nav_light;             /* -1 none */
     int req_nav_count;
     int req_points;                /* -1 none */
+    bool req_hearts;               /* "Fill Hearts" */
     uint8_t req_name[32];
     int req_name_len;              /* 0 none */
     int req_name_kind;             /* 0 owner, 1 pet (V3) */
@@ -86,7 +88,7 @@ struct Eng {
 
     /* Sound. */
     int game_lang;                 /* J2ME menu language: 0-4 = en es fr de it */
-    int sound_pcm;                 /* 1: core makes PCM (T7/T18/V3); 0: tone synth */
+    int sound_pcm;                 /* 1: core makes PCM; 0: tone synth (none now) */
     void *audio;
     int sample_rate;
 
@@ -109,6 +111,12 @@ struct Eng {
     uint8_t link_out[4096];
     int link_out_len;
     bool link_on;
+
+    /* The save made once a minute while playing (host.c autosave). */
+    struct SaveJob *save_job;      /* being written, live thread only */
+    double save_due;               /* now_secs() of the next one */
+    double saved_live, saved_ff;   /* live_secs and ff_extra_secs it holds */
+
     LinkPort *port;               /* set while linked to another phone */
 };
 
@@ -128,6 +136,7 @@ typedef struct {
     bool   (*sound_busy)(Eng *e);
     bool   (*set_clock)(Eng *e, int y, int mo, int d, int h, int mi, int s);
     bool   (*set_points)(Eng *e, int value);
+    bool   (*fill_hearts)(Eng *e);                /* colour core; the others take req_hearts */
     bool   (*set_name)(Eng *e, const uint8_t *bytes, int len, int kind);
     int    (*get_points)(Eng *e);
     uint16_t (*lights)(Eng *e);                   /* menu lights, for icon nav */
@@ -144,6 +153,11 @@ void path_of(const Eng *e, char *out, int outsz, const char *dir, const char *ex
 uint8_t *read_file(const char *path, uint32_t *len);
 bool write_file_atomic(const char *path, const uint8_t *data, uint32_t len);
 bool file_exists(const char *path);
+/* While the once-a-minute save collects a family's files, write_file_atomic
+ * only copies them, to be written in order on a thread of their own. A family
+ * with slower work to put off hands it over whole; `drop` frees `arg`. */
+bool save_deferring(void);
+void save_defer(bool (*write)(void *arg), void (*drop)(void *arg), void *arg);
 double now_secs(void);
 void local_time_now(const Eng *e, int out6[6]); /* y mo d h mi s, moved by e->clock_shift */
 

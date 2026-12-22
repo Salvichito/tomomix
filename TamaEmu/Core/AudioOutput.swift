@@ -279,15 +279,34 @@ final class AudioOutput {
     /// rendering to the speaker exactly as before — so ScreenRecorder can
     /// route the Tama's own sound into a video's audio track. Never the
     /// microphone; no extra permission is needed for this.
+    ///
+    /// The tap goes on from the session queue, under engineLock, like every
+    /// other engine call: installing it from the main thread while that
+    /// queue was starting or pausing the engine (the engine sleeps when
+    /// the Tama is quiet, and recording wakes it) could crash or stall the
+    /// first moment of a recording. It takes the mixer's own format at that
+    /// moment (format nil), so a route change since the recorder read
+    /// `outputFormat` can't make it throw a format mismatch.
     func installRecordingTap(format: AVAudioFormat, bufferSize: AVAudioFrameCount, block: @escaping AVAudioNodeTapBlock) {
-        engine.mainMixerNode.installTap(onBus: 0, bufferSize: bufferSize, format: format, block: block)
+        Self.sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.engineLock.lock()
+            self.engine.mainMixerNode.removeTap(onBus: 0)
+            self.engine.mainMixerNode.installTap(onBus: 0, bufferSize: bufferSize, format: nil, block: block)
+            self.engineLock.unlock()
+        }
         // A recording needs a continuous audio track, silence included, so
         // the engine stays awake for as long as the tap is installed.
         setTapInstalled(true)
     }
 
     func removeRecordingTap() {
-        engine.mainMixerNode.removeTap(onBus: 0)
+        Self.sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.engineLock.lock()
+            self.engine.mainMixerNode.removeTap(onBus: 0)
+            self.engineLock.unlock()
+        }
         setTapInstalled(false)
     }
 

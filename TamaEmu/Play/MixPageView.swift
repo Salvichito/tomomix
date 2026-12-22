@@ -71,6 +71,7 @@ struct MixPageView: View {
                     onEnded: { endPress(tap: $0.isTapLike) }
                 )
             )
+            .screenTranslationBubble(deviceID: viewModel.selectedDevice.id)
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
@@ -125,15 +126,11 @@ private struct MixLiveLCD: View {
     let viewModel: MixPlayViewModel
     let glow: Bool
 
-    static let width = ScreenSize.side
-    private static let corner = width * LCDView.cornerRadiusRatio
-
     var body: some View {
         let framed = LCDView(image: viewModel.screenImage)
-            .frame(maxWidth: Self.width)
-            .glassScreenFrame(cornerRadius: Self.corner)
+            .glassScreenFrame()
         if glow {
-            framed.rimGlow(color: viewModel.glowColor, cornerRadius: Self.corner + GlassScreenFrame.bezel)
+            framed.rimGlow(color: viewModel.glowColor)
         } else {
             framed
         }

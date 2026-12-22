@@ -219,6 +219,8 @@
     <string name="food">ごはん</string>
     <string name="for_a_friend_who_isn_t_close_by_on_andro">近くにいない友だち（AndroidまたはiPhone）と遊ぶには、招待リンクを送り、インターネットで遊びます。</string>
     <string name="for_getting_through_a_phase_quickly_like">赤ちゃん期など、ある時期を早く進めたいときに。%1$sではアニメーションやボタンも含めてデバイス全体が速くなるので、遊ぶときは1×に戻してください。時計も先に進みます。2×を超えると音は消えます。速度は%1$sだけに適用されます。</string>
+    <string name="speed_info_clock_only">赤ちゃん期など、ある時期を早く進めたいときに。%1$sの時間だけが速く進み、アニメーション、ボタン、音はそのままです。時計も先に進みます。速度は%1$sだけに適用されます。</string>
+    <string name="speed_info_smart">赤ちゃん期など、ある時期を早く進めたいときに。10×までは%1$sの時間だけが速く進みます。30×と60×ではアニメーションも含めてデバイス全体が速くなり、音は消えるので、遊ぶときは1×に戻してください。時計も先に進みます。速度は%1$sだけに適用されます。</string>
     <string name="free_software_under_the_gnu_gpl_v3_emula">GNU GPL v3のフリーソフトウェアです。エミュレータコア：tamaemu、TamaLib、T7Emu、T18Emu、V3Emu、Tamacube（Pix：maragotchi）、tamagotchi-libretro（Tamagotchi m!x / Smart：TryTheSauceBoss）（各作者）。NunitoフォントはSIL Open Font Licenseです。</string>
     <string name="fuchsia">フューシャ</string>
     <string name="full_remove_one_to_add_another">満杯：追加するには1つ削除してください</string>
@@ -227,6 +229,8 @@
     <string name="gemini_api_key">Gemini APIキー</string>
     <string name="genes">遺伝子</string>
     <string name="get_a_free_key_at_aistudio_google_com_no">aistudio.google.comで無料のキーを取得できます。クレジットカードは不要です。</string>
+    <string name="fill_hearts">ハートを満タンに</string>
+    <string name="fill_hearts_premium">ハートを満タンに（Premium）</string>
     <string name="get_gotchi_points">ごっちポイントを入手</string>
     <string name="get_gotchi_points_2">ごっちポイントを入手…</string>
     <string name="get_gotchi_points_premium">ごっちポイントを入手…（Premium）</string>
@@ -465,6 +469,8 @@
     <string name="settings">設定</string>
     <string name="sharp_pixels">くっきりピクセル</string>
     <string name="skip_fades">フェードをスキップ</string>
+    <string name="shake">ふる</string>
+    <string name="noise">音</string>
     <string name="shh_sleeping">しーっ…ねています</string>
     <string name="silver">シルバー</string>
     <string name="silver_sparkly">シルバー キラキラ</string>
@@ -641,7 +647,7 @@
     <string name="x_no_hearts_this_time">%1$s… 今回はハートなし</string>
     <string name="x_of_x">%2$s中%1$s</string>
     <string name="x_of_x_added">%2$s件中%1$s件を追加しました</string>
-    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s 「くっきりピクセル」は拡大しても液晶をくっきり表示します。オフにするとドット絵がなめらかになります。「液晶画面エフェクト」は走査線とガラスの反射を加えて、本物のデバイスの画面のようにします。すべてのカラーのデバイスに適用されます。</string>
+    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s 「くっきりピクセル」は拡大しても液晶をくっきり表示します。オフにするとドット絵がなめらかになります。「液晶画面エフェクト」は走査線とガラスの反射を加えて、本物のデバイスの画面のようにします（プレイ画面とウィジェットの両方）。すべてのカラーのデバイスに適用されます。</string>
     <string name="x_then_x">%1$s、次に%2$s</string>
     <string name="x_took_too_long_try_again">%1$sの応答に時間がかかりすぎました。もう一度お試しください。</string>
     <string name="x_waited_too_long_answer_calls_sooner">%1$sは待ちくたびれた… よびだしには早めに応えよう</string>

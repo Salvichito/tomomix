@@ -59,20 +59,23 @@ static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
         uint32_t n = ios_pix_advance(owed - done > 750 ? 750 : owed - done);
         if (!n) break;
         done += n;
+        if (ios_pix_take_call()) *called = true;
     }
     return done / 75.0;
 }
 
 static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set) {
-    (void)called; (void)clock_set;
+    (void)clock_set;
     Pix *m = PIXP(e);
     if (mask != m->last_mask) { ios_pix_set_buttons(mask & 7); m->last_mask = mask; }
+    ios_pix_set_speed(e->rtc_mult > 0 ? (uint32_t)e->rtc_mult : 1); /* its clock only */
     /* The host presents 60 frames/sec. The bridge steps the toy at 75 Hz. */
     if (ios_pix_run_frames(1, 12)) e->live_secs += 1.0 / 60;
     if (fast && ios_pix_run_frames(1, 4)) {
         e->live_secs += 1.0 / 60;
         e->ff_extra_secs += 1.0 / 60;
     }
+    if (ios_pix_take_call()) *called = true;
     int k = fast ? 2 : 1;
     if (m->sound_fast != k) { ios_pix_sound_speed((uint32_t)k); m->sound_fast = k; }
     bool want = audio_wanted(e->audio);
@@ -126,9 +129,15 @@ static uint32_t fm_pcm(Eng *e, int16_t *out, uint32_t n, bool restarted) {
 }
 static void fm_sound_live(Eng *e, bool on, int rate) { (void)e; ios_pix_sound_live(on, (uint32_t)rate); }
 static bool fm_busy(Eng *e) { (void)e; return ios_pix_sound_busy(); }
+static bool fm_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
+    (void)e;
+    struct tm t = { .tm_year = y - 1900, .tm_mon = mo - 1, .tm_mday = d, .tm_hour = h, .tm_min = mi, .tm_sec = s };
+    ios_pix_set_clock((int64_t)timegm(&t));
+    return true;
+}
 
 const FamOps fam_pix_ops = {
     .boot = fm_boot, .catchup = fm_catchup, .frame = fm_frame, .render = fm_render,
     .save = fm_save, .release = fm_release, .pcm = fm_pcm, .sound_live = fm_sound_live,
-    .sound_busy = fm_busy,
+    .sound_busy = fm_busy, .set_clock = fm_set_clock,
 };

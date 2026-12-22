@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Cast
@@ -69,6 +70,8 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -427,6 +430,11 @@ private fun OverflowMenu(
                 text = { Text(tr(R.string.mixing_meets_beta)) }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
                 onClick = { open = false; onMixingMeets() },
             )
+            if (tc != null && supportsHearts(device)) DropdownMenuItem(
+                text = { Text(if (premium) tr(R.string.fill_hearts) else tr(R.string.fill_hearts_premium)) },
+                leadingIcon = { Icon(if (premium) Icons.Rounded.Favorite else Icons.Rounded.Star, null) },
+                onClick = { open = false; if (Premium.isPremium) tc.fillHearts() else onPremium() },
+            )
             if (tc != null && supportsPoints(device)) DropdownMenuItem(
                 text = { Text(if (premium) tr(R.string.get_gotchi_points_2) else tr(R.string.get_gotchi_points_premium)) },
                 leadingIcon = { Icon(if (premium) Icons.Rounded.MonetizationOn else Icons.Rounded.Star, null) },
@@ -526,7 +534,7 @@ private fun OverflowMenu(
 
 /** Every model whose clock can be set (iOS: not the phone games, not the Digimon). */
 private fun canSyncClock(d: TamaDevice) = when (d.family) {
-    Family.CTAMA, Family.T7, Family.T18, Family.V3 -> true
+    Family.CTAMA, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
     Family.V1 -> !d.modelID.startsWith("digimon")
     else -> false
 }
@@ -554,6 +562,15 @@ private fun Page(
     androidx.compose.runtime.DisposableEffect(view, catchingUp) {
         if (catchingUp) view.keepScreenOn = true
         onDispose { if (catchingUp) view.keepScreenOn = false }
+    }
+    // Smart: the phone's motion feeds the toy's motion sensor while it's
+    // live and on screen (iOS: SmartPageView).
+    if (c is TamaController && device.family == Family.SMART && isCurrent && !state.paused && !state.loading) {
+        val smartCtx = LocalContext.current
+        androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+            com.fluorescente.tomomix.core.SmartSensors.start(smartCtx)
+            onStopOrDispose { com.fluorescente.tomomix.core.SmartSensors.stop() }
+        }
     }
     // Angel, Morino, Umino: tapping around the screen, or shaking the
     // phone, taps the shell's sensor. The sensor runs only while live.
@@ -650,6 +667,8 @@ private fun Page(
         //    Near-square screens (AYN Thor) switch to the
         //    smaller gap and buttons when that gives the screen more room.
         val shutterHeight = if (device.family == Family.PIX) 52.dp else 0.dp
+        // Smart's Shake and Noise row under the buttons (stacked layouts).
+        val sensorRow = if (device.family == Family.SMART) 48.dp else 0.dp
         fun fit(small: Boolean, mini: Boolean = false): Dp {
             val b = if (mini) ButtonPadSize.mini else if (small) ButtonPadSize.compact else ButtonPadSize.regular
             return if (landscape) {
@@ -667,9 +686,9 @@ private fun Page(
                 s
             } else if (compactBrowser) {
                 // Screen, a 12 dp gap and the buttons row; nothing else.
-                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 12.dp - b.button))
+                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 12.dp - b.button - sensorRow))
             } else {
-                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 256.dp - captureBand + (if (small) 10.dp else 0.dp)))
+                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand + (if (small) 10.dp else 0.dp)))
             }
         }
         val regularSide = if (half != null) min(ScreenSize.side, min(half.firstWidth - margin * 2 - rim, half.firstHeight - shutterHeight - margin * 2 - rim))
@@ -734,6 +753,7 @@ private fun Page(
                             icons = listOf(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                 Icons.Rounded.Home, Icons.Rounded.FastForward),
                             disabledButtons = if (state.paused) setOf(1, 2) else emptySet(), size = buttonSize)
+                        SmartSensorButtons(enabled = isCurrent && !state.loading && !state.paused)
                     } else ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
                         buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2), size = buttonSize)
                 }
@@ -1058,3 +1078,51 @@ private fun Modifier.swipeUpToOpen(enabled: Boolean, smart: Boolean, onSwipe: ()
             if (up > need && up > 2 * kotlin.math.abs(last.x - down.position.x)) onSwipe()
         }
     }
+
+/** Shake and Noise, held: Shake for when shaking the phone isn't handy;
+ *  Noise is what the toy's microphone hears (it only listens for noise).
+ *  iOS: SmartSensorButtons. */
+@Composable
+private fun SmartSensorButtons(enabled: Boolean) {
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HoldChip(tr(R.string.shake), Icons.Rounded.Vibration, enabled) {
+            com.fluorescente.tomomix.core.SmartSensors.holdShake(it)
+        }
+        HoldChip(tr(R.string.noise), Icons.Rounded.GraphicEq, enabled) {
+            com.fluorescente.tomomix.core.SmartSensors.holdNoise(it)
+        }
+    }
+}
+
+@Composable
+private fun HoldChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, hold: (Boolean) -> Unit) {
+    val onHold by rememberUpdatedState(hold)
+    var held by remember { mutableStateOf(false) }
+    // Let go when the page stops being live or leaves, so nothing stays held.
+    androidx.compose.runtime.DisposableEffect(enabled) {
+        onDispose { if (held) { held = false; onHold(false) } }
+    }
+    val tint = pageDotColor(current = false).copy(alpha = if (enabled) 1f else 0.4f)
+    Row(
+        Modifier.clip(CircleShape)
+            .background(pageDotColor(current = false).copy(alpha = if (held) 0.28f else 0.14f))
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false).consume()
+                    held = true
+                    onHold(true)
+                    waitForUpOrCancellation()?.consume()
+                    held = false
+                    onHold(false)
+                }
+            }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = tint)
+    }
+}

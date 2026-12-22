@@ -53,12 +53,12 @@ static bool fm_boot(Eng *e) {
 /* Replays the time away with the game's clock running fast (see
  * ios_smart_compat.c), like the m!x. */
 static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
-    (void)called;
     if (secs < 1 || e->stop) return 0;
     double deadline = now_secs() + budget;
     ios_smart_catch_up((int64_t)secs);
     while (ios_smart_catching_up()) {
         ios_smart_run_frames(60, 0);
+        if (ios_smart_take_call()) *called = true;
         if (now_secs() >= deadline || e->stop) break;
     }
     /* What's left stays owed inside the session and is replayed live, in
@@ -67,9 +67,13 @@ static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
 }
 
 static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set) {
-    (void)called; (void)clock_set;
+    (void)clock_set;
     Smart *m = SMARTP(e);
     if (mask != m->last_mask) { ios_smart_set_buttons(mask & 7); m->last_mask = mask; }
+    /* Up to 10x its clock only; at 30x and 60x the whole toy, without sound. */
+    int speed = whole_device_speed(e);
+    ios_smart_set_speed((uint32_t)speed);
+    e->muted = speed > 10;
     /* At most ~12 ms of the 16.7 ms frame, so a slower phone runs the toy
      * a little slower instead of falling behind. */
     /* More than one frame while a skipped fade is hidden (Skip fades). */
@@ -79,6 +83,7 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
         e->live_secs += extra;
         e->ff_extra_secs += extra;
     }
+    if (ios_smart_take_call()) *called = true;
     int k = fast ? 2 : 1;
     if (m->sound_fast != k) { ios_smart_sound_speed((uint32_t)k); m->sound_fast = k; }
     bool want = audio_wanted(e->audio);
@@ -132,9 +137,15 @@ static uint32_t fm_pcm(Eng *e, int16_t *out, uint32_t n, bool restarted) {
 }
 static void fm_sound_live(Eng *e, bool on, int rate) { (void)e; ios_smart_sound_live(on, (uint32_t)rate); }
 static bool fm_busy(Eng *e) { (void)e; return ios_smart_sound_busy(); }
+static bool fm_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
+    (void)e;
+    struct tm t = { .tm_year = y - 1900, .tm_mon = mo - 1, .tm_mday = d, .tm_hour = h, .tm_min = mi, .tm_sec = s };
+    ios_smart_set_clock((int64_t)timegm(&t));
+    return true;
+}
 
 const FamOps fam_smart_ops = {
     .boot = fm_boot, .catchup = fm_catchup, .frame = fm_frame, .render = fm_render,
     .save = fm_save, .release = fm_release, .pcm = fm_pcm, .sound_live = fm_sound_live,
-    .sound_busy = fm_busy,
+    .sound_busy = fm_busy, .set_clock = fm_set_clock,
 };

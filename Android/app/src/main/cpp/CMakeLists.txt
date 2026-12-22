@@ -24,7 +24,7 @@ target_compile_definitions(t7 PRIVATE T7_VIDEO_CYCLES T7_FASTRUN T7_IDLE T7_LINK
 file(GLOB T18_SRC CONFIGURE_DEPENDS ${PKG}/T18EmuCore/Sources/CT18Emu/*.c)
 add_library(t18 STATIC ${T18_SRC})
 target_include_directories(t18 PUBLIC ${PKG}/T18EmuCore/Sources/CT18Emu/include)
-target_compile_definitions(t18 PRIVATE T18_RADIO T18_LINK T18_IDLE_MEMO T18_BL_STRICT)
+target_compile_definitions(t18 PRIVATE T18_RADIO T18_LINK T18_LINK_IRSEQ T18_IDLE_MEMO T18_BL_STRICT T18_HLE_FILL T18_HLE_KEYFAST)
 
 file(GLOB V3_SRC CONFIGURE_DEPENDS ${PKG}/V3EmuCore/Sources/CV3Emu/*.c)
 add_library(v3 STATIC ${V3_SRC})

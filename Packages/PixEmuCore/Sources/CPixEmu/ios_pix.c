@@ -1,6 +1,7 @@
 /* Tomomix port: see include/ios_pix.h. Not upstream source (CREDITS.md). */
 #include "ios_pix.h"
 #include "pix_internal.h"
+#include "call_melody.h"
 #include <zlib.h>
 #include <stdatomic.h>
 
@@ -231,6 +232,46 @@ static bool reset(void) {
     return true;
 }
 
+/* Call alerts: see call_melody.h. After every toy frame. */
+static CallMelody melody;
+static bool called;
+bool ios_pix_take_call(void) { bool c = called; called = false; return c; }
+static void hear_call(void) {
+    const Sound *s = &M.snd;
+    bool on = pix_power() && s->on && s->P;
+    if (call_melody(&melody, on ? (float)(hw_cpu_hz() / s->P) : 0)) called = true;
+}
+
+/* Speed (a setting): only the clock chip runs faster, and the pet lives by
+ * it; animation, buttons and sound keep their pace. */
+static uint32_t speed = 1;
+void ios_pix_set_speed(uint32_t k) { speed = k < 1 ? 1 : (k > 600 ? 600 : k); }
+
+/* Set clock. The pet ages by the time gone by on the clock chip since the game
+ * last looked. It keeps that moment twice in RAM (seconds since 2021): at each
+ * look and about once a minute. Its own clock menu moves both along with the
+ * chip; without that, a jump forward is time lived. */
+static void move_time(uint32_t address, int64_t by) {
+    uint8_t **slot = ram_slot(address & ~4095u);
+    if (!slot || !*slot) return;
+    uint32_t v;
+    memcpy(&v, *slot + (address & 4095), 4);
+    if (!v) return; /* not started yet */
+    v += (uint32_t)by;
+    memcpy(*slot + (address & 4095), &v, 4);
+}
+void ios_pix_set_clock(int64_t local_epoch) {
+    if (!running) return;
+    int64_t offset = local_epoch * PIX_TICKS_PER_SECOND - M.clock;
+    int64_t by = (offset - M.rtc.offset) / PIX_TICKS_PER_SECOND;
+    /* Whole seconds, so the game's copies stay exactly in step. */
+    M.rtc.offset += by * PIX_TICKS_PER_SECOND;
+    M.rtc.has_alarm_checked = 0;
+    bool party = pix_rom_id() == PIX_ROM_ID_PARTY;
+    move_time(party ? 0x301299f4u : 0x30126e90u, by);
+    move_time(party ? 0x30001478u : 0x30001380u, by);
+}
+
 bool ios_pix_start(const uint8_t *rom, uint32_t len) {
     if (running || !firmware_id(rom, len)) return false;
     flash = malloc(len);
@@ -241,6 +282,8 @@ bool ios_pix_start(const uint8_t *rom, uint32_t len) {
     memset(g_last, 0, sizeof g_last);
     g_seq++;
     phase = held = action = camera_ttl = last_camera_count = 0;
+    memset(&melody, 0, sizeof melody);
+    called = false;
     pthread_mutex_lock(&input_lock);
     head = tail = 0;
     pthread_mutex_unlock(&input_lock);
@@ -295,6 +338,8 @@ uint32_t ios_pix_run_frames(uint32_t frames, uint32_t max_ms) {
             if (!pressed && !pix_power()) pressed = PIX_BUTTON_A;
             pix_buttons(pressed);
             if (pix_frame()) return i;
+            hear_call();
+            if (speed > 1) pix_set_clock(pix_clock() + (int64_t)(speed - 1) * PIX_FRAME_TICKS);
             push_frame_sound();
             uint64_t count = pix_stat(PIX_STAT_CAMERA_FRAMES);
             if (count > last_camera_count) camera_ttl = 18;
@@ -322,6 +367,7 @@ uint32_t ios_pix_advance(uint32_t frames) {
             }
         }
         if (pix_frame()) break;
+        hear_call();
         int16_t discard[1024];
         pix_audio(discard, 1024);
         done++;

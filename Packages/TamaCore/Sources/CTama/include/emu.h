@@ -42,10 +42,9 @@ typedef struct DeviceProfile {
     /* TTBR reset value inside this device's NOR. */
     uint32_t ttbr_reset;
     double   osc3_hz;           /* OSC3 crystal frequency */
-    /* iOS port: the clock that paces audio tone generation (and, via the
-     * same shared register, the melody-timer interrupt) — kept separate
-     * from osc3_hz because animation speed and pitch/tempo turned out to
-     * need different values. See CREDITS.md. */
+    /* iOS port: a separate clock for audio pitch, or 0 to follow the CPU's.
+     * Unused since Dec 2026 (see CREDITS.md); kept because saved snapshots
+     * hold this struct and check its size. */
     double   tone_hz;
     const char *name;          /* --device selects by this */
     const char *title;         /* window title and log banner */
@@ -521,7 +520,7 @@ uint32_t cpu_run_catchup(Emu *e, double target_secs, uint32_t halt_cycles, uint3
 /* iOS port: live play's version of the same idea -- one real-time frame's
  * worth of cpu_step + periph_tick, entirely in C, until emu_secs reaches
  * target_secs, cycles reaches cycle_ceiling, the core stops, or the piezo
- * tone switches on/off. The live loop used to do this one instruction at
+ * tone switches on/off or changes pitch. The live loop used to do this one instruction at
  * a time from Swift; in a Debug build (which is what gets installed from
  * Xcode) that Swift bookkeeping is unoptimized and cost more than the
  * emulation itself -- enough that an iPad mini (A17 Pro) couldn't finish
@@ -529,6 +528,21 @@ uint32_t cpu_run_catchup(Emu *e, double target_secs, uint32_t halt_cycles, uint3
  * loops on this and checks the melody after each return, exactly like
  * the catch-up loop does. */
 void cpu_run_frame(Emu *e, double target_secs, uint64_t cycle_ceiling);
+/* iOS port: the same, holding the firmware's own idle-sleep flag clear before
+ * every instruction, as upstream's front ends do for stay-awake and at speed
+ * (tamaemu-web's hold_awake). The firmware then never drops to its 16 kHz
+ * sleep clock, day or night, so with rtc_mult = speed it takes every one of
+ * its clock ticks and the pet really ages that fast. Clearing it only now and
+ * then is not enough: the firmware sets the flag and sleeps within a few
+ * instructions. Only while the panel is on, though: a toy already asleep has
+ * to wake by itself, or it runs on with the panel off and ignores its buttons. */
+void cpu_run_frame_awake(Emu *e, double target_secs, uint64_t cycle_ceiling);
+/* iOS port: gives the clock unit its crystal (dev.osc3_hz), which upstream's
+ * front ends set themselves, and works out the CPU clock from the registers
+ * again. Call after creating an Emu and after state_load: without it, the
+ * firmware's own clock changes were ignored, and snapshots from before it
+ * existed (Dec 2026) carry a zero there. */
+void periph_set_crystal(Emu *e);
 
 static inline bool state_session_eligible(bool interactive, bool linkrom,
                                           bool net_host, bool net_join,

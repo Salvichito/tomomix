@@ -37,6 +37,25 @@ fun LcdEffect(modifier: Modifier, rows: Int = 128) {
     }
 }
 
+/**
+ * The same look drawn into a still picture, for the widget (Glance can't
+ * blend layers): one stripe per emulated row of the 128-row screen, then the sheen.
+ */
+fun bakeLcdEffect(bitmap: Bitmap, rows: Int = 128) {
+    val c = Canvas(bitmap)
+    val w = bitmap.width.toFloat()
+    val h = bitmap.height.toFloat()
+    val stripe = Paint().apply { color = android.graphics.Color.argb(56, 0, 0, 0) } // 22% black
+    val spacing = h / rows
+    for (row in 0 until rows) c.drawRect(0f, row * spacing, w, row * spacing + maxOf(1f, spacing * 0.35f), stripe)
+    val sheen = Paint().apply {
+        shader = android.graphics.LinearGradient(0f, 0f, w, h,
+            intArrayOf(0x38FFFFFF, 0x0AFFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.4f, 0.6f), android.graphics.Shader.TileMode.CLAMP)
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
+    }
+    c.drawRect(0f, 0f, w, h, sheen)
+}
+
 private val cache = mutableMapOf<Int, ImageBitmap>()
 private const val REF = 512
 

@@ -273,6 +273,19 @@ bool ios_t7_set_clock(int hour, int minute, int second)
   return true;
 }
 
+/* Hunger and happiness are hearts, 0-5, one byte each. Each reason to call
+ * has its own minute counter; while one runs the bell stays lit, and when it
+ * ends the call counts as ignored, even with full hearts. So the hungry and
+ * unhappy counters stop too, as they do after a meal or a game. Hearts from
+ * Paramix Studio; which counter is which measured headless 2026-12-21. */
+void ios_t7_fill_hearts(void) {
+  uint16_t calls = ios_t7_is_friends() ? 0x0150 : 0x03B0;
+  t7_ram_write(0x0326, 5);
+  t7_ram_write(0x0327, 5);
+  t7_ram_write(calls, 0);
+  t7_ram_write((uint16_t)(calls + 1), 0);
+}
+
 bool ios_t7_attention_on(void)
 {
   uint8_t icons[IOS_T7_ICON_COUNT];

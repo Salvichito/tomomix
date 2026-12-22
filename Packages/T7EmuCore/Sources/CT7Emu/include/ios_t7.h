@@ -78,6 +78,10 @@ bool ios_t7_attention_on(void);
  * values are out of range or the Tama's clock hasn't been set yet. */
 bool ios_t7_set_clock(int hour, int minute, int second);
 
+/* Fills hunger and happiness and ends a hungry or unhappy call. Call between
+ * frames. */
+void ios_t7_fill_hearts(void);
+
 /* The emulated 4 KB I2C EEPROM -- the Tama's own game save (character,
  * growth stage, stats). Same split as real hardware: this is what
  * survives a power-loss there, independent of CPU/RAM state below.

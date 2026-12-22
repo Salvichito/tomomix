@@ -253,6 +253,9 @@ struct SettingsView: View {
                 if let colorViewModel { gameplaySection(colorViewModel) }
                 if case .t18 = target { t18GameplaySection }
                 if target.hasWholeDeviceSpeed { wholeDeviceSpeedSection }
+                if case .mix = target { clockSpeedSection(AppSettings.wholeDeviceSpeedLadder) }
+                if case .pix = target { clockSpeedSection(AppSettings.speedLadder) }
+                if case .smart = target { smartSpeedSection }
                 if supportsGlobalClock { deviceClockSection }
                 saveSection
                 // Part 2, "All Devices & App": settings stored once for
@@ -264,7 +267,7 @@ struct SettingsView: View {
                 clockSection
                 if !controllerMapping.controllers.isEmpty { controllerSection }
                 remindersSection
-                if #available(iOS 27.0, *), target.isColor {
+                if #available(iOS 27.0, *), RomLanguage.shared.mayBeJapanese(device) {
                     liveTranslationSection
                 }
                 aboutSection
@@ -806,6 +809,29 @@ struct SettingsView: View {
         }
     }
 
+    /// Pix and m!x: only the toy's clock runs faster. The m!x stops at 60×:
+    /// its game can't take in its clock's seconds faster than that.
+    private func clockSpeedSection(_ ladder: [Int]) -> some View {
+        Section {
+            speedPicker(ladder)
+        } header: {
+            InfoHeader("Gameplay") {
+                Text("For getting through a phase quickly, like the baby stage. Time passes faster for \(deviceName), while its animations, buttons and sound stay normal. Its clock runs ahead too. Speed applies to \(deviceName) only.")
+            }
+        }
+    }
+
+    /// Smart: only its clock up to 10×, the whole toy at 30× and 60×.
+    private var smartSpeedSection: some View {
+        Section {
+            speedPicker(AppSettings.wholeDeviceSpeedLadder)
+        } header: {
+            InfoHeader("Gameplay") {
+                Text("For getting through a phase quickly, like the baby stage. Up to 10×, time just passes faster for \(deviceName). At 30× and 60× the whole device speeds up, animations included, and sound is off, so set it back to 1× to play. Its clock runs ahead too. Speed applies to \(deviceName) only.")
+            }
+        }
+    }
+
     /// Speed as one menu of the steps (1× is always one tap away),
     /// like Apple's own menu pickers for a list of values.
     private func speedPicker(_ ladder: [Int]) -> some View {
@@ -841,6 +867,9 @@ struct SettingsView: View {
         case .t7(let vm): vm.applySpeed()
         case .v3(let vm): vm.applySpeed()
         case .j2me(let vm): vm.applySpeed()
+        case .mix(let vm): vm.applySpeed()
+        case .smart(let vm): vm.applySpeed()
+        case .pix(let vm): vm.applySpeed()
         default: break
         }
     }
@@ -934,9 +963,9 @@ struct SettingsView: View {
     /// read the phone's time all along).
     private var supportsGlobalClock: Bool {
         switch target {
-        case .j2me, .mix, .smart, .pix: false
+        case .j2me: false
         case .firstGen(let vm): vm.canSyncClock
-        case .color, .t7, .t18, .v3, .tomomix: true
+        case .color, .t7, .t18, .v3, .mix, .smart, .pix, .tomomix: true
         }
     }
 
@@ -961,7 +990,10 @@ struct SettingsView: View {
         case .t7(let vm): vm.syncClockToNow()
         case .t18(let vm): vm.syncClockToNow()
         case .v3(let vm): vm.syncClockToNow()
-        case .j2me, .mix, .smart, .pix, .tomomix: break
+        case .mix(let vm): vm.syncClockToNow()
+        case .smart(let vm): vm.syncClockToNow()
+        case .pix(let vm): vm.syncClockToNow()
+        case .j2me, .tomomix: break
         }
     }
 
@@ -1079,7 +1111,7 @@ struct SettingsView: View {
                 LabeledContent("Logo", value: (LogoStyle(rawValue: logoStyleRaw) ?? .default).label)
             }
             Toggle("Camera & Video Buttons", isOn: $showCaptureButtons)
-            if #available(iOS 27.0, *), target.isColor {
+            if #available(iOS 27.0, *), RomLanguage.shared.mayBeJapanese(device) {
                 Toggle("Translate Button", isOn: $showTranslateButton)
             }
             Picker("Photos & Videos", selection: $captureStyleRaw) {

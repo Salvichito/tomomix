@@ -1,6 +1,7 @@
 import AVFoundation
 import CSmartEmu
 import CoreGraphics
+import CoreMotion
 import Foundation
 
 /// A Tamagotchi Smart screen: the 128x128 color picture, as RGBX bytes
@@ -47,6 +48,8 @@ final class SmartEmulatorEngine {
     private let stoppedSemaphore = DispatchSemaphore(value: 0)
 
     private(set) var onFrame: ((SmartScreenState) -> Void)?
+    /// The pet started calling. On the stepping thread.
+    private(set) var onCallDetected: (() -> Void)?
 
     /// Emulated 1/60 s frames the live loop stepped since start(). Written
     /// only by the stepping thread; read only after stop().
@@ -59,6 +62,15 @@ final class SmartEmulatorEngine {
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
+
+    /// Settings → Speed: up to 10× only the toy's clock runs faster; at 30×
+    /// and 60× the whole toy does (ios_smart_set_speed), without sound.
+    /// The extra time isn't counted in liveSecondsAdvanced: the toy keeps its lead.
+    private var speed = 1
+
+    func setSpeed(_ multiplier: Int) {
+        stopLock.lock(); speed = max(1, min(60, multiplier)); stopLock.unlock()
     }
 
     private lazy var audioOutput = AudioOutput(
@@ -83,8 +95,9 @@ final class SmartEmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (SmartScreenState) -> Void) {
+    init(onFrame: @escaping (SmartScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
         self.onFrame = onFrame
+        self.onCallDetected = onCallDetected
     }
 
     /// romData: the user's 16 MB flash dump. gameData: the game's own save;
@@ -92,9 +105,13 @@ final class SmartEmulatorEngine {
     /// with only the game save, the toy starts from it like after a battery
     /// change; with neither, it starts from what the dump itself holds.
     @discardableResult
-    func start(romData: Data, gameData: Data?, stateData: Data?) -> Bool {
+    func start(romData: Data, gameData: Data?, stateData: Data?, setClockTo clockTime: Date? = nil) -> Bool {
         guard thread == nil else { return true }
         guard Self.boot(romData: romData, gameData: gameData, stateData: stateData) else { return false }
+        // Its date and time; the pet doesn't age by it.
+        if let clockTime {
+            ios_smart_set_clock(Int64(clockTime.timeIntervalSince1970) + Int64(TimeZone.current.secondsFromGMT(for: clockTime)))
+        }
 
         // Sound only for live play: catch-up runs without it, faster.
         ios_smart_sound_live(true, UInt32(audioOutput.outputFormat.sampleRate.rounded()))
@@ -103,7 +120,7 @@ final class SmartEmulatorEngine {
         liveFramesStepped = 0
         fastForwardExtraFrames = 0
         audioOutput.isMuted = false
-        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
             self?.stoppedSemaphore.signal()
@@ -191,9 +208,14 @@ final class SmartEmulatorEngine {
         ios_smart_stop()
     }
 
+    /// Where the once-a-minute save goes (AutoSave), and up to when the
+    /// state this run starts from had been lived. Set before start().
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        let autoSave = AutoSave()
         var lastMask: UInt8 = 0
         var lastSeq: UInt32 = .max
         var soundFast = false
@@ -209,7 +231,7 @@ final class SmartEmulatorEngine {
                 skipFades.toggle()
                 ios_smart_skip_fades(skipFades)
             }
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
             if stop { break }
 
             let mask = input.currentMask()
@@ -221,12 +243,15 @@ final class SmartEmulatorEngine {
 
             // At most ~12 ms of the 16.7 ms tick, so a slower phone runs
             // the toy a little slower instead of falling behind.
+            ios_smart_set_speed(UInt32(speed))
+            if audioOutput.isMuted != (speed > 10) { audioOutput.isMuted = speed > 10 }
             liveFramesStepped += UInt64(ios_smart_run_frames(1, 12))
             if fast {
                 let extra = UInt64(ios_smart_run_frames(1, 4))
                 liveFramesStepped += extra
                 fastForwardExtraFrames += extra
             }
+            if ios_smart_take_call() { onCallDetected?() }
             audioOutput.tick(buttonsDown: mask != 0)
             if fast != soundFast {
                 ios_smart_sound_speed(fast ? 2 : 1)
@@ -246,6 +271,14 @@ final class SmartEmulatorEngine {
                 let state = SmartScreenState(rgba: rgba, seq: seq)
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
+            }
+
+            if let (paths, livedUpTo) = autoSaveTo {
+                autoSave.tick(linked: false, paths: paths) {
+                    (files: [(Self.saveStateNow(), paths.smartStatePath), (Self.saveGameNow(), paths.smartGamePath)],
+                     caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
+                                     Date().addingTimeInterval(fastForwardExtraSeconds)))
+                }
             }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds
@@ -273,7 +306,8 @@ extension SmartEmulatorEngine {
         from stateData: Data,
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
-        shouldAbort: (() -> Bool)? = nil
+        shouldAbort: (() -> Bool)? = nil,
+        onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, game: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 1 else { return (stateData, gameData, 0) }
         guard boot(romData: romData, gameData: gameData, stateData: stateData) else { return (stateData, gameData, 0) }
@@ -284,6 +318,7 @@ extension SmartEmulatorEngine {
         ios_smart_catch_up(owed)
         while ios_smart_catching_up() {
             _ = ios_smart_run_frames(60, 0)
+            if ios_smart_take_call() { onCallDetected?() }
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true { break }
         }
         // Not finished in time: the rest is still owed inside the session
@@ -292,4 +327,39 @@ extension SmartEmulatorEngine {
         guard let state = saveStateNow() else { return (stateData, gameData, 0) }
         return (state, saveGameNow() ?? gameData, TimeInterval(owed))
     }
+}
+
+/// The Smart's motion sensor (Dec 2026), fed from the phone while a Smart
+/// page is live and the app is in front (SmartPageView). The phone's motion
+/// goes in as it is, so shaking or walking with the phone moves the toy;
+/// the game decides what counts. The toy's microphone only ever listened
+/// for noise, so it hears the page's Noise button instead of the phone's
+/// microphone (no permission needed). Shake does the same while held.
+@MainActor
+final class SmartSensors {
+    static let shared = SmartSensors()
+
+    private var motionToken: UUID?
+
+    func start() {
+        guard motionToken == nil else { return }
+        motionToken = DeviceMotionHub.shared.add { motion in
+            // What the toy's sensor reads (face up = +1 g on z): the
+            // opposite of gravity, plus the phone's own movement.
+            let g = motion.gravity, a = motion.userAcceleration
+            ios_smart_motion(Float(-(g.x + a.x)), Float(-(g.y + a.y)), Float(-(g.z + a.z)))
+        }
+    }
+
+    func stop() {
+        if let motionToken { DeviceMotionHub.shared.remove(motionToken) }
+        motionToken = nil
+        ios_smart_motion(0, 0, 1)
+        ios_smart_shake(false)
+        ios_smart_mic_level(0)
+    }
+
+    /// The page's Shake and Noise buttons, while held.
+    func holdShake(_ on: Bool) { ios_smart_shake(on) }
+    func holdNoise(_ on: Bool) { ios_smart_mic_level(on ? 0.7 : 0) }
 }

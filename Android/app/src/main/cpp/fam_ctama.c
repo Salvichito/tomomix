@@ -3,6 +3,9 @@
  * moves between the two apps unchanged. */
 #include "host.h"
 #include "emu.h"
+#include "care.h"
+#include "tone_pcm.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,9 +18,21 @@ typedef struct {
     uint32_t last[PANEL_W * PANEL_H];
     Link *link;
     int wake_hold, wake_rest; /* see fc_frame */
+    TonePcm *sound;
+    unsigned tones;           /* emu->tone_ev_w already handed to sound */
+    int sample_rate;
+    volatile bool flash_unsaved; /* a background flash write failed */
 } Ct;
 
 #define CT(e) ((Ct *)(e)->priv)
+
+/* Settings → Speed: only the toy's clock chip runs faster (rtc_mult), as in
+ * upstream's front ends; pictures, buttons and sound keep their pace. Never
+ * while linked, or on time away. iOS: EmulatorEngine.runLoop. */
+static int fc_speed(const Eng *e) {
+    int k = e->rtc_mult;
+    return e->link_on ? 1 : k < 1 ? 1 : k > 600 ? 600 : k;
+}
 
 static bool fc_boot(Eng *e) {
     const DeviceProfile *p = device_find(e->model);
@@ -25,6 +40,8 @@ static bool fc_boot(Eng *e) {
     Ct *c = calloc(1, sizeof *c);
     c->emu = calloc(1, sizeof(Emu));
     c->emu->dev = *p;
+    /* Touches the store reader for the 4U's bingo and gashapon, as upstream does. */
+    c->emu->auto_touch = true;
     uint32_t rs = p->rom_size;
     c->emu->rom = malloc(rs);
     memset(c->emu->rom, 0xFF, rs);
@@ -44,16 +61,18 @@ static bool fc_boot(Eng *e) {
     char why[256] = {0};
     StateResult r = state_load(c->emu, base, BUILD_ID, why, sizeof why);
     if (r != STATE_LOADED) cpu_reset(c->emu);
+    periph_set_crystal(c->emu);
     c->emu->link = NULL;
-    c->emu->rtc_mult = e->rtc_mult > 0 ? e->rtc_mult : 1;
+    c->emu->rtc_mult = 1;
     c->emu->stay_awake = e->stay_awake;
+    c->sound = tone_pcm_new();
+    c->tones = c->emu->tone_ev_w;
+    c->sample_rate = 48000;
     return true;
 }
 
 static void fc_apply(Eng *e) {
-    Ct *c = CT(e);
-    c->emu->rtc_mult = e->rtc_mult > 0 ? e->rtc_mult : 1;
-    c->emu->stay_awake = e->stay_awake;
+    CT(e)->emu->stay_awake = e->stay_awake;
 }
 
 static void check_call(Eng *e, bool *called) {
@@ -65,17 +84,15 @@ static double fc_catchup(Eng *e, double secs, double budget, bool *called) {
     Emu *m = CT(e)->emu;
     double start = m->emu_secs, target = start + secs;
     double deadline = now_secs() + budget;
-    /* Time away is aged at real time, whatever Settings -> Speed says (as on
-     * iOS, where the speed is applied only after catch-up). */
-    int mult = m->rtc_mult;
-    m->rtc_mult = 1;
+    /* Time away is aged at real time, whatever Settings -> Speed says:
+     * rtc_mult is 1 outside fc_frame. */
     check_call(e, called);
     while (m->emu_secs < target && !m->stopped) {
         cpu_run_catchup(m, target, 4096, 4096);
         check_call(e, called);
         if (now_secs() >= deadline || e->stop) break;
     }
-    m->rtc_mult = mult;
+    CT(e)->tones = m->tone_ev_w;
     double advanced = m->emu_secs - start;
     if (m->stopped) { cpu_reset(m); }
     return advanced;
@@ -99,6 +116,7 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     Ct *c = CT(e);
     Emu *m = c->emu;
     if (c->target_secs == 0) c->target_secs = m->emu_secs;
+    int speed = fc_speed(e);
     double mult = fast ? 2.0 : 1.0;
     double before = m->emu_secs;
     c->target_secs += (1.0 / 60.0) * mult;
@@ -108,8 +126,11 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
      * panel to sleep (Sleep In / Display Off), press C for 9 frames. With
      * the panel off, a press only wakes it, so nothing is chosen, and the
      * pet keeps moving instead of freezing on its last picture (also right
-     * after catching up). Then 2 s before another try. iOS: EmulatorEngine.runLoop. */
-    if (!mask && m->stay_awake && (!m->lcd.sleep_out || !m->lcd.disp_on) && !c->wake_hold && !c->wake_rest) c->wake_hold = 9;
+     * after catching up). Then 2 s before another try. iOS: EmulatorEngine.runLoop.
+     * Above 1x Speed too, which keeps the toy awake (cpu_run_frame_awake)
+     * but can start with it already asleep. */
+    bool awake = m->stay_awake || speed > 1;
+    if (!mask && awake && (!m->lcd.sleep_out || !m->lcd.disp_on) && !c->wake_hold && !c->wake_rest) c->wake_hold = 9;
     if (c->wake_hold) { mask |= 4; if (--c->wake_hold == 0) c->wake_rest = 120; }
     else if (c->wake_rest) c->wake_rest--;
     periph_buttons(m, mask);
@@ -120,10 +141,18 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
         e->link_in_len = 0;
         pthread_mutex_unlock(&e->link_lock);
     }
+    m->rtc_mult = speed;
     while (m->emu_secs < c->target_secs && m->cycles < ceiling && !m->stopped) {
-        cpu_run_frame(m, c->target_secs, ceiling);
+        if (awake) cpu_run_frame_awake(m, c->target_secs, ceiling);
+        else cpu_run_frame(m, c->target_secs, ceiling);
+        if (m->tone_ev_w != c->tones) {
+            c->tones = m->tone_ev_w;
+            tone_pcm_change(c->sound, (m->emu_secs - before) / mult * 60.0, m->tone_on != 0, m->tone_freq);
+        }
         check_call(e, called);
     }
+    m->rtc_mult = 1;
+    tone_pcm_end_frame(c->sound);
     if (c->link) {
         pthread_mutex_lock(&e->link_lock);
         int b;
@@ -154,14 +183,63 @@ static int fc_render(Eng *e, uint8_t *out, bool *changed) {
     return PANEL_W * PANEL_H * 4;
 }
 
+/* Everything a save writes, copied between two frames, so the once-a-minute
+ * save (host.c) can checksum and write it while the toy plays on. */
+typedef struct {
+    Emu *emu;                 /* a copy, its rom included */
+    volatile bool *flash_unsaved;
+    bool write_flash;
+    char flash[600], base[600];
+} Snapshot;
+
+/* Flash first, snapshot second: see the iOS EmulatorEngine.save(). */
+static bool write_snapshot(void *arg) {
+    Snapshot *s = arg;
+    if (s->write_flash && !write_file_atomic(s->flash, s->emu->rom, s->emu->dev.rom_size)) *s->flash_unsaved = true;
+    char why[256] = {0};
+    return state_save(s->emu, s->base, BUILD_ID, why, sizeof why) != 0;
+}
+
+static void free_snapshot(void *arg) {
+    Snapshot *s = arg;
+    if (s->emu) free(s->emu->rom);
+    free(s->emu);
+    free(s);
+}
+
+static bool save_in_background(Eng *e, const char *flash, const char *base, bool write_flash) {
+    Ct *c = CT(e);
+    Snapshot *s = calloc(1, sizeof *s);
+    if (!s) return false;
+    s->emu = malloc(sizeof(Emu));
+    if (s->emu) {
+        *s->emu = *c->emu;
+        s->emu->link = NULL;
+        s->emu->rom = malloc(c->emu->dev.rom_size);
+    }
+    if (!s->emu || !s->emu->rom) { free_snapshot(s); return false; }
+    memcpy(s->emu->rom, c->emu->rom, c->emu->dev.rom_size);
+    snprintf(s->flash, sizeof s->flash, "%s", flash);
+    snprintf(s->base, sizeof s->base, "%s", base);
+    s->write_flash = write_flash;
+    s->flash_unsaved = &c->flash_unsaved;
+    c->flash_unsaved = false;
+    c->emu->flash_dirty = false;
+    save_defer(write_snapshot, free_snapshot, s);
+    return true;
+}
+
 static bool fc_save(Eng *e) {
-    Emu *m = CT(e)->emu;
+    Ct *c = CT(e);
+    Emu *m = c->emu;
     char flash[600], base[600];
     path_of(e, flash, sizeof flash, "saves", ".sav");
     path_of(e, base, sizeof base, "saves", "");
-    /* Flash first, snapshot second: see the iOS EmulatorEngine.save(). */
-    if (m->rom && (m->flash_dirty || !file_exists(flash))) {
-        if (write_file_atomic(flash, m->rom, m->dev.rom_size)) m->flash_dirty = false;
+    bool write_flash = m->flash_dirty || c->flash_unsaved || !file_exists(flash);
+    if (save_deferring()) return save_in_background(e, flash, base, write_flash);
+    if (write_flash && write_file_atomic(flash, m->rom, m->dev.rom_size)) {
+        m->flash_dirty = false;
+        c->flash_unsaved = false;
     }
     Link *keep = m->link;
     m->link = NULL;
@@ -175,18 +253,25 @@ static void fc_release(Eng *e) {
     Ct *c = CT(e);
     if (!c) return;
     if (c->link) free(c->link);
+    tone_pcm_free(c->sound);
     free(c->emu->rom);
     free(c->emu);
     free(c);
     e->priv = NULL;
 }
 
-static void fc_tone(Eng *e, bool *on, float *hz) {
+/* Sound: every note at its exact moment (tone_pcm.h). */
+static uint32_t fc_pcm(Eng *e, int16_t *out, uint32_t n, bool restarted) {
     Ct *c = CT(e);
-    if (!c) { *on = false; return; }
-    *on = c->emu->tone_on != 0;
-    *hz = c->emu->tone_freq;
+    tone_pcm_pull(c->sound, out, n, c->sample_rate, restarted);
+    return n;
 }
+
+static void fc_sound_live(Eng *e, bool on, int rate) {
+    if (on && rate > 0) CT(e)->sample_rate = rate;
+}
+
+static bool fc_sound_busy(Eng *e) { return tone_pcm_busy(CT(e)->sound); }
 
 static uint8_t bcd(int v) { return (uint8_t)((v / 10) << 4 | (v % 10)); }
 
@@ -232,6 +317,8 @@ static bool fc_set_points(Eng *e, int value) {
     return false;
 }
 
+static bool fc_fill_hearts(Eng *e) { return care_fill_hearts(CT(e)->emu); }
+
 /* Owner name: Kotlin works out where and what (OwnerName); the first two
  * bytes are the little-endian offset into the Emu struct. */
 static bool fc_set_name(Eng *e, const uint8_t *bytes, int len, int kind) {
@@ -244,8 +331,8 @@ static bool fc_set_name(Eng *e, const uint8_t *bytes, int len, int kind) {
 
 const FamOps fam_ctama_ops = {
     .boot = fc_boot, .catchup = fc_catchup, .frame = fc_frame, .render = fc_render,
-    .save = fc_save, .release = fc_release, .tone = fc_tone, .set_clock = fc_set_clock,
-    .set_points = fc_set_points, .set_name = fc_set_name, .apply_settings = fc_apply,
+    .save = fc_save, .release = fc_release, .pcm = fc_pcm, .sound_live = fc_sound_live, .sound_busy = fc_sound_busy, .set_clock = fc_set_clock,
+    .set_points = fc_set_points, .fill_hearts = fc_fill_hearts, .set_name = fc_set_name, .apply_settings = fc_apply,
 };
 
 /* The booted core's emulator, for the download installer (dlc_jni.c). */

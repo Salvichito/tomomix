@@ -24,13 +24,16 @@ top. Second, loading a saved state copied the
 whole ~700 KB machine state into a temporary on the stack, twice (`co_state_load` and `get_one`).
 Tomomix loads saves on Swift background threads, whose stacks are 512 KB, so opening an m!x with a
 save crashed the app. The magic check now reads only the magic number, and the copy in `get_one`
-uses a static buffer (the core is global and used by one thread at a time). Third, in `colour.h`, the clock (`CO_FCLK`) is 40 MHz instead of the iD L's
-18.432 MHz: the m!x's melodies only play true notes at 20 MHz x 2^n, and 40 MHz keeps its beeps
-in the iD L's range. At 18.432 MHz the m!x ran 2.2x slow and an octave low. Fourth, the interrupt check that runs after every instruction (`l27_irq_check`) first checks
+uses a static buffer (the core is global and used by one thread at a time). Third, in `colour.h`, the clock (`CO_FCLK`) is 30 MHz instead of the iD L's
+18.432 MHz: at 30 MHz the m!x's note periods are exactly the tempered scale's, and its call
+tune is the same as the Pix's. Fourth, the interrupt check that runs after every instruction (`l27_irq_check`) first checks
 in one step whether anything is requesting an interrupt; same result, but the m!x now runs about
 twice as fast on the phone. Fifth, `co_owed()` reports the time away not yet replayed, so the
 app finishes the replay before play starts. Sixth, port P3 bit 3 (the factory test pad) reads
 high, as on the board; read low, each C press moved the clock ahead. Seventh, each second of
 time away that the core replays also moves the RTC on, because the m!x shows the RTC's time;
-before, it resumed at the time it was saved. The other upstream
+before, it resumed at the time it was saved. Eighth, while the toy is awake those seconds come at
+most 100 a second (`owed_ready`); all at once, they filled the game's queue during a call's tune
+and the firmware stopped for good. Ninth, `co_tone_hz()` reports the note sounding now, for call
+alerts (call_melody.h). Tenth, `co_set_clock()` sets the clock chip (Set clock). The other upstream
 files are unchanged, so later upstream fixes can be copied in as they are.

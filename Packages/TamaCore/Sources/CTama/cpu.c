@@ -744,11 +744,66 @@ uint32_t cpu_run_catchup(Emu *e, double target_secs, uint32_t halt_cycles, uint3
 /* iOS port: see emu.h. */
 void cpu_run_frame(Emu *e, double target_secs, uint64_t cycle_ceiling)
 {
-    bool tone = e->tone_on != 0;
+    unsigned tones = e->tone_ev_w;
     while (e->emu_secs < target_secs && e->cycles < cycle_ceiling && !e->stopped) {
         uint64_t before = e->cycles;
         cpu_step(e);
         periph_tick(e, (uint32_t)(e->cycles - before));
-        if ((e->tone_on != 0) != tone) break;
+        if (e->tone_ev_w != tones) break;
     }
+}
+
+/* iOS port: see emu.h. Where each firmware build keeps its idle-sleep state
+ * (0 awake, 2 about to sleep, 3 asleep), as an offset in A0RAM. The address
+ * moves between builds of the same model, and writing to the wrong one
+ * breaks the game: in Plus Color v040 the older build's 0x368 is a pointer
+ * the backgrounds are unpacked through. So a build not listed here is left
+ * alone, and sleeps as it likes. Builds are told apart by the first two
+ * vectors. Checked on each of these, Dec 2026. */
+static uint32_t sleep_flag_offset(const Emu *e)
+{
+    static const struct { uint32_t reset, next; uint16_t flag; } BUILDS[] = {
+        { 0x024FDFE6u, 0x02509B4Cu, 0x146C },  /* P's JP v56 */
+        { 0x024F6256u, 0x02500052u, 0x1440 },  /* 4U+ */
+        { 0x024C680Au, 0x024D001Eu, 0x1534 },  /* 4U */
+        { 0x024CAA72u, 0x024D2594u, 0x0FD8 },  /* iD L v53, English */
+        { 0x024CA942u, 0x024D245Cu, 0x0FD8 },  /* iD L v050 */
+        { 0x024C14F6u, 0x024C8D16u, 0x10F0 },  /* iD L Princess Spacey */
+        { 0x024BD18Au, 0x024C3EC4u, 0x10F0 },  /* iD L 15th Anniversary v54 */
+        { 0x00C939EAu, 0x00C99076u, 0x11E0 },  /* iD Lovely Melody v48 */
+        { 0x00C907FAu, 0x00C97E20u, 0x0EFC },  /* iD v43 */
+        { 0x00C2F0ECu, 0x00C34A16u, 0x0368 },  /* Plus Color */
+        { 0x00C2F0ECu, 0x00C349FAu, 0x0364 },  /* Plus Color v040 and its English patch */
+        { 0x00C4215Eu, 0x00C47C6Eu, 0x0000 },  /* Hexagontchi */
+    };
+    const DeviceProfile *d = &e->dev;
+    uint32_t v[2];
+    memcpy(v, e->rom + (d->ttbr_reset - d->rom_base), sizeof v);
+    for (unsigned i = 0; i < sizeof BUILDS / sizeof *BUILDS; i++)
+        if (BUILDS[i].reset == v[0] && BUILDS[i].next == v[1]) return BUILDS[i].flag;
+    return d->a0ram_size;
+}
+
+/* iOS port: see emu.h. Peripherals tick every 256 cycles, as upstream's own
+ * loops do (link_core_step), and once more before returning. */
+void cpu_run_frame_awake(Emu *e, double target_secs, uint64_t cycle_ceiling)
+{
+    uint32_t off = sleep_flag_offset(e);
+    uint8_t unused, *flag = off < e->dev.a0ram_size ? e->a0ram + off : &unused;
+    unsigned tones = e->tone_ev_w;
+    uint64_t ticked = e->cycles;
+    while (e->emu_secs < target_secs && e->cycles < cycle_ceiling && !e->stopped) {
+        /* Only while the panel is on: a toy already asleep needs the flag to
+         * wake up on a press. Cleared under it, the program carried on at
+         * the 16 kHz sleep clock with the panel off, and no press could
+         * bring it back (the P's froze, Dec 2026). */
+        if (e->lcd.sleep_out && e->lcd.disp_on) *flag = 0;
+        cpu_step(e);
+        if (e->cycles - ticked >= 256) {
+            periph_tick(e, (uint32_t)(e->cycles - ticked));
+            ticked = e->cycles;
+        }
+        if (e->tone_ev_w != tones) break;
+    }
+    if (e->cycles != ticked) periph_tick(e, (uint32_t)(e->cycles - ticked));
 }

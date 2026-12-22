@@ -14,11 +14,17 @@ int sm_init(const uint8_t *data, size_t len);
 void sm_deinit(void);
 void sm_reset(void);
 void sm_set_wall(int64_t local_epoch);
+/* Tomomix: sets the toy's clock (local time, seconds since 1970) */
+void sm_set_clock(int64_t local_epoch);
 void sm_set_rtc_mult(uint32_t mult); /* Tomomix: clock chip pace vs the CPU, 1 = real time */
 
 /* touch: bit0 upper left, bit1 upper right, bit2 lower left, bit3 lower right;
  * home: the one real button */
 void sm_set_input(unsigned touch, int home);
+/* Tomomix: the motion sensor (mg; all 0 = lying still, face up) and the
+ * microphone's noise level (0 = silence, up to 32767) */
+void sm_set_motion(int x, int y, int z);
+void sm_set_mic(int amp);
 void sm_run_frame(void);
 uint16_t sm_test_peek(uint32_t a); /* test hook */
 const uint16_t *sm_frame(void); /* RGB565 128x128 */

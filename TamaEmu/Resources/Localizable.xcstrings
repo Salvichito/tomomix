@@ -15710,6 +15710,88 @@
         }
       }
     },
+    "Fill Hearts" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzen füllen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llenar corazones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplir les cœurs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riempi i cuori"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハートを満タンに"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encher corações"
+          }
+        }
+      }
+    },
+    "Fill Hearts (Premium)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzen füllen (Premium)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llenar corazones (Premium)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplir les cœurs (Premium)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riempi i cuori (Premium)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハートを満タンに（Premium）"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encher corações (Premium)"
+          }
+        }
+      }
+    },
     "Firmware is %lld bytes, larger than this device's %lld-byte ROM." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15991,6 +16073,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para passar rápido por uma fase, como a de bebê. No %1$@, o dispositivo inteiro acelera, inclusive animações e botões, então volte para 1× para jogar. O relógio também adianta. O som desliga acima de 2×. A velocidade vale só para %2$@."
+          }
+        }
+      }
+    },
+    "For getting through a phase quickly, like the baby stage. Time passes faster for %@, while its animations, buttons and sound stay normal. Its clock runs ahead too. Speed applies to %@ only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um eine Phase schnell zu überspringen, etwa die Baby-Stufe. Für %1$@ vergeht die Zeit schneller, Animationen, Tasten und Ton bleiben normal. Seine Uhr läuft ebenfalls vor. Die Geschwindigkeit gilt nur für %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para pasar rápido una etapa, como la de bebé. El tiempo pasa más rápido para %1$@, pero las animaciones, los botones y el sonido siguen normales. Su reloj también se adelanta. La velocidad solo se aplica a %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour passer vite une étape, comme le stade bébé. Le temps passe plus vite pour %1$@, mais les animations, les boutons et le son restent normaux. Son horloge avance aussi. La vitesse ne s'applique qu'à %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per superare in fretta una fase, come quella da neonato. Per %1$@ il tempo passa più in fretta, mentre animazioni, tasti e suono restano normali. Anche il suo orologio va avanti. La velocità vale solo per %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "赤ちゃん期など、ある時期を早く進めたいときに。%1$@の時間だけが速く進み、アニメーション、ボタン、音はそのままです。時計も先に進みます。速度は%2$@だけに適用されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para passar rápido por uma fase, como a de bebê. O tempo passa mais rápido para %1$@, mas animações, botões e som continuam normais. O relógio também adianta. A velocidade vale só para %2$@."
+          }
+        }
+      }
+    },
+    "For getting through a phase quickly, like the baby stage. Up to 10×, time just passes faster for %@. At 30× and 60× the whole device speeds up, animations included, and sound is off, so set it back to 1× to play. Its clock runs ahead too. Speed applies to %@ only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um eine Phase schnell zu überspringen, etwa die Baby-Stufe. Bis 10× vergeht für %1$@ nur die Zeit schneller. Bei 30× und 60× läuft das ganze Gerät schneller, auch die Animationen, und der Ton ist aus, also stell zum Spielen wieder auf 1×. Seine Uhr läuft ebenfalls vor. Die Geschwindigkeit gilt nur für %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para pasar rápido una etapa, como la de bebé. Hasta 10×, el tiempo simplemente pasa más rápido para %1$@. A 30× y 60× todo el dispositivo se acelera, también las animaciones, y no hay sonido, así que vuelve a 1× para jugar. Su reloj también se adelanta. La velocidad solo se aplica a %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour passer vite une étape, comme le stade bébé. Jusqu'à 10×, le temps passe simplement plus vite pour %1$@. À 30× et 60×, tout l'appareil accélère, animations comprises, et le son est coupé : remets-le à 1× pour jouer. Son horloge avance aussi. La vitesse ne s'applique qu'à %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per superare in fretta una fase, come quella da neonato. Fino a 10×, per %1$@ il tempo passa solo più in fretta. A 30× e 60× accelera tutto il dispositivo, animazioni comprese, e il suono è disattivato, quindi rimettilo a 1× per giocare. Anche il suo orologio va avanti. La velocità vale solo per %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "赤ちゃん期など、ある時期を早く進めたいときに。10×までは%1$@の時間だけが速く進みます。30×と60×ではアニメーションも含めてデバイス全体が速くなり、音は消えるので、遊ぶときは1×に戻してください。時計も先に進みます。速度は%2$@だけに適用されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para passar rápido por uma fase, como a de bebê. Até 10×, o tempo só passa mais rápido para %1$@. Em 30× e 60×, o dispositivo inteiro acelera, inclusive as animações, e o som desliga, então volte para 1× para jogar. O relógio também adianta. A velocidade vale só para %2$@."
           }
         }
       }
@@ -22648,6 +22810,47 @@
         }
       }
     },
+    "Noise" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräusch"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rumore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruído"
+          }
+        }
+      }
+    },
     "None" : {
       "localizations" : {
         "de" : {
@@ -28806,6 +29009,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustes"
+          }
+        }
+      }
+    },
+    "Shake" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schütteln"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agitar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secouer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scuoti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ふる"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agitar"
           }
         }
       }

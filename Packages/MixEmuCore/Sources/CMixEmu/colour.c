@@ -1585,6 +1585,23 @@ void co_run(uint64_t cycles)
   co_run_to(s.now + cycles);
 }
 
+/* Tomomix: replayed seconds arrive back to back while the toy sleeps, but at
+ * most OWED_AWAKE_HZ a second while one of its timers runs (awake: a picture, a
+ * tune, a call). Much faster (about 200), the game's queue of clock ticks fills
+ * up during a call's tune and the firmware stops for good with its interrupts
+ * masked. */
+#define OWED_AWAKE_HZ 100
+static uint64_t owed_last;
+static int owed_ready(void)
+{
+  int i, awake = 0;
+  for (i = 0; i < 6 && !awake; i++) awake = t8f_running(i);
+  for (i = 0; i < 4 && !awake; i++) awake = t16a_running(i);
+  if (awake && s.now >= owed_last && s.now - owed_last < CO_FCLK / OWED_AWAKE_HZ) return 0;
+  owed_last = s.now;
+  return 1;
+}
+
 static void co_run_to(uint64_t end)
 {
   if (!flash)
@@ -1595,6 +1612,7 @@ static void co_run_to(uint64_t end)
       c = next_event();
       if (c > end - s.now)
         c = end - s.now;
+      if (l27 && s.l27_owed && c > CO_FCLK / 600) c = CO_FCLK / 600; /* Tomomix: owed_ready is asked again */
     } else {
 #ifdef CO_DEBUG
       static double tr_at = -2;
@@ -1666,7 +1684,7 @@ static void co_run_to(uint64_t end)
     if (s.cpu.halted && !(s.cpu.psr & S33_IE))
       s.cpu.halted = 0;
     if (l27 && s.l27_owed && s.cpu.halted && (s.io[0xA01] & 1) && ((s.io[0xA01] >> 2) & 7) == 1 &&
-        !(s.io[0xA00] & 1)) {
+        !(s.io[0xA00] & 1) && owed_ready()) {
       /* catching up: the next second arrives as soon as the last one is done */
       s.io[0xA00] |= 1;
       s.l27_owed--;
@@ -1785,6 +1803,28 @@ void co_catch_up(int64_t seconds)
 int co_catching_up(void)
 {
   return l27 && s.l27_owed;
+}
+
+/* Tomomix: whether the panel is on (the m!x turns it off to sleep). */
+int co_display_on(void)
+{
+  return s.lc_on;
+}
+
+/* Tomomix: the piezo's note, as snd_sample plays it (call alerts). */
+unsigned co_tone_hz(void)
+{
+  uint32_t ccb, cca;
+  if (!l27 || !t16a_running(2)) return 0;
+  ccb = ioh(0x1188); cca = ioh(0x1186);
+  if (ccb < 8 || cca == 0 || cca > ccb) return 0;
+  return (CO_FCLK >> t16a_shift(2)) / (ccb + 1);
+}
+
+/* Tomomix: Set clock. */
+void co_set_clock(int64_t local_epoch)
+{
+  s.rtc_offset = local_epoch - s.wall;
 }
 
 /* Tomomix: so the app can finish the replay before play starts. */

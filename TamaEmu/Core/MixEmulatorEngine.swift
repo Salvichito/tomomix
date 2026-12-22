@@ -47,6 +47,8 @@ final class MixEmulatorEngine {
     private let stoppedSemaphore = DispatchSemaphore(value: 0)
 
     private(set) var onFrame: ((MixScreenState) -> Void)?
+    /// The pet started calling. On the stepping thread.
+    private(set) var onCallDetected: (() -> Void)?
 
     /// Emulated 1/60 s frames the live loop stepped since start(). Written
     /// only by the stepping thread; read only after stop().
@@ -59,6 +61,15 @@ final class MixEmulatorEngine {
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
+    }
+
+    /// Settings → Speed: only the toy's clock runs faster (ios_mix_set_speed),
+    /// up to 60×; animations, buttons and sound keep their pace.
+    /// The extra time isn't counted in liveSecondsAdvanced: the toy keeps its lead.
+    private var speed = 1
+
+    func setSpeed(_ multiplier: Int) {
+        stopLock.lock(); speed = max(1, min(60, multiplier)); stopLock.unlock()
     }
 
     private lazy var audioOutput = AudioOutput(
@@ -83,8 +94,9 @@ final class MixEmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (MixScreenState) -> Void) {
+    init(onFrame: @escaping (MixScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
         self.onFrame = onFrame
+        self.onCallDetected = onCallDetected
     }
 
     /// romData: the user's 8 MB flash dump. gameData: the game's own save;
@@ -92,9 +104,13 @@ final class MixEmulatorEngine {
     /// with only the game save, the toy starts from it like after a battery
     /// change; with neither, it starts from what the dump itself holds.
     @discardableResult
-    func start(romData: Data, gameData: Data?, stateData: Data?) -> Bool {
+    func start(romData: Data, gameData: Data?, stateData: Data?, setClockTo clockTime: Date? = nil) -> Bool {
         guard thread == nil else { return true }
         guard Self.boot(romData: romData, gameData: gameData, stateData: stateData) else { return false }
+        // Its date and time; the pet doesn't age by it.
+        if let clockTime {
+            ios_mix_set_clock(Int64(clockTime.timeIntervalSince1970) + Int64(TimeZone.current.secondsFromGMT(for: clockTime)))
+        }
 
         // Sound only for live play: catch-up runs without it, faster.
         ios_mix_sound_live(true, UInt32(audioOutput.outputFormat.sampleRate.rounded()))
@@ -103,7 +119,7 @@ final class MixEmulatorEngine {
         liveFramesStepped = 0
         fastForwardExtraFrames = 0
         audioOutput.isMuted = false
-        stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
+        stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
             self?.stoppedSemaphore.signal()
@@ -189,16 +205,21 @@ final class MixEmulatorEngine {
         ios_mix_stop()
     }
 
+    /// Where the once-a-minute save goes (AutoSave), and up to when the
+    /// state this run starts from had been lived. Set before start().
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        let autoSave = AutoSave()
         var lastMask: UInt8 = 0
         var lastSeq: UInt32 = .max
         var soundFast = false
         var rgba = [UInt8](repeating: 0, count: MixScreenState.byteCount)
 
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
             if stop { break }
 
             let mask = input.currentMask()
@@ -210,12 +231,14 @@ final class MixEmulatorEngine {
 
             // At most ~12 ms of the 16.7 ms tick, so a slower phone runs
             // the toy a little slower instead of falling behind.
+            ios_mix_set_speed(UInt32(speed))
             liveFramesStepped += UInt64(ios_mix_run_frames(1, 12))
             if fast {
                 let extra = UInt64(ios_mix_run_frames(1, 4))
                 liveFramesStepped += extra
                 fastForwardExtraFrames += extra
             }
+            if ios_mix_take_call() { onCallDetected?() }
             audioOutput.tick(buttonsDown: mask != 0)
             if fast != soundFast {
                 ios_mix_sound_speed(fast ? 2 : 1)
@@ -235,6 +258,14 @@ final class MixEmulatorEngine {
                 let state = MixScreenState(rgba: rgba, seq: seq)
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
+            }
+
+            if let (paths, livedUpTo) = autoSaveTo {
+                autoSave.tick(linked: false, paths: paths) {
+                    (files: [(Self.saveStateNow(), paths.mixStatePath), (Self.saveGameNow(), paths.mixGamePath)],
+                     caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
+                                     Date().addingTimeInterval(fastForwardExtraSeconds)))
+                }
             }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds
@@ -260,7 +291,8 @@ extension MixEmulatorEngine {
         from stateData: Data,
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
-        shouldAbort: (() -> Bool)? = nil
+        shouldAbort: (() -> Bool)? = nil,
+        onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, game: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 1 else { return (stateData, gameData, 0) }
         guard boot(romData: romData, gameData: gameData, stateData: stateData) else { return (stateData, gameData, 0) }
@@ -272,6 +304,7 @@ extension MixEmulatorEngine {
         var frames: UInt64 = 0
         while ios_mix_catching_up() {
             frames += UInt64(ios_mix_run_frames(30, 0))
+            if ios_mix_take_call() { onCallDetected?() }
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true { break }
         }
         // Report only what was replayed, so callers run another pass for

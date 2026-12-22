@@ -116,6 +116,12 @@ final class T18PlayViewModel: SaveBackupHost {
     }
     private var pointsAwaitingEngine: Int?
 
+    /// ⋯ "Fill Hearts". Same timing as setPoints.
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    private var heartsAwaitEngine = false
+
     /// Live translation: reads the whole screen as it is right now and
     /// translates it once (same engines and Settings as the color models;
     /// the whole 128x128 picture is sent, there are no icon strips to cut).
@@ -130,12 +136,12 @@ final class T18PlayViewModel: SaveBackupHost {
             let text: String?
             let isError: Bool
             if let cloudAPIKey, !cloudAPIKey.isEmpty {
-                switch await CloudTranslator.translate(image, apiKey: cloudAPIKey, wholeScreen: true) {
+                switch await CloudTranslator.translate(image, apiKey: cloudAPIKey, picture: .colorWhole) {
                 case .success(let translated): text = translated; isError = false
                 case .failure(let error): text = error.message; isError = true
                 }
             } else {
-                text = await ScreenTranslator.translate(image, wholeScreen: true)
+                text = await ScreenTranslator.translate(image, picture: .colorWhole)
                 isError = false
             }
             guard let self else { return }
@@ -224,6 +230,7 @@ final class T18PlayViewModel: SaveBackupHost {
         isFastForwarding = false
         guard let engine else { return }
         engine.stop()
+        AutoSave.finish()
         publishWidgetFrame()
         let paths = SavePaths(device: selectedDevice)
         try? paths.ensureDirectoriesExist()
@@ -437,6 +444,10 @@ final class T18PlayViewModel: SaveBackupHost {
                 newEngine.onWebBLE = { event in
                     MainActor.assumeIsolated { MixingMeetsBrowser.shared.handle(event) }
                 }
+                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
+                let livedUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
+                self.liveStartCaughtUpTo = livedUpTo
+                newEngine.autoSaveTo = (SavePaths(device: device), livedUpTo)
                 guard newEngine.start(
                     romData: romData, flashData: flashToLoad, stateData: stateToLoad,
                     // A cold boot starts at Global Clock's time too.
@@ -448,8 +459,6 @@ final class T18PlayViewModel: SaveBackupHost {
                     self.isLoading = false
                     return
                 }
-                let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
-                self.liveStartCaughtUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
@@ -460,6 +469,10 @@ final class T18PlayViewModel: SaveBackupHost {
                 if let points = self.pointsAwaitingEngine {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil
+                }
+                if self.heartsAwaitEngine {
+                    newEngine.fillHearts()
+                    self.heartsAwaitEngine = false
                 }
                 newEngine.setLinkPort(self.linkPort)
                 // Settings → Speed. The core doesn't keep it in its save, so

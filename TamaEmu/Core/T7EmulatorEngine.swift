@@ -156,6 +156,11 @@ final class T7EmulatorEngine {
     }
     private let pointsLock = NSLock()
     private var pendingPoints: Int?
+    /// ⋯ "Fill Hearts". Same timing as points.
+    func fillHearts() {
+        pointsLock.lock(); pendingHearts = true; pointsLock.unlock()
+    }
+    private var pendingHearts = false
 
     /// Owner name (Tama-Go): 8 bytes at work RAM $0308, see OwnerName.
     /// Applied by the stepping thread between frames. Safe from any thread.
@@ -386,9 +391,14 @@ final class T7EmulatorEngine {
         ios_t7_stop()
     }
 
+    /// Where the once-a-minute save goes (AutoSave), and up to when the
+    /// state this run starts from had been lived. Set before start().
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
+        let autoSave = AutoSave()
         var pixels = [UInt8](repeating: 0, count: Int(IOS_T7_LCD_WIDTH * IOS_T7_LCD_HEIGHT))
         var icons = [UInt8](repeating: 0, count: Int(IOS_T7_ICON_COUNT))
         var lastPixels: [UInt8] = []
@@ -442,6 +452,8 @@ final class T7EmulatorEngine {
 
             pointsLock.lock(); let pointsRequest = pendingPoints; pendingPoints = nil; pointsLock.unlock()
             if let pointsRequest { Self.writePoints(pointsRequest) }
+            pointsLock.lock(); let heartsRequest = pendingHearts; pendingHearts = false; pointsLock.unlock()
+            if heartsRequest { ios_t7_fill_hearts() }
             pointsLock.lock(); let nameRequest = pendingName; pendingName = nil; pointsLock.unlock()
             if let nameRequest {
                 for (i, b) in nameRequest.enumerated() { t7_ram_write(UInt16(0x308 + i), b) }
@@ -506,6 +518,14 @@ final class T7EmulatorEngine {
                 let callback = onFrame
                 DispatchQueue.main.async {
                     callback?(state)
+                }
+            }
+
+            if let (paths, livedUpTo) = autoSaveTo {
+                autoSave.tick(linked: attachedLinkPort != nil, paths: paths) {
+                    (files: [(saveState(), paths.t7StatePath), (saveEeprom(), paths.t7EepromPath)],
+                     caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
+                                     Date().addingTimeInterval(fastForwardExtraSeconds)))
                 }
             }
 

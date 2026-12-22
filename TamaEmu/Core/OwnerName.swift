@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import TamaCore
 
 /// Settings → "Your Name": writes the owner's name straight into a Tama's
@@ -277,5 +278,117 @@ enum RomLayout {
         guard bytes.count == 4 else { return modelID }
         let v = UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24
         return v == idlEnglishResetVector ? idlEnglish : modelID
+    }
+}
+
+/// Whether a Tama's ROM can put Japanese on its screen, so Live Translation
+/// is only offered where it helps. Read from the ROM's own contents: file
+/// names say nothing, and English patches keep the Japanese ROM's jump
+/// address. Anything not positively recognized as English counts as
+/// Japanese, so the button never goes missing where it's needed. Same rules
+/// as Android RomLanguage. Each ROM is read once, off the main thread, and
+/// the answer kept until the file changes.
+@MainActor @Observable
+final class RomLanguage {
+    static let shared = RomLanguage()
+
+    /// Bumped when an answer comes in, so views asking again redraw.
+    private var revision = 0
+    @ObservationIgnored private var reading: Set<String> = []
+
+    /// Part of the stored answer; raise it when the rules below change.
+    private static let rulesVersion = 1
+
+    func mayBeJapanese(_ device: TamaDevice) -> Bool {
+        let family = device.family
+        switch family {
+        // Never released with Japanese text, or not a ROM at all.
+        case .t7, .pix, .j2me, .tomomix: return false
+        case .ctama, .v1, .t18, .v3, .mix, .smart: break
+        }
+        _ = revision
+        let url = SavePaths(device: device).importedROMPath
+        guard let info = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = info[.size] as? Int, let modified = info[.modificationDate] as? Date else { return true }
+        let key = "romLanguage." + device.id
+        let stamp = "\(Self.rulesVersion)-\(size)-\(Int(modified.timeIntervalSince1970)):"
+        if let known = UserDefaults.standard.string(forKey: key), known.hasPrefix(stamp) {
+            return known != stamp + "en"
+        }
+        if reading.insert(key + stamp).inserted {
+            Task {
+                let english = await Task.detached(priority: .utility) { () -> Bool? in
+                    guard let rom = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+                    return rom.withUnsafeBytes { Self.isEnglish($0.bindMemory(to: UInt8.self), family: family) }
+                }.value
+                self.reading.remove(key + stamp)
+                guard let english else { return }
+                UserDefaults.standard.set(stamp + (english ? "en" : "ja"), forKey: key)
+                self.revision += 1
+            }
+        }
+        return true
+    }
+
+    /// Checked 2026-12-22 on 54 dumps (Japanese, English, Spanish and
+    /// fan-translated). Where A-Z words are counted, the English ROMs have
+    /// 229 or more and the Japanese ones 18 or fewer.
+    nonisolated static func isEnglish(_ rom: UnsafeBufferPointer<UInt8>, family: TamaDeviceFamily) -> Bool {
+        switch family {
+        case .v1: return DeviceCatalog.romFingerprint(rom) == 0xEF93_2FA1 // P1 (English)
+        case .v3: return DeviceCatalog.romFingerprint(rom) == 0x01E1_CFB3 // Connection V3 (US/EU)
+        case .smart: return hasWords(rom, letters: 0xCC...0xE5, pages: [0x00], length: 4, count: 100)
+        case .t18, .mix: return hasWords(rom, letters: 0xE0...0xF9, pages: [0x04, 0x08], length: 5, count: 100)
+        case .ctama:
+            return hasWords(rom, letters: 0xE0...0xF9, pages: [0x04, 0x08], length: 5, count: 100) // 4U, 4U+
+                || hasWords(rom, letters: 0xE0...0xF9, pages: [], length: 6, count: 60) // iD L
+                || !hasKanaFont(rom) // Plus Color: the patch draws A-Z over the kana
+        case .t7, .pix, .j2me, .tomomix: return true
+        }
+    }
+
+    /// Whether the ROM holds at least `count` different runs of `length` or
+    /// more A-Z codes, not counting runs of four or fewer different letters
+    /// (picture data). `pages`: the byte after each letter; empty when text
+    /// is one byte per letter.
+    nonisolated private static func hasWords(
+        _ rom: UnsafeBufferPointer<UInt8>, letters: ClosedRange<UInt8>, pages: [UInt8], length: Int, count: Int
+    ) -> Bool {
+        let step = pages.isEmpty ? 1 : 2
+        let first = letters.lowerBound, last = letters.upperBound
+        let page1 = pages.first ?? 0, page2 = pages.last ?? 0
+        var words = Set<UInt64>()
+        var i = 0
+        while i + step <= rom.count {
+            var at = i, found = 0
+            var hash: UInt64 = 0
+            var seen: UInt32 = 0
+            while at + step <= rom.count, rom[at] >= first, rom[at] <= last,
+                  step == 1 || rom[at + 1] == page1 || rom[at + 1] == page2 {
+                hash = (hash ^ UInt64(rom[at])) &* 0x0000_0100_0000_01B3 &+ 1
+                seen |= 1 << UInt32(rom[at] - first)
+                found += 1
+                at += step
+            }
+            if found >= length, seen.nonzeroBitCount > 4, words.insert(hash).inserted, words.count >= count { return true }
+            i = max(at, i + 1)
+        }
+        return false
+    }
+
+    /// Four letters of the font every untouched color ROM shares, found by
+    /// hash (the font itself is never stored in the app).
+    nonisolated private static func hasKanaFont(_ rom: UnsafeBufferPointer<UInt8>) -> Bool {
+        let size = 336, target: UInt64 = 0xF21A_E38D_0353_9E65, prime: UInt64 = 0x0000_0100_0000_01B3
+        guard rom.count >= size else { return false }
+        var out: UInt64 = 1
+        for _ in 0..<size { out = out &* prime }
+        var hash: UInt64 = 0
+        for i in 0..<rom.count {
+            hash = hash &* prime &+ UInt64(rom[i]) &+ 1
+            if i >= size { hash = hash &- (UInt64(rom[i - size]) &+ 1) &* out }
+            if i >= size - 1, hash == target { return true }
+        }
+        return false
     }
 }

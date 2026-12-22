@@ -51,7 +51,7 @@ void ios_hal_step_many(uint32_t count);
  * ios_hal_run_to_now() runs every instruction due up to the real present
  * (at most max_steps), on a stand-in clock that follows real time, and the
  * caller sleeps between calls (once per 1/60 s). Returns true if it stopped
- * early because the buzzer turned on or off, so sound and beep-acknowledged
+ * early because the buzzer turned on or off or changed its note, so sound and beep-acknowledged
  * presses keep their timing; call again to continue. Turn it on after any
  * load, before stepping; turn it off before saving. */
 void ios_hal_set_batched(bool enabled);
@@ -148,8 +148,17 @@ uint8_t ios_hal_get_lamps(void);
  * clock RAM doesn't hold a valid time yet (never set). */
 bool ios_hal_set_clock(int hour, int minute, int second);
 
+/* Fills hunger and happiness (Digimon: strength), and ends the call for
+ * empty ones where that is known. Call between steps, on the thread that
+ * steps the core. False on the Mothra, whose memory isn't mapped. */
+bool ios_hal_fill_hearts(void);
+
 bool ios_hal_tone_on(void);
 uint32_t ios_hal_tone_freq_dhz(void); /* deci-hertz, matches set_frequency()'s unit */
+/* Real seconds of sound since the last call, up to where the last
+ * ios_hal_run_to_now() or ios_hal_link_frame_run() stopped: the exact moment
+ * of the buzzer change if it returned true. For tone_pcm_advance(). */
+double ios_hal_sound_secs(void);
 
 /* Diagnostics, reset by ios_hal_start(); for the smoke test, not play. */
 uint64_t ios_hal_step_count(void);

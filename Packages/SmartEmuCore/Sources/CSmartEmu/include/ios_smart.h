@@ -13,6 +13,11 @@ void ios_smart_stop(void);
 void ios_smart_set_buttons(int mask); /* B is Home */
 /* Returns the frames run: more than asked while a skipped fade is hidden. */
 uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms);
+/* Settings > Speed, 1-60, in live play only: up to 15 just the toy's clock,
+ * beyond that the whole toy runs faster too. */
+void ios_smart_set_speed(uint32_t k);
+/* The pet started calling since the last time this was asked (live or catch-up). */
+bool ios_smart_take_call(void);
 /* Setting: hide the game's fade to black between scenes (see ios_smart_compat.c). */
 void ios_smart_skip_fades(bool on);
 uint32_t ios_smart_get_frame_rgba(uint8_t *out);
@@ -24,9 +29,23 @@ bool ios_smart_catching_up(void);
 /* Seconds of time away not replayed yet (the app shows a percent). */
 int64_t ios_smart_owed_seconds(void);
 
+/* Sets the toy's clock (date and time; local time, seconds since 1970), as
+ * its own clock menu does: the pet doesn't age. Time away still to replay
+ * brings it up to that time. */
+void ios_smart_set_clock(int64_t local_epoch);
+
 /* UI thread. The screen quarter under the finger, 1..4 in reading order,
  * or 0 when it lifts. Call again whenever it changes. */
 void ios_smart_touch(int quad);
+
+/* Any thread. The motion sensor: the phone's acceleration in g, gravity
+ * included, on the toy's axes (x right, y up the screen, z out of it).
+ * ios_smart_shake: shake the toy while on (the on-screen fallback; a tap
+ * still shakes about 1.5 s). ios_smart_mic_level: how loud the room is,
+ * 0 (silence) to 1; the toy's microphone hears noise that loud. */
+void ios_smart_motion(float x, float y, float z);
+void ios_smart_shake(bool on);
+void ios_smart_mic_level(float level);
 
 /* Sound for live play, same scheme as ios_v3 (a ring the audio thread pulls
  * from, resampled to sample_rate). speed: fast-forward factor; only one in

@@ -8,14 +8,13 @@
 
 #define CO_LCD_W 128
 #define CO_LCD_H 128
-/* Tomomix: the m!x runs at 40 MHz, not the iD L's 18.432 MHz (upstream's
- * value). Its sound driver is the iD L's, and its notes only land on true
- * pitches (A, C, D, F) at 20 MHz x 2^n; the iD L's land at 18.432 MHz. 40,
- * not 20: the m!x divides its sound timer by 16 where the iD L divides by 8,
- * which keeps beeps in the same 2-4 kHz piezo range, and its other timer
- * then runs at a 36 kHz IR carrier. At 18.432 MHz everything ran 2.2x slow
- * and an octave low. Only the m!x uses this core in Tomomix. */
-#define CO_FCLK 40000000u /* timer/CPU reference clock */
+/* Tomomix: the m!x runs at 30 MHz, not the iD L's 18.432 MHz (upstream's
+ * value). Its sound timer's periods are exactly those of the tempered scale
+ * at 30 MHz / 16, and its call tune is then note for note the Pix's. (40 MHz,
+ * used at first, is a fourth higher, so its notes looked nearly true as well,
+ * and everything ran a third too fast.) Only the m!x uses this core in
+ * Tomomix. */
+#define CO_FCLK 30000000u /* timer/CPU reference clock */
 
 int co_probe(const uint8_t *rom, size_t len);
 /* Returns a short model name for the dump, e.g. "Tamagotchi iD". */
@@ -43,6 +42,13 @@ int64_t co_saved_wall(void);
 /* Replays time spent closed (m!x only, the others follow the RTC). */
 void co_catch_up(int64_t seconds);
 int co_catching_up(void);
+/* Tomomix: the panel is on (off while the m!x sleeps). */
+int co_display_on(void);
+/* Tomomix: the m!x's note sounding now, in Hz (0 = silent). */
+unsigned co_tone_hz(void);
+/* Tomomix: sets the RTC, as the game's own clock menu does (local time,
+ * seconds since 1970). */
+void co_set_clock(int64_t local_epoch);
 /* Tomomix: seconds still to replay. */
 uint32_t co_owed(void);
 /* Full machine state for RetroArch save states. */

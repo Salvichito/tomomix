@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One gallery page for a P1-era (TamaLib) Tama. Same as TamaPageView
-/// minus the translation bubble: tapping the screen toggles pause, holding
+/// One gallery page for a P1-era (TamaLib) Tama. Same as TamaPageView:
+/// tapping the screen toggles pause, holding
 /// it down fast-forwards at 2x for as long as the hold lasts -- see that
 /// view's own comments for why the gesture is built the way it is.
 struct V1PageView: View {
@@ -62,8 +62,7 @@ struct V1PageView: View {
                     },
                     onIconTap: buttonsDisabled ? nil : { viewModel.openMenuIcon(light: $0) }
                 )
-                .frame(maxWidth: ScreenSize.side)
-                .glassScreenFrame(cornerRadius: P1ScreenView.cornerRadius, glare: true)
+                .glassScreenFrame(fixedCorner: P1ScreenView.cornerRadius, glare: true)
                 .shellLogo()
                 .modifier(ShellWobble(taps: viewModel.sensorTaps))
                 .overlay(alignment: .topTrailing) {
@@ -109,6 +108,7 @@ struct V1PageView: View {
                         )
                 }
             }
+            .screenTranslationBubble(deviceID: viewModel.selectedDevice.id)
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 

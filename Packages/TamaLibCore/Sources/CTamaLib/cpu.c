@@ -328,8 +328,9 @@ static u32_t ts_remainder = 0; /* iOS port: see wait_for_cycles() */
  * they belong; set for the Digimon only, 0 = upstream behaviour (every
  * Tamagotchi), so nothing changes for ROMs that already worked.
  *
- * bz_shot: the one-shot buzzer (0xF75 bit 3; bit 2: 125 ms, else 31.25 ms),
- * which upstream ignored. Ends after its time in OSC1 ticks (32768 Hz). */
+ * bz_shot: the one-shot buzzer (0xF75 bit 3; 0xF74 bit 3: 62.5 ms, else
+ * 31.25 ms), which upstream ignored. Bit 3 reads back 1 while it sounds, and
+ * a new one doesn't start until it is over. Ends after its time in OSC1 ticks (32768 Hz). */
 int cpu_kmask_fix = 0;
 int cpu_prog_timer_sel_fix = 0; /* see prog_timer_period */
 static u32_t bz_shot_end = 0;
@@ -655,7 +656,8 @@ static u4_t get_io(u12_t n)
 
 		case REG_BUZZER_CTRL2:
 			/* Buzzer config 2 */
-			return GET_IO_MEMORY(memory, n) & 0x3; // Buzzer ready
+			/* iOS port: bit 3 while a one-shot sounds, see bz_shot. */
+			return (GET_IO_MEMORY(memory, n) & 0x3) | (bz_shot ? 0x8 : 0x0);
 
 		case REG_CLK_WD_TIMER_CTRL:
 			/* Clock/Watchdog timer reset */
@@ -801,9 +803,9 @@ static void set_io(u12_t n, u4_t v)
 		case REG_BUZZER_CTRL2:
 			/* Buzzer config 2 */
 			/* iOS port: one-shot buzzer, see bz_shot. */
-			if (v & 0x8) {
+			if ((v & 0x8) && !bz_shot) {
 				bz_shot = 1;
-				bz_shot_end = tick_counter + ((v & 0x4) ? 4096u : 1024u);
+				bz_shot_end = tick_counter + ((GET_IO_MEMORY(memory, REG_BUZZER_CTRL1) & 0x8) ? 2048u : 1024u);
 				hw_buzzer_shot(1);
 			}
 			break;

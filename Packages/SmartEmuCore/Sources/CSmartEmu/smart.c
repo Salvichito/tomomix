@@ -18,6 +18,7 @@
 #include "gpl_spu.h"
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <stdio.h>
 #include <math.h>
 
@@ -33,7 +34,10 @@
 #define SECT 4096u
 #define NSECT ((16u << 20) / SECT)
 #define CTS_BASE 400 /* the firmware sums ~40 counts in 16 bits */
-#define CTS_TOUCH 20
+/* Tomomix (Dec 2026): 20 before. The firmware smooths the pads, so a strong
+   touch lingers after the finger lifts and a tap turns into a hold; below 8 it
+   sees nothing. */
+#define CTS_TOUCH 10
 
 typedef struct { uint64_t t; double ph; uint32_t per; uint8_t on; } sm_tone_t;
 
@@ -112,6 +116,16 @@ typedef struct {
   /* timer H as it stood at the last timebase C tick (see tb_run) */
   uint32_t th_snap;
   int th_ok;
+  /* Tomomix (Dec 2026): the motion sensor and what the host feeds it (see
+     acc_read). Not in snapshots: the game drains the sensor's queue each time. */
+  struct {
+    uint8_t reg[0x40], ptr, inc, phase;
+    int16_t fifo[32][3], cur[3];
+    uint32_t fw, fr, fsub;
+    uint8_t pin;              /* INT1 pin level */
+  } acc;
+  int16_t motion[3]; /* mg, the toy's axes; all 0 = lying still, face up */
+  int16_t mic_amp;   /* noise heard by the microphone, 0 = silence */
 } sm_machine_t;
 
 /* two consoles when linked: everything works on the selected one */
@@ -320,6 +334,26 @@ void sm_set_rtc_mult(uint32_t mult)
   rtc_mult = mult;
 }
 
+/* Tomomix: Set clock. The game counts seconds since 2010 on the chip and keeps
+   the date and hour it last saw in RAM (year | month << 12, day | hour << 6; same
+   place in every firmware that boots here). Its clock menu sets both: with
+   only the chip set, another date counts as a day gone by and the room gets
+   dusty. */
+#define RTC_EPOCH 1262304000 /* 2010-01-01 */
+#define RAM_DATE 0x5C4
+void sm_set_clock(int64_t local_epoch)
+{
+  time_t t = (time_t)local_epoch;
+  struct tm d;
+  S.rtc_off = (local_epoch - RTC_EPOCH - host_secs()) * 32768;
+  S.rtc_init = 1;
+  if (S.ram[RAM_DATE] && gmtime_r(&t, &d)) { /* 0: not started yet */
+    S.ram[RAM_DATE] = (uint16_t)((d.tm_mon + 1) << 12 | (d.tm_year + 1900));
+    S.ram[RAM_DATE + 1] = (uint16_t)(d.tm_hour << 6 | d.tm_mday);
+  }
+  M.save_dirty = 1;
+}
+
 void sm_set_wall(int64_t local_epoch)
 {
   M.wall_base = local_epoch;
@@ -349,6 +383,101 @@ static void mic_run(void)
   while (M.cpu.cycles >= M.mic_next) {
     M.mic_flag = 1;
     M.mic_next += CLK / MIC_RATE;
+  }
+}
+
+/* Tomomix (Dec 2026): the motion sensor. The firmware talks to an ST
+   LIS3DH-style accelerometer at I2C address 0x18 through the controller at
+   0x78C0-0x78C3: 0x78C1 0xF0 starts a write (first byte the register, bit 7
+   auto-increment), 0xB0 starts a read, and each read of 0x78C3 is one byte.
+   It sets 50 samples a second into the chip's 32-sample queue (FIFO_CTRL
+   0x2E = 0x59, watermark 25) and drains 25 samples at a time from OUT_X_L
+   (0x28), so samples are queued here at the chip's own rate from what the
+   host last reported (sm_set_motion). Traced on Raw EN: a pet left lying
+   still reads the same as before; a 2-5 Hz shake changes the game's motion
+   counters. */
+static const uint16_t acc_odr[8] = { 50, 1, 10, 25, 50, 100, 200, 400 };
+
+/* The INT1 pin goes to the GPL951's interrupt 2 (flag 0x78A0 bit 0, enable
+   0x78A6 bit 0); the handler at 0x906F sets a flag the games wait for.  The
+   shake games (Pet Salon, the dance job) read one sample per data-ready
+   signal. */
+static void acc_pin(void)
+{
+  uint8_t sel = M.acc.reg[0x22];
+  uint32_t n = M.acc.fw - M.acc.fr;
+  int fifo = (M.acc.reg[0x24] & 0x40) && (M.acc.reg[0x2E] & 0xC0);
+  uint8_t pin = (uint8_t)(((sel & 0x10) && n) ||                                      /* I1_ZYXDA */
+                          ((sel & 0x04) && fifo && n >= (M.acc.reg[0x2E] & 31u)) ||   /* I1_WTM */
+                          ((sel & 0x02) && fifo && n >= 32));                          /* I1_OVERRUN */
+  if (pin && !M.acc.pin) S.io[0x8A0] |= 1;
+  M.acc.pin = pin;
+}
+
+static void acc_tick(void)
+{
+  uint16_t odr = acc_odr[(M.acc.reg[0x20] >> 4) & 7];
+  int k;
+  M.acc.fsub += odr;
+  while (M.acc.fsub >= 60) {
+    int16_t *s = M.acc.fifo[M.acc.fw & 31];
+    M.acc.fsub -= 60;
+    for (k = 0; k < 3; k++) {
+      int v = M.motion[0] || M.motion[1] || M.motion[2] ? M.motion[k] : (k == 2 ? 1000 : 0);
+      if (v > 2000) v = 2000;
+      if (v < -2000) v = -2000;
+      s[k] = (int16_t)(v * 16); /* 1 mg a step, left-justified */
+    }
+    M.acc.fw++;
+    if (M.acc.fw - M.acc.fr > 32) M.acc.fr = M.acc.fw - 32;
+    acc_pin();
+  }
+}
+
+static uint8_t acc_read(void)
+{
+  uint8_t r = M.acc.ptr & 0x3f, v;
+  uint32_t n = M.acc.fw - M.acc.fr;
+  if (r >= 0x28 && r <= 0x2D) {
+    if (r == 0x28) {
+      if (!(M.acc.reg[0x24] & 0x40) || !(M.acc.reg[0x2E] & 0xC0)) {
+        /* queue off (bypass): the newest sample */
+        if (M.acc.fw) memcpy(M.acc.cur, M.acc.fifo[(M.acc.fw - 1) & 31], sizeof M.acc.cur);
+        M.acc.fr = M.acc.fw;
+      } else if (n) {
+        memcpy(M.acc.cur, M.acc.fifo[M.acc.fr & 31], sizeof M.acc.cur);
+        M.acc.fr++;
+      }
+    }
+    v = (r & 1) ? (uint8_t)((uint16_t)M.acc.cur[(r - 0x28) >> 1] >> 8) : (uint8_t)M.acc.cur[(r - 0x28) >> 1];
+  } else if (r == 0x0F) {
+    v = 0x33; /* WHO_AM_I */
+  } else if (r == 0x27) {
+    v = n ? 0x0F : 0; /* STATUS: new data */
+  } else if (r == 0x2F) {
+    v = (uint8_t)((n >= (M.acc.reg[0x2E] & 31u) ? 0x80 : 0) | (n >= 32 ? 0x40 : 0) | (n == 0 ? 0x20 : 0) | (n > 31 ? 31 : n));
+  } else {
+    v = M.acc.reg[r];
+  }
+  if (M.acc.inc) M.acc.ptr = (uint8_t)(r == 0x2D ? 0x28 : M.acc.ptr + 1);
+  acc_pin(); /* reading the data drops the pin */
+  return v;
+}
+
+static void acc_write(uint32_t a, uint16_t v)
+{
+  if (a == 0x78C1) {
+    if ((v & 0xF0) == 0xF0) M.acc.phase = 1;      /* write: register next */
+    else if ((v & 0xF0) == 0xB0) M.acc.phase = 3; /* read */
+    else if (M.acc.phase != 1) M.acc.phase = 0;   /* stop */
+  } else if (M.acc.phase == 1) {
+    M.acc.ptr = (uint8_t)(v & 0x7f);
+    M.acc.inc = (uint8_t)(v >> 7);
+    M.acc.phase = 2;
+  } else if (M.acc.phase == 2) {
+    M.acc.reg[M.acc.ptr & 0x3f] = (uint8_t)v;
+    if (M.acc.inc) M.acc.ptr++;
+    acc_pin();
   }
 }
 
@@ -431,6 +560,7 @@ static void irq_update(void)
   /* timer 5 (0x7A21) is the FIQ: the sound modem's sample clock */
   unsp_set_irq(&M.cpu, UNSP_FIQ_LINE, (S.tctl[5] & 0xC000) == 0xC000);
   unsp_set_irq(&M.cpu, UNSP_IRQ1_LINE, M.mic_flag);
+  unsp_set_irq(&M.cpu, UNSP_IRQ2_LINE, (S.io[0x8A0] & S.io[0x8A6] & 1) != 0); /* motion sensor INT1 */
   unsp_set_irq(&M.cpu, UNSP_IRQ4_LINE, tm || S.spu.beat_irq);
   unsp_set_irq(&M.cpu, UNSP_IRQ5_LINE, (S.vstat & S.io[0x062]) != 0);
   unsp_set_irq(&M.cpu, UNSP_IRQ6_LINE, tb2 || S.cts_flag);
@@ -584,6 +714,7 @@ static uint16_t io_read_(uint32_t a)
     return (uint16_t)(mv ^ 0x8000);
   }
   case 0x79B3: return (uint16_t)(v | (M.mic_flag ? 0x8000 : 0));
+  case 0x78C3: return M.acc.phase == 3 ? acc_read() : v; /* Tomomix: motion sensor */
   case 0x78A1: {
     uint16_t r = M.mic_flag ? 1 : 0;
     for (n = 0; n < 3; n++) if (S.tbctl[n] & 0x8000) r |= (uint16_t)(0x100 << n);
@@ -633,6 +764,7 @@ static void io_write(uint32_t a, uint16_t v)
       if ((old & 0x8000) && !(v & 0x8000)) { S.off = 1; M.cpu.m_icount = -1; }
     return;
   case 0x7050: if (v & 1) S.tft_kick = 1; return; /* LCD transfer started */
+  case 0x78C1: case 0x78C3: acc_write(a, v); return; /* Tomomix: motion sensor */
   case 0x78A0: S.io[0x8A0] = (uint16_t)(old & ~v); return; /* INT status: write 1 to clear */
   case 0x79B3: if (v & 0x8000) M.mic_flag = 0; S.io[0x9B3] = (uint16_t)(v & 0x7fff); return;
   case 0x78AB: S.io[0x8AB] = (uint16_t)(old & ~v); return; /* key-change wake flags */
@@ -838,6 +970,10 @@ int sm_init(const uint8_t *data, size_t len)
   memcpy(M.rom, M.flash, len);
   M.flen = len;
   memset(&S, 0, sizeof(S));
+  /* Tomomix: the motion sensor as the firmware sets it up at boot, for a
+     session restored without it (snapshots don't hold the sensor) */
+  M.acc.reg[0x20] = 0x4F; M.acc.reg[0x22] = 0x04; M.acc.reg[0x23] = 0x88;
+  M.acc.reg[0x24] = 0x40; M.acc.reg[0x2E] = 0x59;
   M.cpu.cycles = 0;
   M.wall_cyc = 0;
   sm_reset();
@@ -899,6 +1035,20 @@ void sm_link_start(void)
 
 void sm_link_stop(void) { sm_linked = 0; }
 int sm_is_linked(void) { return sm_linked; }
+
+/* Tomomix: motion in mg on the toy's axes (all 0 = lying still, face up),
+   and how loud the room is, 0 (silent) to 32767. */
+void sm_set_motion(int x, int y, int z)
+{
+  M.motion[0] = (int16_t)x;
+  M.motion[1] = (int16_t)y;
+  M.motion[2] = (int16_t)z;
+}
+
+void sm_set_mic(int amp)
+{
+  M.mic_amp = (int16_t)(amp < 0 ? 0 : amp > 32767 ? 32767 : amp);
+}
 
 void sm_set_input(unsigned touch, int home)
 {
@@ -982,6 +1132,7 @@ void sm_run_frame(void)
      of its main loop, and links reliably between 80% and 88%. */
   unsp_set_speed(84);
   unsp_set_loop_boost(4); /* Tomomix: see unsp.c */
+  acc_tick(); /* Tomomix: motion sensor */
 #ifdef SM_DEBUG
   if (getenv("SMTR")) M.cpu.trace = sm_trace;
   if (getenv("SM_SPEED")) unsp_set_speed(atoi(getenv("SM_SPEED")));
@@ -1043,8 +1194,13 @@ void sm_run_frame(void)
 #endif
 }
 
-/* what the microphone hears: the partner's speaker when linked (later),
-   otherwise silence; a debug build can play a raw 8 kHz s16 file into it */
+/* what the microphone hears: the partner's speaker when linked, otherwise
+   noise as loud as the host says (Tomomix: sm_set_mic), or silence; a debug
+   build can play a raw 8 kHz s16 file into it.  Tomomix (Dec 2026): unlinked,
+   0x79B4 reads as signed samples around 0 (the caller flips bit 15 back),
+   traced on Raw EN's CALL/TALK screen: 0 is a quiet room and only noise
+   louder than about +-20000 counts as talking.  The old silence (mid-scale
+   0x8000) read as constant loud noise, so that screen never ended. */
 static int16_t mic_input(void)
 {
 #ifdef SM_DEBUG
@@ -1055,6 +1211,15 @@ static int16_t mic_input(void)
   if (f && fread(&v, 2, 1, f) == 1) return v;
   if (getenv("SM_MICNOISE")) return (int16_t)((rand() & 0x3ff) - 0x200 + atoi(getenv("SM_MICNOISE")));
 #endif
+  if (!sm_linked) {
+    static uint32_t seed = 1;
+    int32_t n = 0;
+    if (M.mic_amp) {
+      seed = seed * 1103515245u + 12345u;
+      n = (int32_t)((seed >> 8) % (uint32_t)(2 * M.mic_amp + 1)) - M.mic_amp;
+    }
+    return (int16_t)(uint16_t)((uint16_t)n ^ 0x8000u);
+  }
   if (sm_linked) {
     /* the partner's tone two frames back, so it has always been produced:
        both consoles run the same cycles per frame from the link's start */

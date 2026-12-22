@@ -3,6 +3,8 @@ package com.fluorescente.tomomix.core
 import com.fluorescente.tomomix.R
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.util.Base64
 import com.fluorescente.tomomix.TomomixApp
 import kotlinx.coroutines.CoroutineScope
@@ -24,8 +26,8 @@ import java.net.URL
 import java.net.UnknownHostException
 
 /**
- * Live Translation (Premium): one tap reads the Japanese on a color Tama's
- * screen (or a Meets/On's) and shows it in English in a bubble above the
+ * Live Translation (Premium): one tap reads the Japanese on a Tama's screen
+ * and shows it in English in a bubble above the
  * screen. Same engine, prompt and wording as iOS CloudTranslator: Google
  * Gemini, with a free API key the player pastes in Settings. The key only
  * ever goes to Google's own API, straight from this device.
@@ -47,7 +49,24 @@ object LiveTranslation {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun supports(d: TamaDevice) = d.family == Family.CTAMA || d.family == Family.T18
+    /** Only while the ROM may be in Japanese (see [RomLanguage]). */
+    fun supports(d: TamaDevice) = RomLanguage.mayBeJapanese(d)
+
+    /** What kind of screen is sent (iOS ScreenPicture). */
+    private enum class Picture {
+        /** Text in the middle, stat icons above and below. */
+        COLOR_TEXT,
+        /** A whole color screen (Meets/On, m!x, Smart). */
+        COLOR_WHOLE,
+        /** A black-and-white dot screen (first-gen, Digimon, Uratama). */
+        DOTS,
+    }
+
+    private fun pictureOf(family: Family) = when (family) {
+        Family.CTAMA -> Picture.COLOR_TEXT
+        Family.V1, Family.V3 -> Picture.DOTS
+        else -> Picture.COLOR_WHOLE
+    }
 
     // MARK: Key
 
@@ -79,7 +98,7 @@ object LiveTranslation {
         _busy.value = device.id
         scope.launch {
             val result = if (key.isNullOrBlank()) Result.failure(Failure(NO_KEY))
-            else withContext(Dispatchers.IO) { translate(frame, key, wholeScreen = device.family == Family.T18) }
+            else withContext(Dispatchers.IO) { translate(frame, key, pictureOf(device.family)) }
             _busy.value = null
             _bubble.value = Bubble(device.id, result.getOrElse { (it as? Failure)?.message ?: UNEXPECTED },
                 result.isFailure, System.nanoTime())
@@ -102,10 +121,21 @@ object LiveTranslation {
     private val BAD_KEY get() = tr(R.string.x_didn_t_accept_your_api_key_check_it_in, NAME)
     private val NOTHING get() = tr(R.string.no_text_found_on_screen)
 
-    private const val PROMPT = "This is a cropped close-up of the text display area, in the middle of " +
-        "a Tamagotchi virtual pet toy's tiny LCD screen — the decorative " +
-        "stat-icon strips above and below it have already been cropped out. It " +
-        "shows short Japanese UI text — a stat readout, a menu, a room name, a " +
+    private fun opening(picture: Picture) = when (picture) {
+        Picture.COLOR_TEXT -> "This is a cropped close-up of the text display area, in the middle of " +
+            "a Tamagotchi virtual pet toy's tiny LCD screen — the decorative " +
+            "stat-icon strips above and below it have already been cropped out."
+        Picture.COLOR_WHOLE -> "This is the whole color screen of a Tamagotchi virtual pet toy, " +
+            "enlarged. Ignore the pictures and icons."
+        // No example words: models repeat them as if they were on screen.
+        Picture.DOTS -> "This is the whole screen of a black-and-white virtual pet toy " +
+            "(Tamagotchi or Digimon), enlarged so that each LCD dot is one black " +
+            "square. Its characters are hiragana, katakana or simple kanji only " +
+            "about 7 dots tall, so their strokes are simplified. Ignore the " +
+            "pictures, hearts, arrows and clock."
+    }
+
+    private const val PROMPT = "It shows short Japanese UI text — a stat readout, a menu, a room name, a " +
         "dialog prompt, or similar. Reply with ONLY the English translation of " +
         "exactly what's visible, as a single line — no transcription, no " +
         "labels, no explanation, and no extra items that aren't actually shown. " +
@@ -114,20 +144,14 @@ object LiveTranslation {
         "should be transliterated to its standard spelling, not translated " +
         "word-for-word. If nothing is legible, reply with an empty string."
 
-    /** Meets/On: the same instructions for an uncropped color screen. */
-    private val WHOLE_SCREEN_PROMPT = PROMPT.replace(
-        "This is a cropped close-up of the text display area, in the middle of a Tamagotchi virtual pet toy's tiny LCD screen — the decorative stat-icon strips above and below it have already been cropped out.",
-        "This is the whole color screen of a Tamagotchi Meets/On virtual pet toy, enlarged. Ignore the pictures and icons.",
-    )
-
     /** One attempt's hard limit (iOS attemptTimeout): the picture is tens of KB. */
     private const val TIMEOUT_MS = 15_000
 
-    private suspend fun translate(frame: Bitmap, key: String, wholeScreen: Boolean): Result<String> {
-        val png = ByteArrayOutputStream().also { textAreaUpscaled(frame, wholeScreen).compress(Bitmap.CompressFormat.PNG, 100, it) }
+    private suspend fun translate(frame: Bitmap, key: String, picture: Picture): Result<String> {
+        val png = ByteArrayOutputStream().also { readablePicture(frame, picture).compress(Bitmap.CompressFormat.PNG, 100, it) }
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
-                .put(JSONObject().put("text", if (wholeScreen) WHOLE_SCREEN_PROMPT else PROMPT))
+                .put(JSONObject().put("text", opening(picture) + " " + PROMPT))
                 .put(JSONObject().put("inlineData", JSONObject()
                     .put("mimeType", "image/png")
                     .put("data", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)))))))
@@ -192,11 +216,21 @@ object LiveTranslation {
     /**
      * iOS ScreenImagePrep: the color models' text sits between strips of
      * stat icons along the top and bottom (15% each), which only cost the
-     * model attention, so they're cut off; Meets/On is sent whole. Then 4×
-     * nearest-neighbor, so the pixel font stays sharp.
+     * model attention, so they're cut off; other color screens are sent
+     * whole. Then 4× nearest-neighbor, so the pixel font stays sharp. Dot
+     * screens come already enlarged, on a clear background: they go on white,
+     * with an edge around them.
      */
-    private fun textAreaUpscaled(src: Bitmap, wholeScreen: Boolean, scale: Int = 4): Bitmap {
-        val margin = if (wholeScreen) 0 else Math.round(src.height * 0.15f)
+    private fun readablePicture(src: Bitmap, picture: Picture, scale: Int = 4): Bitmap {
+        if (picture == Picture.DOTS) {
+            val edge = src.width / 16
+            return Bitmap.createBitmap(src.width + edge * 2, src.height + edge * 2, Bitmap.Config.ARGB_8888).also {
+                val canvas = Canvas(it)
+                canvas.drawColor(Color.WHITE)
+                canvas.drawBitmap(src, edge.toFloat(), edge.toFloat(), null)
+            }
+        }
+        val margin = if (picture == Picture.COLOR_WHOLE) 0 else Math.round(src.height * 0.15f)
         val cropped = Bitmap.createBitmap(src, 0, margin, src.width, src.height - margin * 2)
         return Bitmap.createScaledBitmap(cropped, cropped.width * scale, cropped.height * scale, false)
     }

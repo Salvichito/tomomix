@@ -23,10 +23,20 @@ let package = Package(
                 // - T18_LINK: the toy's infrared port (visits between two
                 //   Meets/On) goes through ios_t18_link_give/_take, for
                 //   Connect Nearby / Game Center. Off-link it drops the light.
+                // - T18_LINK_IRSEQ: a side that has fallen behind in a visit takes
+                //   the waiting infrared bytes at once instead of at line rate.
+                // - T18_HLE_FILL: the game's own picture routine done natively
+                //   (same picture, same game time), found by its code in memory.
+                // - T18_HLE_KEYFAST: for 0.4 s after a button, at most two full
+                //   pictures cost 1/16 of the game time, so menus answer at once.
+                // The Android build (CMakeLists.txt) has the same switches.
                 .define("T18_RADIO"),
                 .define("T18_LINK"),
+                .define("T18_LINK_IRSEQ"),
                 .define("T18_IDLE_MEMO"),
                 .define("T18_BL_STRICT"),
+                .define("T18_HLE_FILL"),
+                .define("T18_HLE_KEYFAST"),
                 .unsafeFlags(["-O3", "-fno-strict-aliasing", "-Wno-macro-redefined"])
             ]
         ),

@@ -1,6 +1,7 @@
 /* Tomomix port: see include/ios_smart.h. Not upstream source (CREDITS.md). */
 #include "ios_smart.h"
 #include "smart.h"
+#include "gpl_spu.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,47 @@ static uint32_t fade_last, fade_ref, fade_steady, fade_frames;
 
 #define CORE_RATE 44100u
 #define FRAME_SAMPLES (CORE_RATE / 60u)
+
+/* Call alerts (Dec 2026). Hungry, unhappy or at bedtime, the pet says the
+ * player's name (or asks to be petted) and one sound plays, the same in all
+ * five firmwares but not at the same address, so it is found in the ROM by a
+ * checksum of its first 32 words. While the pet keeps calling, the sound comes
+ * back when the screen wakes, about every minute; CALL_QUIET frames without it
+ * make the next one a new call. */
+#define CALL_WORDS 32u
+#define CALL_SUM 0x4ffd79f6u
+#define CALL_QUIET 4500u
+static uint32_t call_hits, call_quiet;
+static bool called;
+bool ios_smart_take_call(void) { bool c = called; called = false; return c; }
+static uint32_t find_call_sound(const uint8_t *rom, uint32_t len) {
+    for (uint32_t a = 0; a + CALL_WORDS * 2u <= len; a += 2) {
+        if (rom[a] != 0x7f || rom[a + 1] != 0 || rom[a + 2] != 0 || rom[a + 3] != 0x7f) continue;
+        uint32_t h = 2166136261u;
+        for (uint32_t i = 0; i < CALL_WORDS; i++) h = (h ^ (uint32_t)(rom[a + 2 * i] | rom[a + 2 * i + 1] << 8)) * 16777619u;
+        if (h == CALL_SUM) return a / 2;
+    }
+    return 0;
+}
+static void hear_call(void) { /* after every sm_run_frame */
+    if (spu_watch_hits != call_hits) {
+        call_hits = spu_watch_hits;
+        if (call_quiet >= CALL_QUIET) called = true;
+        call_quiet = 0;
+    } else if (call_quiet < CALL_QUIET) call_quiet++;
+}
+
+/* Speed (a setting). Up to SPEED_CLOCK only the clock chip runs faster, which
+ * the game keeps up with (see CATCH_UP_MULT), so animation, touch and sound
+ * keep their pace. Beyond that the whole toy also runs extra frames. */
+#define SPEED_CLOCK 15u
+static uint32_t speed_clock = 1, speed_frames = 1;
+void ios_smart_set_speed(uint32_t k) {
+    if (k < 1) k = 1;
+    if (k > 60) k = 60;
+    speed_frames = (k + SPEED_CLOCK - 1) / SPEED_CLOCK;
+    speed_clock = k / speed_frames;
+}
 
 /* ---- sound ---- */
 #define RING 16384u
@@ -114,12 +156,18 @@ uint32_t ios_smart_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
 /* The toy's screen is four touch pads, one per quarter. The host reports the
  * quarter under the finger as it moves; that pad is pressed while the finger
  * is on it, and only that one: two pads at once lose the stroke when petting.
- * A tap shorter than 12 frames is held for 12 after the finger lifts: the
- * firmware scans the pads in turn and misses shorter ones (as in
- * tamagotchi-libretro's core.c). */
+ * The firmware misses a pad pressed for less than TAP_FRAMES, and from 13 on
+ * a tap can count as a hold, which on the arrow screens (name, clock) scrolls
+ * faster and faster. So a shorter tap is held for TAP_FRAMES, and before the
+ * next one the pads rest for REST_FRAMES: with less, quick taps run together
+ * into one hold. Measured on Raw EN with smart.c's CTS_TOUCH. */
+#define TAP_FRAMES 11
+#define REST_FRAMES 8
 static pthread_mutex_t touch_lock = PTHREAD_MUTEX_INITIALIZER;
-static uint8_t finger, last_quad; /* last_quad: the last quarter touched since the previous frame */
+static uint8_t finger, last_quad; /* last_quad: the last quarter touched and not pressed yet */
+static bool new_tap; /* the finger came down and its pad isn't pressed yet */
 static uint8_t pad, pad_frames, home_frames; /* the pressed pad (quarter), for how long */
+static uint8_t rest_frames = REST_FRAMES; /* how long no pad has been pressed */
 static bool home_down;
 static uint32_t firmware_id;
 static uint32_t fingerprint(const uint8_t *data, uint32_t n) {
@@ -131,6 +179,7 @@ static uint32_t fingerprint(const uint8_t *data, uint32_t n) {
 void ios_smart_touch(int quad) {
     if (quad < 0 || quad > 4) return;
     pthread_mutex_lock(&touch_lock);
+    if (quad && !finger) new_tap = true;
     finger = (uint8_t)quad;
     if (quad) last_quad = (uint8_t)quad;
     pthread_mutex_unlock(&touch_lock);
@@ -141,18 +190,86 @@ void ios_smart_set_buttons(int mask) {
     home_down = (mask & 2) != 0;
 }
 
+/* Motion sensor and microphone (Dec 2026). The host reports the phone's
+ * acceleration (in g, gravity included) and how loud the room is; a held
+ * shake (the on-screen fallback) swings the toy about 3 times a second.
+ * Replayed time away hears and feels nothing. The sensor raises an
+ * interrupt when it has samples (smart.c acc_pin), and the games read it
+ * from there. */
+static float motion_g[3];
+static bool motion_known, shake_held;
+static float mic_level;
+static uint32_t shake_frames, shake_t;
+
+void ios_smart_motion(float x, float y, float z) {
+    pthread_mutex_lock(&touch_lock);
+    motion_g[0] = x; motion_g[1] = y; motion_g[2] = z;
+    motion_known = true;
+    pthread_mutex_unlock(&touch_lock);
+}
+
+void ios_smart_shake(bool on) {
+    pthread_mutex_lock(&touch_lock);
+    shake_held = on;
+    if (on && shake_frames < 90) shake_frames = 90; /* even a tap shakes 1.5 s */
+    pthread_mutex_unlock(&touch_lock);
+}
+
+void ios_smart_mic_level(float level) {
+    pthread_mutex_lock(&touch_lock);
+    mic_level = level < 0 ? 0 : level > 1 ? 1 : level;
+    pthread_mutex_unlock(&touch_lock);
+}
+
+static int to_mg(float g) {
+    if (g > 2.0f) g = 2.0f;
+    if (g < -2.0f) g = -2.0f;
+    return (int)(g * 1000.0f);
+}
+
+static void step_sensors(bool live) {
+    pthread_mutex_lock(&touch_lock);
+    float m[3] = { motion_g[0], motion_g[1], motion_g[2] };
+    bool known = motion_known, held = shake_held;
+    float level = mic_level;
+    if (held && shake_frames < 2) shake_frames = 2;
+    pthread_mutex_unlock(&touch_lock);
+    if (!live) {
+        sm_set_motion(0, 0, 0);
+        sm_set_mic(0);
+        return;
+    }
+    if (shake_frames) {
+        /* about 3 swings a second, up to 1.5 g: like shaking the toy in a hand */
+        static const int8_t wave[20] = { 0, 5, 9, 12, 14, 15, 14, 12, 9, 5, 0, -5, -9, -12, -14, -15, -14, -12, -9, -5 };
+        int w = wave[shake_t++ % 20];
+        sm_set_motion(w * 100, -w * 50, 1000 + w * 60);
+        shake_frames--;
+    } else {
+        shake_t = 0;
+        if (known) sm_set_motion(to_mg(m[0]), to_mg(m[1]), to_mg(m[2]));
+        else sm_set_motion(0, 0, 0);
+    }
+    sm_set_mic((int)(level * 40000.0f)); /* the game hears past ~20000 (smart.c) */
+}
+
 static void step_input(void) {
     pthread_mutex_lock(&touch_lock);
     uint8_t q = finger ? finger : last_quad; /* a tap that came and went within a frame still counts */
-    last_quad = 0;
+    bool fresh = new_tap;
+    bool finish = pad && pad_frames < TAP_FRAMES && (fresh || !q); /* the last tap isn't over */
+    bool wait = finish || (fresh && (pad || rest_frames < REST_FRAMES));
+    if (!wait) { last_quad = 0; new_tap = false; }
     pthread_mutex_unlock(&touch_lock);
-    if (q) {
+    if (finish) {
+        pad_frames++;
+    } else if (q && !wait) {
         if (q != pad) { pad = q; pad_frames = 0; }
         if (pad_frames < 255) pad_frames++;
-    } else if (pad && pad_frames < 12) {
-        pad_frames++;
+        rest_frames = 0;
     } else {
         pad = 0;
+        if (rest_frames < REST_FRAMES) rest_frames++;
     }
     sm_set_input(pad ? 1u << (pad - 1) : 0, home_down || home_frames);
     if (home_frames) home_frames--;
@@ -163,6 +280,10 @@ bool ios_smart_start(const uint8_t *rom, uint32_t len) {
     if (!rom || len != IOS_SMART_ROM_SIZE || !sm_probe(rom, len) || !sm_init(rom, len)) return false;
     if (!sm_boot_ok()) { sm_deinit(); return false; }
     firmware_id = fingerprint(rom, len);
+    spu_watch = find_call_sound(rom, len);
+    call_hits = spu_watch_hits;
+    call_quiet = CALL_QUIET;
+    called = false;
     sm_set_wall(0);
     memset(g_last, 0, sizeof g_last);
     g_seq++;
@@ -175,13 +296,19 @@ void ios_smart_stop(void) {
     running = false;
     pthread_mutex_lock(&touch_lock);
     finger = last_quad = 0;
+    new_tap = false;
     pthread_mutex_unlock(&touch_lock);
     pad = pad_frames = 0;
+    rest_frames = REST_FRAMES;
     fade_hold = false;
     fade_last = 0;
     owed = 0;
     home_frames = 0;
     home_down = false;
+    pthread_mutex_lock(&touch_lock);
+    shake_held = false;
+    shake_frames = shake_t = 0;
+    pthread_mutex_unlock(&touch_lock);
 }
 
 /* Skip fades (a setting): the game fades the screen out and back in by
@@ -224,7 +351,9 @@ static void replay_frame(void) {
     int16_t buf[FRAME_SAMPLES];
     sm_set_rtc_mult(CATCH_UP_MULT);
     step_input();
+    step_sensors(false);
     sm_run_frame();
+    hear_call();
     sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
     owed = owed > CATCH_UP_MULT ? owed - CATCH_UP_MULT : 0;
     if (!owed) sm_set_rtc_mult(1);
@@ -244,16 +373,29 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {
      * no live frame runs until it's done. Replayed frames are not live time. */
     while (owed && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC < max_ms) replay_frame();
     if (owed) return 0;
-    sm_set_rtc_mult(1);
+    sm_set_rtc_mult(speed_clock);
     for (uint32_t asked = 0; asked < frames; asked++) {
         /* While a fade is hidden, up to 3 more frames, without their sound. */
         for (int extra = 0; extra < 4; extra++) {
             step_input();
+            step_sensors(true);
             sm_run_frame();
+            hear_call();
             done++;
             if (extra == 0) push_frame_sound();
             fade_step();
             if (!fade_hold) break;
+        }
+        /* Speed's extra frames: silent, and not counted as live time. */
+        for (uint32_t extra = 1; extra < speed_frames; extra++) {
+            if (max_ms && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC >= max_ms) break;
+            int16_t buf[FRAME_SAMPLES];
+            step_input();
+            step_sensors(true);
+            sm_run_frame();
+            hear_call();
+            sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
+            fade_step();
         }
         if (max_ms && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC >= max_ms) break;
     }
@@ -288,6 +430,7 @@ void ios_smart_catch_up(int64_t seconds) {
     uint64_t t = (uint64_t)owed + (uint64_t)seconds * 60u;
     owed = t > CATCH_UP_MAX ? CATCH_UP_MAX : (uint32_t)t;
 }
+void ios_smart_set_clock(int64_t local_epoch) { if (running) sm_set_clock(local_epoch - (int64_t)(owed / 60u)); }
 bool ios_smart_catching_up(void) { return running && owed; }
 int64_t ios_smart_owed_seconds(void) { return running ? (int64_t)(owed / 60u) : 0; }
 

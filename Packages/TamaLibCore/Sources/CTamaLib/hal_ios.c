@@ -28,6 +28,12 @@ static int s_model;
 static bool s_tone_on;
 static uint32_t s_tone_freq_dhz;
 
+/* Where the sound has got to (ios_hal_sound_secs): the moment on the clock
+ * the last run stopped at, and the seconds not collected yet. */
+static bool s_sound_at_valid;
+static uint32_t s_sound_at;
+static double s_sound_secs;
+
 static uint64_t s_step_count;
 static uint64_t s_screen_update_count;
 static uint64_t s_error_count;
@@ -605,8 +611,47 @@ uint64_t ios_hal_quick_response_us(void)
 	return s_qr_boost_us;
 }
 
+static bool s_tone_changed(bool on, uint32_t freq_dhz)
+{
+	return s_tone_on != on || (on && s_tone_freq_dhz != freq_dhz);
+}
+
+/* `at` is in units of 1/per_sec s on whichever clock is in use; a change of
+ * clock clears s_sound_at_valid. */
+static void s_sound_reached(uint32_t at, double per_sec)
+{
+	int32_t d = s_sound_at_valid ? (int32_t)(at - s_sound_at) : 0;
+	if (d < 0) {
+		return;
+	}
+	s_sound_secs += d / per_sec;
+	s_sound_at = at;
+	s_sound_at_valid = true;
+}
+
+static void s_sound_reached_now(void)
+{
+	os_unfair_lock_lock(&s_clock_lock);
+	timestamp_t real = s_real_elapsed_locked();
+	os_unfair_lock_unlock(&s_clock_lock);
+	s_sound_reached(real, 1e6);
+}
+
+double ios_hal_sound_secs(void)
+{
+	double secs = s_sound_secs;
+	s_sound_secs = 0;
+	return secs;
+}
+
 bool ios_hal_run_to_now(uint32_t max_steps)
 {
+	/* A beep that starts in the look-ahead below keeps the lead it starts
+	 * with, not the last beep's: that one stretched it by the difference
+	 * (a Digimon's 31 ms beep sounded for up to 0.8 s). */
+	if (!s_tone_on) {
+		s_keep_valid = false;
+	}
 	if (s_qr_pending) {
 		s_qr_flush();
 	}
@@ -617,10 +662,12 @@ bool ios_hal_run_to_now(uint32_t max_steps)
 		for (uint32_t i = 0; i < 400000 && (int32_t)(s_batch_get() - s_qr_continue_to) < 0; i++) {
 			s_qr_step();
 			if (s_tone_on) {
+				s_sound_reached_now();
 				return true;
 			}
 		}
 		if (s_qr_settle()) {
+			s_sound_reached_now();
 			return true;
 		}
 	}
@@ -640,22 +687,23 @@ bool ios_hal_run_to_now(uint32_t max_steps)
 	} else {
 		s_keep_valid = false;
 	}
+	int32_t ahead = (int32_t)(s_batch_now - target);
 	os_unfair_lock_unlock(&s_clock_lock);
-	bool tone = s_tone_on;
-	for (uint32_t i = 0; i < max_steps; i++) {
-		os_unfair_lock_lock(&s_clock_lock);
-		int32_t ahead = (int32_t)(s_batch_now - target);
-		os_unfair_lock_unlock(&s_clock_lock);
-		if (ahead >= 0) {
-			break;
-		}
+	if (!s_sound_at_valid) {
+		s_sound_reached(real + (timestamp_t)(ahead < 0 ? ahead : 0), 1e6);
+	}
+	bool tone = s_tone_on, changed = false;
+	uint32_t freq = s_tone_freq_dhz;
+	for (uint32_t i = 0; i < max_steps && ahead < 0 && !changed; i++) {
 		tamalib_step();
 		s_step_count++;
-		if (s_tone_on != tone) {
-			return true;
-		}
+		ahead = (int32_t)(s_batch_get() - target);
+		changed = s_tone_changed(tone, freq);
 	}
-	return false;
+	/* Heard when it happened: this far before the present. Time the core is
+	 * ahead (quick response) doesn't count. */
+	s_sound_reached(real + (timestamp_t)(ahead < 0 ? ahead : 0), 1e6);
+	return changed;
 }
 
 static void *s_malloc(u32_t size)
@@ -783,6 +831,8 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model)
 	memset(s_icons, 0, sizeof(s_icons));
 	s_tone_on = false;
 	s_tone_freq_dhz = 0;
+	s_sound_at_valid = false;
+	s_sound_secs = 0;
 	s_step_count = 0;
 	s_screen_update_count = 0;
 	s_error_count = 0;
@@ -846,6 +896,7 @@ static uint32_t s_link_frame_index = 0;
 void ios_hal_link_reset(void)
 {
 	s_link_valid = false;
+	s_sound_at_valid = false;
 	cpu_wire_reset();
 }
 
@@ -868,15 +919,18 @@ bool ios_hal_link_frame_run(uint32_t max_steps)
 	if (s_qr_pending) {
 		s_qr_flush();
 	}
-	bool tone = s_tone_on;
-	for (uint32_t i = 0; i < max_steps && (int32_t)(cpu_wire_tick() - s_link_frame_end) < 0; i++) {
+	if (!s_sound_at_valid) {
+		s_sound_reached(cpu_wire_tick(), 32768.0);
+	}
+	bool tone = s_tone_on, changed = false;
+	uint32_t freq = s_tone_freq_dhz;
+	for (uint32_t i = 0; i < max_steps && !changed && (int32_t)(cpu_wire_tick() - s_link_frame_end) < 0; i++) {
 		tamalib_step();
 		s_step_count++;
-		if (s_tone_on != tone) {
-			return true;
-		}
+		changed = s_tone_changed(tone, freq);
 	}
-	return false;
+	s_sound_reached(cpu_wire_tick(), 32768.0);
+	return changed;
 }
 
 uint32_t ios_hal_wire_take(uint8_t *out, uint32_t cap)
@@ -1061,6 +1115,42 @@ static u4_t s_ram_get(u12_t addr)
 {
 	MEM_BUFFER_TYPE *mem = cpu_get_state()->memory;
 	return GET_RAM_MEMORY(mem, addr);
+}
+
+/* Where each toy keeps its hunger and happiness (Digimon: strength) and
+ * their full values, from Paramix Studio's FULL CARE table (V1Emu); checked
+ * on every toy's own status pages, headless, 2026-12-21. P1, P2, Angel and
+ * Morino share one layout; the Mothra's isn't known. */
+bool ios_hal_fill_hearts(void)
+{
+	u12_t hunger, happy;
+	u4_t hunger_full = 4, happy_full = 4;
+	switch (s_model) {
+	case IOS_HAL_MODEL_P1:               hunger = 0x040; happy = 0x041; hunger_full = happy_full = 15; break;
+	case IOS_HAL_MODEL_GENJINTCH:        hunger = 0x03E; happy = 0x03D; happy_full = 5; break;
+	case IOS_HAL_MODEL_ICON_PER_SEGMENT: hunger = 0x07E; happy = 0x07F; break;
+	case IOS_HAL_MODEL_YASASHII:         hunger = 0x031; happy = 0x032; break;
+	case IOS_HAL_MODEL_TAMAOTCH:         hunger = 0x1E0; happy = 0x1E1; break;
+	case IOS_HAL_MODEL_DIGIMON:          hunger = 0x03E; happy = 0x03D; break;
+	default: return false;
+	}
+	bool calling = s_ram_get(hunger) == 0 || s_ram_get(happy) == 0;
+	if (s_ram_get(hunger) < hunger_full) s_ram_put(hunger, hunger_full);
+	if (s_ram_get(happy) < happy_full) s_ram_put(happy, happy_full);
+	if (!calling) return true;
+	/* End the call for empty hearts, as feeding does. P1 family: the game
+	 * then puts the attention icon out itself. Umino: the icon is only drawn
+	 * once, so put it out here. The other toys' calls aren't mapped; theirs
+	 * end the game's own way. */
+	if (s_model == IOS_HAL_MODEL_P1) {
+		s_ram_put(0x208, 0);
+	} else if (s_model == IOS_HAL_MODEL_ICON_PER_SEGMENT) {
+		MEM_BUFFER_TYPE *mem = cpu_get_state()->memory;
+		SET_DISP2_MEMORY(mem, 0xEB8, 0);
+		SET_DISP2_MEMORY(mem, 0xEB9, 0);
+		cpu_refresh_hw();
+	}
+	return true;
 }
 
 bool ios_hal_set_clock(int hour, int minute, int second)

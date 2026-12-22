@@ -12,26 +12,20 @@ struct TomomixPageView: View {
     var body: some View {
         // Laid out like the other Tamas' pages (TamaPageView): one block,
         // 16 points apart, centered on the page, with the same screen size
-        // and the same glass rim (ScreenSize).
-        GeometryReader { geo in
-            let side = min(ScreenSize.side, geo.size.width - 32 - 2 * GlassScreenFrame.bezel)
-            let corner = side * LCDView.cornerRadiusRatio
-            PlayPageStack {
-                TomoScreen(model: model)
-                    .frame(width: side, height: side)
-                    .glassScreenFrame(cornerRadius: corner)
-                    .modifier(TomoScreenGlow(cornerRadius: corner + GlassScreenFrame.bezel))
-                    .shellLogo()
-            } controls: {
-                DeviceNameLabel(title: DeviceCatalog.tomomix.title)
-                ButtonPad(
-                    onPress: { model.press($0) },
-                    onRelease: { model.release($0) }
-                )
-            }
-            .padding()
-            .frame(width: geo.size.width, height: geo.size.height)
+        // and the same glass rim (GlassScreenFrame, which sizes it).
+        PlayPageStack {
+            TomoScreen(model: model)
+                .glassScreenFrame()
+                .modifier(TomoScreenGlow())
+                .shellLogo()
+        } controls: {
+            DeviceNameLabel(title: DeviceCatalog.tomomix.title)
+            ButtonPad(
+                onPress: { model.press($0) },
+                onRelease: { model.release($0) }
+            )
         }
+        .padding()
     }
 }
 
@@ -59,14 +53,12 @@ private struct TomoCaptureHost<Content: View>: UIViewControllerRepresentable {
 /// smoke when it was big and white, and the closed iPhone Duo's clock
 /// strip cut it off with a hard edge).
 private struct TomoScreenGlow: ViewModifier {
-    let cornerRadius: CGFloat
-
     func body(content: Content) -> some View {
         content
             .background {
                 GeometryReader { geo in
                     let side = min(geo.size.width, geo.size.height)
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    ScreenShape(outset: GlassScreenFrame.bezel)
                         .fill(Color(red: 1, green: 0.96, blue: 0.86))
                         .blur(radius: side * 0.06)
                         .opacity(0.45)

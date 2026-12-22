@@ -293,6 +293,9 @@ __attribute__((noinline)) static void irq_enter(void)
   WR(SP | 0x100, PC >> 8); SP = (SP - 1) & 0xFF;
   WR(SP | 0x100, PC & 0xFF); SP = (SP - 1) & 0xFF;
   WR(SP | 0x100, get_ps()); SP = (SP - 1) & 0xFF;
+  /* iOS port: upstream 1.7.8 (V3_IRQ_CLD): interrupts clear decimal mode, or
+   * one taken mid-sum mis-adds the melody number and plays the wrong tune. */
+  DF = 0;
   IF = 1; PC = S.addr_irq;
 }
 static void nmi_enter(void)
@@ -301,6 +304,7 @@ static void nmi_enter(void)
     WR(SP | 0x100, PC >> 8); SP = (SP - 1) & 0xFF;
     WR(SP | 0x100, PC & 0xFF); SP = (SP - 1) & 0xFF;
     WR(SP | 0x100, get_ps()); SP = (SP - 1) & 0xFF;
+    DF = 0;   /* as in irq_enter */
     PC = S.addr_nmi;
   }
 }
