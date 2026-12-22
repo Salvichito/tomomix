@@ -20,7 +20,12 @@ final class PixPlayViewModel: SaveBackupHost {
     private(set) var glowColor: Color = .white
     private(set) var errorMessage: String?
     /// True while a resume's catch-up pass (time spent away) is running.
-    private(set) var isLoading = false
+    private(set) var isLoading = false {
+        didSet { if !isLoading { catchUpPercent = nil } }
+    }
+    /// How far the catch-up has come, 0-99, shown under "Catching up…"
+    /// once a pass hasn't finished it; nil otherwise.
+    private(set) var catchUpPercent: Int?
     /// Mirrors DevicePauseState: a paused Tama has no live engine and no
     /// time passes for it.
     private(set) var isPaused: Bool
@@ -39,7 +44,8 @@ final class PixPlayViewModel: SaveBackupHost {
     /// See T7PlayViewModel.liveStartCaughtUpTo.
     private var liveStartCaughtUpTo: Date?
 
-    private nonisolated static let catchUpWallClockBudget: TimeInterval = 10.0
+    /// Per pass: short, so the percent moves (a night asleep takes less than one).
+    private nonisolated static let catchUpWallClockBudget: TimeInterval = 1.0
 
     init(device: TamaDevice) {
         selectedDevice = device
@@ -91,6 +97,21 @@ final class PixPlayViewModel: SaveBackupHost {
     func applySpeed() {
         engine?.setSpeed(AppSettings.speedMultiplier(for: selectedDevice))
     }
+
+    /// ⋯ "Fill Hearts" and "Get Gotchi Points", Settings → Your Name.
+    /// Kept while paused and applied as soon as play resumes.
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    func setPoints(_ value: Int) {
+        if let engine { engine.setPoints(value) } else { pointsAwaitingEngine = value }
+    }
+    func setOwnerName(_ bytes: [UInt8]) {
+        if let engine { engine.setOwnerName(bytes) } else { ownerNameAwaitingEngine = bytes }
+    }
+    private var heartsAwaitEngine = false
+    private var pointsAwaitingEngine: Int?
+    private var ownerNameAwaitingEngine: [UInt8]?
 
     func endFastForward() {
         guard isFastForwarding else { return }
@@ -310,25 +331,31 @@ final class PixPlayViewModel: SaveBackupHost {
             var state = try? Data(contentsOf: paths.pixStatePath)
             var game = try? Data(contentsOf: paths.pixGamePath)
             var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
+            let catchUpFrom = caughtUpTo
             var madeProgress = false
             if let loaded = state {
-                let owed = Date().timeIntervalSince(caughtUpTo)
-                if owed > 1, !cancel.isCancelled {
+                var current = loaded
+                while !cancel.isCancelled {
+                    let owed = Date().timeIntervalSince(caughtUpTo)
+                    guard owed > 1 else { break }
                     let result = PixEmulatorEngine.catchUp(
                         romData: romData,
                         gameData: game,
-                        from: loaded,
+                        from: current,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
                     )
-                    if result.advancedSeconds > 0 {
-                        state = result.state
-                        game = result.game
-                        caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
-                        madeProgress = true
-                    }
+                    guard result.advancedSeconds > 0 else { break }
+                    current = result.state
+                    game = result.game
+                    caughtUpTo = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+                    madeProgress = true
+                    guard let vm = self else { continue }
+                    let percent = CatchUpLimit.percent(from: catchUpFrom, reached: caughtUpTo)
+                    await MainActor.run { if vm.startGeneration == generation { vm.catchUpPercent = percent } }
                 }
+                state = current
             }
 
             func persistProgress() {
@@ -380,6 +407,18 @@ final class PixPlayViewModel: SaveBackupHost {
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
+                if let name = self.ownerNameAwaitingEngine {
+                    newEngine.setOwnerName(name)
+                    self.ownerNameAwaitingEngine = nil
+                }
+                if let points = self.pointsAwaitingEngine {
+                    newEngine.setPoints(points)
+                    self.pointsAwaitingEngine = nil
+                }
+                if self.heartsAwaitEngine {
+                    newEngine.fillHearts()
+                    self.heartsAwaitEngine = false
+                }
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.speedMultiplier(for: self.selectedDevice))
             }

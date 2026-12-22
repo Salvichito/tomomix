@@ -125,6 +125,79 @@ static void speed_before_frame(void) {
     if (extra && co_owed() <= g_speed) co_catch_up((int64_t)co_owed() + extra);
 }
 
+/* ---- the pet's data ----
+ * The m!x keeps it in the same block as the Meets/On (ios_t18_fill_hearts),
+ * but the block's place in RAM differs between versions of the firmware. It is
+ * read from the routine that adds affection, which is the same code in all of
+ * them (checked on Spacy, Melody Pink, Dream Purple, Sanrio and the 20th
+ * Anniversary):
+ *     ld r5,PARAM / ld.ub r4,[r5+0x11] / add r0,r4 / st.b [r5+0x11],r0 /
+ *     zx.b r4,r0 / cmp r4,r6
+ * with PARAM's upper bits in an ext prefix. */
+static uint32_t g_param; /* 0 = not found */
+
+static uint16_t rom16(uint32_t at) { return (uint16_t)(g_rom[at] | g_rom[at + 1] << 8); }
+
+static uint32_t find_param(void) {
+    static const uint16_t rest[] = { 0xC011, 0x2454, 0x2240, 0xC011, 0x3450, 0xA504, 0x2A64 };
+    uint32_t found = 0;
+    for (uint32_t at = 0; at + 4 + sizeof rest <= g_len; at += 2) {
+        uint16_t ext = rom16(at), ld = rom16(at + 2);
+        if ((ext & 0xE000) != 0xC000 || (ld & 0xFC0F) != 0x6C05) continue;
+        unsigned i = 0;
+        while (i < sizeof rest / sizeof *rest && rom16(at + 4 + 2 * i) == rest[i]) i++;
+        if (i < sizeof rest / sizeof *rest) continue;
+        uint32_t param = (uint32_t)(ext & 0x1FFF) << 6 | ((ld >> 4) & 63);
+        if (found && found != param) return 0;
+        found = param;
+    }
+    return found;
+}
+
+#define PET_HUNGER 0x05       /* 0-6 */
+#define PET_HUNGER_TIME 0x06  /* 2 bytes: minutes since it last went down */
+#define PET_HUNGRY_LEFT 0x09  /* minutes left to answer the call for food */
+#define PET_CALLS 0x0C        /* 1 hungry, 2 unhappy, 8 ill */
+#define PET_LOVE 0x11         /* 0-100, up to 30 before it is a teen */
+#define PET_UNHAPPY_LEFT 0x13
+#define PET_FLAGS 0x16        /* 0x10 = gone */
+#define PET_POINTS 0x20       /* 4 bytes */
+#define PET_STAGE 0x52        /* 0 egg, 4 teen */
+#define PET_OWNER 0x7A        /* 18 bytes */
+
+static uint8_t pet(uint32_t off) { return co_test_peek(g_param + off); }
+static void set_pet(uint32_t off, uint8_t v) { co_test_poke(g_param + off, v); }
+
+bool ios_mix_fill_hearts(void) {
+    if (!g_rom || !g_param) return false;
+    unsigned stage = pet(PET_STAGE);
+    if (stage < 1 || stage > 8 || (pet(PET_FLAGS) & 0x10)) return false;
+    uint8_t full = stage >= 4 ? 100 : 30;
+    if (pet(PET_HUNGER) < 6) set_pet(PET_HUNGER, 6);
+    set_pet(PET_HUNGER_TIME, 0);
+    set_pet(PET_HUNGER_TIME + 1, 0);
+    if (pet(PET_LOVE) < full) set_pet(PET_LOVE, full);
+    /* A call left open would count as ignored when its minutes ran out. */
+    set_pet(PET_CALLS, pet(PET_CALLS) & (uint8_t)~3u);
+    set_pet(PET_HUNGRY_LEFT, 0);
+    set_pet(PET_UNHAPPY_LEFT, 0);
+    return true;
+}
+
+bool ios_mix_set_points(int value) {
+    if (!g_rom || !g_param) return false;
+    if (value < 0) value = 0;
+    if (value > 99999) value = 99999;
+    for (uint32_t i = 0; i < 4; i++) set_pet(PET_POINTS + i, (uint8_t)((uint32_t)value >> (8 * i)));
+    return true;
+}
+
+bool ios_mix_set_owner_name(const uint8_t *pairs, uint32_t len) {
+    if (!g_rom || !g_param || !pairs || len != 18 || pet(PET_OWNER) != 4) return false;
+    for (uint32_t i = 0; i < 18; i++) set_pet(PET_OWNER + i, pairs[i]);
+    return true;
+}
+
 bool ios_mix_start(const uint8_t *rom, uint32_t len) {
     ios_mix_stop();
     if (!ios_mix_is_firmware(rom, len)) return false;
@@ -133,6 +206,7 @@ bool ios_mix_start(const uint8_t *rom, uint32_t len) {
     memcpy(g_rom, rom, len);
     g_len = len;
     if (!co_init(g_rom, g_len)) { free(g_rom); g_rom = NULL; return false; }
+    g_param = find_param();
     co_set_wall((time_t)time(NULL));
     memset(g_last, 0, sizeof g_last);
     g_host_mask = 0; g_wake_hold = g_wake_rest = 0;

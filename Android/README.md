@@ -18,7 +18,7 @@ The APK lands in `app/build/outputs/apk/debug/`. The first build downloads
 the NDK and CMake by itself.
 
 - App ID: `com.fluorescente.tomomix`
-- Android 10 (API 29) and newer, 64-bit (arm64, x86_64)
+- Android 10 (API 29) and newer, 64-bit (arm64, x86_64) and 32-bit ARM (armeabi-v7a)
 - The C cores are always built optimised, debug builds included, so a slow
   phone never misses its 60 Hz deadline.
 

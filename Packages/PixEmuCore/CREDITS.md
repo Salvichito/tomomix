@@ -16,3 +16,6 @@ toy (Settings > Speed) and hears the call tune (call_melody.h).
 
 Set clock (Dec 2026): ios_pix.c sets the clock chip and the game's own copies of the
 time, as the toy's own clock menu does.
+
+Fill Hearts, Gotchi Points and Your Name (Dec 2026): ios_pix.c writes the pet's data
+between frames, waiting while the toy's screen is off and its memory empty.

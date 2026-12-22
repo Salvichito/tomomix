@@ -10,7 +10,7 @@
 #include "pix_internal.h"
 
 // a layout number: what must be equal for a state to fit this build
-#define LAYOUT (4u << 24 ^ (uint32_t)sizeof(PixState) ^ (uint32_t)sizeof(void *) << 20)   // 3: the photo (JPEG encoder, panel read-back); 4: the album (JPEG decoder)
+#define LAYOUT (4u << 24 ^ (uint32_t)sizeof(PixState) ^ PIX_PTR_BYTES << 20)   // 3: the photo (JPEG encoder, panel read-back); 4: the album (JPEG decoder)
 
 uint32_t crc32_update(uint32_t crc, const void *data, uint32_t n) {
     static const uint32_t t[16] = {0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158,

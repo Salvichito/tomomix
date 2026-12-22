@@ -27,6 +27,8 @@ void sm_set_motion(int x, int y, int z);
 void sm_set_mic(int amp);
 void sm_run_frame(void);
 uint16_t sm_test_peek(uint32_t a); /* test hook */
+void sm_poke(uint32_t a, uint16_t v); /* Tomomix: writes the game's RAM */
+void sm_video_later(int on); /* Tomomix: draw a picture only when sm_frame asks for it */
 const uint16_t *sm_frame(void); /* RGB565 128x128 */
 void sm_audio(int16_t *out, int n, int rate);
 

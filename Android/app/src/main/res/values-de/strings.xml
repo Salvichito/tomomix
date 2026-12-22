@@ -586,7 +586,7 @@
     <string name="when_a_device_needs_you_while_the_app_is">Wenn ein Gerät dich braucht, während die App geschlossen ist.</string>
     <string name="when_both_screens_show_stand_by_one_of_y">Wenn beide Bildschirme STAND BY zeigen, drückt einer von euch B. Bei einem Besuch geht dieses Gerät los.</string>
     <string name="when_both_screens_show_standby_one_of_yo">Wenn beide Bildschirme STANDBY zeigen, drückt einer von euch B.</string>
-    <string name="when_both_screens_show_the_battle_screen">Wenn beide Bildschirme den Kampfbildschirm zeigen, drückt einer von euch A, um zu starten.</string>
+    <string name="when_both_screens_show_the_battle_screen">Sobald beide Bildschirme den Kampfbildschirm zeigen, drückt einer von euch A. Nur einer, und schnell: Der Kampfbildschirm schließt sich nach etwa 9 Sekunden.</string>
     <string name="when_both_screens_show_two_hearts_one_of">Wenn beide Bildschirme zwei Herzen zeigen, drückt einer von euch B.</string>
     <string name="when_both_screens_show_waiting_one_of_yo">Wenn beide Bildschirme WAITING zeigen, drückt einer von euch B. Die Verbindung kann ein paar Minuten dauern: Beide Geräte werden langsamer, bis sie fertig ist.</string>
     <string name="when_it_s_grown_up">Wenn es erwachsen ist</string>

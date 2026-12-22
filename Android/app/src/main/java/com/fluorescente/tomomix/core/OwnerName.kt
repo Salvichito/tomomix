@@ -16,6 +16,9 @@ object OwnerName {
         data object TamaGo : Format()
         data class T18(val page: Int, val latinOnly: Boolean) : Format()
         data object V3 : Format()
+        data object Mix : Format()
+        data object Smart : Format()
+        data object Pix : Format()
     }
 
     private fun format(id: String): Format? = when (id) {
@@ -30,6 +33,9 @@ object OwnerName {
         "4u-plain" -> Format.Pairs8(5308)
         "tamago" -> Format.TamaGo
         "connection-v3" -> Format.V3
+        "mix" -> Format.Mix
+        "smart" -> Format.Smart
+        "pix" -> Format.Pix
         "on-fairy", "on-magic", "on-wonder-garden" -> Format.T18(8, true)
         "meets-fairy", "meets-magical", "meets-magical-v61", "meets-pastel", "meets-sanrio", "meets-sweets", "meets-fantasy" -> Format.T18(4, false)
         else -> null
@@ -40,8 +46,9 @@ object OwnerName {
     fun hint(id: String): String = when (val f = format(id)) {
         is Format.Kana5 -> tr(R.string.up_to_5_letters_this_device_only_has_hir)
         is Format.Latin5 -> tr(R.string.up_to_5_letters_a_z_numbers_and)
-        is Format.Pairs8 -> tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
+        is Format.Pairs8, Format.Mix, Format.Smart -> tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
         is Format.T18 -> if (f.latinOnly) tr(R.string.up_to_8_letters_a_z_and_numbers) else tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
+        Format.Pix -> tr(R.string.up_to_8_letters_a_z_and_numbers)
         Format.TamaGo -> tr(R.string.up_to_8_letters_a_z_numbers_and)
         Format.V3 -> tr(R.string.up_to_5_letters_a_z_and)
         null -> ""
@@ -72,6 +79,10 @@ object OwnerName {
             is Format.T18 -> codes(t.uppercase(), if (f.latinOnly) onTable else fourUTable, 8).map { c -> pairs(f.page, c).toByteArray() }
             Format.TamaGo -> codes(t.uppercase(), tamaGoTable, 8).map { c -> (c.map { it.toByte() } + List(8 - c.size) { 0.toByte() }).toByteArray() }
             Format.V3 -> codes(t.uppercase(), v3Table, 5).map { c -> (c.map { it.toByte() } + List(5 - c.size) { 0.toByte() }).toByteArray() }
+            // The m!x core finds the spot itself, so no offset in front.
+            Format.Mix -> codes(t.uppercase(), fourUTable, 8).map { c -> pairs(4, c).toByteArray() }
+            Format.Smart -> codes(t.uppercase(), smartTable, 8).map { c -> (c.map { it.toByte() } + List(8 - c.size) { 0.toByte() }).toByteArray() }
+            Format.Pix -> codes(t.uppercase(), pixTable, 8).map { c -> (c.map { it.toByte() } + List(8 - c.size) { 0.toByte() }).toByteArray() }
         }
     }
 
@@ -126,6 +137,36 @@ object OwnerName {
         81 to "-", 82 to "~", 84 to ",", 86 to "（）", 90 to "．", 92 to "！？", 94 to "＆", 97 to "❤♡",
     ))
     private val tamaGoTable = table(listOf(1 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 27 to "0123456789", 37 to ".!?"))
+    /** Smart: the kana are in the color toys' order, with codes of their own (iOS smartTable). */
+    private val smartTable = table(listOf(
+        1 to " 　",
+        2 to "0123456789+-",
+        15 to "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん",
+        61 to "ぁぃぅぇぉっゃゅょ",
+        70 to "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ",
+        95 to "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン",
+        141 to "ァィゥェォッャュョ",
+        150 to "ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴー〜…、。()「」.・!?&○×♡",
+        194 to "★",
+        196 to "♪",
+        204 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        177 to "~",
+        181 to "（）",
+        185 to "．",
+        187 to "！？＆",
+        192 to "♥❤",
+    ))
+    /** Pix, same on both kinds of firmware; no kana (iOS pixTable). */
+    private val pixTable = table(listOf(
+        1 to " 　",
+        2 to "0123456789+-ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÄÆÇÉÈÊËÎÏÓÔÕÖŒÙÚÛÜŸÍÑ",
+        66 to "~…,:()",
+        74 to ".'!?&○×♥",
+        83 to "★",
+        85 to "♪",
+        75 to "’",
+        81 to "❤♡",
+    ))
 }
 
 /**

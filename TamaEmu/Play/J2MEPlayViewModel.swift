@@ -55,6 +55,14 @@ final class J2MEPlayViewModel: SaveBackupHost {
         engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
     }
 
+    /// ⋯ "Fill Hearts". Kept while paused and applied as soon as play
+    /// resumes. Only the Tamagotchi Monster's memory is mapped.
+    var supportsHearts: Bool { selectedDevice.modelID == "tamagotchi-monster" }
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    private var heartsAwaitEngine = false
+
     func endFastForward() {
         guard isFastForwarding else { return }
         isFastForwarding = false
@@ -155,6 +163,10 @@ final class J2MEPlayViewModel: SaveBackupHost {
             return
         }
         holdsGate = held
+        if heartsAwaitEngine {
+            newEngine.fillHearts()
+            heartsAwaitEngine = false
+        }
         engine = newEngine
         newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: device))
         errorMessage = nil

@@ -213,8 +213,9 @@ class TamaController(device: TamaDevice) : PageController {
             while (!cancelStart) {
                 val owed = (System.currentTimeMillis() - caughtUpTo) / 1000.0
                 if (owed < 0.5) break
-                // Short passes, so the percent under "Catching up…" moves.
-                val advanced = e.catchUp(owed, 2.0)
+                // Short passes, so the percent under "Catching up…" moves
+                // (shorter on the Pix, which needs only seconds for days away).
+                val advanced = e.catchUp(owed, if (device.family == Family.PIX) 1.0 else 2.0)
                 if (advanced <= 0) break
                 caughtUpTo += (advanced * 1000).toLong()
                 progressed = true
@@ -262,7 +263,7 @@ class TamaController(device: TamaDevice) : PageController {
     }
 
     /** Smart: keeps "Catching up" up, with a percent, while play replays
-     *  what the first pass didn't reach (minutes for a night), then lets go
+     *  what the first pass didn't reach (a minute or two for a night), then lets go
      *  (iOS SmartPlayViewModel.followLiveCatchUp). */
     private fun followLiveCatchUp(e: NativeEngine, gapSecs: Double) {
         val total = maxOf(gapSecs, NativeEngine.nSmartOwedSeconds().toDouble())

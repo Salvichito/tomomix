@@ -333,8 +333,7 @@ final class V1PlayViewModel: SaveBackupHost {
     }
 
     /// ⋯ "Fill Hearts". Applied by the engine between two steps; while
-    /// paused, kept until play resumes. The Mothra's memory isn't mapped.
-    var supportsHearts: Bool { selectedDevice.modelID != "mothra" }
+    /// paused, kept until play resumes.
     func fillHearts() {
         if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
     }

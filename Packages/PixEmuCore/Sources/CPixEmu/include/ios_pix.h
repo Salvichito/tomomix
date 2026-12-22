@@ -14,6 +14,16 @@ void ios_pix_set_buttons(int mask); /* A/B/C */
 /* Sets the toy's clock (date and time; local time, seconds since 1970), as
  * its own clock menu does: the pet doesn't age. */
 void ios_pix_set_clock(int64_t local_epoch);
+/* Requests for the pet's data, done between frames. The toy empties its memory
+ * whenever its screen switches off, so each one waits up to ten seconds for
+ * the pet to be there, then is dropped (an egg, or no pet yet). */
+/* Fill Hearts: happiness and hunger to full, open calls for them ended. */
+void ios_pix_fill_hearts(void);
+/* The Gotchi Points total, up to 99999. */
+void ios_pix_set_points(int value);
+/* The owner name: 8 letter codes and a closing 0 (see OwnerName.swift). Only on
+ * a toy that already has a name. */
+void ios_pix_set_owner_name(const uint16_t codes[9]);
 /* Settings > Speed, 1-600: the toy's clock only, in live play. */
 void ios_pix_set_speed(uint32_t k);
 /* The toy started calling since the last time this was asked (live or catch-up). */

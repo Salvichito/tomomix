@@ -46,5 +46,12 @@ uint16_t spu_ph_r(gpl_spu_t *s, unsigned off);
 void spu_ph_w(gpl_spu_t *s, unsigned off, uint16_t v);
 /* one 70312.5 Hz tick: returns the mono mix */
 int16_t spu_tick(gpl_spu_t *s, spu_read_fn rd);
+/* Tomomix: most of the time nothing is playing, though channels may be left on
+   with a pitch of 0, only stepping their envelopes.  spu_skip runs 1 to n ticks
+   that all give the same output, returned in v, and says how many.  spu_wait
+   says how many ticks away the next one is that raises the beat interrupt or
+   reads memory (0: none in sight); until then the ticks can be run late. */
+uint32_t spu_skip(gpl_spu_t *s, uint32_t n, int16_t *v, spu_read_fn rd);
+uint32_t spu_wait(const gpl_spu_t *s);
 
 #endif

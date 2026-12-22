@@ -64,6 +64,25 @@ final class PixEmulatorEngine {
         stopLock.lock(); speed = max(1, min(600, multiplier)); stopLock.unlock()
     }
 
+    private let requestLock = NSLock()
+    private var pendingPoints: Int?
+    private var pendingHearts = false
+    private var pendingOwnerName: [UInt8]?
+    /// ⋯ "Get Gotchi Points" (0-99999). Applied by the stepping thread
+    /// between frames, like the two below. Safe from any thread.
+    func setPoints(_ value: Int) {
+        requestLock.lock(); pendingPoints = max(0, min(99999, value)); requestLock.unlock()
+    }
+    /// ⋯ "Fill Hearts".
+    func fillHearts() {
+        requestLock.lock(); pendingHearts = true; requestLock.unlock()
+    }
+    /// Settings → Your Name: eight codes and a closing 0 (OwnerName).
+    func setOwnerName(_ bytes: [UInt8]) {
+        guard bytes.count == 9 else { return }
+        requestLock.lock(); pendingOwnerName = bytes; requestLock.unlock()
+    }
+
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (ios_pix_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
@@ -223,6 +242,14 @@ final class PixEmulatorEngine {
                 ios_pix_set_buttons(Int32(mask))
                 lastMask = mask
             }
+            requestLock.lock()
+            let points = pendingPoints; pendingPoints = nil
+            let hearts = pendingHearts; pendingHearts = false
+            let ownerName = pendingOwnerName; pendingOwnerName = nil
+            requestLock.unlock()
+            if let points { ios_pix_set_points(Int32(points)) }
+            if hearts { ios_pix_fill_hearts() }
+            if let ownerName { ios_pix_set_owner_name(ownerName.map(UInt16.init)) }
 
             // The bridge tracks fractional steps between the two frame rates.
             ios_pix_set_speed(UInt32(speed))

@@ -33,6 +33,16 @@ void ios_mix_set_wall(int64_t local_epoch);
  * brings it up to that time. */
 void ios_mix_set_clock(int64_t local_epoch);
 
+/* Fill Hearts: affection and hunger to full, open calls for them ended.
+ * False on an egg, after the pet has left, or if this firmware's pet data
+ * wasn't found. */
+bool ios_mix_fill_hearts(void);
+/* The Gotchi Points total, up to 99999. */
+bool ios_mix_set_points(int value);
+/* The owner name: 8 letter pairs (4, code) and a closing (0, 0), 18 bytes in
+ * all, as on the Meets (see OwnerName.swift). Only on a toy that is set up. */
+bool ios_mix_set_owner_name(const uint8_t *pairs, uint32_t len);
+
 /* Runs `frames` 1/60 s steps of the toy's time, giving up early once
  * `max_ms` of real time is used (0 = no limit). Returns the frames run. */
 /* Settings > Speed, 1-60: the toy's clock only, in live play (max_ms != 0). */

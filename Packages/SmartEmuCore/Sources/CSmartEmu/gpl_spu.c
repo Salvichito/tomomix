@@ -375,3 +375,46 @@ int16_t spu_tick(gpl_spu_t *s, spu_read_fn rd)
   if (left < -32768) left = -32768;
   return (int16_t)left;
 }
+
+/* Tomomix: see gpl_spu.h */
+uint32_t spu_skip(gpl_spu_t *s, uint32_t n, int16_t *v, spu_read_fn rd)
+{
+  const int beats = s->beat_base || s->ctrl[C_BEATBASE] || (s->ctrl[C_BEAT] & (0x3fff | BIE));
+  uint16_t *step[16];
+  unsigned c, k, steps = 0;
+  if (beats && n > s->beat_base) n = s->beat_base;
+  for (c = 0; c < 16; c++) {
+    uint16_t m = (uint16_t)(1u << c), *left;
+    if (!(s->ctrl[C_STATUS] & m)) continue;
+    if (s->rate_fx[c]) n = 1;
+    if (s->ctrl[C_RAMPDOWN] & m) left = &s->rampdown_frame[c];
+    else if (!(s->ctrl[C_ENVMODE] & m)) left = &s->envclk_frame[c];
+    else continue;
+    if (n > *left) n = *left;
+    step[steps++] = left;
+  }
+  if (n < 1) n = 1;
+  /* a tick's output comes from before its own envelope step, so all n are like the last */
+  if (beats) s->beat_base = (uint16_t)(s->beat_base - (n - 1));
+  for (k = 0; k < steps; k++) *step[k] = (uint16_t)(*step[k] - (n - 1));
+  *v = spu_tick(s, rd);
+  return n;
+}
+uint32_t spu_wait(const gpl_spu_t *s)
+{
+  uint32_t best = 0xffffffffu;
+  unsigned c;
+  if (s->ctrl[C_BEAT] & BIE) best = s->beat_base > 1 ? s->beat_base : 1;
+  for (c = 0; c < 16; c++) {
+    uint16_t m = (uint16_t)(1u << c);
+    uint32_t t, count;
+    if (!(s->ctrl[C_STATUS] & m)) continue;
+    if (s->rate_fx[c]) return 1;
+    if ((s->ctrl[C_RAMPDOWN] | s->ctrl[C_ENVMODE]) & m) continue;
+    /* envelope_tick reads memory once its count is down to 0 */
+    count = CH(s, c, R_ENVDATA) >> 8;
+    t = (s->envclk_frame[c] > 1 ? s->envclk_frame[c] : 1) + (count > 1 ? count - 1 : 0) * envclk_frames((gpl_spu_t *)s, c);
+    if (t < best) best = t;
+  }
+  return best == 0xffffffffu ? 0 : best;
+}

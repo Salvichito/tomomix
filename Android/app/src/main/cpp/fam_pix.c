@@ -68,6 +68,19 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     (void)clock_set;
     Pix *m = PIXP(e);
     if (mask != m->last_mask) { ios_pix_set_buttons(mask & 7); m->last_mask = mask; }
+    pthread_mutex_lock(&e->req_lock);
+    int points = e->req_points; e->req_points = -1;
+    bool hearts = e->req_hearts; e->req_hearts = false;
+    int nlen = e->req_name_len; uint8_t name[32];
+    memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
+    pthread_mutex_unlock(&e->req_lock);
+    if (points >= 0) ios_pix_set_points(points);
+    if (hearts) ios_pix_fill_hearts();
+    if (nlen == 8) {
+        uint16_t codes[9] = {0};
+        for (int i = 0; i < 8; i++) codes[i] = name[i];
+        ios_pix_set_owner_name(codes);
+    }
     ios_pix_set_speed(e->rtc_mult > 0 ? (uint32_t)e->rtc_mult : 1); /* its clock only */
     /* The host presents 60 frames/sec. The bridge steps the toy at 75 Hz. */
     if (ios_pix_run_frames(1, 12)) e->live_secs += 1.0 / 60;

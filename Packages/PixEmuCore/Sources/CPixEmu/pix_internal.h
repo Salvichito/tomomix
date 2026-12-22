@@ -6,6 +6,23 @@
 #include "arm_core.h"
 #include "arm_mem.h"
 
+/* Tomomix: saves hold this struct as it lies in memory. 32-bit Android gives
+ * each of its n host-sized members (pointers) the 8 bytes it has on a 64-bit
+ * phone, so a save opens on either. Everywhere else this changes nothing. */
+#if defined(__ANDROID__) && !defined(__LP64__)
+#define HOST8_CAT(a, b) a##b
+#define HOST8_PAD(line) HOST8_CAT(host8_pad_, line)
+#define HOST8(n, ...) union { __VA_ARGS__ uint64_t HOST8_PAD(__LINE__)[n]; };
+#else
+#define HOST8(n, ...) __VA_ARGS__
+#endif
+/* The pointer size that goes into a state's layout number: the same on every phone. */
+#if defined(__ANDROID__) && !defined(__LP64__)
+#define PIX_PTR_BYTES 8u
+#else
+#define PIX_PTR_BYTES ((uint32_t)sizeof(void *))
+#endif
+
 #define IO_SLOTS 2048                       // hardware registers remembered (open addressing, key 0 = free)
 #define CAM_BYTES (PIX_CAM_W * PIX_CAM_H * 2)
 #define CAM_FPS 30                          // as pixhw.py: guesses
@@ -116,8 +133,12 @@ typedef struct {
 
 typedef struct {
     // memory: pages (0 = not there); see pix_machine.c for the map
-    uint8_t *boot;
-    uint8_t *pg_prog[48], *pg_fast[64], *pg_small[1], *pg_ram[2048], *pg_flash[PIX_FLASH_PAGES];
+    HOST8(1, uint8_t *boot;)
+    HOST8(48, uint8_t *pg_prog[48];)
+    HOST8(64, uint8_t *pg_fast[64];)
+    HOST8(1, uint8_t *pg_small[1];)
+    HOST8(2048, uint8_t *pg_ram[2048];)
+    HOST8(PIX_FLASH_PAGES, uint8_t *pg_flash[PIX_FLASH_PAGES];)
     uint8_t mrom_bkpt[4096], mrom_1[4096], mrom_6[4096], mrom_f[4096];
     uint8_t flash_dirty[PIX_FLASH_PAGES / 8];
     uint32_t ram_pages, ram_pages_peak, ram_pages_lost, flash_loaded;
@@ -146,7 +167,7 @@ typedef struct {
     JpegEnc jpeg;
     JpegDec jdec;
     Timer timer[8];
-    const uint8_t *camera;
+    HOST8(1, const uint8_t *camera;)
     Sound snd;
     uint32_t audio_rate;
     uint32_t hook_count[3][2][3][2];        // diagnostics: button, shutter, power word x read/write x 1/2/4 bytes x aligned to size
@@ -158,6 +179,9 @@ typedef struct {
     PpuSprite spr[256];                     // the renderer's scratch
     uint8_t pic_ppu[PPU_BYTES];             // pix_picture_same: the picture unit's memory as the last picture read it
 } PixState;
+#if defined(__ANDROID__) && !defined(__LP64__)
+_Static_assert(sizeof(PixState) == 331216, "32-bit Android: PixState must be laid out as on 64-bit (HOST8)");
+#endif
 
 // With PIX_STATE_PTR the state is in memory the host gives (PixHost.state, pix_state_bytes() of it), not a global.
 #ifdef PIX_STATE_PTR

@@ -40,3 +40,11 @@ Speed runs the clock chip faster, and beyond 15x the whole toy.
 
 Set clock (Dec 2026): `sm_set_clock` in smart.c sets the clock chip and the date the
 game keeps in RAM, as the toy's own clock menu does.
+
+Faster catch-up (Dec 2026), about 4x with the same results: unsp.c reads RAM and
+flash directly and runs the common instructions in its own loop, smart.c looks at
+the chips only when something is due and draws no pictures nobody sees, and
+gpl_spu.c steps silent channels many ticks at a time.
+
+Fill Hearts, Gotchi Points and Your Name (Dec 2026): `sm_poke` in smart.c writes one
+word of memory between frames; ios_smart_compat.c uses it on the pet's data.

@@ -104,6 +104,13 @@ final class J2MEEngine {
         stopLock.lock(); speed = max(1, min(60, multiplier)); stopLock.unlock()
     }
 
+    private var pendingHearts = false
+    /// ⋯ "Fill Hearts" (Tamagotchi Monster). Applied by the engine thread
+    /// between two steps of the game. Safe from any thread.
+    func fillHearts() {
+        stopLock.lock(); pendingHearts = true; stopLock.unlock()
+    }
+
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (j2me_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
@@ -279,8 +286,10 @@ final class J2MEEngine {
         // falling further and further behind.
         var lastRunNanos: UInt64 = 0
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed
+            let hearts = pendingHearts; pendingHearts = false; stopLock.unlock()
             if stop { break }
+            if hearts { _ = j2me_tm_fill_hearts() }
             // Fast-forward: every real millisecond held puts the game's
             // clock one more ahead (2x). Capped so a frozen thread can't
             // leap the game ahead.

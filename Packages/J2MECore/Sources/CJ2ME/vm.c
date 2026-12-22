@@ -620,7 +620,7 @@ reload:
             case 0x33: PUSH(((int8_t *)o->data)[i]); break;
             case 0x34: PUSH(((uint16_t *)o->data)[i]); break;
             case 0x35: PUSH(((int16_t *)o->data)[i]); break;
-            default: PUSHL(((jlong *)o->data)[i]); break;
+            default: { jlong v; memcpy(&v, &o->data[2 * i], 8); PUSHL(v); break; } /* 4-byte aligned on 32-bit */
             }
             pc++; break;
         }
@@ -642,7 +642,7 @@ reload:
             case 0x4f: case 0x51: case 0x53: o->data[i] = v; break;
             case 0x54: ((int8_t *)o->data)[i] = (int8_t)v; break;
             case 0x55: case 0x56: ((uint16_t *)o->data)[i] = (uint16_t)v; break;
-            default: ((jlong *)o->data)[i] = lval; break;
+            default: memcpy(&o->data[2 * i], &lval, 8); break;
             }
             pc++; break;
         }

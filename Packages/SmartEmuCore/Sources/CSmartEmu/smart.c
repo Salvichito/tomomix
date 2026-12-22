@@ -180,12 +180,12 @@ static uint64_t tdiv(int n)
    source tick together (the link's tone pacing relies on timers C and D,
    both at 4096 Hz, landing in the same interrupt).  dv is the source period
    in 1/256 cycles; tick k happens at cycle ceil(k * dv / 256). */
-static void timers_run(void)
+static void timers_to(uint64_t now)
 {
-  uint64_t now = M.cpu.cycles, last = S.tlast;
+  uint64_t last = S.tlast;
   int n;
+  if (now <= last) return;
   S.tlast = now;
-  if (now == last) return;
   for (n = 0; n < 8; n++) {
     uint64_t dv, ticks, to_of, k;
     uint32_t per;
@@ -206,14 +206,17 @@ static void timers_run(void)
   }
 }
 
+static void timers_run(void) { timers_to(M.cpu.cycles); }
+
+/* the next overflow that raises an interrupt */
 static uint64_t timer_next(void)
 {
   uint64_t best = ~0ull;
   int n;
   for (n = 0; n < 8; n++) {
     uint64_t dv, t;
-    if ((S.tctl[n] & 0x6000) != 0x6000 || !(dv = tdiv(n))) continue;
-    t = ((M.cpu.cycles * 256 / dv + (0x10000 - S.tcnt[n])) * dv + 255) / 256;
+    if ((S.tctl[n] & 0xE000) != 0x6000 || !(dv = tdiv(n))) continue;
+    t = ((S.tlast * 256 / dv + (0x10000 - S.tcnt[n])) * dv + 255) / 256;
     if (t < best) best = t;
   }
   return best;
@@ -661,6 +664,62 @@ static uint8_t fifo_pop(void)
 }
 
 /* ------------------------------------------------------------------------- */
+/* Tomomix (Dec 2026): sm_run_frame looks at the chips every 256 cycles.  Most
+   of those times nothing is due, so it works out the next cycle at which
+   something can happen (chips_next) and lets the CPU run until then; an I/O
+   write asks for a fresh look.  The timers and an SPU with nothing playing are
+   caught up late, when the CPU touches them or when something is due.  The
+   game sees the same machine either way. */
+static uint64_t chips_due; /* nothing is due before this cycle; 0 = look now */
+static uint64_t timer_at, spu_at; /* the same for the timers and the SPU, 0 after a write to them */
+static uint64_t slice_at;  /* the last cycle the chips were (or would have been) looked at */
+
+static uint16_t spu_rd(uint32_t a) { return a < 0x9000 ? rd(0, a) : flashw(a - 0x9000); }
+static uint64_t spu_next(void) { return (S.spu_n + 1) * 2048 / 3; }
+static void spu_run(uint64_t to)
+{
+  while (to >= spu_next()) {
+    uint64_t n = (to * 3 + 2) / 2048 - S.spu_n; /* the ticks due by then */
+    int16_t v;
+    uint32_t k = spu_skip(&S.spu, n > 4096 ? 4096 : (uint32_t)n, &v, spu_rd);
+    S.spu_n += k;
+    while (k--) {
+#ifdef SM_DEBUG
+      {
+        static FILE *f;
+        static int tried;
+        if (!tried) { tried = 1; if (getenv("SM_SPKRAW")) f = fopen(getenv("SM_SPKRAW"), "wb"); }
+        if (f) fwrite(&v, 2, 1, f);
+      }
+#endif
+      if (((M.snd_w + 1) & 8191) != M.snd_r) {
+        M.snd[M.snd_w] = v;
+        M.snd_w = (M.snd_w + 1) & 8191;
+      }
+    }
+  }
+}
+/* the cycle of the next tick that can't wait (~0: none in sight) */
+static uint64_t spu_due(void)
+{
+  uint32_t n = spu_wait(&S.spu);
+  return n ? (S.spu_n + n) * 2048 / 3 : ~0ull;
+}
+
+static uint64_t chips_next(void)
+{
+  uint64_t t = timer_at < spu_at ? timer_at : spu_at;
+  int n;
+  for (n = 0; n < 3; n++)
+    if ((S.tbctl[n] & 0x2000) && tb_period(n) && S.tbnext[n] < t) t = S.tbnext[n];
+  if (S.cts_done && S.cts_done < t) t = S.cts_done;
+  if (M.mic_next && M.mic_next < t) t = M.mic_next;
+  if (rtc_next() < t) t = rtc_next();
+  if (S.next_vb < t) t = S.next_vb;
+  return t;
+}
+
+/* ------------------------------------------------------------------------- */
 /* memory                                                                     */
 
 static uint16_t io_read_(uint32_t a);
@@ -675,6 +734,7 @@ static uint16_t io_read(uint32_t a)
 
 static uint16_t io_read_(uint32_t a)
 {
+  if (a >= 0x7B80 && a < 0x7F00) spu_run(slice_at);
   if (a >= 0x7B80 && a < 0x7BC0) return spu_ctrl_r(&S.spu, a - 0x7B80);
   if (a >= 0x7C00 && a < 0x7D00) return spu_ch_r(&S.spu, a - 0x7C00);
   if (a >= 0x7E00 && a < 0x7F00) return spu_ph_r(&S.spu, a - 0x7E00);
@@ -756,6 +816,8 @@ static void io_write(uint32_t a, uint16_t v)
 #endif
   uint16_t old = S.io[a - 0x7000];
   S.io[a - 0x7000] = v;
+  chips_due = 0;
+  if (a >= 0x7B80 && a < 0x7F00) { spu_run(slice_at); spu_at = 0; }
   if (a >= 0x7B80 && a < 0x7BC0) { spu_ctrl_w(&S.spu, a - 0x7B80, v); return; }
   if (a >= 0x7C00 && a < 0x7D00) { spu_ch_w(&S.spu, a - 0x7C00, v); return; }
   if (a >= 0x7E00 && a < 0x7F00) { spu_ph_w(&S.spu, a - 0x7E00, v); return; }
@@ -810,6 +872,7 @@ static void io_write(uint32_t a, uint16_t v)
   if ((n = tfind(T_CTL, a)) >= 0) {
     uint16_t o;
     timers_run();
+    timer_at = 0;
     o = S.tctl[n];
     if (v & 0x8000) o &= 0x7fff;
     if ((v & 0x2000) && !(o & 0x2000)) { S.tcnt[n] = S.tpre[n]; S.tacc[n] = 0; }
@@ -820,7 +883,7 @@ static void io_write(uint32_t a, uint16_t v)
 #endif
     return;
   }
-  if ((n = tfind(T_PRE, a)) >= 0) { S.tpre[n] = v; if (n == 1) tone_update(); }
+  if ((n = tfind(T_PRE, a)) >= 0) { timers_to(slice_at); timer_at = 0; S.tpre[n] = v; if (n == 1) tone_update(); }
   if (a == 0x7A09) tone_update();
 }
 
@@ -867,7 +930,19 @@ static void wr(void *u, uint32_t a, uint16_t v)
   }
 }
 
+/* Tomomix (Dec 2026): while time away is replayed nobody sees most pictures,
+   so vblank only keeps what one is drawn from, and draw_shot draws the last
+   one when it is asked for. */
+static int video_later, shot_waiting;
+static uint16_t shot_ram[RAMW], shot_io[0x1000];
+
 /* the PPU reads graphics from the flash linearly */
+static uint16_t shot_rd(void *u, uint32_t a)
+{
+  if (a < RAMW) return shot_ram[a];
+  if (a < 0x9000) return rd(u, a);
+  return flashw(a - 0x9000);
+}
 static uint16_t ppu_rd(void *u, uint32_t a)
 {
   if (a < 0x9000) return rd(u, a);
@@ -944,7 +1019,7 @@ void sm_reset(void)
   spu_reset(&S.spu);
   S.spu_n = cyc * 3 / 2048;
   memset(&M.ppu, 0, sizeof(M.ppu));
-  memset(M.fb, 0, sizeof(M.fb));
+  memset(M.fb, 0, sizeof(M.fb)); shot_waiting = 0;
 }
 
 static void power_on(void)
@@ -1060,19 +1135,9 @@ void sm_set_input(unsigned touch, int home)
 }
 
 
-static void vblank(void)
+static void draw(void)
 {
   int x, y;
-  S.vstat |= 1;
-  /* the LCD keeps its own picture: it only changes when the PPU is on and a
-     transfer to the panel was started this frame */
-  if (!(S.io[0x07F] & 1) || !(S.tft_kick || (S.io[0x050] & 1)))
-    return;
-  S.tft_kick = 0;
-  M.ppu.rd = ppu_rd;
-  M.ppu.io = S.io;
-  memcpy(M.ppu.pal, S.pal, sizeof(S.pal));
-  memcpy(M.ppu.spr, S.spr, sizeof(S.spr));
   /* Tomomix: the panel shows PPU lines 1-128 (line 0 is always blank, a
      black line along the top) */
   ppu_render(&M.ppu, M.line, 320, SM_LCD_H + 1);
@@ -1083,29 +1148,38 @@ static void vblank(void)
     }
 }
 
-static void power_on(void);
-
-static uint16_t spu_rd(uint32_t a) { return a < 0x9000 ? rd(0, a) : flashw(a - 0x9000); }
-static uint64_t spu_next(void) { return (S.spu_n + 1) * 2048 / 3; }
-static void spu_run(void)
+static void draw_shot(void)
 {
-  while (M.cpu.cycles >= spu_next()) {
-    int16_t v = spu_tick(&S.spu, spu_rd);
-    S.spu_n++;
-#ifdef SM_DEBUG
-    {
-      static FILE *f;
-      static int tried;
-      if (!tried) { tried = 1; if (getenv("SM_SPKRAW")) f = fopen(getenv("SM_SPKRAW"), "wb"); }
-      if (f) fwrite(&v, 2, 1, f);
-    }
-#endif
-    if (((M.snd_w + 1) & 8191) != M.snd_r) {
-      M.snd[M.snd_w] = v;
-      M.snd_w = (M.snd_w + 1) & 8191;
-    }
-  }
+  if (!shot_waiting) return;
+  shot_waiting = 0;
+  M.ppu.rd = shot_rd;
+  M.ppu.io = shot_io;
+  draw();
 }
+
+void sm_video_later(int on) { video_later = on; }
+
+static void vblank(void)
+{
+  S.vstat |= 1;
+  /* the LCD keeps its own picture: it only changes when the PPU is on and a
+     transfer to the panel was started this frame */
+  if (!(S.io[0x07F] & 1) || !(S.tft_kick || (S.io[0x050] & 1)))
+    return;
+  S.tft_kick = 0;
+  M.ppu.rd = ppu_rd;
+  M.ppu.io = S.io;
+  memcpy(M.ppu.pal, S.pal, sizeof(S.pal));
+  memcpy(M.ppu.spr, S.spr, sizeof(S.spr));
+  shot_waiting = video_later;
+  if (video_later) {
+    memcpy(shot_ram, S.ram, sizeof shot_ram);
+    memcpy(shot_io, S.io, sizeof shot_io);
+  } else
+    draw();
+}
+
+static void power_on(void);
 
 void sm_run_frame(void)
 {
@@ -1121,7 +1195,7 @@ void sm_run_frame(void)
     M.cpu.cycles = end;
     while (S.next_vb <= end) S.next_vb += VB_CYC;
     if (M.cpu.cycles >= rtc_next()) rtc_run();
-    memset(M.fb, 0, sizeof(M.fb));
+    memset(M.fb, 0, sizeof(M.fb)); shot_waiting = 0;
     if (S.home || S.touch || (S.rtc[0x40] & S.rtc[0x50] & 6))
       power_on();
     return;
@@ -1132,14 +1206,19 @@ void sm_run_frame(void)
      of its main loop, and links reliably between 80% and 88%. */
   unsp_set_speed(84);
   unsp_set_loop_boost(4); /* Tomomix: see unsp.c */
+  /* Tomomix: 0x9000-0x1FFFFF is the start of the flash, see rd */
+  unsp_set_memory(S.ram, RAMW, M.flash, 0x9000, M.flen >= (0x200000 - 0x9000) * 2 ? 0x200000 - 0x9000 : 0);
   acc_tick(); /* Tomomix: motion sensor */
 #ifdef SM_DEBUG
   if (getenv("SMTR")) M.cpu.trace = sm_trace;
   if (getenv("SM_SPEED")) unsp_set_speed(atoi(getenv("SM_SPEED")));
 #endif
+  chips_due = timer_at = spu_at = 0;
   while (M.cpu.cycles < end) {
-    spu_run();
-    timers_run();
+    slice_at = M.cpu.cycles;
+    if (slice_at < chips_due && !S.halted) { unsp_run(&M.cpu, 256); continue; } /* Tomomix: see chips_next */
+    if (slice_at >= spu_at) { spu_run(slice_at); spu_at = spu_due(); }
+    if (slice_at >= timer_at) { timers_run(); timer_at = timer_next(); }
     tb_run();
     mic_run();
 #ifdef SM_DEBUG
@@ -1165,26 +1244,30 @@ void sm_run_frame(void)
     if (S.halted) {
       uint64_t t;
       if (M.cpu.m_sirq) { S.halted = 0; continue; }
-      t = timer_next();
+      t = timer_at;
       if (S.tbnext[0] && (S.tbctl[0] & 0x6000) == 0x6000 && S.tbnext[0] < t) t = S.tbnext[0];
       if (S.tbnext[1] && (S.tbctl[1] & 0x6000) == 0x6000 && S.tbnext[1] < t) t = S.tbnext[1];
       if (S.tbnext[2] && (S.tbctl[2] & 0x6000) == 0x6000 && S.tbnext[2] < t) t = S.tbnext[2];
       if (S.cts_done && S.cts_done < t) t = S.cts_done;
       if (M.mic_next && M.mic_next < t) t = M.mic_next;
       if (rtc_next() < t) t = rtc_next();
-      if (spu_next() < t) t = spu_next();
+      if (spu_at < t) t = spu_at;
       if (S.next_vb < t) t = S.next_vb;
       if (t > end) t = end;
       if (t <= M.cpu.cycles) t = M.cpu.cycles + 64;
       M.cpu.cycles = t;
+      slice_at = t - 1; /* asleep until then: the sound goes on */
       continue;
     }
+    chips_due = chips_next();
     unsp_run(&M.cpu, 256);
 #ifdef SM_DEBUG
     { static uint64_t busy, tot0, f; static int on = -1; if (on < 0) on = getenv("SMBUSY") != NULL;
       if (on) { busy += 256; if (!tot0) tot0 = M.cpu.cycles; if (M.cpu.cycles - tot0 > (uint64_t)CLK) { fprintf(stderr, "BUSY%d %.0f%%\n", sm_cur, 100.0 * busy / (M.cpu.cycles - tot0)); busy = 0; tot0 = M.cpu.cycles; (void)f; } } }
 #endif
   }
+  spu_run(slice_at);
+  timers_to(slice_at);
 #ifdef SM_DEBUG
   if (getenv("SMLINK")) {
     static uint32_t fr[2];
@@ -1248,7 +1331,7 @@ static int16_t mic_input(void)
   return 0;
 }
 
-const uint16_t *sm_frame(void) { return M.fb; }
+const uint16_t *sm_frame(void) { draw_shot(); return M.fb; }
 
 void sm_audio(int16_t *out, int n, int rate)
 {
@@ -1411,6 +1494,8 @@ int sm_state_load(const uint8_t *in, size_t len)
 
 /* test hook: a RAM word */
 uint16_t sm_test_peek(uint32_t a) { return a < RAMW ? S.ram[a] : 0; }
+/* Tomomix: Fill Hearts, points and owner name (ios_smart_compat.c). */
+void sm_poke(uint32_t a, uint16_t v) { if (a < RAMW) { S.ram[a] = v; M.save_dirty = 1; } }
 
 /* Tomomix: the panel retains its pixels between transfers and across pauses. */
-void sm_restore_lcd(const uint8_t *pixels) { memcpy(M.fb, pixels, sizeof M.fb); }
+void sm_restore_lcd(const uint8_t *pixels) { shot_waiting = 0; memcpy(M.fb, pixels, sizeof M.fb); }

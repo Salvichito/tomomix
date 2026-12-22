@@ -37,3 +37,6 @@ most 100 a second (`owed_ready`); all at once, they filled the game's queue duri
 and the firmware stopped for good. Ninth, `co_tone_hz()` reports the note sounding now, for call
 alerts (call_melody.h). Tenth, `co_set_clock()` sets the clock chip (Set clock). The other upstream
 files are unchanged, so later upstream fixes can be copied in as they are.
+
+Fill Hearts, Gotchi Points and Your Name (Dec 2026): ios_mix_compat.c finds the pet's data in
+the firmware by its own code and writes it as the game does; colour.c isn't changed for this.

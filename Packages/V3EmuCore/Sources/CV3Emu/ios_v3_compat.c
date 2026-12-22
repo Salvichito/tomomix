@@ -286,15 +286,17 @@ void ios_v3_set_points(int n) {
 /* Happiness and hunger are 4 hearts each. An open call would still count as
  * ignored when its counters ran out, full hearts or not, so the two calls
  * for food and play end here as the game ends them. Addresses from Paramix
- * Studio's V3Emu. */
+ * Studio's V3Emu. The Uratama's game has the same routine (stock 0xF58D, its
+ * own 0x80F9) with everything below 0xA3 one byte lower. */
 bool ios_v3_fill_hearts(void) {
-    if (!g_rom || g_ura) return false;
-    ram(0xA1)[0] = 4;
-    ram(0xA2)[0] = 4;
-    uint8_t *reasons = ram(0xC8), *bell = ram(0x6D);
+    if (!g_rom) return false;
+    const uint32_t low = g_ura ? 1 : 0;
+    ram(0xA1 - low)[0] = 4;
+    ram(0xA2 - low)[0] = 4;
+    uint8_t *reasons = ram(0xC8), *bell = ram(0x6D - low);
     reasons[0] &= (uint8_t)~6u;                  /* unhappy 2, hungry 4 (1 = lights) */
     memset(ram(0xDC), 0x0F, 4);                  /* their counters; 0x0F = stopped */
-    bool lights = reasons[0] & 1, scolding = ram(0x94)[0] & 1, sick = ram(0xDB)[0] != 0x0F;
+    bool lights = reasons[0] & 1, scolding = ram(0x94 - low)[0] & 1, sick = ram(0xDB)[0] != 0x0F;
     if (!lights && !scolding && !sick) bell[0] &= (uint8_t)~1u;
     if (!sick && ram(0xDA)[0] == 0x0F && ram(0xE0)[0] == 0x0F && ram(0xE1)[0] == 0x0F) bell[0] &= 7;
     return true;

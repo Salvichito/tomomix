@@ -561,7 +561,7 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             if viewModel.canSyncClock { syncClockButton(device: viewModel.selectedDevice) }
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
-            if viewModel.supportsHearts { fillHeartsButton { viewModel.fillHearts() } }
+            fillHeartsButton { viewModel.fillHearts() }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
         translateButton(device: viewModel.selectedDevice, picture: .dots) {
@@ -709,6 +709,7 @@ struct TamaGalleryView: View {
                 Label("Game Menu", systemImage: "list.bullet")
             }
             .disabled(viewModel.isPaused)
+            if viewModel.supportsHearts { fillHeartsButton { viewModel.fillHearts() } }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
@@ -718,6 +719,8 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
+            fillHeartsButton { viewModel.fillHearts() }
+            setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
         translateButton(device: viewModel.selectedDevice, picture: .colorWhole) { viewModel.screenImage }
@@ -728,6 +731,8 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
+            fillHeartsButton { viewModel.fillHearts() }
+            setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
         translateButton(device: viewModel.selectedDevice, picture: .colorWhole) { viewModel.screenImage }
@@ -738,6 +743,8 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
+            fillHeartsButton { viewModel.fillHearts() }
+            setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
     }
@@ -748,10 +755,9 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
-            if viewModel.selectedDevice.modelID == "connection-v3" {
-                fillHeartsButton { viewModel.fillHearts() }
-                setPointsButton
-            }
+            fillHeartsButton { viewModel.fillHearts() }
+            // The Uratama's points aren't mapped.
+            if viewModel.selectedDevice.modelID == "connection-v3" { setPointsButton }
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
         translateButton(device: viewModel.selectedDevice, picture: .dots) {
@@ -1018,6 +1024,12 @@ struct TamaGalleryView: View {
                             } else if let viewModel = selectedT18ViewModel {
                                 viewModel.setPoints(value)
                             } else if let viewModel = selectedV3ViewModel {
+                                viewModel.setPoints(value)
+                            } else if let viewModel = selectedMixViewModel {
+                                viewModel.setPoints(value)
+                            } else if let viewModel = selectedSmartViewModel {
+                                viewModel.setPoints(value)
+                            } else if let viewModel = selectedPixViewModel {
                                 viewModel.setPoints(value)
                             }
                         }

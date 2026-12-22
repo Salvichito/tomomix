@@ -272,6 +272,93 @@ void ios_pix_set_clock(int64_t local_epoch) {
     move_time(party ? 0x30001478u : 0x30001380u, by);
 }
 
+/* ---- the pet's data ----
+ * One block of RAM, the same in both firmwares but for a few places. The toy
+ * keeps it in flash too: it writes it before switching itself off and reads it
+ * back when it wakes. Everything here does what the game's own routines for
+ * food, happiness and points do (Party 0x12046, 0x1208a and 0x11f9a). */
+typedef struct {
+    uint32_t name, points;
+    uint32_t character;  /* 16 bits, 0 = no pet in memory */
+    uint32_t hunger;     /* 16 bits, 0-6; happiness follows, 0-100 (30 before it is a teen) */
+    uint32_t timers;     /* seconds until hunger, then happiness, next goes down */
+    uint32_t starving;   /* seconds left at zero hunger */
+    uint32_t calls;      /* hungry, then unhappy: seconds left to answer, flags (1 = answered) */
+    uint32_t characters, count; /* table in flash, 40 bytes each */
+} PetData;
+static const PetData party_pet = { 0x30001484u, 0x300014ccu, 0x30001f42u, 0x30001f4cu, 0x30001f58u,
+                                   0x30001f70u, 0x30002010u, 0x848dcu, 125 };
+static const PetData wave2_pet = { 0x30001390u, 0x300013d8u, 0x30001e2au, 0x30001e34u, 0x30001e40u,
+                                   0x30001e58u, 0x30001ee4u, 0x7baf4u, 117 };
+#define REQUEST_FRAMES 600
+static int want_hearts, want_points, want_name; /* frames left to try */
+static int new_points;
+static uint16_t new_name[9];
+
+static uint32_t pet_get(uint32_t address, uint32_t bytes) {
+    uint8_t **slot = ram_slot(address & ~4095u);
+    uint32_t v = 0;
+    if (slot && *slot) memcpy(&v, *slot + (address & 4095), bytes);
+    return v;
+}
+static void pet_set(uint32_t address, uint32_t v, uint32_t bytes) {
+    uint8_t **slot = ram_slot(address & ~4095u);
+    if (slot && *slot) memcpy(*slot + (address & 4095), &v, bytes);
+}
+
+static bool fill_hearts(const PetData *d) {
+    const uint8_t *row = NULL;
+    uint32_t character = pet_get(d->character, 2);
+    for (uint32_t i = 0; character && i < d->count && !row; i++) {
+        const uint8_t *r = flash + d->characters + 40 * i;
+        if ((uint32_t)(r[0] | r[1] << 8) == character) row = r;
+    }
+    if (!row) return false;
+    uint32_t every[2];
+    memcpy(every, row + 0x14, sizeof every);
+    if (!every[0] || !every[1]) return false; /* an egg: neither goes down */
+    const uint32_t full[2] = { 6, (row[8] | row[9] << 8) >= 4 ? 100 : 30 };
+    for (uint32_t i = 0; i < 2; i++) {
+        if (pet_get(d->hunger + 2 * i, 2) < full[i]) pet_set(d->hunger + 2 * i, full[i], 2);
+        pet_set(d->timers + 4 * i, every[i], 4);
+        /* A call left open would count as ignored when its time ran out. */
+        pet_set(d->calls + 8 * i, 0, 4);
+        pet_set(d->calls + 8 * i + 4, pet_get(d->calls + 8 * i + 4, 4) & ~1u, 4);
+    }
+    pet_set(d->starving, 0, 4);
+    return true;
+}
+
+/* Before a toy frame. */
+static void do_requests(void) {
+    if (!(want_hearts | want_points | want_name) || !pix_power()) return;
+    const PetData *d = pix_rom_id() == PIX_ROM_ID_PARTY ? &party_pet : &wave2_pet;
+    bool here = pet_get(d->character, 2) != 0;
+    if (want_hearts) want_hearts = here && fill_hearts(d) ? 0 : want_hearts - 1;
+    if (want_points) {
+        if (here) pet_set(d->points, (uint32_t)new_points, 4);
+        want_points = here ? 0 : want_points - 1;
+    }
+    if (want_name) {
+        bool named = here && pet_get(d->name, 2);
+        if (named) for (uint32_t i = 0; i < 9; i++) pet_set(d->name + 2 * i, new_name[i], 2);
+        want_name = named ? 0 : want_name - 1;
+    }
+}
+
+void ios_pix_fill_hearts(void) { if (running) want_hearts = REQUEST_FRAMES; }
+void ios_pix_set_points(int value) {
+    if (!running) return;
+    new_points = value < 0 ? 0 : value > 99999 ? 99999 : value;
+    want_points = REQUEST_FRAMES;
+}
+void ios_pix_set_owner_name(const uint16_t codes[9]) {
+    if (!running || !codes || !codes[0]) return;
+    memcpy(new_name, codes, sizeof new_name);
+    new_name[8] = 0;
+    want_name = REQUEST_FRAMES;
+}
+
 bool ios_pix_start(const uint8_t *rom, uint32_t len) {
     if (running || !firmware_id(rom, len)) return false;
     flash = malloc(len);
@@ -284,6 +371,7 @@ bool ios_pix_start(const uint8_t *rom, uint32_t len) {
     phase = held = action = camera_ttl = last_camera_count = 0;
     memset(&melody, 0, sizeof melody);
     called = false;
+    want_hearts = want_points = want_name = 0;
     pthread_mutex_lock(&input_lock);
     head = tail = 0;
     pthread_mutex_unlock(&input_lock);
@@ -337,6 +425,7 @@ uint32_t ios_pix_run_frames(uint32_t frames, uint32_t max_ms) {
                button press wakes it; give it that press for one frame (released before it reads the buttons). */
             if (!pressed && !pix_power()) pressed = PIX_BUTTON_A;
             pix_buttons(pressed);
+            do_requests();
             if (pix_frame()) return i;
             hear_call();
             if (speed > 1) pix_set_clock(pix_clock() + (int64_t)(speed - 1) * PIX_FRAME_TICKS);
@@ -451,7 +540,7 @@ static bool session_ok(const uint8_t *p, uint32_t len, uint32_t expected_id) {
     if (len < 36 || word(p) != PIX_STATE_MAGIC || word(p+8) != expected_id ||
         word(p+12) != sizeof(PixState) || word(p+16) != arm_state_size() ||
         word(p+20) != CORE_RATE || word(p+24) > 2161) return false;
-    uint32_t layout = (4u << 24) ^ (uint32_t)sizeof(PixState) ^ ((uint32_t)sizeof(void *) << 20);
+    uint32_t layout = (4u << 24) ^ (uint32_t)sizeof(PixState) ^ (PIX_PTR_BYTES << 20);
     if (word(p+4) != layout || len != 36 + arm_state_size() + sizeof(PixState) +
         PIX_BOOT_BYTES + 4100 * word(p+24)) return false;
     return word(p+len-4) == crc32(0,p,len-4);

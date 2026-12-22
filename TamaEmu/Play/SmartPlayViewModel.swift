@@ -95,6 +95,21 @@ final class SmartPlayViewModel: SaveBackupHost {
         engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
     }
 
+    /// ⋯ "Fill Hearts" and "Get Gotchi Points", Settings → Your Name.
+    /// Kept while paused and applied as soon as play resumes.
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    func setPoints(_ value: Int) {
+        if let engine { engine.setPoints(value) } else { pointsAwaitingEngine = value }
+    }
+    func setOwnerName(_ bytes: [UInt8]) {
+        if let engine { engine.setOwnerName(bytes) } else { ownerNameAwaitingEngine = bytes }
+    }
+    private var heartsAwaitEngine = false
+    private var pointsAwaitingEngine: Int?
+    private var ownerNameAwaitingEngine: [UInt8]?
+
     func endFastForward() {
         guard isFastForwarding else { return }
         isFastForwarding = false
@@ -102,7 +117,7 @@ final class SmartPlayViewModel: SaveBackupHost {
     }
 
     /// Keeps "Catching up" up, with a percent, while play replays what the
-    /// first pass didn't reach (minutes for a night), then lets go.
+    /// first pass didn't reach (a minute or two for a night), then lets go.
     private func followLiveCatchUp(_ engine: SmartEmulatorEngine, gap: TimeInterval) {
         let left = engine.catchUpSecondsLeft
         guard left > 0 else {
@@ -418,6 +433,18 @@ final class SmartPlayViewModel: SaveBackupHost {
                 }
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
+                if let name = self.ownerNameAwaitingEngine {
+                    newEngine.setOwnerName(name)
+                    self.ownerNameAwaitingEngine = nil
+                }
+                if let points = self.pointsAwaitingEngine {
+                    newEngine.setPoints(points)
+                    self.pointsAwaitingEngine = nil
+                }
+                if self.heartsAwaitEngine {
+                    newEngine.fillHearts()
+                    self.heartsAwaitEngine = false
+                }
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
                 self.followLiveCatchUp(newEngine, gap: passGap)

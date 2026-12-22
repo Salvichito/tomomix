@@ -95,6 +95,21 @@ final class MixPlayViewModel: SaveBackupHost {
         engine?.setSpeed(AppSettings.wholeDeviceSpeed(for: selectedDevice))
     }
 
+    /// ⋯ "Fill Hearts" and "Get Gotchi Points", Settings → Your Name.
+    /// Kept while paused and applied as soon as play resumes.
+    func fillHearts() {
+        if let engine { engine.fillHearts() } else { heartsAwaitEngine = true }
+    }
+    func setPoints(_ value: Int) {
+        if let engine { engine.setPoints(value) } else { pointsAwaitingEngine = value }
+    }
+    func setOwnerName(_ bytes: [UInt8]) {
+        if let engine { engine.setOwnerName(bytes) } else { ownerNameAwaitingEngine = bytes }
+    }
+    private var heartsAwaitEngine = false
+    private var pointsAwaitingEngine: Int?
+    private var ownerNameAwaitingEngine: [UInt8]?
+
     func endFastForward() {
         guard isFastForwarding else { return }
         isFastForwarding = false
@@ -377,6 +392,18 @@ final class MixPlayViewModel: SaveBackupHost {
                 self.holdsGate = holdsGate
                 self.errorMessage = nil
                 self.isLoading = false
+                if let name = self.ownerNameAwaitingEngine {
+                    newEngine.setOwnerName(name)
+                    self.ownerNameAwaitingEngine = nil
+                }
+                if let points = self.pointsAwaitingEngine {
+                    newEngine.setPoints(points)
+                    self.pointsAwaitingEngine = nil
+                }
+                if self.heartsAwaitEngine {
+                    newEngine.fillHearts()
+                    self.heartsAwaitEngine = false
+                }
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
             }

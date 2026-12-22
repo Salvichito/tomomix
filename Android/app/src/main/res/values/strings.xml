@@ -586,7 +586,7 @@
     <string name="when_a_device_needs_you_while_the_app_is">When a device needs you while the app is closed.</string>
     <string name="when_both_screens_show_stand_by_one_of_y">When both screens show STAND BY, one of you presses B. For a visit, that device is the one who goes.</string>
     <string name="when_both_screens_show_standby_one_of_yo">When both screens show STANDBY, one of you presses B.</string>
-    <string name="when_both_screens_show_the_battle_screen">When both screens show the battle screen, one of you presses A to start.</string>
+    <string name="when_both_screens_show_the_battle_screen">As soon as both screens show the battle screen, one of you presses A. Only one, and quickly: the battle screen closes after about 9 seconds.</string>
     <string name="when_both_screens_show_two_hearts_one_of">When both screens show two hearts, one of you presses B.</string>
     <string name="when_both_screens_show_waiting_one_of_yo">When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both devices slow down until it\'s done.</string>
     <string name="when_it_s_grown_up">When it\'s grown up</string>

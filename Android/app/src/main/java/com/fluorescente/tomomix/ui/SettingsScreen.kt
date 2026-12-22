@@ -652,14 +652,17 @@ private fun BackupsSheet(device: TamaDevice, onRestored: () -> Unit, onDismiss: 
 /** Set Points (⋯, Premium): the models whose points total is mapped (iOS supportsPoints). */
 internal fun supportsPoints(d: TamaDevice) = when (d.family) {
     Family.CTAMA -> d.modelID in listOf("plus-color", "id", "4u-plain", "id-melody", "idl", "ps", "4u", "plus-color-hexa")
-    Family.T7, Family.T18 -> true
+    Family.T7, Family.T18, Family.MIX, Family.SMART, Family.PIX -> true
     Family.V3 -> d.modelID == "connection-v3"
     else -> false
 }
 
 /** Fill Hearts (⋯, Premium): the models whose hunger and happiness are mapped. */
-internal fun supportsHearts(d: TamaDevice) =
-    if (d.family == Family.V1) d.modelID != "mothra" else supportsPoints(d)
+internal fun supportsHearts(d: TamaDevice) = when (d.family) {
+    Family.V1, Family.V3 -> true
+    Family.J2ME -> d.modelID == "tamagotchi-monster"
+    else -> supportsPoints(d)
+}
 
 /**
  * Rows of one settings section, drawn as a Material 3 Expressive segmented

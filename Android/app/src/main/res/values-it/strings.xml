@@ -586,7 +586,7 @@
     <string name="when_a_device_needs_you_while_the_app_is">Quando un dispositivo ha bisogno di te mentre l\'app è chiusa.</string>
     <string name="when_both_screens_show_stand_by_one_of_y">Quando entrambi gli schermi mostrano STAND BY, uno di voi preme B. Per una visita, è quel dispositivo a partire.</string>
     <string name="when_both_screens_show_standby_one_of_yo">Quando entrambi gli schermi mostrano STANDBY, uno di voi preme B.</string>
-    <string name="when_both_screens_show_the_battle_screen">Quando entrambi gli schermi mostrano la schermata di battaglia, uno di voi preme A per iniziare.</string>
+    <string name="when_both_screens_show_the_battle_screen">Appena entrambi gli schermi mostrano la schermata di battaglia, uno di voi preme A. Solo uno, e in fretta: la schermata di battaglia si chiude dopo circa 9 secondi.</string>
     <string name="when_both_screens_show_two_hearts_one_of">Quando entrambi gli schermi mostrano due cuori, uno di voi preme B.</string>
     <string name="when_both_screens_show_waiting_one_of_yo">Quando entrambi gli schermi mostrano WAITING, uno di voi preme B. La connessione può richiedere qualche minuto: entrambi i dispositivi rallentano finché non è finita.</string>
     <string name="when_it_s_grown_up">Quando sarà adulto</string>

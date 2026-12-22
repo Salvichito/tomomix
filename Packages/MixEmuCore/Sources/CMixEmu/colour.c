@@ -74,6 +74,9 @@ typedef struct {
   /* bookkeeping */
   uint64_t now;
 } co_state_t;
+#if defined(__ANDROID__) && !defined(__LP64__)
+_Static_assert(sizeof(co_state_t) == 700848, "32-bit Android: co_state_t must be laid out as on 64-bit (HOST8)");
+#endif
 
 #define CO_MAGIC 0x434F4C31u /* "COL1" */
 

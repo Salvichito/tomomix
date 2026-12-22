@@ -350,9 +350,11 @@ void ios_smart_skip_fades(bool on) { skip_fades = on; }
 static void replay_frame(void) {
     int16_t buf[FRAME_SAMPLES];
     sm_set_rtc_mult(CATCH_UP_MULT);
+    sm_video_later(1);
     step_input();
     step_sensors(false);
     sm_run_frame();
+    sm_video_later(0);
     hear_call();
     sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
     owed = owed > CATCH_UP_MULT ? owed - CATCH_UP_MULT : 0;
@@ -430,6 +432,64 @@ void ios_smart_catch_up(int64_t seconds) {
     uint64_t t = (uint64_t)owed + (uint64_t)seconds * 60u;
     owed = t > CATCH_UP_MAX ? CATCH_UP_MAX : (uint32_t)t;
 }
+/* ---- the pet's data ----
+ * RAM words, read from the game's own routines for petting, feeding, earning
+ * points and naming (Dec 2026). The same in Raw EN, SmaCard EN, Mint JP and
+ * the Spanish patch. */
+#define PET_OWNER 0x518      /* 8 letter codes, then 0 */
+#define PET_NICKNAME 0x521   /* what the pet calls the player: 2 codes, then 0 */
+#define PET_CALLS 0x526      /* 0x20 hungry, 0x40 unhappy */
+#define PET_MISSED 0x527     /* the same bits, once a call went unanswered */
+#define PET_POINTS 0x52C     /* 2 words, low first */
+#define PET_STAGE 0x554      /* bits 1-3: 1 egg, 5 adult */
+#define PET_FEELINGS 0x558   /* bits 0-7 fondness (signed), 8-10 hunger (0-6) */
+#define PET_HUNGER_TIME 0x55A
+#define GAME_FLAGS 0x5C9     /* 0x40 = something changed, save it */
+
+static void pet_changed(void) { sm_poke(GAME_FLAGS, sm_test_peek(GAME_FLAGS) | 0x40); }
+
+/* As the game does when the pet is fed or petted during a call. */
+static void end_call(uint16_t bit) {
+    if ((sm_test_peek(PET_CALLS) & bit) && !(sm_test_peek(PET_MISSED) & bit))
+        sm_poke(PET_CALLS, sm_test_peek(PET_CALLS) & (uint16_t)~bit);
+}
+
+bool ios_smart_fill_hearts(void) {
+    if (!running) return false;
+    unsigned stage = (sm_test_peek(PET_STAGE) >> 1) & 7;
+    if (stage < 2 || stage > 5) return false;
+    uint16_t full = stage > 4 ? 50 : 30;
+    sm_poke(PET_FEELINGS, (uint16_t)((sm_test_peek(PET_FEELINGS) & 0xF800) | 6 << 8 | full));
+    sm_poke(PET_HUNGER_TIME, 0);
+    end_call(0x20);
+    end_call(0x40);
+    pet_changed();
+    return true;
+}
+
+bool ios_smart_set_points(int value) {
+    if (!running) return false;
+    if (value < 0) value = 0;
+    if (value > 99999) value = 99999;
+    sm_poke(PET_POINTS, (uint16_t)value);
+    sm_poke(PET_POINTS + 1, (uint16_t)(value >> 16));
+    pet_changed();
+    return true;
+}
+
+/* At setup the toy makes the nickname from the name's first two letters. It
+ * follows the new name here too, unless the player picked another one. */
+bool ios_smart_set_owner_name(const uint8_t codes[8]) {
+    if (!running || !codes || !codes[0] || !sm_test_peek(PET_OWNER)) return false;
+    bool follows = sm_test_peek(PET_NICKNAME) == sm_test_peek(PET_OWNER)
+                && sm_test_peek(PET_NICKNAME + 1) == sm_test_peek(PET_OWNER + 1);
+    for (uint32_t i = 0; i < 8; i++) sm_poke(PET_OWNER + i, codes[i]);
+    sm_poke(PET_OWNER + 8, 0);
+    if (follows) for (uint32_t i = 0; i < 2; i++) sm_poke(PET_NICKNAME + i, codes[i]);
+    pet_changed();
+    return true;
+}
+
 void ios_smart_set_clock(int64_t local_epoch) { if (running) sm_set_clock(local_epoch - (int64_t)(owed / 60u)); }
 bool ios_smart_catching_up(void) { return running && owed; }
 int64_t ios_smart_owed_seconds(void) { return running ? (int64_t)(owed / 60u) : 0; }

@@ -1120,7 +1120,8 @@ static u4_t s_ram_get(u12_t addr)
 /* Where each toy keeps its hunger and happiness (Digimon: strength) and
  * their full values, from Paramix Studio's FULL CARE table (V1Emu); checked
  * on every toy's own status pages, headless, 2026-12-21. P1, P2, Angel and
- * Morino share one layout; the Mothra's isn't known. */
+ * Morino share one layout. The Mothra's were found on its status pages too,
+ * 2026-12-22. */
 bool ios_hal_fill_hearts(void)
 {
 	u12_t hunger, happy;
@@ -1128,6 +1129,7 @@ bool ios_hal_fill_hearts(void)
 	switch (s_model) {
 	case IOS_HAL_MODEL_P1:               hunger = 0x040; happy = 0x041; hunger_full = happy_full = 15; break;
 	case IOS_HAL_MODEL_GENJINTCH:        hunger = 0x03E; happy = 0x03D; happy_full = 5; break;
+	case IOS_HAL_MODEL_MOTHRA:           hunger = 0x03E; happy = 0x03D; break;
 	case IOS_HAL_MODEL_ICON_PER_SEGMENT: hunger = 0x07E; happy = 0x07F; break;
 	case IOS_HAL_MODEL_YASASHII:         hunger = 0x031; happy = 0x032; break;
 	case IOS_HAL_MODEL_TAMAOTCH:         hunger = 0x1E0; happy = 0x1E1; break;
@@ -1140,10 +1142,15 @@ bool ios_hal_fill_hearts(void)
 	if (!calling) return true;
 	/* End the call for empty hearts, as feeding does. P1 family: the game
 	 * then puts the attention icon out itself. Umino: the icon is only drawn
-	 * once, so put it out here. The other toys' calls aren't mapped; theirs
-	 * end the game's own way. */
+	 * once, so put it out here. Mothra: stop the two calls' time to answer
+	 * (0x07A food, 0x07C play; 0xFF = no call) and, unless its third call
+	 * (0x07E) is open, clear the icon's flag; the game does the rest. The
+	 * other toys' calls aren't mapped; theirs end the game's own way. */
 	if (s_model == IOS_HAL_MODEL_P1) {
 		s_ram_put(0x208, 0);
+	} else if (s_model == IOS_HAL_MODEL_MOTHRA) {
+		for (u12_t i = 0; i < 4; i++) s_ram_put(0x07A + i, 0xF);
+		if (s_ram_get(0x07E) == 0xF && s_ram_get(0x07F) == 0xF) s_ram_put(0x006, s_ram_get(0x006) & 0x7);
 	} else if (s_model == IOS_HAL_MODEL_ICON_PER_SEGMENT) {
 		MEM_BUFFER_TYPE *mem = cpu_get_state()->memory;
 		SET_DISP2_MEMORY(mem, 0xEB8, 0);

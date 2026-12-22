@@ -118,6 +118,10 @@ static void fj_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     for (int b = 0; b < 5; b++)
         if (changed & (1 << b)) j2me_key(codes[b], (mask >> b) & 1);
     last_mask = mask;
+    pthread_mutex_lock(&e->req_lock);
+    bool hearts = e->req_hearts; e->req_hearts = false;
+    pthread_mutex_unlock(&e->req_lock);
+    if (hearts) (void)j2me_tm_fill_hearts();
     J2 *j = JP(e);
     /* Fast-forward: each real millisecond held puts the game's clock one
      * more ahead (2x); capped so a frozen process can't leap it ahead. */

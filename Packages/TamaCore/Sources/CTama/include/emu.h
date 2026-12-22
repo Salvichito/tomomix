@@ -5,6 +5,17 @@
 #include <stdio.h>
 #include <stdbool.h>
 
+/* Tomomix: saves hold this struct as it lies in memory. 32-bit Android gives
+ * each of its n host-sized members (pointers) the 8 bytes it has on a 64-bit
+ * phone, so a save opens on either. Everywhere else this changes nothing. */
+#if defined(__ANDROID__) && !defined(__LP64__)
+#define HOST8_CAT(a, b) a##b
+#define HOST8_PAD(line) HOST8_CAT(host8_pad_, line)
+#define HOST8(n, ...) union { __VA_ARGS__ uint64_t HOST8_PAD(__LINE__)[n]; };
+#else
+#define HOST8(n, ...) __VA_ARGS__
+#endif
+
 /* device.c defines profiles; each Emu selects one at startup. */
 typedef struct DeviceProfile {
     /* Per-device S1C33E07 memory map, ordered for the decoder's hot path. */
@@ -46,8 +57,8 @@ typedef struct DeviceProfile {
      * Unused since Dec 2026 (see CREDITS.md); kept because saved snapshots
      * hold this struct and check its size. */
     double   tone_hz;
-    const char *name;          /* --device selects by this */
-    const char *title;         /* window title and log banner */
+    HOST8(1, const char *name;)  /* --device selects by this */
+    HOST8(1, const char *title;) /* window title and log banner */
 } DeviceProfile;
 
 /* P's defaults shared by several profiles. */
@@ -115,7 +126,7 @@ typedef struct Lcd {
     uint64_t ramwr_bytes;
     uint64_t cmd_count;
     bool     log;              /* --lcd-log */
-    FILE    *logf;
+    HOST8(1, FILE *logf;)
     uint64_t frame_marker;     /* bumped on DISPON / big RAMWR bursts for frontend */
 } Lcd;
 
@@ -226,13 +237,13 @@ typedef struct Link {
     /* Socket mode uses one hub to relay the shared bus among guests. */
     int       net;
     int       hub;                   /* 1 = we accept guests and relay between them */
-    uintptr_t peer[LINK_PEERS_MAX];  /* live sockets; guests use peer[0] only */
+    HOST8(LINK_PEERS_MAX, uintptr_t peer[LINK_PEERS_MAX];)  /* live sockets; guests use peer[0] only */
     int       nsock;                 /* how many of peer[] are connected */
-    uintptr_t listener;              /* pending listening socket (hub/auto-link) */
+    HOST8(1, uintptr_t listener;)    /* pending listening socket (hub/auto-link) */
     int       listening;
     /* Auto-link joins an existing hub asynchronously so the SDL loop never
      * waits in connect(). link_auto_poll resolves this socket. */
-    uintptr_t joiner;
+    HOST8(1, uintptr_t joiner;)
     int       joining;
     int       join_port;
     /* ---- collision model (socket mode only) ----
@@ -302,7 +313,7 @@ typedef struct Emu {
     DeviceProfile dev;
 
     /* Arrays use the storage ceilings; dev supplies the mapped bounds. */
-    uint8_t *rom;              /* dev.rom_size bytes: the whole NOR image */
+    HOST8(1, uint8_t *rom;)    /* dev.rom_size bytes: the whole NOR image */
     uint8_t  a0ram[A0RAM_MAX];
     uint8_t  ivram[IVRAM_MAX];
     uint8_t  dstram[DSTRAM_MAX];
@@ -361,7 +372,7 @@ typedef struct Emu {
 
     /* diagnostics */
     bool     trace;
-    FILE    *tracef;
+    HOST8(1, FILE *tracef;)
     bool     io_log;
     bool     ir_log;           /* --ir-log: trace the IR (0x300B1x) modulator/receiver */
     uint64_t ir_tx_symbols;    /* symbols the fw fed the modulator */
@@ -384,7 +395,7 @@ typedef struct Emu {
     int      trace_ring_pos;
 
     /* IrDA link; NULL in standalone mode. */
-    struct Link *link;
+    HOST8(1, struct Link *link;)
     int          core_id;      /* 0 = A, 1 = B */
 
     /* Auto-link opens the port when firmware enters connect mode. */
@@ -407,8 +418,8 @@ typedef struct Emu {
     int      nfc_probe_on;     /* field announced + tag armed */
     bool     auto_touch;       /* opening a card touches the point; --no-auto-touch off */
     /* In --link mode, each NFC core transmits to the other. */
-    struct Emu *nfc_peer;
-    NfcPeer *nfc_vpeer;        /* --nfc-inject: the phone, modeled in process */
+    HOST8(1, struct Emu *nfc_peer;)
+    HOST8(1, NfcPeer *nfc_vpeer;) /* --nfc-inject: the phone, modeled in process */
     uint64_t ir_rx_next_at;    /* earliest cycle the next RX byte may be delivered */
     uint64_t ir_overruns;      /* bytes lost because the fw stopped draining */
     /* GPIO IR carries four-byte {gap_us, mark_us} envelope events. */
@@ -436,7 +447,7 @@ typedef struct Emu {
     /* PC hooks live in cpu_step so they also run under --link. */
     #define PC_HOOKS 24
     uint32_t    pc_hook[PC_HOOKS];
-    const char *pc_hook_name[PC_HOOKS];
+    HOST8(PC_HOOKS, const char *pc_hook_name[PC_HOOKS];)
     uint8_t     pc_hook_ring[PC_HOOKS];  /* also dump the 64-entry trace ring */
     int         n_pc_hook;
     uint32_t call_lo[CALL_RANGES], call_hi[CALL_RANGES];
@@ -445,6 +456,9 @@ typedef struct Emu {
     int      call_budget;      /* remaining lines to print (runaway guard) */
     Link     auto_link_storage;
 } Emu;
+#if defined(__ANDROID__) && !defined(__LP64__)
+_Static_assert(sizeof(Emu) == 196968, "32-bit Android: Emu must be laid out as on 64-bit (HOST8)");
+#endif
 
 typedef enum StateResult {
     STATE_NONE,

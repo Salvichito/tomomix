@@ -300,7 +300,8 @@ static void *run_loop(void *arg) {
         while (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; next.tv_sec++; }
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
-        long behind = (now.tv_sec - next.tv_sec) * 1000000000L + (now.tv_nsec - next.tv_nsec);
+        /* 64-bit: a long is 32 bits on 32-bit phones, and overflows after 2 s. */
+        int64_t behind = (int64_t)(now.tv_sec - next.tv_sec) * 1000000000 + (now.tv_nsec - next.tv_nsec);
         if (behind > 250000000L) { next = now; } /* fell far behind (process frozen): resync */
         else if (behind < 0) {
             while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}

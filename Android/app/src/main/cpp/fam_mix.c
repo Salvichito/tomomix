@@ -78,6 +78,15 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     (void)clock_set;
     Mix *m = MIXP(e);
     if (mask != m->last_mask) { ios_mix_set_buttons(mask & 7); m->last_mask = mask; }
+    pthread_mutex_lock(&e->req_lock);
+    int points = e->req_points; e->req_points = -1;
+    bool hearts = e->req_hearts; e->req_hearts = false;
+    int nlen = e->req_name_len; uint8_t name[32];
+    memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
+    pthread_mutex_unlock(&e->req_lock);
+    if (points >= 0) (void)ios_mix_set_points(points);
+    if (hearts) (void)ios_mix_fill_hearts();
+    if (nlen == 18) (void)ios_mix_set_owner_name(name, 18);
     ios_mix_set_speed((uint32_t)whole_device_speed(e)); /* its clock only */
     /* At most ~12 ms of the 16.7 ms frame, so a slower phone runs the toy
      * a little slower instead of falling behind. */

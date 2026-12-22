@@ -34,6 +34,15 @@ int64_t ios_smart_owed_seconds(void);
  * brings it up to that time. */
 void ios_smart_set_clock(int64_t local_epoch);
 
+/* Fill Hearts: fondness and hunger to full, open calls for them ended. False
+ * on an egg or before the toy is set up. */
+bool ios_smart_fill_hearts(void);
+/* The Gotchi Points total, up to 99999. */
+bool ios_smart_set_points(int value);
+/* The owner name: 8 letter codes, unused ones 0 (see OwnerName.swift). Only on
+ * a toy that is set up. */
+bool ios_smart_set_owner_name(const uint8_t codes[8]);
+
 /* UI thread. The screen quarter under the finger, 1..4 in reading order,
  * or 0 when it lifts. Call again whenever it changes. */
 void ios_smart_touch(int quad);

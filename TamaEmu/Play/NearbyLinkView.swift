@@ -361,7 +361,7 @@ struct NearbyLinkView: View {
         case "digimon-v1", "digimon-v2", "digimon-v3":
             return [
                 String(localized: "Close this sheet. On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle."),
-                String(localized: "When both screens show the battle screen, one of you presses A to start."),
+                String(localized: "As soon as both screens show the battle screen, one of you presses A. Only one, and quickly: the battle screen closes after about 9 seconds."),
                 String(localized: "Watch the battle. Both screens show who won."),
             ]
         case _ where NearbyLinkSession.isMeetsOn(deviceID):

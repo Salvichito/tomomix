@@ -37,6 +37,12 @@ enum OwnerName {
         case t18(page: UInt8, latinOnly: Bool)
         /// Connection V3: 5 letters, A–Z ! ?, its own codes (ios_v3.h).
         case v3
+        /// m!x: the 4U's pairs and letter codes; the core finds the spot.
+        case mix
+        /// Smart: 8 bytes in its own codes (kana, A–Z, 0–9), then 0.
+        case smart
+        /// Pix: 8 codes of its own (A–Z, accents, 0–9; no kana), then 0.
+        case pix
     }
 
     static func format(for deviceID: String) -> Format? {
@@ -54,6 +60,9 @@ enum OwnerName {
         case "4u-plain": .pairs8(offset: 5308)
         case "tamago": .tamaGo
         case "connection-v3": .v3
+        case "mix": .mix
+        case "smart": .smart
+        case "pix": .pix
         case "on-fairy", "on-magic", "on-wonder-garden": .t18(page: 8, latinOnly: true)
         case "meets-fairy", "meets-magical", "meets-magical-v61", "meets-pastel",
              "meets-sanrio", "meets-sweets", "meets-fantasy": .t18(page: 4, latinOnly: false)
@@ -78,9 +87,9 @@ enum OwnerName {
             String(localized: "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび).")
         case .latin5:
             String(localized: "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪")
-        case .pairs8, .t18(_, false):
+        case .pairs8, .t18(_, false), .mix, .smart:
             String(localized: "Up to 8 letters: A–Z, numbers, hiragana or katakana.")
-        case .t18(_, true):
+        case .t18(_, true), .pix:
             String(localized: "Up to 8 letters: A–Z and numbers.")
         case .tamaGo:
             String(localized: "Up to 8 letters: A–Z, numbers, and . ! ?")
@@ -129,7 +138,7 @@ enum OwnerName {
             return codes(for: trimmed.uppercased(), table: idlEnglishTable, max: 5).map { codes in
                 codes.map(UInt8.init) + Array(repeating: 108, count: 5 - codes.count)
             }
-        case .pairs8:
+        case .pairs8, .mix:
             return codes(for: trimmed.uppercased(), table: fourUTable, max: 8).map { codes in
                 var bytes: [UInt8] = []
                 for code in codes { bytes += [4, UInt8(code)] }
@@ -149,6 +158,14 @@ enum OwnerName {
             }
         case .v3:
             return encodeV3(trimmed, max: 5)
+        case .smart:
+            return codes(for: trimmed.uppercased(), table: smartTable, max: 8).map { codes in
+                codes.map(UInt8.init) + Array(repeating: 0, count: 8 - codes.count)
+            }
+        case .pix:
+            return codes(for: trimmed.uppercased(), table: pixTable, max: 8).map { codes in
+                codes.map(UInt8.init) + Array(repeating: 0, count: 9 - codes.count)
+            }
         }
     }
 
@@ -242,6 +259,39 @@ enum OwnerName {
         (1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
         (27, "0123456789"),
         (37, ".!?"),
+    ])
+
+    /// Smart: read off its own screen (2026-12-22). The kana are in the
+    /// color toys' order, with codes of their own.
+    private static let smartTable: [Character: Int] = table([
+        (1, " 　"),
+        (2, "0123456789+-"),
+        (15, "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"),
+        (61, "ぁぃぅぇぉっゃゅょ"),
+        (70, "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ"),
+        (95, "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン"),
+        (141, "ァィゥェォッャュョ"),
+        (150, "ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴー〜…、。()「」.・!?&○×♡"),
+        (194, "★"),
+        (196, "♪"),
+        (204, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+        (177, "~"),
+        (181, "（）"),
+        (185, "．"),
+        (187, "！？＆"),
+        (192, "♥❤"),
+    ])
+
+    /// Pix, same on both kinds of firmware (2026-12-22).
+    private static let pixTable: [Character: Int] = table([
+        (1, " 　"),
+        (2, "0123456789+-ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÄÆÇÉÈÊËÎÏÓÔÕÖŒÙÚÛÜŸÍÑ"),
+        (66, "~…,:()"),
+        (74, ".'!?&○×♥"),
+        (83, "★"),
+        (85, "♪"),
+        (75, "’"),
+        (81, "❤♡"),
     ])
 }
 

@@ -492,8 +492,8 @@ struct SettingsView: View {
     /// setup (see OwnerName for which models and how).
     private var supportsOwnerName: Bool {
         switch target {
-        case .color, .t7, .t18, .v3: OwnerName.supports(RomLayout.layoutID(for: device))
-        case .firstGen, .tomomix, .j2me, .mix, .smart, .pix: false
+        case .color, .t7, .t18, .v3, .mix, .smart, .pix: OwnerName.supports(RomLayout.layoutID(for: device))
+        case .firstGen, .tomomix, .j2me: false
         }
     }
 
@@ -508,7 +508,10 @@ struct SettingsView: View {
             case .t7(let vm): vm.setOwnerName(bytes)
             case .t18(let vm): vm.setOwnerName(bytes)
             case .v3(let vm): vm.setOwnerName(bytes)
-            case .firstGen, .tomomix, .j2me, .mix, .smart, .pix: break
+            case .mix(let vm): vm.setOwnerName(bytes)
+            case .smart(let vm): vm.setOwnerName(bytes)
+            case .pix(let vm): vm.setOwnerName(bytes)
+            case .firstGen, .tomomix, .j2me: break
             }
             showToastAfterPrompt(String(localized: "Name set. \(device.title) will use it from now on."))
         }

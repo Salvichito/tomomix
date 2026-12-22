@@ -87,7 +87,7 @@ int ios_v3_get_points(void);
 void ios_v3_set_points(int value);
 
 /* Fills hunger and happiness and ends a hungry or unhappy call. Call between
- * frames. False on the Uratama, whose memory isn't mapped. */
+ * frames. Works on the Uratama too. */
 bool ios_v3_fill_hearts(void);
 
 /* Session: CPU, chips, RAM and the EEPROM (whole core state). NULL buf

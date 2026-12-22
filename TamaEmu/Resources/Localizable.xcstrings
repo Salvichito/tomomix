@@ -37172,43 +37172,43 @@
         }
       }
     },
-    "When both screens show the battle screen, one of you presses A to start." : {
+    "As soon as both screens show the battle screen, one of you presses A. Only one, and quickly: the battle screen closes after about 9 seconds." : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn beide Bildschirme den Kampfbildschirm zeigen, drückt einer von euch A, um zu starten."
+            "value" : "Sobald beide Bildschirme den Kampfbildschirm zeigen, drückt einer von euch A. Nur einer, und schnell: Der Kampfbildschirm schließt sich nach etwa 9 Sekunden."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuando las dos pantallas muestren la pantalla de combate, uno de ustedes presiona A para empezar."
+            "value" : "En cuanto las dos pantallas muestren la pantalla de combate, uno de ustedes presiona A. Solo uno, y rápido: la pantalla de combate se cierra a los 9 segundos más o menos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quand les deux écrans affichent l'écran de combat, l'un de vous appuie sur A pour commencer."
+            "value" : "Dès que les deux écrans affichent l'écran de combat, l'un de vous appuie sur A. Un seul, et vite : l'écran de combat se ferme au bout d'environ 9 secondes."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quando entrambi gli schermi mostrano la schermata di battaglia, uno di voi preme A per iniziare."
+            "value" : "Appena entrambi gli schermi mostrano la schermata di battaglia, uno di voi preme A. Solo uno, e in fretta: la schermata di battaglia si chiude dopo circa 9 secondi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "両方の画面にバトル画面が表示されたら、どちらかがAを押してスタートします。"
+            "value" : "両方の画面にバトル画面が表示されたら、すぐにどちらか一人だけがAを押してください。バトル画面は約9秒で閉じます。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quando as duas telas mostrarem a tela de batalha, um de vocês aperta A para começar."
+            "value" : "Assim que as duas telas mostrarem a tela de batalha, um de vocês aperta A. Só um, e rápido: a tela de batalha fecha depois de uns 9 segundos."
           }
         }
       }

@@ -586,7 +586,7 @@
     <string name="when_a_device_needs_you_while_the_app_is">アプリを閉じているときに、デバイスがよんでいたら。</string>
     <string name="when_both_screens_show_stand_by_one_of_y">両方の画面にSTAND BYと表示されたら、どちらかがBを押します。おでかけの場合は、そのデバイスがでかけます。</string>
     <string name="when_both_screens_show_standby_one_of_yo">両方の画面にSTANDBYと表示されたら、どちらかがBを押します。</string>
-    <string name="when_both_screens_show_the_battle_screen">両方の画面にバトル画面が表示されたら、どちらかがAを押してスタートします。</string>
+    <string name="when_both_screens_show_the_battle_screen">両方の画面にバトル画面が表示されたら、すぐにどちらか一人だけがAを押してください。バトル画面は約9秒で閉じます。</string>
     <string name="when_both_screens_show_two_hearts_one_of">両方の画面にハートが2つ表示されたら、どちらかがBを押します。</string>
     <string name="when_both_screens_show_waiting_one_of_yo">両方の画面にWAITINGと表示されたら、どちらかがBを押します。接続には数分かかることがあり、終わるまで両方のデバイスがゆっくりになります。</string>
     <string name="when_it_s_grown_up">おとなになったら</string>

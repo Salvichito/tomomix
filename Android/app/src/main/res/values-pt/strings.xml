@@ -586,7 +586,7 @@
     <string name="when_a_device_needs_you_while_the_app_is">Quando um dispositivo precisa de atenção com o app fechado.</string>
     <string name="when_both_screens_show_stand_by_one_of_y">Quando as duas telas mostrarem STAND BY, um de vocês aperta B. Numa visita, esse dispositivo é o que vai.</string>
     <string name="when_both_screens_show_standby_one_of_yo">Quando as duas telas mostrarem STANDBY, um de vocês aperta B.</string>
-    <string name="when_both_screens_show_the_battle_screen">Quando as duas telas mostrarem a tela de batalha, um de vocês aperta A para começar.</string>
+    <string name="when_both_screens_show_the_battle_screen">Assim que as duas telas mostrarem a tela de batalha, um de vocês aperta A. Só um, e rápido: a tela de batalha fecha depois de uns 9 segundos.</string>
     <string name="when_both_screens_show_two_hearts_one_of">Quando as duas telas mostrarem dois corações, um de vocês aperta B.</string>
     <string name="when_both_screens_show_waiting_one_of_yo">Quando as duas telas mostrarem WAITING, um de vocês aperta B. A conexão pode levar alguns minutos: os dois dispositivos ficam mais lentos até terminar.</string>
     <string name="when_it_s_grown_up">Quando chegar à idade adulta</string>

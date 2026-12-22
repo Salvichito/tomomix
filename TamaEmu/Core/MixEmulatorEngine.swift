@@ -72,6 +72,25 @@ final class MixEmulatorEngine {
         stopLock.lock(); speed = max(1, min(60, multiplier)); stopLock.unlock()
     }
 
+    private let requestLock = NSLock()
+    private var pendingPoints: Int?
+    private var pendingHearts = false
+    private var pendingOwnerName: [UInt8]?
+    /// ⋯ "Get Gotchi Points" (0-99999). Applied by the stepping thread
+    /// between frames, like the two below. Safe from any thread.
+    func setPoints(_ value: Int) {
+        requestLock.lock(); pendingPoints = max(0, min(99999, value)); requestLock.unlock()
+    }
+    /// ⋯ "Fill Hearts".
+    func fillHearts() {
+        requestLock.lock(); pendingHearts = true; requestLock.unlock()
+    }
+    /// Settings → Your Name: eight letter pairs and a closing (0, 0) (OwnerName).
+    func setOwnerName(_ bytes: [UInt8]) {
+        guard bytes.count == 18 else { return }
+        requestLock.lock(); pendingOwnerName = bytes; requestLock.unlock()
+    }
+
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (ios_mix_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
@@ -228,6 +247,14 @@ final class MixEmulatorEngine {
                 ios_mix_set_buttons(Int32(mask))
                 lastMask = mask
             }
+            requestLock.lock()
+            let points = pendingPoints; pendingPoints = nil
+            let hearts = pendingHearts; pendingHearts = false
+            let ownerName = pendingOwnerName; pendingOwnerName = nil
+            requestLock.unlock()
+            if let points { _ = ios_mix_set_points(Int32(points)) }
+            if hearts { _ = ios_mix_fill_hearts() }
+            if let ownerName { _ = ios_mix_set_owner_name(ownerName, UInt32(ownerName.count)) }
 
             // At most ~12 ms of the 16.7 ms tick, so a slower phone runs
             // the toy a little slower instead of falling behind.

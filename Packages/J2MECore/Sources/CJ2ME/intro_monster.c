@@ -10,6 +10,7 @@
 #include "vm.h"
 #include "zipread.h"
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct { int w, h, lx, ly, lw, lh; } Layout;
 static const Layout big = {240, 320, 60, 91, 123, 124};
@@ -74,6 +75,50 @@ bool j2me_tm_attention(void) {
             if ((c >> 16 & 255) < 90 && (c >> 8 & 255) < 90) dark++;
         }
     return all > 0 && dark * 100 > all * 12;
+}
+
+/* ---- the pet's data ----
+ * GameMain.aF holds a table of numbers (field b; each entry's value is its
+ * field b, its limits c and d) and GameMain.bg a table of timers (field a).
+ * Both builds use the same names and places. Found headless 2026-12-22 by
+ * feeding the pet and leaving it alone:
+ *   numbers 13 = Hungry, 0-4, 14 = Friend, 0-8 for four stars, 15 = the most
+ *   Friend can be at this stage (0 = still the bat it hatches from); timers
+ *   13 and 15 = time left to answer the call for food or play. */
+enum { TM_HUNGRY = 13, TM_FRIEND = 14, TM_FRIEND_MAX = 15, TM_NUMBERS = 49,
+       TM_FOOD_CALL = 13, TM_PLAY_CALL = 15, TM_TIMERS = 33 };
+
+/* The entries of the table that GameMain keeps in the static field `name`. */
+static const Ref *tm_table(const char *name, const char *array, uint32_t count) {
+    Class *game = vm_class("GameMain");
+    Field *f = game ? vm_find_field(game, name) : NULL;
+    if (!f || !(f->flags & ACC_STATIC) || !f->ref || !game->statics) return NULL;
+    Ref table = (Ref)game->statics[f->slot];
+    if (!table) return NULL;
+    Field *a = vm_find_field(vm_obj(table)->cls, array);
+    if (!a || !a->ref) return NULL;
+    Ref list = (Ref)vm_obj(table)->data[a->slot];
+    return list && vm_array_len(list) == count ? vm_array_data(list) : NULL;
+}
+
+bool j2me_tm_fill_hearts(void) {
+    if (!current() || vm->destroyed) return false;
+    const Ref *numbers = tm_table("aF", "b", TM_NUMBERS), *timers = tm_table("bg", "a", TM_TIMERS);
+    if (!numbers || !timers) return false;
+    for (int i = TM_HUNGRY; i <= TM_FRIEND_MAX; i++) if (!numbers[i]) return false;
+    if (vm_field_int(numbers[TM_HUNGRY], "d") != 4 || vm_field_int(numbers[TM_FRIEND], "d") != 8) return false;
+    jint most = vm_field_int(numbers[TM_FRIEND_MAX], "b");
+    if (most <= 0) return false;
+    vm_set_field_int(numbers[TM_HUNGRY], "b", 4);
+    if (vm_field_int(numbers[TM_FRIEND], "b") < most) vm_set_field_int(numbers[TM_FRIEND], "b", most);
+    /* An open call would still count as ignored when its time ran out: stop
+     * its timer as the game does (every field to 0). */
+    const int calls[2] = {TM_FOOD_CALL, TM_PLAY_CALL};
+    for (int i = 0; i < 2; i++) {
+        Obj *timer = timers[calls[i]] ? vm_obj(timers[calls[i]]) : NULL;
+        if (timer) memset(timer->data, 0, (size_t)timer->cls->nslots * sizeof(jint));
+    }
+    return true;
 }
 
 /* A white soft-key label in a bottom corner (left or right). */

@@ -44,8 +44,41 @@
 static int countl_one16(uint16_t v) { int n = 0; while (n < 16 && (v & (0x8000 >> n))) n++; return n; }
 static int countl_zero16(uint16_t v) { int n = 0; while (n < 16 && !(v & (0x8000 >> n))) n++; return n; }
 
-static uint16_t read16(unsp_t *U, uint32_t a) { return U->rd(U->user, a & 0x3fffff); }
-static void write16(unsp_t *U, uint32_t a, uint16_t v) { U->wr(U->user, a & 0x3fffff, v); }
+/* Tomomix (Dec 2026): RAM and the flash window are read here directly, and
+   only the rest (I/O, the banked half) goes through rd/wr, which need the
+   time: U->cycles is worked out then, not after every instruction. */
+static uint16_t *mem_ram;
+static const uint8_t *mem_flash;
+static uint32_t mem_ram_words, mem_flash_base, mem_flash_words;
+void unsp_set_memory(uint16_t *ram, uint32_t ram_words, const uint8_t *flash, uint32_t flash_base, uint32_t flash_words)
+{
+  mem_ram = ram; mem_ram_words = ram_words;
+  mem_flash = flash; mem_flash_base = flash_base; mem_flash_words = flash_words;
+}
+
+static uint64_t run_base; /* unsp_run: the cycle it started at, */
+static int run_budget, run_speed = 100, run_before; /* and m_icount before this instruction */
+static inline void sync_cycles(unsp_t *U) { U->cycles = run_base + (uint64_t)(run_budget - run_before) * 100 / run_speed; }
+
+static __attribute__((noinline)) uint16_t read_slow(unsp_t *U, uint32_t a) { sync_cycles(U); return U->rd(U->user, a); }
+static __attribute__((noinline)) void write_slow(unsp_t *U, uint32_t a, uint16_t v) { sync_cycles(U); U->wr(U->user, a, v); }
+
+static inline uint16_t read16(unsp_t *U, uint32_t a)
+{
+  a &= 0x3fffff;
+  if (a < mem_ram_words) return mem_ram[a];
+  if (a - mem_flash_base < mem_flash_words) {
+    const uint8_t *b = mem_flash + (size_t)(a - mem_flash_base) * 2;
+    return (uint16_t)(b[0] | b[1] << 8);
+  }
+  return read_slow(U, a);
+}
+static inline void write16(unsp_t *U, uint32_t a, uint16_t v)
+{
+  a &= 0x3fffff;
+  if (a < mem_ram_words) mem_ram[a] = v;
+  else write_slow(U, a, v);
+}
 static void add_lpc(unsp_t *U, int32_t offset)
 {
   const uint32_t new_lpc = UNSP_LPC + offset;
@@ -2023,43 +2056,273 @@ void unsp_set_speed(int percent) { unsp_speed = percent > 0 ? percent : 100; }
 static int unsp_loop_boost = 1;
 void unsp_set_loop_boost(int factor) { unsp_loop_boost = factor > 1 ? factor : 1; }
 
+/* ------------------------------------------------------------------------- */
+/* Tomomix (Dec 2026): a quicker way through the common instructions, for
+   replaying time away.  op_kind sorts every opcode once: the ordinary ALU
+   forms, jumps, calls and stack moves between R0-R5 (SP to BP) are run right in
+   unsp_run, with the program counter and the flags in local variables; the
+   rest goes to execute_one above.  Same results and cycle counts as
+   execute_one, which stays the reference. */
+
+enum { /* operand kinds: the ways execute_remaining finds r0, r1 and r2 */
+  M_BP, M_IMM6, M_IND, M_INDS, M_REG, M_IMM16, M_ABS, M_ABSST, M_ASR, M_LSL, M_LSR, M_ROR, M_ROL, M_DIR, M_COUNT
+};
+#define KIND(alu, m) ((alu) * M_COUNT + (m))
+enum { K_JUMP = KIND(12, 0), K_PUSH = K_JUMP + 15, K_POP, K_RETF, K_CALL, K_JMPF, K_SETDS, K_DSREG, K_REGDS, K_SLOW, K_COUNT };
+static uint8_t op_kind[0x10000];
+
+static int sort_op(uint32_t op)
+{
+  static const int8_t alu[16] = { 0, 1, 2, 3, 4, -1, 5, -1, 6, 7, 8, 9, 10, 11, -1, -1 };
+  const uint32_t op0 = op >> 12, opa = op >> 9 & 7, op1 = op >> 6 & 7, opn = op >> 3 & 7, opb = op & 7;
+  if ((op & 0xf3c0) == 0xf040) return K_CALL;
+  if ((op & 0xffc0) == 0xfe80) return K_JMPF;
+  if ((op & 0xffc0) == 0xfe00) return K_SETDS;
+  if ((op & 0xf1f8) == 0xf028 && opb < 6) return K_DSREG;
+  if ((op & 0xf1f8) == 0xf020 && opb < 6) return K_REGDS;
+  if (op0 == 15) return K_SLOW;
+  if (opa == 7 && op1 < 2) return K_JUMP + (int)op0;
+  if (op1 == 2) {
+    if (op0 == 0xd && opb < 6 && opa < 6 && opn >= 1 && opn <= opa + 1) return K_PUSH;
+    if (op0 == 0x9 && opb < 6 && opn >= 1 && opa + opn < 6) return K_POP;
+    if (op0 == 0x9 && opb == REG_SP && opn >= 2 && opa + opn == 7) return K_RETF;
+    return K_SLOW;
+  }
+  if (opa > 5 || alu[op0] < 0) return K_SLOW;
+  if (op1 >= 3 && op1 <= 6 && opb > 5) return K_SLOW;
+  switch (op1) {
+  case 0: return KIND(alu[op0], M_BP);
+  case 1: return op0 == 0xd ? K_SLOW : KIND(alu[op0], M_IMM6);
+  case 3: return KIND(alu[op0], opn & 4 ? M_INDS : M_IND);
+  case 4:
+    if (opn == 2) return KIND(alu[op0], M_ABS);
+    if (opn == 3) return KIND(alu[op0], M_ABSST);
+    if (op0 == 0xd) return K_SLOW;
+    return KIND(alu[op0], opn == 0 ? M_REG : opn == 1 ? M_IMM16 : M_ASR);
+  case 5: return op0 == 0xd ? K_SLOW : KIND(alu[op0], opn & 4 ? M_LSR : M_LSL);
+  case 6: return op0 == 0xd ? K_SLOW : KIND(alu[op0], opn & 4 ? M_ROR : M_ROL);
+  default: return KIND(alu[op0], M_DIR);
+  }
+}
+
+static uint32_t loop_lo = 1, loop_len = 0, loop_runs = 0; /* the hot loop: words loop_lo to loop_lo + loop_len */
+static uint64_t loop_seen = 0;
+
+/* A jump back from pc to next. The hot loop survives interrupts: another loop
+   takes its place only once it has gone 10000 cycles without a pass. */
+static __attribute__((noinline)) void loop_pass(unsp_t *U, uint32_t next, uint32_t back)
+{
+  if (next == loop_lo && back == loop_len) {
+    if (loop_runs < 0xffffffffu) loop_runs++;
+    loop_seen = U->cycles;
+  } else if (U->cycles - loop_seen > 10000) {
+    loop_lo = next; loop_len = back; loop_runs = 0; loop_seen = U->cycles;
+  }
+}
+
 int unsp_run(unsp_t *U, int cycles)
 {
-  /* cycles stays current after every instruction, so I/O reads see the time */
-  const uint64_t base = U->cycles;
+  /* I/O reads and writes see the time (sync_cycles) */
+  const uint64_t base = run_base = U->cycles;
   const int sp = unsp_speed, budget = cycles * sp / 100;
-  static uint32_t loop_lo = 1, loop_hi = 0, loop_runs = 0;
-  static uint64_t loop_seen = 0;
-  U->m_icount = budget;
-  while (U->m_icount >= 0) {
-    const uint32_t pc = UNSP_LPC;
-    const uint32_t op = read16(U, pc);
-    const int before = U->m_icount;
-    if (U->trace) U->trace(U->user, pc);
-    add_lpc(U, 1);
-    execute_one(U, op);
-    if (unsp_loop_boost > 1) {
-      /* The hot loop survives interrupts: another loop takes its place
-         only once it has gone 10000 cycles without a pass. */
-      const uint32_t next = UNSP_LPC;
-      if (next <= pc && pc - next < 32) {
-        if (next == loop_lo && pc == loop_hi) {
-          if (loop_runs < 0xffffffffu) loop_runs++;
-          loop_seen = U->cycles;
-        } else if (U->cycles - loop_seen > 10000) {
-          loop_lo = next; loop_hi = pc; loop_runs = 0; loop_seen = U->cycles;
-        }
-      }
-      if (pc >= loop_lo && pc <= loop_hi) {
-        if ((op & 0xffc0) == 0xf040) loop_runs = 0; /* calls out: real work */
-        else if (loop_runs > 20000) {
-          const int used = before - U->m_icount;
-          U->m_icount += used - used / unsp_loop_boost;
-        }
-      }
-    }
-    U->cycles = base + (uint64_t)(budget - U->m_icount) * 100 / sp;
-    if (op != 0x9a98) check_irqs(U);
+  const int boost = unsp_loop_boost > 1;
+  uint32_t *const r = U->m_r;
+  uint16_t *const ram = mem_ram;
+  const uint32_t ram_words = mem_ram_words, flash_base = mem_flash_base, flash_words = mem_flash_words;
+  const uint8_t *const flash = mem_flash;
+  /* the program counter with its segment; SR without flags and segment; the
+     flags, worked out when something asks: Z if the low half of nz is 0, N its
+     bit 15 or 31, C bit 16 of cv, S that and bit 15 of xv */
+  uint32_t pc, sr, nz, cv, xv, at, op;
+  uint32_t hot_lo, hot_len; /* the hot loop once it runs faster, else nothing */
+  int icount = budget, before;
+  int look = 1; /* an interrupt could be taken: only after the rarer instructions, I/O or another interrupt */
+
+  if (!op_kind[0xffff]) {
+    uint32_t i;
+    for (i = 0; i < 0x10000; i++) op_kind[i] = (uint8_t)sort_op(i);
   }
+  run_budget = budget;
+  run_speed = sp;
+
+#define F_Z ((uint16_t)nz == 0)
+#define F_N ((nz & 0x80008000u) != 0)
+#define F_C BIT(cv, 16)
+#define F_S (BIT(cv, 16) ^ BIT(xv, 15))
+#define FROM_CPU() do { sr = r[REG_SR]; pc = (sr & 0x3f) << 16 | r[REG_PC]; nz = !(sr & UNSP_Z) | (uint32_t)BIT(sr, UNSP_N_SHIFT) << 31; \
+    cv = (uint32_t)BIT(sr, UNSP_C_SHIFT) << 16; xv = (uint32_t)(BIT(sr, UNSP_S_SHIFT) ^ BIT(sr, UNSP_C_SHIFT)) << 15; } while (0)
+#define SR_NOW() ((sr & 0xfc00) | (uint32_t)F_N << UNSP_N_SHIFT | (uint32_t)F_Z << UNSP_Z_SHIFT | \
+    F_S << UNSP_S_SHIFT | F_C << UNSP_C_SHIFT | pc >> 16)
+#define TO_CPU() do { r[REG_SR] = SR_NOW(); r[REG_PC] = pc & 0xffff; } while (0)
+#define HOT_LOOP() do { if (boost && loop_runs > 20000) { hot_lo = loop_lo; hot_len = loop_len; } else { hot_lo = 0xffffffffu; hot_len = 0; } } while (0)
+/* I/O: the CPU's own copy of the count may be changed (WAIT, power off) */
+#define READ(v, addr) do { const uint32_t a_ = (addr) & 0x3fffff; \
+    if (a_ < ram_words) (v) = ram[a_]; \
+    else if (a_ - flash_base < flash_words) { const uint8_t *b_ = flash + (size_t)(a_ - flash_base) * 2; (v) = (uint16_t)(b_[0] | b_[1] << 8); } \
+    else { run_before = before; (v) = read_slow(U, a_); } } while (0)
+#define WRITE(addr, v) do { const uint32_t w_ = (addr) & 0x3fffff; \
+    if (w_ < ram_words) ram[w_] = (uint16_t)(v); \
+    else { run_before = before; U->m_icount = icount; write_slow(U, w_, (uint16_t)(v)); icount = U->m_icount; look = 1; } } while (0)
+#define NEXT_WORD(v) do { READ(v, pc); pc = (pc + 1) & 0x3fffff; } while (0)
+
+#ifdef SM_DEBUG
+#define TRACE() do { if (U->trace) { TO_CPU(); U->trace(U->user, at); } } while (0)
+#else
+#define TRACE() do { } while (0)
+#endif
+/* the next instruction: each handler jumps on to the next by itself, which
+   phones predict better than one shared switch */
+#define FETCH() do { if (icount < 0) goto done; \
+    at = pc; before = icount; \
+    if (at - flash_base < flash_words) { const uint8_t *f_ = flash + (size_t)(at - flash_base) * 2; op = (uint32_t)(f_[0] | f_[1] << 8); } \
+    else READ(op, at); \
+    TRACE(); \
+    pc = (pc + 1) & 0x3fffff; \
+    goto *handler[op_kind[op]]; } while (0)
+/* after each instruction: the hot loop's discount, then interrupts */
+#define END() do { \
+    if (at - hot_lo <= hot_len) { const int used = before - icount; icount += used - used / unsp_loop_boost; } \
+    if (look) goto interrupts; \
+    FETCH(); } while (0)
+/* the same after one that may have jumped back */
+#define END_JUMP() do { \
+    if (boost && at - pc < 32) { run_before = before; sync_cycles(U); loop_pass(U, pc, at - pc); HOT_LOOP(); } \
+    END(); } while (0)
+
+#define AT(k) [k] = &&k_##k
+#define ALU_AT(o) [KIND(o, 0)] = &&a_##o##_M_BP, &&a_##o##_M_IMM6, &&a_##o##_M_IND, &&a_##o##_M_INDS, &&a_##o##_M_REG, &&a_##o##_M_IMM16, \
+    &&a_##o##_M_ABS, &&a_##o##_M_ABSST, &&a_##o##_M_ASR, &&a_##o##_M_LSL, &&a_##o##_M_LSR, &&a_##o##_M_ROR, &&a_##o##_M_ROL, &&a_##o##_M_DIR
+  static const void *const handler[K_COUNT] = {
+    ALU_AT(0), ALU_AT(1), ALU_AT(2), ALU_AT(3), ALU_AT(4), ALU_AT(5), ALU_AT(6), ALU_AT(7), ALU_AT(8), ALU_AT(9), ALU_AT(10), ALU_AT(11),
+    [K_JUMP] = &&j_0, &&j_1, &&j_2, &&j_3, &&j_4, &&j_5, &&j_6, &&j_7, &&j_8, &&j_9, &&j_10, &&j_11, &&j_12, &&j_13, &&j_14,
+    AT(K_PUSH), AT(K_POP), AT(K_RETF), AT(K_CALL), AT(K_JMPF), AT(K_SETDS), AT(K_DSREG), AT(K_REGDS), AT(K_SLOW)
+  };
+
+  FROM_CPU();
+  HOT_LOOP();
+  FETCH();
+
+#define ALU(o, m) a_##o##_##m: { \
+      const uint32_t opa = op >> 9 & 7, opb = op & 7; \
+      uint32_t r0 = (uint16_t)r[opa], r1 = 0, r2 = 0, res = 0; \
+      if (m == M_BP) { icount -= 6; r2 = (uint16_t)(r[REG_BP] + (op & 0x3f)); if (o != 11) READ(r1, r2); } \
+      else if (m == M_IMM6) { icount -= 2; r1 = op & 0x3f; } \
+      else if (m == M_IND || m == M_INDS) { \
+        icount -= 6; \
+        if ((op >> 3 & 3) == 3) { r[opb] = (uint16_t)(r[opb] + 1); if (m == M_INDS && r[opb] == 0) sr += 0x0400; } \
+        r2 = m == M_INDS ? (sr << 6 & 0x3f0000) | r[opb] : r[opb]; \
+        if (o != 11) READ(r1, r2); \
+        if ((op >> 3 & 3) == 1) { r[opb] = (uint16_t)(r[opb] - 1); if (m == M_INDS && r[opb] == 0xffff) sr -= 0x0400; } \
+        if ((op >> 3 & 3) == 2) { r[opb] = (uint16_t)(r[opb] + 1); if (m == M_INDS && r[opb] == 0) sr += 0x0400; } \
+      } \
+      else if (m == M_REG) { icount -= 3; r1 = (uint16_t)r[opb]; } \
+      else if (m == M_IMM16) { icount -= 4; r0 = (uint16_t)r[opb]; NEXT_WORD(r1); } \
+      else if (m == M_ABS) { icount -= 7; r0 = (uint16_t)r[opb]; NEXT_WORD(r2); if (o != 11) READ(r1, r2); } \
+      else if (m == M_ABSST) { icount -= 7; r1 = r0; r0 = (uint16_t)r[opb]; NEXT_WORD(r2); } \
+      else if (m == M_ASR) { \
+        uint32_t shift = r[opb] << 4 | U->m_sb; \
+        icount -= 3; \
+        if (shift & 0x80000) shift |= 0xf00000; \
+        shift >>= (op >> 3 & 7) - 3; \
+        U->m_sb = shift & 0x0f; r1 = (uint16_t)(shift >> 4); \
+      } \
+      else if (m == M_LSR) { const uint32_t shift = (r[opb] << 4 | U->m_sb) >> ((op >> 3 & 7) - 3); icount -= 3; U->m_sb = shift & 0x0f; r1 = (uint16_t)(shift >> 4); } \
+      else if (m == M_LSL) { const uint32_t shift = (U->m_sb << 16 | r[opb]) << ((op >> 3 & 7) + 1); icount -= 3; U->m_sb = shift >> 16 & 0x0f; r1 = (uint16_t)shift; } \
+      else if (m == M_ROR) { const uint32_t shift = ((U->m_sb << 16 | r[opb]) << 4 | U->m_sb) >> ((op >> 3 & 7) - 3); icount -= 3; U->m_sb = shift & 0x0f; r1 = (uint16_t)(shift >> 4); } \
+      else if (m == M_ROL) { const uint32_t shift = ((U->m_sb << 16 | r[opb]) << 4 | U->m_sb) << ((op >> 3 & 7) + 1); icount -= 3; U->m_sb = shift >> 20 & 0x0f; r1 = (uint16_t)(shift >> 4); } \
+      else { icount -= 5; r2 = op & 0x3f; READ(r1, r2); } \
+      if (o <= 4) { /* add, adc, sub, sbc, cmp */ \
+        if (o >= 2) r1 = (uint16_t)~r1; \
+        res = r0 + r1 + (o == 2 || o == 4 ? 1 : o == 0 ? 0 : BIT(cv, 16)); \
+        nz = (uint16_t)res; cv = res; xv = r0 ^ r1; \
+      } else if (o < 11) { \
+        res = o == 5 ? 0u - r1 : o == 6 ? r0 ^ r1 : o == 7 ? r1 : o == 8 ? r0 | r1 : r0 & r1; \
+        nz = (uint16_t)res; \
+      } \
+      if (o == 11) WRITE(r2, r0); \
+      else if (o != 4 && o != 10) { if (m == M_ABSST) WRITE(r2, res); else r[opa] = (uint16_t)res; } \
+      END(); }
+#define ALU_KINDS(o) ALU(o, M_BP) ALU(o, M_IMM6) ALU(o, M_IND) ALU(o, M_INDS) ALU(o, M_REG) ALU(o, M_IMM16) ALU(o, M_ABS) \
+    ALU(o, M_ABSST) ALU(o, M_ASR) ALU(o, M_LSL) ALU(o, M_LSR) ALU(o, M_ROR) ALU(o, M_ROL) ALU(o, M_DIR)
+    ALU_KINDS(0) ALU_KINDS(1) ALU_KINDS(2) ALU_KINDS(3) ALU_KINDS(4) ALU_KINDS(5)
+    ALU_KINDS(6) ALU_KINDS(7) ALU_KINDS(8) ALU_KINDS(9) ALU_KINDS(10) ALU_KINDS(11)
+
+#define JUMP(n, when) j_##n: \
+      if (when) { icount -= 4; pc = (pc + (op & 0x40 ? 0u - (op & 0x3f) : (op & 0x3f))) & 0x3fffff; END_JUMP(); } \
+      icount -= 2; \
+      END();
+    JUMP(0, !F_C) JUMP(1, F_C) JUMP(2, !F_S) JUMP(3, F_S) JUMP(4, !F_Z) JUMP(5, F_Z) JUMP(6, !F_N) JUMP(7, F_N)
+    JUMP(8, F_Z || !F_C) JUMP(9, !F_Z && F_C) JUMP(10, F_Z || F_S) JUMP(11, !F_Z && !F_S)
+    JUMP(12, F_N == F_S) JUMP(13, F_N != F_S) JUMP(14, 1)
+
+    k_K_PUSH: {
+      uint32_t n = op >> 3 & 7, from = op >> 9 & 7;
+      uint32_t *const s = &r[op & 7];
+      icount -= 4 + 2 * (int)n;
+      while (n--) { WRITE(*s, r[from]); from--; *s = (uint16_t)(*s - 1); }
+      END();
+    }
+    k_K_POP: {
+      uint32_t n = op >> 3 & 7, to = op >> 9 & 7, v;
+      uint32_t *const s = &r[op & 7];
+      icount -= 4 + 2 * (int)n;
+      while (n--) { *s = (uint16_t)(*s + 1); READ(v, *s); r[++to] = v; }
+      END();
+    }
+    k_K_RETF: { /* a pop that ends with SR and PC */
+      uint32_t n = op >> 3 & 7, to = op >> 9 & 7, v;
+      icount -= 4 + 2 * (int)n;
+      while (n--) { r[REG_SP] = (uint16_t)(r[REG_SP] + 1); READ(v, r[REG_SP]); r[++to] = v; }
+      FROM_CPU();
+      END_JUMP();
+    }
+    k_K_CALL: {
+      uint32_t to;
+      icount -= 9;
+      if (at - loop_lo <= loop_len) { loop_runs = 0; HOT_LOOP(); } /* calls out: real work */
+      NEXT_WORD(to);
+      WRITE(r[REG_SP], pc);
+      r[REG_SP] = (uint16_t)(r[REG_SP] - 1);
+      WRITE(r[REG_SP], SR_NOW());
+      r[REG_SP] = (uint16_t)(r[REG_SP] - 1);
+      pc = (op & 0x3f) << 16 | to;
+      END_JUMP();
+    }
+    k_K_JMPF: {
+      uint32_t to;
+      icount -= 5;
+      READ(to, pc);
+      pc = (op & 0x3f) << 16 | to;
+      END_JUMP();
+    }
+    k_K_SETDS: sr = (op & 0x3f) << 10; END();
+    k_K_DSREG: sr = (r[op & 7] & 0x3f) << 10; END();
+    k_K_REGDS: r[op & 7] = sr >> 10 & 0x3f; END();
+    k_K_SLOW:
+      TO_CPU();
+      run_before = before;
+      U->m_icount = icount;
+      execute_one(U, (uint16_t)op);
+      icount = U->m_icount;
+      FROM_CPU();
+      look = 1;
+      END_JUMP();
+
+interrupts:
+  if (op != 0x9a98) {
+    look = 0;
+    if (U->m_sirq) {
+      TO_CPU();
+      check_irqs(U);
+      look = r[REG_PC] != (pc & 0xffff) || r[REG_SR] != SR_NOW(); /* taken */
+      FROM_CPU();
+    }
+  }
+  FETCH();
+
+done:
+  TO_CPU();
+  U->m_icount = icount;
+  U->cycles = base + (uint64_t)(budget - icount) * 100 / sp;
   return (int)(U->cycles - base);
 }

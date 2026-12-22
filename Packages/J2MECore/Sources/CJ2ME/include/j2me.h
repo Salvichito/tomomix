@@ -76,4 +76,8 @@ bool j2me_tm_device_showing(void);
  * this tells whether the pet needs the player, without playing the gap.
  * While playing, the start of a call is also a 1 s j2me_take_vibrate. */
 bool j2me_tm_attention(void);
+/* Fill Hearts: Hungry and Friend to full (Friend as far as the pet's stage
+ * allows) and open calls for them ended. Call between j2me_run()s. False
+ * before the pet has hatched. */
+bool j2me_tm_fill_hearts(void);
 #endif
