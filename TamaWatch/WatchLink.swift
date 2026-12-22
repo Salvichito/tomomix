@@ -18,6 +18,9 @@ final class WatchLink: NSObject {
     private(set) var live = false
     /// The phone is still catching the Tama up on time spent asleep.
     private(set) var loading = false
+    /// A swipe asked the phone for the next/previous Tama and it hasn't
+    /// answered yet (the old picture is dimmed meanwhile).
+    private(set) var switching = false
     /// The last hello/ping didn't get through to the phone.
     private(set) var unreachable = false
     /// The phone answered but has no Tama to run (none added yet).
@@ -74,14 +77,27 @@ final class WatchLink: NSObject {
         }
         live = false
         loading = false
+        switching = false
     }
 
-    private func ask(_ kind: String) {
-        guard let session, session.activationState == .activated else { return }
-        guard session.isReachable else { unreachable = true; live = false; return }
+    /// Swiped on the screen: the next (1) or previous (-1) Tama, in the
+    /// order of the phone's pages. The phone knows the order; at either
+    /// end it just answers with the same Tama. Allowed while the current
+    /// one isn't running too, so a synced Tama that is busy on another
+    /// device can be swiped past.
+    func swipe(_ step: Int) {
+        guard !phoneHasNoTama, !switching, let session, session.isReachable else { return }
+        switching = true
+        ask("hello", step: step)
+    }
+
+    private func ask(_ kind: String, step: Int? = nil) {
+        guard let session, session.activationState == .activated else { switching = false; return }
+        guard session.isReachable else { unreachable = true; live = false; switching = false; return }
         var message: [String: Any] = ["t": kind]
         let wanted = Self.wantedDevice
         if let wanted { message["d"] = wanted }
+        if let step { message["go"] = step }
         session.sendMessage(message, replyHandler: { reply in
             let copy = reply as NSDictionary
             Task { @MainActor in
@@ -89,6 +105,7 @@ final class WatchLink: NSObject {
                 if wanted != nil, Self.wantedDevice == wanted { Self.wantedDevice = nil }
                 self.unreachable = false
                 self.apply(copy as! [String: Any])
+                if step != nil { self.switching = false }
             }
         }, errorHandler: { error in
             // Usually a timeout while the phone app is still starting up in
@@ -96,7 +113,10 @@ final class WatchLink: NSObject {
             // keep saying "Waking…", the next ping will get through. Only
             // the phone being out of range counts as unreachable.
             WatchLink.log.error("\(kind, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-            Task { @MainActor in self.live = false }
+            Task { @MainActor in
+                self.live = false
+                if step != nil { self.switching = false }
+            }
         })
     }
 

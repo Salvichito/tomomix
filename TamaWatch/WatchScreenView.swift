@@ -5,6 +5,7 @@ import WatchKit
 /// full width (the screens are square and the watch is taller than wide,
 /// so filling the height would cut off the icons at the left and right
 /// edges), with the unlabeled A/B/C row floating over its lower part.
+/// Swiping left or right on the screen changes device, like on the phone.
 struct WatchScreenView: View {
     @Environment(WatchLink.self) private var link
     @Environment(\.scenePhase) private var scenePhase
@@ -13,13 +14,23 @@ struct WatchScreenView: View {
         ZStack {
             Color.black
             screen
+                .contentShape(Rectangle())
+                // Under the A/B/C buttons, which keep their own touches.
+                .gesture(
+                    DragGesture(minimumDistance: 20)
+                        .onEnded { drag in
+                            let across = drag.translation.width
+                            guard abs(across) > 30, abs(across) > abs(drag.translation.height) * 1.5 else { return }
+                            link.swipe(across < 0 ? 1 : -1)
+                        }
+                )
             VStack {
                 Spacer()
                 // Mostly in the black strip under the (square) screen, so
                 // they hide as little of its bottom icon row as possible.
                 HStack(spacing: 22) {
                     ForEach(0..<3, id: \.self) { i in
-                        WatchButton(enabled: link.live && !link.loading,
+                        WatchButton(enabled: link.live && !link.loading && !link.switching,
                                     onPress: { link.press(i) },
                                     onRelease: { link.release(i) })
                     }
@@ -39,6 +50,7 @@ struct WatchScreenView: View {
     }
 
     private var message: String? {
+        if link.switching { return nil }
         if link.live { return link.loading ? (link.name.isEmpty ? String(localized: "Waking your device…") : String(localized: "Waking your \(link.name)…")) : nil }
         if link.unreachable { return String(localized: "Can't reach your iPhone") }
         if link.phoneHasNoTama { return String(localized: "Add a device in Tomomix on your iPhone") }
@@ -52,7 +64,7 @@ struct WatchScreenView: View {
                     .resizable()
                     .interpolation(.none)
                     .scaledToFit()
-                    .opacity(link.live && !link.loading ? 1 : 0.35)
+                    .opacity(link.live && !link.loading && !link.switching ? 1 : 0.35)
             }
             if let message {
                 Text(message)

@@ -39,6 +39,8 @@ protocol WatchMirrorable: AnyObject {
 ///   watch → phone  ["t": "hello" | "ping", "d": id?]  reply: status
 ///                  (d: a Tama whose notification was tapped on the watch;
 ///                  the phone switches to it first)
+///                  "go": 1 | -1 with a hello: the watch was swiped, switch
+///                  to the next/previous page first
 ///                  ["t": "bye"]
 ///                  ["t": "down" | "up", "b": 0-2]
 ///   phone → watch  ["live": Bool, "loading": Bool, "name": String, "img": PNG Data?]
@@ -193,8 +195,16 @@ final class WatchRemote: NSObject {
         })
     }
 
+    /// With no page running (a synced pet still being checked, say), the
+    /// selected device's name: an empty one tells the watch there are none.
+    private var title: String {
+        if let current { return current.watchTitle }
+        let gallery = GalleryViewModel.shared
+        return gallery.selectedPage.flatMap { gallery.device(withID: $0) }?.title ?? ""
+    }
+
     private func status(withImage: Bool = true) -> [String: Any] {
-        var msg: [String: Any] = ["live": isLive, "loading": isLoading, "name": current?.watchTitle ?? ""]
+        var msg: [String: Any] = ["live": isLive, "loading": isLoading, "name": title]
         if withImage, isLive, let png = Self.png(current?.watchFrame()) { msg["img"] = png }
         return msg
     }
@@ -221,6 +231,7 @@ final class WatchRemote: NSObject {
         // A notification tapped on the watch: put its Tama on screen first,
         // so the one that wakes (below) and gets mirrored is that one.
         if let id = message["d"] as? String { GalleryViewModel.shared.showForWatch(id) }
+        if let step = message["go"] as? Int { GalleryViewModel.shared.stepForWatch(step) }
         watchSpoke()
         switch kind {
         case "hello":

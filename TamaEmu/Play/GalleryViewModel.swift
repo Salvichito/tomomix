@@ -396,6 +396,17 @@ final class GalleryViewModel {
         selectedPage = id
     }
 
+    /// The watch was swiped: the page after (1) or before (-1) this one.
+    /// Stops at both ends, like the pages on the phone.
+    func stepForWatch(_ step: Int) {
+        // On a faded "needs a ROM" page (they come after the devices, and
+        // the watch can't show them), back means the last device.
+        let current = ownedDevices.firstIndex { $0.id == selectedPage } ?? ownedDevices.count
+        let target = current + step.signum()
+        guard ownedDevices.indices.contains(target) else { return }
+        showForWatch(ownedDevices[target].id)
+    }
+
     /// The watch closed and the phone app is still in the background.
     func sleepAfterWatch() {
         guard let id = selectedPage, let device = device(withID: id) else { return }
