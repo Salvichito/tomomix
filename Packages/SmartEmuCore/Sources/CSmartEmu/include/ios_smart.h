@@ -73,6 +73,14 @@ uint32_t ios_smart_sound_pull(int16_t *out, uint32_t n, uint32_t target);
 bool ios_smart_sound_busy(void);
 void ios_smart_sound_skip_to(uint32_t keep);
 
+/* TamaSma Cards. check (any thread, no toy needed): 1 = a good card dump,
+ * 0 = not one, -1 = damaged. insert copies the card, so the player's file never
+ * changes; put it in after start and before load_state, so a session saved in
+ * the middle of a download goes on. The toy's own menu does the download. */
+int ios_smart_card_check(const uint8_t *data, uint32_t len);
+bool ios_smart_card_insert(const uint8_t *data, uint32_t len);
+void ios_smart_card_eject(void);
+
 /* Versioned CPU/flash/LCD snapshot and separate battery-backed game save. */
 uint32_t ios_smart_save_state(uint8_t *buf, uint32_t len);
 bool ios_smart_load_state(const uint8_t *buf, uint32_t len);

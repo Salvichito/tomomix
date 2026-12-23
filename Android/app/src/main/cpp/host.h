@@ -179,4 +179,7 @@ static inline int whole_device_speed(const Eng *e) {
     return k < 1 ? 1 : k > 60 ? 60 : k;
 }
 
+/* The UI's pending figure or card (Eng.req_fig); the caller owns the bytes, NULL = unplug. */
+bool take_figure(Eng *e, uint8_t **data, uint32_t *len);
+
 #endif

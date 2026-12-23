@@ -48,8 +48,17 @@ void sm_host_link(int on);
 void sm_host_give(const uint8_t *ev, size_t n);
 size_t sm_host_take(uint8_t *out, size_t max);
 
-size_t sm_state_size(void);
-void sm_state_save(uint8_t *out);
+/* Tomomix: the TamaSma Card slot. sm_card_size: 0 = not a card, -1 = damaged. */
+long sm_card_size(const uint8_t *data, size_t len);
+int sm_card_insert(const uint8_t *data, size_t len); /* copies it; NULL ejects */
+size_t sm_card_state_size(void); /* 0 with an empty slot */
+void sm_card_state_save(uint8_t *out);
+void sm_card_state_load(const uint8_t *in, size_t len); /* after sm_state_load */
+
+#define SM_STATE_SECTORS 128u /* the room sessions had before cards */
+uint32_t sm_state_sectors(void); /* the flash sectors a snapshot needs now */
+size_t sm_state_size(uint32_t sectors);
+void sm_state_save(uint8_t *out, uint32_t sectors);
 int sm_state_load(const uint8_t *in, size_t len);
 void sm_restore_lcd(const uint8_t *pixels); /* Tomomix */
 #endif

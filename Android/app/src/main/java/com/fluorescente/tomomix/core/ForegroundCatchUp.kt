@@ -136,6 +136,7 @@ object ForegroundCatchUp {
         try {
             e.setOptions(Settings.speed(d), d.family == Family.T18 || Settings.stayAwake(d))
             Figures.pluggedData(d)?.let { e.setFigure(it) }
+            SmartCards.insertedData(d)?.let { e.setFigure(it) }
             synchronized(g) { g.engine = e }
             if (g.stopped || !e.boot()) return
             val now = System.currentTimeMillis()

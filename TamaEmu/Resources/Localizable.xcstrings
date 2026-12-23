@@ -18482,6 +18482,46 @@
         }
       }
     },
+    "Import Cards…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karten importieren…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar tarjetas…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer des cartes…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa schede…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カードを読み込む…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar cartões…"
+          }
+        }
+      }
+    },
     "Import firmware (.bin)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -18600,6 +18640,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importe os seus próprios dumps de Gotchi Figures (arquivos .bin). Toque em uma para conectá-la ao seu Tama-Go e toque de novo para tirá-la. Também dá para fazer isso pelo ⋯ durante o jogo."
+          }
+        }
+      }
+    },
+    "Import your own dumps of TamaSma Cards (.bin files) and tap one to put it in the slot." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importiere deine eigenen Dumps von TamaSma Cards (.bin-Dateien) und tippe auf eine Karte, um sie einzulegen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa tus propios volcados de TamaSma Cards (archivos .bin) y toca uno para ponerlo en la ranura."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importe tes propres dumps de TamaSma Cards (fichiers .bin) et touche une carte pour l'insérer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa i tuoi dump di TamaSma Card (file .bin) e toccane una per inserirla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分でダンプしたたまスマカード（.binファイル）を読み込み、タップするとスロットに入ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importe os seus próprios dumps de TamaSma Cards (arquivos .bin) e toque em um para colocá-lo na entrada."
           }
         }
       }
@@ -22603,6 +22683,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ainda não há backups"
+          }
+        }
+      }
+    },
+    "No Card" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Karte"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin tarjeta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune carte"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna scheda"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カードなし"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum cartão"
           }
         }
       }
@@ -31526,6 +31646,46 @@
         }
       }
     },
+    "TamaSma Card" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TamaSma Card"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TamaSma Card"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TamaSma Card"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TamaSma Card"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たまスマカード"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TamaSma Card"
+          }
+        }
+      }
+    },
     "Tap / left soft key" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -33116,6 +33276,46 @@
         }
       }
     },
+    "Then, on the Smart's screen, open the menu, swipe up, hold the connection icon (bottom right), hold TAMASMA CARD and hold DOWNLOAD." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne dann auf dem Bildschirm des Smart das Menü, wische nach oben, halte das Verbindungssymbol (unten rechts) gedrückt, dann TAMASMA CARD und dann DOWNLOAD."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luego, en la pantalla del Smart, abre el menú, desliza hacia arriba, mantén presionado el icono de conexión (abajo a la derecha), mantén presionado TAMASMA CARD y después DOWNLOAD."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ensuite, sur l'écran du Smart, ouvre le menu, balaie vers le haut, maintiens l'icône de connexion (en bas à droite), puis TAMASMA CARD, puis DOWNLOAD."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poi, sullo schermo dello Smart, apri il menu, scorri verso l'alto, tieni premuta l'icona di connessione (in basso a destra), poi TAMASMA CARD e poi DOWNLOAD."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次に、Smartの画面でメニューを開き、上にスワイプして、つうしんアイコン（右下）、TAMASMA CARD、DOWNLOADの順に長押しします。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depois, na tela do Smart, abra o menu, deslize para cima, segure o ícone de conexão (embaixo, à direita), segure TAMASMA CARD e depois DOWNLOAD."
+          }
+        }
+      }
+    },
     "There's no save to export yet." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -33234,6 +33434,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estes não são dumps de figuras Tama-Go: %1$@"
+          }
+        }
+      }
+    },
+    "These files aren't TamaSma Cards, or they're damaged: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Dateien sind keine TamaSma Cards oder sie sind beschädigt: %1$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos archivos no son TamaSma Cards o están dañados: %1$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces fichiers ne sont pas des TamaSma Cards, ou ils sont abîmés : %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questi file non sono TamaSma Card o sono danneggiati: %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たまスマカードではないか、破損しているファイルです：%1$@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes arquivos não são TamaSma Cards ou estão danificados: %1$@"
           }
         }
       }
@@ -37740,6 +37980,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O que fazer agora"
+          }
+        }
+      }
+    },
+    "What you download stays after you take the card out. Downloading another card replaces it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was du herunterlädst, bleibt, auch wenn du die Karte herausnimmst. Eine andere Karte ersetzt es."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que descargues se queda aunque saques la tarjeta. Si descargas otra tarjeta, la reemplaza."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que tu télécharges reste après avoir retiré la carte. Télécharger une autre carte le remplace."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quello che scarichi resta anche dopo aver tolto la scheda. Scaricare un'altra scheda lo sostituisce."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードした内容は、カードを抜いても残ります。別のカードをダウンロードすると入れ替わります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que você baixar continua lá depois de tirar o cartão. Baixar outro cartão substitui o anterior."
           }
         }
       }

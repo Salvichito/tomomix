@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -52,6 +53,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.fluorescente.tomomix.core.Downloads
 import com.fluorescente.tomomix.core.Figures
+import com.fluorescente.tomomix.core.SmartCard
+import com.fluorescente.tomomix.core.SmartCards
 import com.fluorescente.tomomix.core.TamaController
 import com.fluorescente.tomomix.core.TamaFigure
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +119,66 @@ fun FigureSheet(c: TamaController, onDismiss: () -> Unit) {
             }) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton({ deleting = null }) { Text(tr(R.string.cancel)) } },
             title = { Text(tr(R.string.delete_x, f.name)) }, text = { Text(tr(R.string.its_file_is_removed_from_tomomix_you_can)) })
+    }
+}
+
+/** TamaSma Cards (Smart): put one in the slot, import more, delete. The download is in the Smart's own menu. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SmartCardSheet(c: TamaController, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cards by remember { mutableStateOf(SmartCards.all()) }
+    var inserted by remember { mutableStateOf(SmartCards.insertedId(c.device.id)) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<SmartCard?>(null) }
+    fun insert(card: SmartCard?) { c.insertCard(card); inserted = card?.id }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val failed = mutableListOf<String>()
+            for (uri in uris) {
+                val card = withContext(Dispatchers.IO) { SmartCards.import(ctx, uri) }
+                if (card == null) failed += withContext(Dispatchers.IO) { SmartCards.displayName(ctx, uri) }
+                // Imported again while in the slot: the Smart gets the new copy.
+                else if (card.id == inserted) insert(card)
+            }
+            cards = SmartCards.all()
+            if (failed.isNotEmpty()) message = tr(R.string.these_files_aren_t_tamasma_cards, failed.joinToString(", "))
+        }
+    }
+
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding()) {
+            Text(tr(R.string.tamasma_card), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            listOf(R.string.import_your_own_dumps_of_tamasma_cards, R.string.then_on_the_smart_s_screen_hold, R.string.what_you_download_stays_after).forEach {
+                Text(tr(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+            }
+            (listOf<SmartCard?>(null) + cards).forEach { card ->
+                TomoListItem(
+                    headlineContent = { Text(card?.id ?: tr(R.string.no_card)) },
+                    leadingContent = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                        if (inserted == card?.id) Icon(Icons.Rounded.Check, tr(R.string.plugged_in), tint = MaterialTheme.colorScheme.primary) } },
+                    trailingContent = if (card == null) null else {
+                        { IconButton({ deleting = card }) { Icon(Icons.Rounded.Delete, tr(R.string.delete_x_2, card.id)) } }
+                    },
+                    modifier = Modifier.clickable { insert(card) }, colors = clear,
+                )
+            }
+            FilledTonalButton({ picker.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Icon(Icons.Rounded.Add, null); Text(tr(R.string.import_cards), Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+    message?.let { m -> AlertDialog({ message = null }, confirmButton = { TextButton({ message = null }) { Text(tr(R.string.ok)) } }, title = { Text(tr(R.string.can_t_import)) }, text = { Text(m) }) }
+    deleting?.let { card ->
+        AlertDialog({ deleting = null },
+            confirmButton = { TextButton({
+                if (inserted == card.id) insert(null)
+                SmartCards.delete(card); cards = SmartCards.all(); deleting = null
+            }) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ deleting = null }) { Text(tr(R.string.cancel)) } },
+            title = { Text(tr(R.string.delete_x, card.id)) }, text = { Text(tr(R.string.its_file_is_removed_from_tomomix_you_can)) })
     }
 }
 

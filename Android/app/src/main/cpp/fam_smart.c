@@ -30,6 +30,9 @@ static bool fm_boot(Eng *e) {
     bool ok = ios_smart_start(data, n);
     free(data);
     if (!ok) return false;
+    /* Before the session: one saved in the middle of a download goes on. */
+    uint8_t *card; uint32_t clen;
+    if (take_figure(e, &card, &clen) && card) { (void)ios_smart_card_insert(card, clen); free(card); }
     bool resumed = false;
     uint8_t *state = read_file(st, &n);
     bool had_state = state != NULL;
@@ -80,6 +83,11 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (points >= 0) (void)ios_smart_set_points(points);
     if (hearts) (void)ios_smart_fill_hearts();
     if (nlen == 8) (void)ios_smart_set_owner_name(name);
+    uint8_t *card; uint32_t clen;
+    if (take_figure(e, &card, &clen)) {
+        if (card) (void)ios_smart_card_insert(card, clen); else ios_smart_card_eject();
+        free(card);
+    }
     /* Connected to another one (host.c link_before/after): the two step one
      * frame per frame together, so no fast-forward and no Speed. */
     bool linked = e->link_on;

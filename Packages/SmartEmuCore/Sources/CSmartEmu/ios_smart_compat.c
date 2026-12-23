@@ -528,6 +528,42 @@ static bool valid(const uint8_t *buf, uint32_t n, const char *tag, uint32_t expe
     return !memcmp(buf + 12, &check, 4);
 }
 
+/* TMSMST03: prefix, LCD, sector count, card state size, time owed (4 bytes
+ * each), the snapshot, the card state. out: where the card state starts, and
+ * its size. */
+#define BIG_HEAD (PREFIX + LCD_BYTES + 12u)
+static bool big_layout(const uint8_t *buf, uint32_t len, uint32_t out[2]) {
+    uint32_t head[2];
+    if (len < BIG_HEAD) return false;
+    memcpy(head, buf + PREFIX + LCD_BYTES, 8);
+    if (head[0] > IOS_SMART_ROM_SIZE / 4096 || head[1] > 65536) return false;
+    out[0] = BIG_HEAD + (uint32_t)sm_state_size(head[0]);
+    out[1] = head[1];
+    return out[0] + out[1] == len;
+}
+static uint32_t save_big_state(uint8_t *buf, uint32_t len, uint32_t sectors, uint32_t card) {
+    uint32_t at = BIG_HEAD + (uint32_t)sm_state_size(sectors), n = at + card;
+    if (!buf) return n;
+    if (len < n) return 0;
+    memcpy(buf + PREFIX, sm_frame(), LCD_BYTES);
+    memcpy(buf + PREFIX + LCD_BYTES, &sectors, 4);
+    memcpy(buf + PREFIX + LCD_BYTES + 4, &card, 4);
+    memcpy(buf + BIG_HEAD - 4, &owed, 4);
+    sm_state_save(buf + BIG_HEAD, sectors);
+    sm_card_state_save(buf + at);
+    stamp(buf, n, "TMSMST03");
+    return n;
+}
+
+int ios_smart_card_check(const uint8_t *data, uint32_t len) {
+    long n = data ? sm_card_size(data, len) : 0;
+    return n > 0 ? 1 : (int)n;
+}
+bool ios_smart_card_insert(const uint8_t *data, uint32_t len) {
+    return running && data && sm_card_insert(data, len);
+}
+void ios_smart_card_eject(void) { if (running) sm_card_insert(NULL, 0); }
+
 bool ios_smart_validate_save(const uint8_t *rom, uint32_t rom_len,
                              const uint8_t *game, uint32_t game_len,
                              const uint8_t *state, uint32_t state_len) {
@@ -546,19 +582,25 @@ bool ios_smart_validate_save(const uint8_t *rom, uint32_t rom_len,
         pos += 4 + ((sector >> 31) ? 0 : 4096);
     }
     if (pos != game_len) return false;
-    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size();
-    return state_len == 0 || (state_len == core && valid(state, state_len, "TMSMST01", id))
+    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(SM_STATE_SECTORS), layout[2];
+    return state_len == 0 || (valid(state, state_len, "TMSMST03", id) && big_layout(state, state_len, layout))
+        || (state_len == core && valid(state, state_len, "TMSMST01", id))
         || (state_len == core + 4 && valid(state, state_len, "TMSMST02", id));
 }
 
-/* TMSMST02 = TMSMST01 + the time still owed (4 bytes, 1/60 s) at the end. */
+/* TMSMST02 = TMSMST01 + the time still owed (4 bytes, 1/60 s) at the end.
+ * TMSMST03 (Dec 2026) is for a toy that took in a TamaSma Card's content, or
+ * has a card in its slot: written only then, so older versions of the app can
+ * still read every other session. */
 uint32_t ios_smart_save_state(uint8_t *buf, uint32_t len) {
     if (!running) return 0;
-    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(), n = core + 4;
+    uint32_t sectors = sm_state_sectors(), card = (uint32_t)sm_card_state_size();
+    if (sectors > SM_STATE_SECTORS || card) return save_big_state(buf, len, sectors, card);
+    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(SM_STATE_SECTORS), n = core + 4;
     if (!buf) return n;
     if (len < n) return 0;
     memcpy(buf + PREFIX, sm_frame(), LCD_BYTES);
-    sm_state_save(buf + PREFIX + LCD_BYTES);
+    sm_state_save(buf + PREFIX + LCD_BYTES, SM_STATE_SECTORS);
     memcpy(buf + core, &owed, 4);
     stamp(buf, n, "TMSMST02");
     return n;
@@ -566,11 +608,17 @@ uint32_t ios_smart_save_state(uint8_t *buf, uint32_t len) {
 
 bool ios_smart_load_state(const uint8_t *buf, uint32_t len) {
     if (!running) return false;
-    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(), left = 0;
-    if (len == core + 4 && valid(buf, len, "TMSMST02", firmware_id)) memcpy(&left, buf + core, 4);
+    uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(SM_STATE_SECTORS), left = 0, big[2] = { 0, 0 };
+    if (valid(buf, len, "TMSMST03", firmware_id)) {
+        if (!big_layout(buf, len, big)) return false;
+        core = big[0];
+        memcpy(&left, buf + BIG_HEAD - 4, 4);
+    } else if (len == core + 4 && valid(buf, len, "TMSMST02", firmware_id)) memcpy(&left, buf + core, 4);
     else if (len != core || !valid(buf, len, "TMSMST01", firmware_id)) return false;
     sm_set_rtc_mult(1);
-    if (!sm_state_load(buf + PREFIX + LCD_BYTES, core - PREFIX - LCD_BYTES)) return false;
+    uint32_t at = big[0] ? BIG_HEAD : PREFIX + LCD_BYTES;
+    if (!sm_state_load(buf + at, core - at)) return false;
+    sm_card_state_load(buf + core, big[1]);
     owed = left > CATCH_UP_MAX ? CATCH_UP_MAX : left;
     sm_restore_lcd(buf + PREFIX);
     sm_set_wall(0);

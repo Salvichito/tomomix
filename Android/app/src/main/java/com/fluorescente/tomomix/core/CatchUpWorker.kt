@@ -41,6 +41,7 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             try {
                 e.setOptions(Settings.speed(d), d.family == Family.T18 || Settings.stayAwake(d))
                 Figures.pluggedData(d)?.let { e.setFigure(it) }
+                SmartCards.insertedData(d)?.let { e.setFigure(it) }
                 if (!e.boot()) continue
                 val now = System.currentTimeMillis()
                 val caughtUpTo = CatchUpLimit.start(Settings.caughtUpTo(id) ?: now, d, now)

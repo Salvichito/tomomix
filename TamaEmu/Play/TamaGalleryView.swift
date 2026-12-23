@@ -32,6 +32,7 @@ struct TamaGalleryView: View {
     @State private var onlineLink = OnlineLinkSession()
     @State private var showingNearbyLink = false
     @State private var showingMarriage = false
+    @State private var showingSmartCards = false
     @State private var showingMixingMeets = false
     @State private var showingNewStarConfirm = false
     /// The "Devices" grid (5+ devices), and whether closing it should
@@ -743,6 +744,11 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
+            Button {
+                showingSmartCards = true
+            } label: {
+                Label("TamaSma Card", systemImage: "sdcard")
+            }
             fillHeartsButton { viewModel.fillHearts() }
             setPointsButton
         }
@@ -1064,6 +1070,11 @@ struct TamaGalleryView: View {
                 .sheet(isPresented: $showingMarriage) {
                     if let device = selectedDevice, device.family == .t18 {
                         MarriageView(viewModel: gallery.t18ViewModel(for: device))
+                    }
+                }
+                .sheet(isPresented: $showingSmartCards) {
+                    if let device = selectedDevice, device.family == .smart {
+                        SmartCardsView(viewModel: gallery.smartViewModel(for: device))
                     }
                 }
                 .sheet(isPresented: $showingMixingMeets) {

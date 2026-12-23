@@ -52,3 +52,7 @@ word of memory between frames; ios_smart_compat.c uses it on the pet's data.
 Connecting (Dec 2026): smart.c (marked "Tomomix") can hand the tones its speaker plays to
 the app and let its microphone hear another phone's, besides upstream's two consoles in one
 process.
+
+TamaSma Cards (Dec 2026): smart.c models the card slot (a flash chip on SPI0, detect, supply
+and select on port C), worked out by tracing the Raw EN firmware with keroism's MAME
+card device (BSD-3-Clause) as a reference; no code was copied. No card content is included.

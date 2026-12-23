@@ -970,4 +970,11 @@
     <string name="the_other_chooses_invite_pix">O outro escolhe INVITE. O código chega sozinho: não é preciso escanear nada.</string>
     <string name="bring_the_visitor_home_pix">Quando o visitante aparecer na outra tela, quem o enviou aperta B e responde YES. Para trazê-lo para casa, toque nos três botões ao mesmo tempo ou escolha Apertar os 3 botões no menu ⋯.</string>
     <string name="gifts_work_the_same_way_pix">Os presentes funcionam do mesmo jeito: escolha GIFTS, depois GIVE em um dispositivo e RECEIVE no outro.</string>
+    <string name="tamasma_card">TamaSma Card</string>
+    <string name="no_card">Nenhum cartão</string>
+    <string name="import_cards">Importar cartões…</string>
+    <string name="these_files_aren_t_tamasma_cards">Estes arquivos não são TamaSma Cards ou estão danificados: %1$s</string>
+    <string name="import_your_own_dumps_of_tamasma_cards">Importe os seus próprios dumps de TamaSma Cards (arquivos .bin) e toque em um para colocá-lo na entrada.</string>
+    <string name="then_on_the_smart_s_screen_hold">Depois, na tela do Smart, abra o menu, deslize para cima, segure o ícone de conexão (embaixo, à direita), segure TAMASMA CARD e depois DOWNLOAD.</string>
+    <string name="what_you_download_stays_after">O que você baixar continua lá depois de tirar o cartão. Baixar outro cartão substitui o anterior.</string>
 </resources>

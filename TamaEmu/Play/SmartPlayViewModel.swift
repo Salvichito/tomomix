@@ -5,6 +5,7 @@ import Foundation
 import Observation
 import SwiftUI
 import TamaCore
+import UniformTypeIdentifiers
 
 /// Owns one Tamagotchi Smart Tama's engine lifecycle. Same shape as
 /// V3PlayViewModel (one instance per owned device, cached by
@@ -53,11 +54,25 @@ final class SmartPlayViewModel: SaveBackupHost {
     init(device: TamaDevice) {
         selectedDevice = device
         isPaused = DevicePauseState.isPaused(device)
+        insertedCardID = SmartCardLibrary.insertedID(for: device)
     }
 
     static func removeDeviceData(_ device: TamaDevice) {
         SavePaths(device: device).deleteAll()
         DevicePauseState.clear(device)
+        SmartCardLibrary.setInsertedID(nil, for: device)
+    }
+
+    /// The TamaSma Card in this Smart's slot (nil = empty). It stays in
+    /// across app launches.
+    private(set) var insertedCardID: String?
+
+    /// Puts a card in the slot (nil takes it out). A running Smart sees it
+    /// right away; what it downloads goes into its own save.
+    func insertCard(_ card: SmartCard?) {
+        insertedCardID = card?.id
+        SmartCardLibrary.setInsertedID(card?.id, for: selectedDevice)
+        engine?.setCard(SmartCardLibrary.insertedData(for: selectedDevice))
     }
 
     func resumeIfNeeded() {
@@ -376,6 +391,8 @@ final class SmartPlayViewModel: SaveBackupHost {
 
             if discardingGap { paths.markSyncedNow() }
 
+            let cardID = SmartCardLibrary.insertedID(for: device)
+            let card = SmartCardLibrary.insertedData(for: device)
             var state = try? Data(contentsOf: paths.smartStatePath)
             var game = try? Data(contentsOf: paths.smartGamePath)
             var caughtUpTo = CatchUpLimit.start(paths.lastSavedAt ?? Date(), for: device)
@@ -389,6 +406,7 @@ final class SmartPlayViewModel: SaveBackupHost {
                         romData: romData,
                         gameData: game,
                         from: loaded,
+                        card: card,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
@@ -437,7 +455,7 @@ final class SmartPlayViewModel: SaveBackupHost {
                 self.liveStartCaughtUpTo = livedUpTo
                 newEngine.autoSaveTo = (SavePaths(device: device), livedUpTo)
                 guard newEngine.start(
-                    romData: romData, gameData: gameToLoad, stateData: stateToLoad,
+                    romData: romData, gameData: gameToLoad, stateData: stateToLoad, card: card,
                     setClockTo: GlobalClock.clockTime(for: device, syncingNow: syncClock)
                 ) else {
                     releaseGate()
@@ -458,6 +476,10 @@ final class SmartPlayViewModel: SaveBackupHost {
                 if self.heartsAwaitEngine {
                     newEngine.fillHearts()
                     self.heartsAwaitEngine = false
+                }
+                // Swapped while this was loading.
+                if self.insertedCardID != cardID {
+                    newEngine.setCard(SmartCardLibrary.insertedData(for: device))
                 }
                 newEngine.setLinkPort(self.linkPort)
                 self.engine = newEngine
@@ -561,5 +583,163 @@ extension SmartPlayViewModel: ScreenRecordable {
     func recordingFrame(side: CGFloat) -> CGImage? {
         guard screenImage != nil else { return nil }
         return renderLCDSnapshot(image: screenImage, side: side)
+    }
+}
+
+// MARK: - TamaSma Cards
+
+/// A TamaSma Card the user imported: their own dump of its flash chip
+/// (nothing is bundled). Shared by every Smart.
+struct SmartCard: Identifiable, Hashable {
+    let id: String // file name without extension
+    var name: String { id }
+}
+
+/// Files live in Application Support, like FigureLibrary's. The core works
+/// on a copy, so a card file never changes and its "max 3 uses" never run
+/// out: each insertion starts from the file.
+enum SmartCardLibrary {
+    private static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("TamaEmu/smacards", isDirectory: true)
+    }
+    private static let maxSize = 16 * 1024 * 1024
+
+    private static func file(_ id: String) -> URL {
+        directory.appendingPathComponent(id).appendingPathExtension("bin")
+    }
+
+    static func all() -> [SmartCard] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return urls.filter { $0.pathExtension == "bin" }
+            .map { SmartCard(id: $0.deletingPathExtension().lastPathComponent) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Checks the file is a whole card (ios_smart_card_check) and copies it
+    /// in; nil if it isn't. Importing the same name again replaces it.
+    static func importFile(at url: URL) -> SmartCard? {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), data.count <= maxSize,
+              data.withUnsafeBytes({ raw in
+                  ios_smart_card_check(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+              }) == 1 else { return nil }
+        let name = url.deletingPathExtension().lastPathComponent
+            .replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
+        let id = name.isEmpty ? "TamaSma Card" : name
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: file(id), options: .atomic)
+        } catch { return nil }
+        return SmartCard(id: id)
+    }
+
+    static func delete(_ card: SmartCard) {
+        try? FileManager.default.removeItem(at: file(card.id))
+    }
+
+    // Which card each Smart has in its slot.
+    private static func key(_ device: TamaDevice) -> String { "smacard.inserted.\(device.id)" }
+
+    static func insertedID(for device: TamaDevice) -> String? {
+        guard let id = UserDefaults.standard.string(forKey: key(device)),
+              FileManager.default.fileExists(atPath: file(id).path) else { return nil }
+        return id
+    }
+
+    static func setInsertedID(_ id: String?, for device: TamaDevice) {
+        UserDefaults.standard.set(id, forKey: key(device))
+    }
+
+    /// The inserted card's dump, or nil (none, or its file is gone).
+    static func insertedData(for device: TamaDevice) -> Data? {
+        insertedID(for: device).flatMap { try? Data(contentsOf: file($0)) }
+    }
+}
+
+/// ⋯ → TamaSma Card: the imported cards. Tap one to put it in the slot; the
+/// download itself is in the Smart's own menu, as on the real toy.
+struct SmartCardsView: View {
+    let viewModel: SmartPlayViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var cards = SmartCardLibrary.all()
+    @State private var showingImporter = false
+    @State private var importError: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    row(String(localized: "No Card"), inserted: viewModel.insertedCardID == nil) {
+                        viewModel.insertCard(nil)
+                    }
+                    ForEach(cards) { card in
+                        row(card.name, inserted: viewModel.insertedCardID == card.id) {
+                            viewModel.insertCard(card)
+                        }
+                    }
+                    .onDelete { offsets in
+                        for card in offsets.map({ cards[$0] }) {
+                            if viewModel.insertedCardID == card.id { viewModel.insertCard(nil) }
+                            SmartCardLibrary.delete(card)
+                        }
+                        cards = SmartCardLibrary.all()
+                    }
+                    Button {
+                        showingImporter = true
+                    } label: {
+                        Label("Import Cards…", systemImage: "plus")
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Import your own dumps of TamaSma Cards (.bin files) and tap one to put it in the slot.")
+                        Text("Then, on the Smart's screen, open the menu, swipe up, hold the connection icon (bottom right), hold TAMASMA CARD and hold DOWNLOAD.")
+                        Text("What you download stays after you take the card out. Downloading another card replaces it.")
+                    }
+                }
+            }
+            .navigationTitle("TamaSma Card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                var failed: [String] = []
+                for url in urls {
+                    if let card = SmartCardLibrary.importFile(at: url) {
+                        // Imported again while in the slot: the Smart gets the new copy.
+                        if card.id == viewModel.insertedCardID { viewModel.insertCard(card) }
+                    } else {
+                        failed.append(url.lastPathComponent)
+                    }
+                }
+                cards = SmartCardLibrary.all()
+                if !failed.isEmpty {
+                    importError = String(localized: "These files aren't TamaSma Cards, or they're damaged: \(failed.joined(separator: ", "))")
+                }
+            case .failure(let error):
+                importError = error.localizedDescription
+            }
+        }
+        .alert(importError ?? "", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("OK") { importError = nil }
+        }
+    }
+
+    private func row(_ title: String, inserted: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).foregroundStyle(Color.primary)
+                Spacer()
+                if inserted { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+        }
+        .accessibilityAddTraits(inserted ? .isSelected : [])
     }
 }

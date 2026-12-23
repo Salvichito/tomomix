@@ -195,6 +195,7 @@ class TamaController(device: TamaDevice) : PageController {
             e.setClockShift(com.fluorescente.tomomix.data.GlobalClock.offsetMs(device) / 1000)
             if (device.family == Family.J2ME) e.setGameLanguage(phoneGameLanguage())
             Figures.pluggedData(device)?.let { e.setFigure(it) }
+            SmartCards.insertedData(device)?.let { e.setFigure(it) }
             if (!e.boot()) {
                 e.destroy()
                 withContext(Dispatchers.Main) {
@@ -440,6 +441,14 @@ class TamaController(device: TamaDevice) : PageController {
         _state.update { it.copy() }
     }
 
+    // --- TamaSma Cards (Smart) ---
+
+    /** Puts a card in the slot (null takes it out). A running Smart sees it right away. */
+    fun insertCard(card: SmartCard?) {
+        SmartCards.setInsertedId(device.id, card?.id)
+        poke { it.setFigure(SmartCards.insertedData(device)) }
+    }
+
     // --- Marriage (Meets/On, MyMeets parts; port of the iOS T18PlayViewModel marriage) ---
 
     /** Where a marriage stands: [state] is the core's IOS_T18_MM_* value (1 wait visit .. 7 done, 8 failed). */
@@ -556,6 +565,7 @@ class TamaController(device: TamaDevice) : PageController {
             Paths.frame(device.id).delete()
             Backups.deleteAll(device.id)
             Settings.clearDevice(device.id)
+            SmartCards.setInsertedId(device.id, null)
             PetCalls.set(device.id, false)
         }
     }

@@ -92,6 +92,13 @@ final class SmartEmulatorEngine {
         requestLock.lock(); pendingOwnerName = bytes; requestLock.unlock()
     }
 
+    /// TamaSma Card: puts a card's dump in the slot, or empties it with nil.
+    func setCard(_ card: Data?) {
+        requestLock.lock(); pendingCard = .some(card); requestLock.unlock()
+    }
+    /// Outer nil: no change asked for.
+    private var pendingCard: Data??
+
     // MARK: - Connecting to another one
 
     /// Set from the main thread (SmartPlayViewModel), read once per frame by
@@ -182,9 +189,9 @@ final class SmartEmulatorEngine {
     /// with only the game save, the toy starts from it like after a battery
     /// change; with neither, it starts from what the dump itself holds.
     @discardableResult
-    func start(romData: Data, gameData: Data?, stateData: Data?, setClockTo clockTime: Date? = nil) -> Bool {
+    func start(romData: Data, gameData: Data?, stateData: Data?, card: Data? = nil, setClockTo clockTime: Date? = nil) -> Bool {
         guard thread == nil else { return true }
-        guard Self.boot(romData: romData, gameData: gameData, stateData: stateData) else { return false }
+        guard Self.boot(romData: romData, gameData: gameData, stateData: stateData, card: card) else { return false }
         // Its date and time; the pet doesn't age by it.
         if let clockTime {
             ios_smart_set_clock(Int64(clockTime.timeIntervalSince1970) + Int64(TimeZone.current.secondsFromGMT(for: clockTime)))
@@ -212,11 +219,13 @@ final class SmartEmulatorEngine {
     }
 
     /// Starts the core and loads a save into it. Caller holds the gate.
-    fileprivate static func boot(romData: Data, gameData: Data?, stateData: Data?) -> Bool {
+    fileprivate static func boot(romData: Data, gameData: Data?, stateData: Data?, card: Data? = nil) -> Bool {
         let started = romData.withUnsafeBytes { raw in
             ios_smart_start(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(romData.count))
         }
         guard started else { return false }
+        // Before the session: one saved in the middle of a download goes on.
+        if let card { insertCard(card) }
         var resumed = false
         if let stateData {
             resumed = stateData.withUnsafeBytes { raw in
@@ -234,6 +243,12 @@ final class SmartEmulatorEngine {
             }
         }
         return true
+    }
+
+    private static func insertCard(_ card: Data) {
+        _ = card.withUnsafeBytes { raw in
+            ios_smart_card_insert(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(card.count))
+        }
     }
 
     /// What a saved Tama's screen was showing, without running it (a
@@ -321,10 +336,14 @@ final class SmartEmulatorEngine {
             let points = pendingPoints; pendingPoints = nil
             let hearts = pendingHearts; pendingHearts = false
             let ownerName = pendingOwnerName; pendingOwnerName = nil
+            let cardRequest = pendingCard; pendingCard = nil
             requestLock.unlock()
             if let points { _ = ios_smart_set_points(Int32(points)) }
             if hearts { _ = ios_smart_fill_hearts() }
             if let ownerName { _ = ios_smart_set_owner_name(ownerName) }
+            if let cardRequest {
+                if let card = cardRequest { Self.insertCard(card) } else { ios_smart_card_eject() }
+            }
 
             if !deliverLinkInput() { break }
             // Connected Tamas step together, one frame per frame.
@@ -394,13 +413,14 @@ extension SmartEmulatorEngine {
         romData: Data,
         gameData: Data?,
         from stateData: Data,
+        card: Data? = nil,
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
         shouldAbort: (() -> Bool)? = nil,
         onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, game: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 1 else { return (stateData, gameData, 0) }
-        guard boot(romData: romData, gameData: gameData, stateData: stateData) else { return (stateData, gameData, 0) }
+        guard boot(romData: romData, gameData: gameData, stateData: stateData, card: card) else { return (stateData, gameData, 0) }
         defer { ios_smart_stop() }
 
         let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(max(0, wallClockBudget) * 1_000_000_000)

@@ -373,6 +373,7 @@ enum BackgroundRefresh {
                 romData: romData,
                 gameData: savedGame,
                 from: savedState,
+                card: SmartCardLibrary.insertedData(for: device),
                 backlogSeconds: owed,
                 wallClockBudget: budget,
                 shouldAbort: shouldAbort,

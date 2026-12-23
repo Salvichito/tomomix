@@ -43,7 +43,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun setOptions(rtcMult: Int, stayAwake: Boolean) = nSetOptions(handle, rtcMult, stayAwake)
     /** Phone games: the language a first start picks in the game's menu (0-4 = en es fr de it). */
     fun setGameLanguage(lang: Int) = nSetGameLanguage(handle, lang)
-    /** Gotchi Figure (Tama-Go): plug a figure's dump in, or unplug with null. */
+    /** Gotchi Figure (Tama-Go) or TamaSma Card (Smart): plug a dump in, or unplug with null. */
     fun setFigure(bytes: ByteArray?) = nSetFigure(handle, bytes)
     /** Downloads (colour Tamas; booted, not running). Raw records, see dlc_jni.c. */
     fun dlcList(): String? = nDlcList(handle)
@@ -129,6 +129,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         @JvmStatic external fun nSmartMicLevel(level: Float)
         /** Smart: seconds of time away still replayed in live play. */
         @JvmStatic external fun nSmartOwedSeconds(): Long
+        /** TamaSma Card dump: 1 = good, 0 = not one, -1 = damaged. */
+        @JvmStatic external fun nSmartCardCheck(card: ByteArray): Int
         @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
         /** Meets/On: its attention icon is lit (booted core only). */
         @JvmStatic external fun nT18Attention(): Boolean

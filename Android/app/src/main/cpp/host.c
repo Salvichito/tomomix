@@ -498,7 +498,17 @@ JNIEXPORT void JNICALL FN(nButton)(JNIEnv *env, jobject self, jlong h, jint b, j
     if (down) input_press(&e->input, b); else input_release(&e->input, b);
 }
 
-/* Gotchi Figure: plug in (bytes) or unplug (null). See Eng.req_fig. */
+/* Takes the UI's pending figure (or TamaSma Card) request, if any (caller owns the bytes). */
+bool take_figure(Eng *e, uint8_t **data, uint32_t *len) {
+    pthread_mutex_lock(&e->req_lock);
+    bool set = e->req_fig_set;
+    *data = e->req_fig; *len = e->req_fig_len;
+    e->req_fig_set = false; e->req_fig = NULL; e->req_fig_len = 0;
+    pthread_mutex_unlock(&e->req_lock);
+    return set;
+}
+
+/* Gotchi Figure or TamaSma Card: plug in (bytes) or unplug (null). See Eng.req_fig. */
 JNIEXPORT void JNICALL FN(nSetFigure)(JNIEnv *env, jobject self, jlong h, jbyteArray bytes) {
     Eng *e = H(h);
     uint8_t *copy = NULL;
@@ -719,6 +729,15 @@ JNIEXPORT jboolean JNICALL FN(nSmartValidateSave)(JNIEnv *env, jclass cls, jbyte
     if (g) (*env)->ReleaseByteArrayElements(env, game, g, JNI_ABORT);
     (*env)->ReleaseByteArrayElements(env, rom, r, JNI_ABORT);
     return ok;
+}
+
+/* TamaSma Card dump: 1 = good, 0 = not one, -1 = damaged. */
+JNIEXPORT jint JNICALL FN(nSmartCardCheck)(JNIEnv *env, jclass cls, jbyteArray card) {
+    jbyte *c = (*env)->GetByteArrayElements(env, card, NULL);
+    if (!c) return 0;
+    int r = ios_smart_card_check((uint8_t *)c, (uint32_t)(*env)->GetArrayLength(env, card));
+    (*env)->ReleaseByteArrayElements(env, card, c, JNI_ABORT);
+    return r;
 }
 
 JNIEXPORT jboolean JNICALL FN(nPixValidateSave)(JNIEnv *env, jclass cls, jbyteArray rom, jbyteArray game, jbyteArray state) {

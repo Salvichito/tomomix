@@ -29,15 +29,6 @@ typedef struct {
 /* Like the real toy: a swap takes the old figure off and waits a moment. */
 #define FIG_SWAP_FRAMES 150
 
-/* Takes the UI's pending figure request, if any (caller owns the bytes). */
-static bool take_figure(Eng *e, uint8_t **data, uint32_t *len) {
-    pthread_mutex_lock(&e->req_lock);
-    bool set = e->req_fig_set;
-    *data = e->req_fig; *len = e->req_fig_len;
-    e->req_fig_set = false; e->req_fig = NULL; e->req_fig_len = 0;
-    pthread_mutex_unlock(&e->req_lock);
-    return set;
-}
 #define T7P(e) ((T7 *)(e)->priv)
 
 static bool f7_boot(Eng *e) {

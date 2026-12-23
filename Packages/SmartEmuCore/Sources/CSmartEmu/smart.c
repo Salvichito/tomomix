@@ -77,7 +77,7 @@ typedef struct {
   uint16_t cts_flag;
   uint64_t cts_done;
   /* misc */
-  uint64_t spi0_t;
+  uint64_t spi0_t; /* unused, kept for old sessions */
   uint32_t halted;
   uint32_t touch, home;
   uint32_t off; /* powered down: waiting for the home button, a touch or the RTC */
@@ -86,6 +86,18 @@ typedef struct {
   uint64_t spu_n; /* SPU ticks done: tick k happens at cycle k * 2048 / 3 */
   uint8_t dirty[NSECT / 8];
 } sm_state_t;
+
+/* Tomomix (Dec 2026): the TamaSma Card in the slot (see the card section).
+   Not in sm_state_t, whose layout old sessions depend on. */
+typedef struct {
+  uint8_t cmd, wel;
+  uint8_t step;     /* bytes taken after the command, up to 4 */
+  uint8_t nrx;
+  uint16_t npage;
+  uint32_t addr;
+  uint8_t rx[8];    /* the controller's receive queue */
+  uint8_t page[256];
+} sm_cardbus_t;
 
 typedef struct {
   sm_state_t s;
@@ -126,6 +138,12 @@ typedef struct {
   } acc;
   int16_t motion[3]; /* mg, the toy's axes; all 0 = lying still, face up */
   int16_t mic_amp;   /* noise heard by the microphone, 0 = silence */
+  struct {
+    uint8_t *data;   /* our own copy, NULL = empty slot */
+    uint32_t len;    /* a power of 2 */
+    int on, sel;     /* supply and chip select, from port C */
+    sm_cardbus_t bus;
+  } card;
 } sm_machine_t;
 
 /* two consoles when linked: everything works on the selected one */
@@ -668,6 +686,150 @@ static uint8_t fifo_pop(void)
 }
 
 /* ------------------------------------------------------------------------- */
+/* Tomomix (Dec 2026): the TamaSma Card slot.  A card is an SPI NOR flash of  */
+/* its own on SPI0 (0x7940 control, 0x7941 transmit status, 0x7942 transmit,  */
+/* 0x7943 bytes received, 0x7944 receive, 0x7945 bit 3 = 8 bytes waiting).    */
+/* Port C (0x7870 pins, 0x7871 latch, 0x7872 direction) has the rest: bit 9   */
+/* tells a card is in, bit 10 switches its supply on (low), bit 12 selects    */
+/* the chip (low).  Traced on Raw EN; the game does the rest by itself.       */
+
+#define CARD M.card
+#define CARD_SIG1 "BANDAINTPD_0_0_0"
+#define CARD_SIG2 "TAMASUMA_TIM0000"
+
+static int portc_low(int b) { return (S.io[0x872] >> b & 1) && !(S.io[0x871] >> b & 1); }
+
+/* the end of a command: what was programmed or erased takes effect */
+static void card_commit(void)
+{
+  sm_cardbus_t *b = &CARD.bus;
+  uint32_t mask = CARD.len - 1, k;
+  if (b->wel) {
+    uint32_t size = b->cmd == 0x20 ? 0x1000 : b->cmd == 0x52 ? 0x8000 : b->cmd == 0xD8 ? 0x10000 : 0;
+    if (b->cmd == 0x02 && b->npage) {
+      for (k = 0; k < b->npage; k++) CARD.data[((b->addr & ~0xffu) | ((b->addr + k) & 0xff)) & mask] &= b->page[k];
+      b->wel = 0;
+    } else if (size && b->step >= 3) {
+      memset(CARD.data + (b->addr & mask & ~(size - 1)), 0xff, size);
+      b->wel = 0;
+    } else if (b->cmd == 0x60 || b->cmd == 0xC7) {
+      memset(CARD.data, 0xff, CARD.len);
+      b->wel = 0;
+    } else if (b->cmd == 0x01)
+      b->wel = 0;
+  }
+  if (b->cmd == 0x06) b->wel = 1;
+  if (b->cmd == 0x04) b->wel = 0;
+}
+
+/* port C was written */
+static void card_pins(void)
+{
+  int on = portc_low(10), sel = on && portc_low(12);
+  if (sel != CARD.sel) {
+    if (!sel && CARD.data) card_commit();
+    CARD.bus.cmd = CARD.bus.step = 0;
+    CARD.bus.npage = 0;
+  }
+  if (!on) CARD.bus.wel = 0;
+  CARD.on = on;
+  CARD.sel = sel;
+}
+
+/* one byte each way */
+static uint8_t card_xfer(uint8_t v)
+{
+  sm_cardbus_t *b = &CARD.bus;
+  uint8_t cap = 0;
+  if (!CARD.data || !CARD.sel) return 0xff;
+  if (!b->cmd) { b->cmd = v; return 0xff; }
+  switch (b->cmd) {
+  case 0x05: return b->wel ? 2 : 0;
+  case 0x9F:
+    while (cap < 31 && (1u << cap) < CARD.len) cap++;
+    if (b->step < 4) b->step++;
+    return b->step == 1 ? 0xC2 : b->step == 2 ? 0x20 : b->step == 3 ? cap : 0xff;
+  case 0x02: case 0x03: case 0x0B: case 0x20: case 0x52: case 0xD8:
+    if (b->step < 3) { b->addr = (b->addr << 8 | v) & 0xffffff; b->step++; return 0xff; }
+    if (b->cmd == 0x0B && b->step == 3) { b->step = 4; return 0xff; } /* its dummy byte */
+    if (b->cmd == 0x03 || b->cmd == 0x0B) return CARD.data[b->addr++ & (CARD.len - 1)];
+    if (b->cmd == 0x02 && b->npage < sizeof b->page) b->page[b->npage++] = v;
+    return 0xff;
+  }
+  return 0xff;
+}
+
+static uint16_t card_pop(void)
+{
+  uint8_t v = CARD.bus.rx[0];
+  if (!CARD.bus.nrx) return 0xff;
+  memmove(CARD.bus.rx, CARD.bus.rx + 1, sizeof CARD.bus.rx - 1);
+  CARD.bus.nrx--;
+  return v;
+}
+
+/* 0 = not a card, -1 = a damaged one, else its size.  Header: word 0 is the
+   last 4 KB sector's number, word 1 the sum of every word after the header's
+   sector, then the signatures, the type (0, or 1 for the Pop Up Store) and
+   the card's number, never 0. */
+long sm_card_size(const uint8_t *d, size_t len)
+{
+  size_t n, k;
+  uint16_t sum = 0;
+  if (len < 0x20000 || memcmp(d + 16, CARD_SIG1, 16) || memcmp(d + 32, CARD_SIG2, 16)) return 0;
+  if ((d[48] | d[49] << 8) > 1) return 0;
+  n = ((size_t)(d[0] | d[1] << 8) + 1) * SECT;
+  if (n > len || n < 0x20000 || n > 0x400000 || (n & (n - 1)) || !(d[50] | d[51])) return -1;
+  for (k = SECT; k < n; k += 2) sum = (uint16_t)(sum + (d[k] | d[k + 1] << 8));
+  return sum == (d[2] | d[3] << 8) ? (long)n : -1;
+}
+
+/* NULL empties the slot */
+int sm_card_insert(const uint8_t *d, size_t len)
+{
+  uint8_t *copy = NULL;
+  long n = 0;
+  if (d) {
+    n = sm_card_size(d, len);
+    if (n <= 0 || !(copy = (uint8_t *)malloc((size_t)n))) return 0;
+    memcpy(copy, d, (size_t)n);
+  }
+  free(CARD.data);
+  CARD.data = copy;
+  CARD.len = (uint32_t)n;
+  memset(&CARD.bus, 0, sizeof CARD.bus);
+  card_pins();
+  return 1;
+}
+
+/* For sessions: the card's size and number, the bus and the card's first
+   sector, the only one the game writes (it notes which toys used the card). */
+size_t sm_card_state_size(void) { return CARD.data ? 8 + sizeof(sm_cardbus_t) + SECT : 0; }
+
+void sm_card_state_save(uint8_t *o)
+{
+  if (!CARD.data) return;
+  memcpy(o, &CARD.len, 4);
+  memcpy(o + 4, CARD.data + 48, 4);
+  memcpy(o + 8, &CARD.bus, sizeof CARD.bus);
+  memcpy(o + 8 + sizeof CARD.bus, CARD.data, SECT);
+}
+
+/* Call after sm_state_load.  Another card in the slot (or none) starts afresh. */
+void sm_card_state_load(const uint8_t *in, size_t len)
+{
+  sm_cardbus_t bus;
+  memset(&CARD.bus, 0, sizeof CARD.bus);
+  CARD.on = portc_low(10);
+  CARD.sel = CARD.on && portc_low(12);
+  if (!CARD.data || len != sm_card_state_size() || memcmp(in, &CARD.len, 4) || memcmp(in + 4, CARD.data + 48, 4)) return;
+  memcpy(&bus, in + 8, sizeof bus);
+  if (bus.nrx > sizeof bus.rx || bus.npage > sizeof bus.page || bus.step > 4) return;
+  CARD.bus = bus;
+  memcpy(CARD.data, in + 8 + sizeof bus, SECT);
+}
+
+/* ------------------------------------------------------------------------- */
 /* Tomomix (Dec 2026): sm_run_frame looks at the chips every 256 cycles.  Most
    of those times nothing is due, so it works out the next cycle at which
    something can happen (chips_next) and lets the CPU run until then; an I/O
@@ -768,7 +930,15 @@ static uint16_t io_read_(uint32_t a)
   case 0x7880: return v & ~1u;                              /* port A0 held low: the firmware counts pulses here */
   case 0x7868:                                              /* home button, active low */
   case 0x786E: return S.home ? (v & ~4) : (v | 4);
-  case 0x7870: return (M.cpu.cycles - S.spi0_t > 2000) ? (v | 0x1000) : (v & ~0x1000);
+  case 0x7870:                                              /* card slot: an empty one leaves bit 9 to its pull resistor */
+    v &= (uint16_t)~0x1200;
+    if (CARD.data ? CARD.on : S.io[0x871] >> 9 & 1) v |= 0x200;
+    if (CARD.on && !CARD.sel) v |= 0x1000;
+    return v;
+  case 0x7941: return 0;
+  case 0x7943: return CARD.bus.nrx > 7 ? 7 : CARD.bus.nrx;
+  case 0x7944: return card_pop();
+  case 0x7945: return (uint16_t)(v | (CARD.bus.nrx == 8 ? 8 : 0));
   case 0x79B4: {
     int16_t mv = mic_input();
 #ifdef SM_DEBUG
@@ -858,7 +1028,17 @@ static void io_write(uint32_t a, uint16_t v)
     return;
   }
   }
-  if (a >= 0x7940 && a < 0x7950) S.spi0_t = M.cpu.cycles;
+  if (a >= 0x7870 && a <= 0x7872) {
+    if (a == 0x7870) S.io[0x871] = v;
+    card_pins();
+    return;
+  }
+  if (a == 0x7940) { CARD.bus.nrx = 0; return; }
+  if (a == 0x7942) {
+    uint8_t in = card_xfer((uint8_t)v);
+    if (CARD.bus.nrx < sizeof CARD.bus.rx) CARD.bus.rx[CARD.bus.nrx++] = in;
+    return;
+  }
   if (a >= 0x78B0 && a <= 0x78B2) {
     n = (int)(a - 0x78B0);
     if (v & 0x8000) S.tbctl[n] = v & 0x7fff;
@@ -1023,6 +1203,8 @@ void sm_reset(void)
   spu_reset(&S.spu);
   S.spu_n = cyc * 3 / 2048;
   memset(&M.ppu, 0, sizeof(M.ppu));
+  memset(&CARD.bus, 0, sizeof CARD.bus); /* a card stays in the slot */
+  CARD.on = CARD.sel = 0;
   memset(M.fb, 0, sizeof(M.fb)); shot_waiting = 0;
 }
 
@@ -1061,6 +1243,8 @@ int sm_init(const uint8_t *data, size_t len)
 
 void sm_deinit(void)
 {
+  free(CARD.data);
+  CARD.data = NULL;
   free(M.flash);
   free(M.rom);
   M.flash = M.rom = NULL;
@@ -1501,14 +1685,21 @@ int sm_save_dirty(void) { return M.save_dirty; }
 /* ------------------------------------------------------------------------- */
 /* save states: state, CPU registers, and the flash sectors written so far    */
 
-#define STATE_FLASH (512u * 1024u) /* room for the game's own save area */
+/* Tomomix: a snapshot has room for so many sectors.  SM_STATE_SECTORS (512 KB)
+   holds the game's own save area; a downloaded TamaSma Card needs more. */
+size_t sm_state_size(uint32_t sectors) { return sizeof(sm_state_t) + sizeof(unsp_t) + 4 + (size_t)sectors * SECT; }
 
-size_t sm_state_size(void) { return sizeof(sm_state_t) + sizeof(unsp_t) + 4 + STATE_FLASH; }
+uint32_t sm_state_sectors(void)
+{
+  uint32_t i, n = 0;
+  for (i = 0; i < NSECT; i++) if (sect_used(i)) n++;
+  return n;
+}
 
-void sm_state_save(uint8_t *o)
+void sm_state_save(uint8_t *o, uint32_t room)
 {
   uint32_t i, used = 0;
-  memset(o, 0, sm_state_size());
+  memset(o, 0, sm_state_size(room));
   /* Tomomix: freeze the counter and never export host function pointers. */
   sm_state_t saved = S;
   saved.rtc_off = (int64_t)rtc_count();
@@ -1523,7 +1714,7 @@ void sm_state_save(uint8_t *o)
   {
     uint8_t *cnt = o;
     o += 4;
-    for (i = 0; i < NSECT && (used + 1) * SECT <= STATE_FLASH; i++) {
+    for (i = 0; i < NSECT && used < room; i++) {
       if (!sect_used(i)) continue;
       memcpy(o + (size_t)used * SECT, M.flash + (size_t)i * SECT, SECT);
       used++;
@@ -1536,12 +1727,12 @@ int sm_state_load(const uint8_t *in, size_t len)
 {
   unsp_t c;
   uint32_t used, i, k = 0;
-  if (len < sm_state_size()) return 0;
+  if (len < sm_state_size(0)) return 0;
   memcpy(&S, in, sizeof(S)); in += sizeof(S);
   memcpy(&c, in, sizeof(c)); in += sizeof(c);
   memcpy(&used, in, 4); in += 4;
   /* Tomomix: validate snapshot limits before reading sectors or running it. */
-  if (used > STATE_FLASH / SECT || c.iso != 20 || c.numregs != 16 ||
+  if (used > (len - sm_state_size(0)) / SECT || c.iso != 20 || c.numregs != 16 ||
       S.next_vb <= c.cycles || S.next_vb - c.cycles > VB_CYC ||
       S.nfifo < 0 || S.nfifo > (int)sizeof S.fifo) return 0;
   c.rd = rd; c.wr = wr; c.vec = vector; c.trace = NULL; c.user = NULL; c.irq_vector = NULL;

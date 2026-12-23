@@ -970,4 +970,11 @@
     <string name="the_other_chooses_invite_pix">もうひとりがINVITEを選びます。コードは自動で届くので、読み取る必要はありません。</string>
     <string name="bring_the_visitor_home_pix">相手の画面に遊びに来た子が出たら、送った人はBを押してYESと答えます。おうちに戻すときは、3つのボタンを同時にタッチするか、⋯メニューの「3つのボタンを同時に押す」を選びます。</string>
     <string name="gifts_work_the_same_way_pix">プレゼントも同じです。GIFTSを選び、片方でGIVE、もう片方でRECEIVEを選びます。</string>
+    <string name="tamasma_card">たまスマカード</string>
+    <string name="no_card">カードなし</string>
+    <string name="import_cards">カードを読み込む…</string>
+    <string name="these_files_aren_t_tamasma_cards">たまスマカードではないか、破損しているファイルです：%1$s</string>
+    <string name="import_your_own_dumps_of_tamasma_cards">自分でダンプしたたまスマカード（.binファイル）を読み込み、タップするとスロットに入ります。</string>
+    <string name="then_on_the_smart_s_screen_hold">次に、Smartの画面でメニューを開き、上にスワイプして、つうしんアイコン（右下）、TAMASMA CARD、DOWNLOADの順に長押しします。</string>
+    <string name="what_you_download_stays_after">ダウンロードした内容は、カードを抜いても残ります。別のカードをダウンロードすると入れ替わります。</string>
 </resources>

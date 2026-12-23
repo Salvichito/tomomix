@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
@@ -188,6 +189,8 @@ fun GalleryScreen(
     if (reorder) ReorderSheet { reorder = false }
     var figureFor by remember { mutableStateOf<TamaController?>(null) }
     figureFor?.let { FigureSheet(it) { figureFor = null } }
+    var cardFor by remember { mutableStateOf<TamaController?>(null) }
+    cardFor?.let { SmartCardSheet(it) { cardFor = null } }
     var marriageFor by remember { mutableStateOf<TamaController?>(null) }
     marriageFor?.let { MarriageSheet(it) { marriageFor = null } }
     var mixingMeetsFor by remember { mutableStateOf<TamaController?>(null) }
@@ -314,6 +317,7 @@ fun GalleryScreen(
                     if (pager.currentPage >= owned.size) Box(Modifier.size(48.dp))
                     else OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
                         onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
+                        onCard = { cardFor = controller as? TamaController },
                         onMarriage = { marriageFor = controller as? TamaController },
                         onMixingMeets = { mixingMeetsFor = controller as? TamaController }, onPremium = onPremium,
                         archivedCount = archived.size, onShowArchived = { showArchived = true })
@@ -384,7 +388,7 @@ internal fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
 @Composable
 private fun OverflowMenu(
     device: TamaDevice, c: PageController, paused: Boolean, linkPeer: String?, onImport: () -> Unit, onAddTomomix: () -> Unit,
-    onLink: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit,
+    onLink: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit, onCard: () -> Unit,
     onMarriage: () -> Unit, onMixingMeets: () -> Unit, onPremium: () -> Unit,
     archivedCount: Int = 0, onShowArchived: () -> Unit = {},
 ) {
@@ -430,6 +434,10 @@ private fun OverflowMenu(
             if (tc != null && com.fluorescente.tomomix.core.Figures.supports(device)) DropdownMenuItem(
                 text = { Text(tr(R.string.figure)) }, leadingIcon = { Icon(Icons.Rounded.Extension, null) },
                 onClick = { open = false; onFigure() },
+            )
+            if (tc != null && com.fluorescente.tomomix.core.SmartCards.supports(device)) DropdownMenuItem(
+                text = { Text(tr(R.string.tamasma_card)) }, leadingIcon = { Icon(Icons.Rounded.SdCard, null) },
+                onClick = { open = false; onCard() },
             )
             if (tc != null && device.family == Family.T18) DropdownMenuItem(
                 text = { Text(tr(R.string.marriage)) }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null) },
