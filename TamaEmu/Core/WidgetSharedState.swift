@@ -74,6 +74,11 @@ enum WidgetSharedState {
     /// Stays global/flat — it's a display preference, not per-pet data.
     static let lcdEffectEnabledKey = "lcdEffectEnabled"
 
+    /// Settings' "Screen Glare" toggle: the light reflection over every
+    /// device's screen, and over the color devices' widgets. Same store as
+    /// lcdEffectEnabled, for the same reason.
+    static let screenGlareEnabledKey = "screenGlareEnabled"
+
     static func deviceTitle(for device: TamaDevice) -> String? {
         sharedDefaults?.string(forKey: "deviceTitle.\(device.id)")
     }
@@ -142,6 +147,19 @@ enum WidgetSharedState {
         set { sharedDefaults?.set(newValue, forKey: lcdEffectEnabledKey) }
     }
 
+    static var screenGlareEnabled: Bool {
+        sharedDefaults?.object(forKey: screenGlareEnabledKey) as? Bool ?? lcdEffectEnabled
+    }
+
+    /// The glare used to be part of LCD Screen Effect. Whoever had turned
+    /// that off starts with the glare off too; from then on the two
+    /// switches are independent. Runs once, at app launch.
+    static func migrateScreenGlare() {
+        let defaults = sharedDefaultsOrStandard
+        guard defaults.object(forKey: screenGlareEnabledKey) == nil else { return }
+        defaults.set(defaults.object(forKey: lcdEffectEnabledKey) as? Bool ?? true, forKey: screenGlareEnabledKey)
+    }
+
     private static let isPremiumKey = "isPremium"
 
     /// Mirrors PurchaseManager.isPremium into the App Group suite — the
@@ -154,7 +172,7 @@ enum WidgetSharedState {
         set { sharedDefaults?.set(newValue, forKey: isPremiumKey) }
     }
 
-    /// Settings changes to lcdEffectEnabled don't touch the frame/timestamp
+    /// Settings changes to lcdEffectEnabled or Screen Glare don't touch the frame/timestamp
     /// `publish()` already handles, so they need their own nudge to reach
     /// the widget before its next natural refresh (which can be ~30min out).
     static func requestWidgetRefresh() {

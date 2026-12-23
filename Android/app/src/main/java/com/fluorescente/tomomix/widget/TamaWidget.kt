@@ -243,9 +243,9 @@ class TamaWidget : GlanceAppWidget() {
         val lights = if (!family.hasColorScreen || family == Family.TOMOMIX) WidgetLights.load(deviceId, modified) else null
         var picture = Bitmap.createScaledBitmap(bitmap, width, height, false)
         // The app's own scanlines and glass, on every color device (iOS: same).
-        if (family.usesLcdView && Settings.lcdEffect) {
+        if (family.usesLcdView && (Settings.lcdEffect || Settings.screenGlare)) {
             if (!picture.isMutable) picture = picture.copy(Bitmap.Config.ARGB_8888, true)
-            com.fluorescente.tomomix.ui.bakeLcdEffect(picture)
+            com.fluorescente.tomomix.ui.bakeLcdEffect(picture, lines = Settings.lcdEffect, glare = Settings.screenGlare)
         }
         return WidgetFrame(picture, lights)
     }

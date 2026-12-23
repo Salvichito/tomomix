@@ -156,7 +156,91 @@ void ios_pix_camera_nv21(const uint8_t *p, int w, int h, int rot, bool mirror) {
     pthread_mutex_unlock(&camera_lock);
 }
 
+/* Connect. Two Pix visit and give presents by code: one shows it on its
+ * screen, the other reads it with its camera. With a Pix on another phone,
+ * a code on either screen travels as black and white dots, and the other
+ * toy's camera sees it, instead of the phone's, for as long as it is up. The
+ * toy's own reader and checks do the rest. An event is the picture's side in
+ * dots, then the dots, 8 a byte, row by row. */
+#define CODE_MAX 120                /* dots a side */
+#define CODE_REPEAT 60              /* frames between sends of a code that stays up */
+#define CODE_SEEN (3 * CODE_REPEAT) /* frames the camera keeps one after the last send */
+static bool linked;
+static int code_wait, code_seen;
+static uint8_t code_camera[CAM_PIXELS * 2];
+
+static bool dark(int x, int y) {
+    unsigned p = g_last[y * 128 + x];
+    unsigned r = p >> 11 << 3, g = (p >> 5 & 63) << 2, b = (p & 31) << 3;
+    return 299 * r + 587 * g + 114 * b < 128000;
+}
+/* A corner square of a code whose outer corner is at x, y (dx, dy point into
+ * it): 7 modules of dark, light, 3 dark, light, dark. Returns its width. */
+static int finder(int x, int y, int dx, int dy) {
+    int n = 0;
+    while (n < CODE_MAX / 2 && x + dx * n >= 0 && x + dx * n < 128 && dark(x + dx * n, y)) n++;
+    if (n < 10) return 0;
+    int mid = n / 2, light = n * 3 / 14;
+    bool ok = dark(x + dx * mid, y + dy * mid) && dark(x, y + dy * mid) && dark(x + dx * (n - 1), y + dy * mid)
+        && !dark(x + dx * light, y + dy * mid) && !dark(x + dx * (n - 1 - light), y + dy * mid)
+        && !dark(x + dx * mid, y + dy * light);
+    return ok ? n : 0;
+}
+/* The code on the screen, if there is one: its side, and its top left dot. */
+static int find_code(int *left, int *top) {
+    int x0 = 128, x1 = -1, y0 = 128, y1 = -1;
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 128; x++)
+            if (dark(x, y)) {
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+    int w = x1 - x0 + 1, h = y1 - y0 + 1, side = w > h ? w : h;
+    if (w < 40 || h < 40 || side > CODE_MAX || w - h > 2 || h - w > 2 || x0 + side > 128 || y0 + side > 128) return 0;
+    int a = finder(x0, y0, 1, 1), b = finder(x1, y0, -1, 1), c = finder(x0, y1, 1, -1);
+    if (!a || !b || !c || abs(a - b) > 2 || abs(a - c) > 2) return 0;
+    *left = x0;
+    *top = y0;
+    return side;
+}
+
+void ios_pix_link_enable(bool on) {
+    linked = on;
+    code_wait = code_seen = 0;
+}
+void ios_pix_link_give(const uint8_t *ev, uint32_t len) {
+    if (code_seen) code_seen--;
+    if (!linked || !ev || len < 1) return;
+    int side = ev[0], k = 2 * side <= 184 ? 2 : 1; /* the reader looks at the middle 192 x 192 */
+    if (side < 40 || side > CODE_MAX || len < 1u + (uint32_t)(side * side + 7) / 8) return;
+    int left = (PIX_CAM_W - side * k) / 2, top = (PIX_CAM_H - side * k) / 2;
+    memset(code_camera, 0x80, sizeof code_camera);
+    for (int y = 0; y < PIX_CAM_H; y++)
+        for (int x = 0; x < PIX_CAM_W; x++) {
+            bool in = x >= left && y >= top && x < left + side * k && y < top + side * k;
+            int i = in ? (y - top) / k * side + (x - left) / k : 0;
+            code_camera[2 * (y * PIX_CAM_W + x)] = in && (ev[1 + i / 8] >> (i & 7) & 1) ? 16 : 235;
+        }
+    code_seen = CODE_SEEN;
+}
+uint32_t ios_pix_link_take(uint8_t *out, uint32_t max) {
+    if (!linked || !out) return 0;
+    if (code_wait) { code_wait--; return 0; }
+    int left, top, side = find_code(&left, &top);
+    uint32_t n = 1 + (uint32_t)(side * side + 7) / 8;
+    code_wait = side ? CODE_REPEAT : 10;
+    if (!side || n > max) return 0;
+    memset(out, 0, n);
+    out[0] = (uint8_t)side;
+    for (int i = 0; i < side * side; i++)
+        if (dark(left + i % side, top + i / side)) out[1 + i / 8] |= (uint8_t)(1 << (i & 7));
+    return n;
+}
+
 static void update_sensor(void) {
+    pix_set_camera(code_seen ? code_camera : camera);
     pthread_mutex_lock(&camera_lock);
     if (camera_pending) {
         memcpy(camera, incoming, sizeof camera);
@@ -171,7 +255,7 @@ static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t queue[16], held;
 static int head, tail, ticks, action;
 void ios_pix_gesture(int code) {
-    if (code != 1 && code != 2 && code != 4 && code != 5 && code != 6 && code != 8) return;
+    if (code != 1 && code != 2 && code != 4 && code != 5 && code != 6 && code != 7 && code != 8) return;
     pthread_mutex_lock(&input_lock);
     int next = (tail + 1) % 16;
     if (next != head) {
@@ -384,6 +468,7 @@ bool ios_pix_start(const uint8_t *rom, uint32_t len) {
 void ios_pix_stop(void) {
     if (!running) return;
     running = false;
+    ios_pix_link_enable(false);
     camera_ttl = 0;
     ram_free_all();
     free(flash);

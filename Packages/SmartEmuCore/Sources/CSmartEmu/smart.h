@@ -43,6 +43,10 @@ int sm_partner_init(const uint8_t *data, size_t len);
 void sm_link_start(void);
 void sm_link_stop(void);
 int sm_is_linked(void);
+/* Tomomix: a partner on another phone; see smart.c. */
+void sm_host_link(int on);
+void sm_host_give(const uint8_t *ev, size_t n);
+size_t sm_host_take(uint8_t *out, size_t max);
 
 size_t sm_state_size(void);
 void sm_state_save(uint8_t *out);

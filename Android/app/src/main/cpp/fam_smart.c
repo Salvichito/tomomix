@@ -15,6 +15,7 @@ typedef struct {
     uint32_t last_seq;
     int sound_fast;
     bool capturing;
+    bool link_core;   /* the core is connected to another one (ios_smart_link_enable) */
 } Smart;
 #define SMARTP(e) ((Smart *)(e)->priv)
 
@@ -79,8 +80,20 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (points >= 0) (void)ios_smart_set_points(points);
     if (hearts) (void)ios_smart_fill_hearts();
     if (nlen == 8) (void)ios_smart_set_owner_name(name);
+    /* Connected to another one (host.c link_before/after): the two step one
+     * frame per frame together, so no fast-forward and no Speed. */
+    bool linked = e->link_on;
+    if (linked != m->link_core) { m->link_core = linked; ios_smart_link_enable(linked); }
+    if (linked) {
+        fast = false;
+        pthread_mutex_lock(&e->link_lock);
+        /* Every frame, also with nothing: it tells the core where the frame starts. */
+        ios_smart_link_give(e->link_in, (uint32_t)e->link_in_len);
+        e->link_in_len = 0;
+        pthread_mutex_unlock(&e->link_lock);
+    }
     /* Up to 10x its clock only; at 30x and 60x the whole toy, without sound. */
-    int speed = whole_device_speed(e);
+    int speed = linked ? 1 : whole_device_speed(e);
     ios_smart_set_speed((uint32_t)speed);
     e->muted = speed > 10;
     /* At most ~12 ms of the 16.7 ms frame, so a slower phone runs the toy
@@ -91,6 +104,16 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
         double extra = ios_smart_run_frames(1, 4) / 60.0;
         e->live_secs += extra;
         e->ff_extra_secs += extra;
+    }
+    if (linked) {
+        uint8_t out[LP_MAXEV];
+        uint32_t n = ios_smart_link_take(out, sizeof out);
+        pthread_mutex_lock(&e->link_lock);
+        if (n && e->link_out_len + (int)n <= (int)sizeof e->link_out) {
+            memcpy(e->link_out + e->link_out_len, out, n);
+            e->link_out_len += (int)n;
+        }
+        pthread_mutex_unlock(&e->link_lock);
     }
     if (ios_smart_take_call()) *called = true;
     int k = fast ? 2 : 1;

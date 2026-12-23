@@ -22,6 +22,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -40,8 +42,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.FrameDecoder
 import com.fluorescente.tomomix.core.ScreenFrame
 import com.fluorescente.tomomix.core.TamaDevice
+import kotlin.math.roundToInt
 
 private val ONCOLOR = Color(0xFF2B2A28)
 private val V1_BG = listOf(Color(0xFFDBE3CC), Color(0xFFBDC9B0))
@@ -157,6 +161,8 @@ object IconProfiles {
 fun TamaScreen(
     device: TamaDevice, frame: ScreenFrame?, side: Dp, sharp: Boolean,
     onIcon: ((Int, Int) -> Unit)? = null, onButton: ((Int, Boolean) -> Unit)? = null,
+    /** A small still copy (drawer, Settings): dot screens redraw their grid to fit. */
+    thumbnail: Boolean = false,
 ) {
     when (device.family) {
         Family.CTAMA, Family.T18, Family.MIX, Family.SMART, Family.PIX -> {
@@ -166,17 +172,17 @@ fun TamaScreen(
                     if (img != null) drawImage(img, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                         filterQuality = if (sharp) FilterQuality.None else FilterQuality.Low)
                 }
-                if (com.fluorescente.tomomix.data.Settings.lcdEffect) LcdEffect(Modifier.size(side))
+                LcdEffect(Modifier.size(side), lines = com.fluorescente.tomomix.data.Settings.lcdEffect, glare = com.fluorescente.tomomix.data.Settings.screenGlare)
             }
         }
-        Family.V1 -> V1Screen(device, frame, side, onIcon, onButton)
+        Family.V1 -> V1Screen(device, frame, side, onIcon, onButton, thumbnail)
         Family.T7 -> RingScreen(frame, side, 48f / 31f, if (device.modelID == "tamagotchi-friends") IconProfiles.friends else IconProfiles.tamaGo,
-            T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.modelID == "tamago") setOf(4) else emptySet())
+            T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.modelID == "tamago") setOf(4) else emptySet(), thumbnail = thumbnail)
         Family.V3 -> {
             val ura = device.modelID == "uratama"
             RingScreen(frame, side, 32f / 30f, if (ura) IconProfiles.uratama else IconProfiles.v3,
                 if (ura) listOf(Color(0xFFDBE6ED), Color(0xFFB8C9D9)) else T7_BG, levels = false, menuCount = 9,
-                onIcon = onIcon, gridWidth = 0.78f, ink = if (ura) Color(0xFF203974) else ONCOLOR)
+                onIcon = onIcon, gridWidth = 0.78f, ink = if (ura) Color(0xFF203974) else ONCOLOR, thumbnail = thumbnail)
         }
         Family.J2ME -> PhoneGameScreen(frame, side, onButton)
         Family.TOMOMIX -> {}
@@ -222,16 +228,49 @@ private fun PhoneGameScreen(frame: ScreenFrame?, side: Dp, onButton: ((Int, Bool
     }
 }
 
+/** [small]: the family, when this is a thumbnail; null on the play screen. */
 @Composable
-private fun DotGrid(frame: ScreenFrame?, modifier: Modifier) {
+private fun DotGrid(frame: ScreenFrame?, small: Family?, modifier: Modifier) {
+    val grid = small?.let { FrameDecoder.gridFor(it) }
+    val saved = frame?.bitmap
+    if (grid != null && saved != null && saved.width == grid.first * grid.third && saved.height == grid.second * grid.third) {
+        SmallDotGrid(saved, grid, modifier)
+        return
+    }
     val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
     Canvas(modifier) {
         if (img != null) drawImage(img, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low)
     }
 }
 
+/**
+ * The dots drawn again at the thumbnail's own size, on whole device pixels
+ * with a gap of at least one (iOS PixelGridBitmap's rule). Shrinking the big
+ * picture this far keeps some of its hairline gaps and loses others.
+ */
 @Composable
-private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: ((Int, Int) -> Unit)?, onButton: ((Int, Boolean) -> Unit)?) {
+private fun SmallDotGrid(saved: android.graphics.Bitmap, grid: Triple<Int, Int, Int>, modifier: Modifier) {
+    val (cols, rows, cell) = grid
+    val dots = remember(saved) {
+        IntArray(cols * rows) { saved.getPixel(it % cols * cell + cell / 2, it / cols * cell + cell / 2) }
+    }
+    Canvas(modifier) {
+        val gap = (size.width / cols / (if (cell == 24) 24 else 16)).roundToInt().coerceAtLeast(1)
+        for (y in 0 until rows) for (x in 0 until cols) {
+            val color = dots[y * cols + x]
+            if (color ushr 24 == 0) continue
+            val left = (x * size.width / cols).roundToInt()
+            val top = (y * size.height / rows).roundToInt()
+            val right = ((x + 1) * size.width / cols).roundToInt() - gap
+            val bottom = ((y + 1) * size.height / rows).roundToInt() - gap
+            drawRect(Color(color), Offset(left.toFloat(), top.toFloat()),
+                Size((right - left).coerceAtLeast(1).toFloat(), (bottom - top).coerceAtLeast(1).toFloat()))
+        }
+    }
+}
+
+@Composable
+private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: ((Int, Int) -> Unit)?, onButton: ((Int, Boolean) -> Unit)?, thumbnail: Boolean) {
     val slots = IconProfiles.v1(device.modelID)
     val count = IconProfiles.tappableLights(device.modelID)
     // The player's own art (Screen Style), if any.
@@ -249,7 +288,7 @@ private fun V1Screen(device: TamaDevice, frame: ScreenFrame?, side: Dp, onIcon: 
     ).joinToString(". ")
     Box(Modifier.size(side).background(Brush.verticalGradient(V1_BG))) {
         if (bg != null) Image(bg, null, Modifier.size(side), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-        DotGrid(frame, Modifier.size(side, side / 2).offset(y = side / 4).semantics {
+        DotGrid(frame, if (thumbnail) Family.V1 else null, Modifier.size(side, side / 2).offset(y = side / 4).semantics {
             contentDescription = tr(R.string.a11y_p1_screen); stateDescription = summary
         })
         slots.forEachIndexed { i, slot ->
@@ -320,13 +359,14 @@ private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, o
 private fun RingScreen(
     frame: ScreenFrame?, side: Dp, aspect: Float, icons: List<Int>, bg: List<Color>, levels: Boolean, menuCount: Int,
     onIcon: ((Int, Int) -> Unit)?, gridWidth: Float = 1f, skip: Set<Int> = emptySet(), ink: Color = ONCOLOR,
+    thumbnail: Boolean = false,
 ) {
     BoxWithConstraints(Modifier.size(side).background(Brush.verticalGradient(bg))) {
         val gw = side * gridWidth
         val gh = gw / aspect
         val band = (side - gh) / 2
         val iconSize = band * 0.6f
-        DotGrid(frame, Modifier.size(gw, gh).offset((side - gw) / 2, band))
+        DotGrid(frame, if (!thumbnail) null else if (levels) Family.T7 else Family.V3, Modifier.size(gw, gh).offset((side - gw) / 2, band))
         icons.forEachIndexed { i, res ->
             val col = i % 5
             val x = side * (0.1f + col * 0.2f)

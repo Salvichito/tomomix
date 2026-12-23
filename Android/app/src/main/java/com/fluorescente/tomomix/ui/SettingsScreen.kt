@@ -240,7 +240,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     if (tc != null && com.fluorescente.tomomix.core.OwnerName.supports(com.fluorescente.tomomix.core.RomLayout.layoutID(device))) row {
                         Row2(tr(R.string.your_name_2), null) { dialog = "ownerName" }
                     }
-                    if (device.modelID == "connection-v3") row { Row2(tr(R.string.pet_s_name_2), null) { dialog = "v3PetName" } }
+                    if (device.family == Family.V3) row { Row2(tr(R.string.pet_s_name_2), null) { dialog = "v3PetName" } }
                     if (device.family == Family.V1) row { Row2(tr(R.string.screen_style_2), null, chevron = true) { dialog = "screenStyle" } }
                     if (tc != null && com.fluorescente.tomomix.core.Figures.supports(device)) row {
                         val plugged = com.fluorescente.tomomix.core.Figures.pluggedId(device.id)
@@ -414,11 +414,15 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 }
             }
 
-            // Display. Only the color screens read the last two; the black-and-white
+            // Display. Only the color screens read Sharp pixels and LCD Screen Effect; the black-and-white
             // screens and Tomomix draw their own look and ignore them.
             val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) +
                 tr(R.string.photos_videos_clean_saves_just_the_scree) + " " + tr(R.string.bc_display_hint)
-            group(tr(R.string.display), if (device?.family?.usesLcdView == true) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) {
+            val lcd = device?.family?.usesLcdView == true
+            // Every device's screen has a glare; Tomomix's only in Retro Screen.
+            val hasGlare = device != null && (device.family != Family.TOMOMIX || Settings.tomoRetro)
+            group(tr(R.string.display), (if (lcd) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) +
+                if (hasGlare) " " + tr(R.string.screen_glare_hint) else "") {
                 row {
                     Choice(tr(R.string.appearance), listOf(tr(R.string.auto), tr(R.string.light), tr(R.string.dark)), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
                         icons = listOf(Icons.Rounded.BrightnessAuto, Icons.Rounded.LightMode, Icons.Rounded.DarkMode)) {
@@ -438,13 +442,17 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                     }
                 }
                 row { Toggle(tr(R.string.copy_pictures_to_clipboard), null, Settings.copyPicturesToClipboard) { Settings.copyPicturesToClipboard = it } }
-                if (device?.family?.usesLcdView == true) {
+                if (lcd) {
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
                     row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) {
                         Settings.lcdEffect = it
                         com.fluorescente.tomomix.widget.TamaWidget.refresh()
                     } }
                 }
+                if (hasGlare) row { Toggle(tr(R.string.screen_glare), null, Settings.screenGlare) {
+                    Settings.screenGlare = it
+                    com.fluorescente.tomomix.widget.TamaWidget.refresh()
+                } }
                 row {
                     val iconName = androidx.compose.runtime.remember(dialog) { com.fluorescente.tomomix.core.AppIcons.current(ctxT).label }
                     Row2(tr(R.string.app_icon), iconName, chevron = true) { dialog = "appIcon" }
@@ -565,7 +573,8 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         }
         "v3PetName" -> if (device != null) OwnerNamePrompt(device, { dialog = null }, title = tr(R.string.pet_s_name), initial = "") { bytes ->
             tc?.setName(bytes, 1); dialog = null
-            transferMsg = tr(R.string.pet_s_name_set_friends_will_see_it_when)
+            transferMsg = if (device.modelID == "uratama") tr(R.string.name_set_x_will_use_it_from_now_on, device.title)
+            else tr(R.string.pet_s_name_set_friends_will_see_it_when)
         }
         "tamaName" -> if (device != null) TextPrompt(tr(R.string.name), Settings.tamaName(device.id) ?: "", KeyboardType.Text, { dialog = null },
             placeholder = device.defaultTitle, allowBlank = true, maxLength = 32) { v ->
@@ -653,8 +662,7 @@ private fun BackupsSheet(device: TamaDevice, onRestored: () -> Unit, onDismiss: 
 /** Set Points (⋯, Premium): the models whose points total is mapped (iOS supportsPoints). */
 internal fun supportsPoints(d: TamaDevice) = when (d.family) {
     Family.CTAMA -> d.modelID in listOf("plus-color", "id", "4u-plain", "id-melody", "idl", "ps", "4u", "plus-color-hexa")
-    Family.T7, Family.T18, Family.MIX, Family.SMART, Family.PIX -> true
-    Family.V3 -> d.modelID == "connection-v3"
+    Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
     else -> false
 }
 
@@ -1326,7 +1334,7 @@ private fun OwnerNamePrompt(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton({
-                com.fluorescente.tomomix.core.OwnerName.encode(v, com.fluorescente.tomomix.core.RomLayout.layoutID(device))
+                com.fluorescente.tomomix.core.OwnerName.encode(v, com.fluorescente.tomomix.core.RomLayout.nameID(device), pet = !ownerName)
                     .onSuccess { if (ownerName) Settings.ownerName = v.trim(); onDone(it) }
                     .onFailure { error = it.message }
             }) { Text(tr(R.string.set)) }
@@ -1335,7 +1343,7 @@ private fun OwnerNamePrompt(
         title = { Text(title) },
         text = {
             Column {
-                Text(com.fluorescente.tomomix.core.OwnerName.hint(com.fluorescente.tomomix.core.RomLayout.layoutID(device)), style = MaterialTheme.typography.bodySmall)
+                Text(com.fluorescente.tomomix.core.OwnerName.hint(com.fluorescente.tomomix.core.RomLayout.nameID(device), pet = !ownerName), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(v, { v = it; error = null }, singleLine = true, isError = error != null,
                     supportingText = error?.let { { Text(it) } })

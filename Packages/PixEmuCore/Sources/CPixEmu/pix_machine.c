@@ -409,16 +409,16 @@ void pix_flash_forget(int n) {
 
 
 // what the last picture was made from, besides memory (pix_picture_same)
-static const uint16_t PIC_REGS[6] = {0x00, 0x10, 0x4c, 0x6c, 0x70, 0x74};
-static uint32_t pic_regs[6];
+static const uint16_t PIC_REGS[7] = {0x00, 0x0c, 0x10, 0x4c, 0x6c, 0x70, 0x74};
+static uint32_t pic_regs[7];
 static int pic_power = -1;
 static void pic_made(void) {
     pic_power = M.power_on;
-    for (int i = 0; i < 6; i++) pic_regs[i] = io_get(DISP + PIC_REGS[i]);
+    for (int i = 0; i < 7; i++) pic_regs[i] = io_get(DISP + PIC_REGS[i]);
 }
 int pix_picture_same(void) {
     if (pic_is_stale() || pic_power != M.power_on) return 0;
-    for (int i = 0; i < 6; i++) if (pic_regs[i] != io_get(DISP + PIC_REGS[i])) return 0;
+    for (int i = 0; i < 7; i++) if (pic_regs[i] != io_get(DISP + PIC_REGS[i])) return 0;
     return 1;
 }
 

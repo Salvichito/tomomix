@@ -276,6 +276,8 @@ final class GalleryViewModel {
             SyncManager.log.info("not starting \(device.id, privacy: .public): sync says wait")
             return
         }
+        // Opened: a call it made while away has been answered.
+        if PetCalls.isHeard(device) { PetCalls.set(false, device) }
         let page = self.page(for: device)
         page.resumeIfNeeded()
         // The Apple Watch remote mirrors whichever page is on screen.
@@ -589,6 +591,7 @@ final class GalleryViewModel {
             ArchivedDevices.set(archivedDevices.map(\.id))
         }
         TamaNames.setName(nil, for: device.id)
+        PetCalls.set(false, device)
         WidgetSharedState.publishOwnedDevices(ownedDevices)
         if selectedPage == device.id {
             selectedPage = ownedDevices.first?.id
@@ -596,6 +599,87 @@ final class GalleryViewModel {
                 pageDidAppear(newDevice)
             }
         }
+    }
+
+    // MARK: - Devices drawer refresh
+
+    /// The page that stepped aside so the pets sharing its core could catch
+    /// up (see refreshDevices); it comes back with returnLentPage.
+    @ObservationIgnored private var lentPage: TamaDevice.ID?
+
+    /// The Devices drawer opened, its refresh button was tapped, or it has
+    /// been open another minute: catch every pet up and redraw its card. First-gen toys share one
+    /// core, and so do Tama-Go/Friends, Meets/On and the rest of each
+    /// family: when the page on screen is one of them and another needs it,
+    /// it's saved and stopped for a moment, but not every minute (its sound
+    /// would cut out): those wait for the button or the next opening.
+    /// Android: Gallery.refreshDevices.
+    func refreshDevices(_ reason: DeviceRefresh.Reason, mayStopPage: Bool) {
+        let away = reason.minimumAway
+        let current = selectedPage.flatMap { device(withID: $0) }
+        var familyFree = false
+        if let current {
+            let page = self.page(for: current)
+            if page.engineIsLive {
+                publishPicture(of: current)
+                if mayStopPage, reason != .timer, !page.watchIsLoading, canStepAside(current),
+                   ForegroundCatchUp.anyoneDue(sharingWith: current, minimumAway: away) {
+                    lentPage = current.id
+                    page.stopEngine()
+                    familyFree = true
+                }
+            } else {
+                familyFree = !page.watchIsLoading
+            }
+        }
+        ForegroundCatchUp.start(except: current, familyFree: familyFree, minimumAway: away, phoneGames: true) { [weak self] in
+            self?.returnLentPage()
+        }
+        // The tomomix has no core to wait for: one step brings it up to now.
+        if let tomo = ownedDevices.first(where: { $0.family == .tomomix }), tomo.id != current?.id,
+           SyncManager.mayRunInBackground(tomo.id), !tomomixViewModel().paused,
+           Date().timeIntervalSince(WidgetSharedState.lastUpdated(for: tomo) ?? .distantPast) > away {
+            tomomixViewModel().handleWidgetAction(nil)
+            DeviceRefresh.shared.pictureChanged()
+        }
+    }
+
+    /// The pets sharing its core are done, or the drawer closed: the page
+    /// that stepped aside plays on, if it's still the one on screen.
+    func returnLentPage() {
+        guard let id = lentPage else { return }
+        lentPage = nil
+        guard selectedPage == id, let device = device(withID: id),
+              UIApplication.shared.applicationState != .background else { return }
+        pageDidAppear(device)
+    }
+
+    /// Not a phone game (it would start over from its intro), a marriage
+    /// under way, or a pet the Apple Watch is playing.
+    private func canStepAside(_ device: TamaDevice) -> Bool {
+        switch device.family {
+        case .ctama, .j2me, .tomomix: return false
+        case .t18 where t18ViewModel(for: device).marriage != nil: return false
+        default: return !WatchRemote.shared.isServingWatch
+        }
+    }
+
+    /// Saves the running page's screen as it is now, for its card.
+    private func publishPicture(of device: TamaDevice) {
+        switch device.family {
+        case .ctama:
+            if let image = viewModel(for: device).watchFrame() { WidgetSharedState.publish(image: image, device: device) }
+        case .v1: v1ViewModel(for: device).publishWidgetFrame()
+        case .t7: t7ViewModel(for: device).publishWidgetFrame()
+        case .t18: t18ViewModel(for: device).publishWidgetFrame()
+        case .v3: v3ViewModel(for: device).publishWidgetFrame()
+        case .mix: mixViewModel(for: device).publishWidgetFrame()
+        case .smart: smartViewModel(for: device).publishWidgetFrame()
+        case .pix: pixViewModel(for: device).publishWidgetFrame()
+        case .j2me: j2meViewModel(for: device).publishWidgetFrame()
+        case .tomomix: tomomixViewModel().publishWidgetFrame()
+        }
+        DeviceRefresh.shared.pictureChanged()
     }
 
     // MARK: - Archive (Premium)

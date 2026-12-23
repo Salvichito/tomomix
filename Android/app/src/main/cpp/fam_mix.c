@@ -15,6 +15,7 @@ typedef struct {
     uint32_t last_seq;
     int sound_fast;
     bool capturing;
+    bool link_core;   /* the core is connected to another one (ios_mix_link_enable) */
 } Mix;
 #define MIXP(e) ((Mix *)(e)->priv)
 
@@ -87,13 +88,35 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (points >= 0) (void)ios_mix_set_points(points);
     if (hearts) (void)ios_mix_fill_hearts();
     if (nlen == 18) (void)ios_mix_set_owner_name(name, 18);
-    ios_mix_set_speed((uint32_t)whole_device_speed(e)); /* its clock only */
+    /* Connected to another one (host.c link_before/after): the two step one
+     * frame per frame together, so no fast-forward and no Speed. */
+    bool linked = e->link_on;
+    if (linked != m->link_core) { m->link_core = linked; ios_mix_link_enable(linked); }
+    if (linked) {
+        fast = false;
+        pthread_mutex_lock(&e->link_lock);
+        /* Every frame, also with nothing: it tells the core where the frame starts. */
+        ios_mix_link_give(e->link_in, (uint32_t)e->link_in_len);
+        e->link_in_len = 0;
+        pthread_mutex_unlock(&e->link_lock);
+    }
+    ios_mix_set_speed(linked ? 1 : (uint32_t)whole_device_speed(e)); /* its clock only */
     /* At most ~12 ms of the 16.7 ms frame, so a slower phone runs the toy
      * a little slower instead of falling behind. */
     if (ios_mix_run_frames(1, 12)) e->live_secs += 1.0 / 60;
     if (fast && ios_mix_run_frames(1, 4)) {
         e->live_secs += 1.0 / 60;
         e->ff_extra_secs += 1.0 / 60;
+    }
+    if (linked) {
+        uint8_t out[LP_MAXEV];
+        uint32_t n = ios_mix_link_take(out, sizeof out);
+        pthread_mutex_lock(&e->link_lock);
+        if (n && e->link_out_len + (int)n <= (int)sizeof e->link_out) {
+            memcpy(e->link_out + e->link_out_len, out, n);
+            e->link_out_len += (int)n;
+        }
+        pthread_mutex_unlock(&e->link_lock);
     }
     if (ios_mix_take_call()) *called = true;
     int k = fast ? 2 : 1;

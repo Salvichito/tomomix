@@ -130,7 +130,8 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
      * Above 1x Speed too, which keeps the toy awake (cpu_run_frame_awake)
      * but can start with it already asleep. */
     bool awake = m->stay_awake || speed > 1;
-    if (!mask && awake && (!m->lcd.sleep_out || !m->lcd.disp_on) && !c->wake_hold && !c->wake_rest) c->wake_hold = 9;
+    /* Not while linked: C would cancel a connection. */
+    if (!mask && awake && !e->link_on && (!m->lcd.sleep_out || !m->lcd.disp_on) && !c->wake_hold && !c->wake_rest) c->wake_hold = 9;
     if (c->wake_hold) { mask |= 4; if (--c->wake_hold == 0) c->wake_rest = 120; }
     else if (c->wake_rest) c->wake_rest--;
     periph_buttons(m, mask);

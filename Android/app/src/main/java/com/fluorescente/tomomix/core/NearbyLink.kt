@@ -54,23 +54,27 @@ object NearbyLink {
         setOf("meets-on"),
         // Digimon V1/V2/V3 battles over the battle wire (iOS NearbyLinkSession, 2026-12-07)
         setOf("digimon"),
+        // By infrared, by sound and by a code for the camera (iOS NearbyLinkSession, 2026-12-22)
+        setOf("mix"), setOf("smart"), setOf("pix"),
     )
     private val meetsOn by lazy { Catalog.all().filter { it.family == Family.T18 }.map { it.id }.toSet() }
     private fun fam(id: String) = when {
         id in meetsOn -> "meets-on"
         id.startsWith("digimon-") -> "digimon"
+        id.startsWith("pix-") -> "pix"
         id == "plus-color-hexa" -> "plus-color"
         else -> id
     }
     fun supports(d: TamaDevice) = pairs.any { fam(d.modelID) in it }
     fun canLink(a: String, b: String) = pairs.any { it == setOf(fam(a), fam(b)) }
-    /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3). */
-    /** 0 = burst mode, no lockstep (link_port.h, iOS LinkPort.burstsOnly): the Digimon waits over a second for an answer. */
-    /** -1 = turn mode (link_port.h, iOS LinkPort.takesTurns): P's with P's only, 4-6x faster online
-     *  (two iD L fail with it; both sides must use the same mode, hence the pair). */
-    fun window(id: String, peer: String?) = when {
-        id.startsWith("digimon-") -> 0
-        // Turn mode (-1) off: a real P's visit failed with it (2026-12-21) though the headless test passed.
+    /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3).
+     *  0 = burst mode, no lockstep (link_port.h, iOS LinkPort.burstsOnly): the Digimon waits over a second for an answer,
+     *  and the Pix only passes a picture of its code across.
+     *  -1 = turn mode (link_port.h, iOS LinkPort.takesTurns): the m!x and the Smart always (iOS LinkPort.alwaysTakesTurns),
+     *  others only when [OnlineLink] found both apps can (P's with P's). */
+    fun window(id: String, turns: Boolean) = when {
+        id.startsWith("digimon-") || id.startsWith("pix") -> 0
+        turns || id == "mix" || id == "smart" -> -1
         id == "connection-v3" -> 2
         else -> 3
     }
@@ -161,7 +165,7 @@ object NearbyLink {
             runCatching { client().stopAdvertising(); client().stopDiscovery() }
             val name = (_phase.value as? Phase.Connecting)?.name ?: tr(R.string.a_friend)
             _phase.value = Phase.Connected(name, pendingPeerDevice)
-            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name, pendingPeerDevice)
+            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
         }
         override fun onDisconnected(id: String) {
             if (id != endpoint) return

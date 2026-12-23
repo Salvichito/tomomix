@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import CoreImage
 import PhotosUI
+import UIKit.UIGestureRecognizerSubclass
 import CPixEmu
 import TamaCore
 
@@ -47,6 +48,17 @@ struct PixPageView: View {
             }
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
+
+            if let peerName = viewModel.linkPeerName {
+                Label("Connected to \(peerName)", systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.green.opacity(0.85), in: Capsule())
+                    .transition(.opacity)
+            }
+
             PixButtons(viewModel: viewModel)
                 .disabled(viewModel.isLoading || viewModel.isPaused)
             if let errorMessage = viewModel.errorMessage {
@@ -158,6 +170,7 @@ private struct PixButtons: View {
             .allowsHitTesting(false)
             .overlay {
                 PixPadLayer(contact: $contact, send: viewModel.gesture)
+                    .padding(.vertical, -PixPadSurface.reach)
                     .allowsHitTesting(enabled)
                     .accessibilityHidden(true)
             }
@@ -187,16 +200,34 @@ private struct PixPadLayer: UIViewRepresentable {
 
 /// Capture only drags starting on the pads, so the pager still works elsewhere.
 /// Crossing half the row sends one complete slide. Reversing can send another.
+/// Three fingers down press all three buttons at once, which the Pix asks for
+/// to end a playdate.
 final class PixPadSurface: UIView {
+    /// How far above and below the pads it still counts fingers: three
+    /// fingertips side by side don't fit in a row one button tall.
+    static let reach: CGFloat = 28
     var contact: ((Int?) -> Void)?
     var send: ((Int) -> Void)?
     private var origin: CGFloat = 0
     private var slid = false
+    /// Three fingers came down: the first one's tap or slide no longer counts.
+    private var allThree = false
     override init(frame: CGRect) {
         super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        let fingers = PixFingerCounter(target: nil, action: nil)
+        fingers.cancelsTouchesInView = false
+        fingers.onFirst = { [weak self] in self?.allThree = false }
+        fingers.onThird = { [weak self] in
+            self?.allThree = true
+            self?.send?(7)
+        }
+        addGestureRecognizer(fingers)
         let gesture = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
         gesture.minimumPressDuration = 0
         gesture.allowableMovement = .greatestFiniteMagnitude
+        // It follows the first finger only; PixFingerCounter counts them.
+        gesture.delegate = self
         addGestureRecognizer(gesture)
     }
     required init?(coder: NSCoder) { nil }
@@ -211,13 +242,13 @@ final class PixPadSurface: UIView {
             contact?(pad(origin))
         case .changed, .ended:
             let dx = point.x - origin
-            if abs(dx) >= width * 0.42 {
+            if !allThree && abs(dx) >= width * 0.42 {
                 send?(dx > 0 ? 5 : 6)
                 origin = point.x
                 slid = true
             }
             if gesture.state == .ended {
-                if !slid && abs(dx) < width * 0.20 && bounds.insetBy(dx: -12, dy: -20).contains(point) {
+                if !allThree && !slid && abs(dx) < width * 0.20 && bounds.insetBy(dx: -12, dy: Self.reach - 20).contains(point) {
                     send?(1 << pad(origin))
                 }
                 contact?(nil)
@@ -227,6 +258,38 @@ final class PixPadSurface: UIView {
         default: contact?(nil)
         }
     }
+}
+
+extension PixPadSurface: UIGestureRecognizerDelegate {
+    /// Taps and slides start on the pads themselves, not in the extra reach.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        bounds.insetBy(dx: 0, dy: Self.reach).contains(touch.location(in: self))
+    }
+}
+
+/// Tells when the first and the third finger come down. Only counts: it never
+/// recognizes anything, so it doesn't get in the way of the other gestures. A
+/// recognizer sees each touch at once; the pager can hold a view's back.
+private final class PixFingerCounter: UIGestureRecognizer {
+    var onFirst: (() -> Void)?
+    var onThird: (() -> Void)?
+    private var down = Set<UITouch>()
+    private var told = false
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if down.isEmpty { told = false; onFirst?() }
+        down.formUnion(touches)
+        if down.count >= 3, !told { told = true; onThird?() }
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
+    private func lifted(_ touches: Set<UITouch>) {
+        down.subtract(touches)
+        if down.isEmpty { state = .failed }
+    }
+    override func reset() { down.removeAll() }
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
 }
 
 private struct PixShutter: View {

@@ -124,7 +124,10 @@ extension View {
 struct GlassScreenFrame: ViewModifier {
     /// The screen's own corner if it doesn't scale; nil: LCDView's.
     let fixedCorner: CGFloat?
+    /// Has a glare of its own (LCDView draws the color screens').
     let glare: Bool
+    @AppStorage(WidgetSharedState.screenGlareEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
+    private var screenGlareEnabled = true
 
     static let bezel: CGFloat = 10
 
@@ -146,7 +149,7 @@ struct GlassScreenFrame: ViewModifier {
                             lineWidth: 2.5
                         )
                         .blur(radius: 1.5)
-                    if glare {
+                    if glare && screenGlareEnabled {
                         LinearGradient(
                             stops: [
                                 .init(color: .white.opacity(0.22), location: 0),

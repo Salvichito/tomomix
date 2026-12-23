@@ -62,8 +62,10 @@ static void hear_call(void) { /* after every sm_run_frame */
  * keep their pace. Beyond that the whole toy also runs extra frames. */
 #define SPEED_CLOCK 15u
 static uint32_t speed_clock = 1, speed_frames = 1;
+/* Connect: see ios_smart_link_enable. */
+static bool linked;
 void ios_smart_set_speed(uint32_t k) {
-    if (k < 1) k = 1;
+    if (k < 1 || linked) k = 1; /* both toys keep the same time */
     if (k > 60) k = 60;
     speed_frames = (k + SPEED_CLOCK - 1) / SPEED_CLOCK;
     speed_clock = k / speed_frames;
@@ -291,7 +293,23 @@ bool ios_smart_start(const uint8_t *rom, uint32_t len) {
     return true;
 }
 
+/* Connect: two Smarts talk by sound, 17-18 kHz from one's speaker to the
+ * other's microphone. smart.c models both; here the other one is on another
+ * phone and the hosts carry what its speaker does. */
+void ios_smart_link_enable(bool on) {
+    linked = on && running;
+    if (linked) { speed_clock = speed_frames = 1; fade_hold = false; }
+    sm_host_link(linked);
+}
+void ios_smart_link_give(const uint8_t *events, uint32_t len) {
+    if (linked && events) sm_host_give(events, len);
+}
+uint32_t ios_smart_link_take(uint8_t *out, uint32_t max) {
+    return linked && out ? (uint32_t)sm_host_take(out, max) : 0;
+}
+
 void ios_smart_stop(void) {
+    linked = false;
     if (running) { sm_set_rtc_mult(1); sm_deinit(); }
     running = false;
     pthread_mutex_lock(&touch_lock);
@@ -326,7 +344,7 @@ static uint32_t brightness(const uint16_t *fb) {
 }
 static void fade_step(void) {
     uint32_t b = brightness(sm_frame());
-    if (!skip_fades) {
+    if (!skip_fades || linked) { /* linked, every frame runs with the other toy's */
         fade_hold = false;
     } else if (!fade_hold) {
         if (fade_last > 2000 && b * 20 < fade_last * 19) {

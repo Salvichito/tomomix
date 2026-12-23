@@ -130,6 +130,10 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         /** Smart: seconds of time away still replayed in live play. */
         @JvmStatic external fun nSmartOwedSeconds(): Long
         @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
+        /** Meets/On: its attention icon is lit (booted core only). */
+        @JvmStatic external fun nT18Attention(): Boolean
+        /** m!x: wakes a booted core whose screen is off, for a still picture. Never save it afterwards. */
+        @JvmStatic external fun nMixDrawForPeek(): Boolean
         @JvmStatic external fun nPixGesture(code: Int)
         @JvmStatic external fun nPixCameraActive(): Boolean
         @JvmStatic external fun nPixCamera(frame: ByteArray?, width: Int, height: Int, rotation: Int, mirror: Boolean)

@@ -240,14 +240,15 @@ void ios_v3_set_owner_name(const uint8_t codes[5]) {
 }
 
 void ios_v3_set_pet_name(const uint8_t codes[5]) {
-    if (!g_rom || g_ura || !codes) return;
+    if (!g_rom || !codes) return;
     uint8_t *ee = v3_eeprom();
+    const uint32_t drawn = g_ura ? 0x136 : 0x133;
     for (int i = 0; i < 5; i++) {
         uint8_t c = codes[i];
         ee[0x003 + i] = c;
         /* the drawn copy: 0x5n -> 0x050n, 0x6n -> 0x060n, none -> 0 */
-        ram(0x133 + 2 * i)[0] = c ? (uint8_t)(c & 0x0F) : 0;
-        ram(0x134 + 2 * i)[0] = c ? (uint8_t)(c >> 4) : 0;
+        ram(drawn + 2 * i)[0] = c ? (uint8_t)(c & 0x0F) : 0;
+        ram(drawn + 1 + 2 * i)[0] = c ? (uint8_t)(c >> 4) : 0;
     }
 }
 
@@ -269,18 +270,24 @@ void ios_v3_get_time(int out5[5]) {
     out5[3] = t[2] + 10 * t[3]; out5[4] = t[0] + 10 * t[1];
 }
 
+/* Lowest digits first, two to a byte. The Uratama's spot measured headless
+ * 2026-12-22 on its Status page; its limit is in its own add routine. */
 int ios_v3_get_points(void) {
-    if (!g_rom || g_ura) return -1;
-    uint8_t l = ram(0x154)[0], h = ram(0x155)[0];
-    return (h >> 4) * 1000 + (h & 15) * 100 + (l >> 4) * 10 + (l & 15);
+    if (!g_rom) return -1;
+    const uint8_t *p = ram(g_ura ? 0x157 : 0x154);
+    int n = 0;
+    for (int i = g_ura ? 2 : 1; i >= 0; i--) n = n * 100 + (p[i] >> 4) * 10 + (p[i] & 15);
+    return n;
 }
 
 void ios_v3_set_points(int n) {
-    if (!g_rom || g_ura) return;
+    if (!g_rom) return;
+    const int max = g_ura ? 99999 : 9999;   /* where each game stops counting */
     if (n < 0) n = 0;
-    if (n > 9999) n = 9999;
-    ram(0x154)[0] = (uint8_t)((n / 10 % 10) << 4 | n % 10);
-    ram(0x155)[0] = (uint8_t)((n / 1000) << 4 | n / 100 % 10);
+    if (n > max) n = max;
+    uint8_t *p = ram(g_ura ? 0x157 : 0x154);
+    for (int i = 0; i < (g_ura ? 3 : 2); i++, n /= 100)
+        p[i] = (uint8_t)((n / 10 % 10) << 4 | n % 10);
 }
 
 /* Happiness and hunger are 4 hearts each. An open call would still count as

@@ -195,7 +195,7 @@ fun TomomixScreen(m: TomomixController, side: Dp, isCurrent: Boolean = true) {
                 drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, m, frameTime, paper) }
             }
         }
-        if (retro) com.fluorescente.tomomix.ui.LcdEffect(Modifier.fillMaxSize(), RETRO_PX)
+        if (retro) com.fluorescente.tomomix.ui.LcdEffect(Modifier.fillMaxSize(), RETRO_PX, glare = com.fluorescente.tomomix.data.Settings.screenGlare)
         // Words (hints, captions, the sky's and the farewell's) stay sharp above the big pixels, as on iOS.
         if (retro) Canvas(Modifier.fillMaxSize()) {
             @Suppress("UNUSED_EXPRESSION") frameTime

@@ -10,12 +10,18 @@ import android.icu.text.Transliterator
  */
 object OwnerName {
     private sealed class Format {
+        /** Plus Color, Hexagontchi: hiragana only; their name font has no A–Z. */
         data class Kana5(val offset: Int) : Format()
+        /** iD family and P's: their name font also has katakana, A–Z and 0–9, English patch or not. */
+        data class Color5(val offset: Int) : Format()
+        /** Plus Color with the English patch: A–Z drawn over the first 26 kana. */
+        data class Patched5(val offset: Int) : Format()
         data class Latin5(val offset: Int) : Format()
         data class Pairs8(val offset: Int) : Format()
         data object TamaGo : Format()
         data class T18(val page: Int, val latinOnly: Boolean) : Format()
         data object V3 : Format()
+        data object UratamaPet : Format()
         data object Mix : Format()
         data object Smart : Format()
         data object Pix : Format()
@@ -23,12 +29,13 @@ object OwnerName {
 
     private fun format(id: String): Format? = when (id) {
         "plus-color" -> Format.Kana5(45841)
+        RomLayout.PLUS_COLOR_ENGLISH -> Format.Patched5(45841)
         "plus-color-hexa" -> Format.Kana5(45845)
-        "id", "id-melody" -> Format.Kana5(45986)
-        "idl" -> Format.Kana5(46085)
+        "id", "id-melody" -> Format.Color5(45986)
+        "idl" -> Format.Color5(46085)
         // English iD L ("IDLE"): its own build, memory 32 bytes further on.
         RomLayout.IDL_ENGLISH -> Format.Latin5(46117)
-        "ps" -> Format.Kana5(5295) // A0 RAM 0x1307; see ps_repair_month in periph.c
+        "ps" -> Format.Color5(5295) // A0 RAM 0x1307; see ps_repair_month in periph.c
         "4u" -> Format.Pairs8(5044)
         "4u-plain" -> Format.Pairs8(5308)
         "tamago" -> Format.TamaGo
@@ -41,11 +48,15 @@ object OwnerName {
         else -> null
     }
 
+    /** Settings > Pet's Name: the V3's has its owner name's codes; the Uratama has a pet's name only. */
+    private fun petFormat(id: String): Format? = if (id == "uratama") Format.UratamaPet else format(id)
+
     fun supports(id: String) = format(id) != null
 
-    fun hint(id: String): String = when (val f = format(id)) {
-        is Format.Kana5 -> tr(R.string.up_to_5_letters_this_device_only_has_hir)
-        is Format.Latin5 -> tr(R.string.up_to_5_letters_a_z_numbers_and)
+    fun hint(id: String, pet: Boolean = false): String = when (val f = if (pet) petFormat(id) else format(id)) {
+        is Format.Kana5, Format.UratamaPet -> tr(R.string.up_to_5_letters_this_device_only_has_hir)
+        is Format.Color5 -> tr(R.string.up_to_5_letters_a_z_numbers_hiragana_or)
+        is Format.Latin5, is Format.Patched5 -> tr(R.string.up_to_5_letters_a_z_numbers_and)
         is Format.Pairs8, Format.Mix, Format.Smart -> tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
         is Format.T18 -> if (f.latinOnly) tr(R.string.up_to_8_letters_a_z_and_numbers) else tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
         Format.Pix -> tr(R.string.up_to_8_letters_a_z_and_numbers)
@@ -55,24 +66,18 @@ object OwnerName {
     }
 
     /** The bytes to write, or an error message for the player. */
-    fun encode(text: String, id: String): Result<ByteArray> {
-        val f = format(id) ?: return Result.failure(IllegalArgumentException(tr(R.string.this_device_doesn_t_keep_a_name)))
+    fun encode(text: String, id: String, pet: Boolean = false): Result<ByteArray> {
+        val f = (if (pet) petFormat(id) else format(id)) ?: return Result.failure(IllegalArgumentException(tr(R.string.this_device_doesn_t_keep_a_name)))
         val t = text.trim()
         if (t.isEmpty()) return Result.failure(IllegalArgumentException(tr(R.string.type_a_name_first)))
         return when (f) {
-            is Format.Kana5 -> {
-                var kana = t.lowercase().replace('v', 'b')
-                kana = runCatching { Transliterator.getInstance("Latin-Hiragana").transliterate(kana) }.getOrDefault(kana)
-                kana = kana.replace("ゐ", "い").replace("ゑ", "え")
-                kana = runCatching { Transliterator.getInstance("Katakana-Hiragana").transliterate(kana) }.getOrDefault(kana)
-                codes(kana, kanaTable, 5).map { c ->
-                    val body = c.map { it.toByte() } + List(5 - c.size) { 108.toByte() }
-                    withOffset(f.offset, body)
-                }
-            }
-            is Format.Latin5 -> codes(t.uppercase(), idlEnglishTable, 5).map { c ->
+            is Format.Kana5 -> codes(hiragana(t), kanaTable, 5).map { c ->
                 withOffset(f.offset, c.map { it.toByte() } + List(5 - c.size) { 108.toByte() })
             }
+            Format.UratamaPet -> codes(hiragana(t), uratamaTable, 5).map { c -> (c.map { it.toByte() } + List(5 - c.size) { 0.toByte() }).toByteArray() }
+            is Format.Color5 -> fiveLetters(t, colorTable, f.offset)
+            is Format.Patched5 -> fiveLetters(t, plusColorEnglishTable, f.offset)
+            is Format.Latin5 -> fiveLetters(t, idlEnglishTable, f.offset)
             is Format.Pairs8 -> codes(t.uppercase(), fourUTable, 8).map { c ->
                 withOffset(f.offset, pairs(4, c))
             }
@@ -84,6 +89,18 @@ object OwnerName {
             Format.Smart -> codes(t.uppercase(), smartTable, 8).map { c -> (c.map { it.toByte() } + List(8 - c.size) { 0.toByte() }).toByteArray() }
             Format.Pix -> codes(t.uppercase(), pixTable, 8).map { c -> (c.map { it.toByte() } + List(8 - c.size) { 0.toByte() }).toByteArray() }
         }
+    }
+
+    private fun fiveLetters(t: String, table: Map<Char, Int>, offset: Int) = codes(t.uppercase(), table, 5).map { c ->
+        withOffset(offset, c.map { it.toByte() } + List(5 - c.size) { 108.toByte() })
+    }
+
+    /** Romaji and katakana to hiragana; "v" is read as "b" (Salvi becomes さるび). */
+    private fun hiragana(text: String): String {
+        var kana = text.lowercase().replace('v', 'b')
+        kana = runCatching { Transliterator.getInstance("Latin-Hiragana").transliterate(kana) }.getOrDefault(kana)
+        kana = kana.replace("ゐ", "い").replace("ゑ", "え")
+        return runCatching { Transliterator.getInstance("Katakana-Hiragana").transliterate(kana) }.getOrDefault(kana)
     }
 
     private fun pairs(page: Int, c: List<Int>): List<Byte> {
@@ -121,7 +138,31 @@ object OwnerName {
         81 to "-", 82 to "~", 86 to "（）", 90 to "．", 92 to "！？", 94 to "＆", 97 to "❤",
     )
     private val v3Table = table(listOf(0x51 to "ABCDEFGHIJ!?KLM", 0x60 to "NOPQRSTUVWXYZ", 0x5B to "！", 0x5C to "？"))
+    /** Uratama: the color kana, but no ・, so the symbols after it sit one lower (iOS uratamaTable). */
+    private val uratamaTable = table(listOf(
+        0 to " ", 0 to "　",
+        1 to "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん",
+        47 to "ぁぃぅぇぉっゃゅょ",
+        56 to "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ",
+        81 to "ー〜…、。()「」.!?&○×♥",
+        98 to "★@♪", 104 to "→←",
+        81 to "-", 82 to "~", 86 to "（）", 90 to "．！？＆", 96 to "❤",
+    ))
     private val kanaTable = table(kanaRuns + listOf(108 to " 　"))
+    /** iD, iD L (Japanese) and P's: the 4U's codes, without ヴ, % and + (iOS colorTable). */
+    private val colorTable = table(kanaRuns + listOf(
+        97 to "♡", 108 to " 　", 109 to "0123456789",
+        119 to "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン",
+        165 to "ァィゥェォッャュョ",
+        174 to "ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポ",
+        224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    ))
+    /** Plus Color with the English patch (iOS plusColorEnglishTable). */
+    private val plusColorEnglishTable = table(listOf(
+        1 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 108 to " 　", 109 to "0123456789",
+        81 to "ー〜…、。()'」.・!?&○×♥", 99 to "★", 101 to "♪",
+        81 to "-", 82 to "~", 84 to ",", 86 to "（）’", 90 to "．", 92 to "！？", 94 to "＆", 97 to "❤♡",
+    ))
     private val fourUTable = table(kanaRuns + listOf(
         108 to " 　", 109 to "0123456789",
         119 to "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン",
@@ -177,7 +218,27 @@ object OwnerName {
  */
 object RomLayout {
     const val IDL_ENGLISH = "idl-en"
+    /** Plus Color with the English patch: same memory, other letters, so only [nameID] tells it apart. */
+    const val PLUS_COLOR_ENGLISH = "plus-color-en"
     private const val IDL_ENGLISH_RESET_VECTOR = 0x024CAA72L
+
+    /**
+     * [layoutID], or a more specific ID where a patch changed the letters (for
+     * [OwnerName]). The Plus Color patch is known by the W-Z it draws over four
+     * kana, by hash; any other patch counts as unpatched. Same as iOS.
+     */
+    fun nameID(device: TamaDevice): String {
+        val id = layoutID(device)
+        if (id != "plus-color") return id
+        val glyphs = runCatching {
+            java.io.RandomAccessFile(com.fluorescente.tomomix.data.Paths.rom(device.id), "r").use { f ->
+                f.seek(0x29C37C); ByteArray(336).also { f.readFully(it) }
+            }
+        }.getOrNull() ?: return id
+        var hash = 0L
+        for (b in glyphs) hash = hash * 0x100000001B3L + (b.toLong() and 0xFF) + 1
+        return if (hash == 0x36F67E83FA2FE142L) PLUS_COLOR_ENGLISH else id
+    }
 
     fun layoutID(device: TamaDevice): String {
         if (device.modelID != "idl") return device.modelID

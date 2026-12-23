@@ -115,9 +115,12 @@ final class V1PlayViewModel: SaveBackupHost {
 
     /// ⋯ "Sync Clock to Now": the Tama's clock jumps to the real time and
     /// nothing ages in between: a quick stop and restart with the clock set
-    /// on the way back in. Never automatic (not on unpause). Not offered on the Digimon,
-    /// whose clock the core can't set (ios_hal_set_clock).
-    var canSyncClock: Bool { !selectedDevice.modelID.hasPrefix("digimon") }
+    /// on the way back in. Never automatic (not on unpause).
+    func syncClockToNow() {
+        guard engine != nil, !isPaused else { return }
+        stopEngine()
+        startEngine(discardingGap: true, syncClock: true)
+    }
 
     /// Plugs this Digimon's battle wire into a connection to another
     /// Digimon, or unplugs it (nil). Same as V3PlayViewModel.setLink.
@@ -125,12 +128,6 @@ final class V1PlayViewModel: SaveBackupHost {
         linkPort = port
         linkPeerName = port == nil ? nil : peerName
         engine?.setLinkPort(port)
-    }
-
-    func syncClockToNow() {
-        guard engine != nil, !isPaused, canSyncClock else { return }
-        stopEngine()
-        startEngine(discardingGap: true, syncClock: true)
     }
 
     /// Holding the screen down. A no-op without a running engine.

@@ -144,8 +144,8 @@ uint8_t ios_hal_get_lamps(void);
  * time straight into the ROM's clock RAM, which is in a different place and
  * format on each toy (measured headless 2026-11-26, see hal_ios.c). Call
  * only after ios_hal_load_state() and before stepping starts. Returns false,
- * changing nothing, for a toy whose clock isn't known (Digimon) or whose
- * clock RAM doesn't hold a valid time yet (never set). */
+ * changing nothing, for a toy whose clock isn't known or whose clock RAM
+ * doesn't hold a valid time yet (never set). */
 bool ios_hal_set_clock(int hour, int minute, int second);
 
 /* Fills hunger and happiness (Digimon: strength), and ends the call for

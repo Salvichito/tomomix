@@ -97,7 +97,7 @@ final class LinkPort: @unchecked Sendable {
         self.turns = turns && !bursts
     }
 
-    /// Two P's take turns instead of stepping together
+    /// Two P's online take turns instead of stepping together
     /// frame by frame. Lockstep pays a full network round trip for every
     /// frame of a conversation, and a P's visit is about 1,200 frames, so
     /// over the internet it took minutes. Their infrared talk goes back and
@@ -114,15 +114,30 @@ final class LinkPort: @unchecked Sendable {
     /// one-way, 4-6x faster than lockstep. When both sides follow at once
     /// it is simply the lockstep again, so nothing can deadlock.
     ///
+    /// Only when both apps say they take turns (OnlineLinkSession's hello,
+    /// "lk":"t1"): an app that doesn't (up to 1.13 (40), and the first
+    /// turn-taking builds) steps together, and one side taking turns while
+    /// the other steps together gets stuck on CONNECT (headless, 2026-12-22).
+    /// The first try (2026-12-21) decided from the models alone and failed
+    /// on Salvador's phones, probably for that reason. Connect Nearby
+    /// doesn't take turns (no hello to agree in, and nearby is fast anyway).
+    ///
     /// Only P's with P's: two iD L fail this way even at 10 ms of delay
     /// (same test; their sender repeats itself every 14 frames whatever the
     /// other does, so "whoever just transmitted waits" doesn't hold), so the
     /// iD family, and a P's with an iD L, keep the lockstep. Both sides must
     /// use the same mode, hence the pair.
     static func takesTurns(for deviceID: String, with peerDeviceID: String) -> Bool {
-        // Off: Salvador's real P's visit failed with it (2026-12-21) though
-        // the headless test passed. Lockstep until that's understood.
-        false
+        deviceID == "ps" && peerDeviceID == "ps"
+    }
+
+    /// The m!x and the Smart always take turns, nearby and online: no
+    /// released app ever connected them, so there is nothing older to agree
+    /// with. Their exchanges are long and strictly back and forth. Measured
+    /// headless (2026-12-22): a Smart visit completes with 150 ms +0-200 ms
+    /// each way, where the lockstep hadn't after five minutes at 75 ms.
+    static func alwaysTakesTurns(for deviceID: String) -> Bool {
+        deviceID == "mix" || deviceID == "smart"
     }
 
     /// The Digimon waits well over a second for an answer (measured
@@ -135,7 +150,9 @@ final class LinkPort: @unchecked Sendable {
     /// 15, 150 and 400 ms of one-way delay: full speed, battle completes.
     /// The lockstep crawled at 150 ms (one frame per round trip).
     static func burstsOnly(for deviceID: String) -> Bool {
-        deviceID.hasPrefix("digimon-")
+        // The Pix only passes a picture of its code across, repeated once a
+        // second, so nothing in it depends on timing.
+        deviceID.hasPrefix("digimon-") || deviceID.hasPrefix("pix")
     }
 
     /// Three frames suits every model but the Connection V3, which gives

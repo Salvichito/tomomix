@@ -9,7 +9,12 @@
 #include <stdint.h>
 
 #define LP_QUEUE 256
-#define LP_MAXEV 128
+/* Bytes of IR events in one frame. iOS sends a frame's events whole, and a
+ * P's can put more than 128 in one frame (iPhone console 2026-12-22: up to
+ * ~160 B average per frame); at 128 the rest was cut off on receipt, the
+ * P's heard a broken call and never answered (Android with iPhone failed
+ * every time). 2048 is well above anything seen; memory: 512 KB per port. */
+#define LP_MAXEV 2048
 #define LP_BURST_END 6
 
 typedef struct {
@@ -56,7 +61,8 @@ void lp_init(LinkPort *p, int window);
 int  lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm);
 void lp_finish_frame(LinkPort *p, const uint8_t *events, int n, LpMsg *msg);
 void lp_give_up(LinkPort *p, LpMsg *msg);
-/* Turn mode on or off for the next conversation (the partner changed). */
-void lp_set_turns(LinkPort *p, bool on);
+/* A new connection on a port that lives as long as its engine: everything
+ * back to lp_init's state (counters too: the new partner counts from 0). */
+void lp_restart(LinkPort *p, int window);
 void lp_receive(LinkPort *p, const uint8_t *m, int n, LpMsg *reply);
 #endif

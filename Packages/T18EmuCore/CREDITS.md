@@ -23,6 +23,9 @@ and marked with an `// iOS port:` (or `/* iOS port: */`) comment at the change s
 1. `t18hle.c` is renamed `t18hle.inc`, and the one `#include` of it at the end of
    `t18cpu.c` follows the rename. Upstream never compiles that file on its own (it is
    only textually included), but SwiftPM compiles every `.c` file in a target.
+2. `t18soc.c`, `fb_note()`: a finished picture is also shown when drawing starts again
+   after a pause of 8 ms or more. The check at each screen refresh missed short pauses, so
+   fast scenes (round 5 of the sushi bar game) showed a picture only every 0.7 s.
 
 Added for this port (not upstream source):
 

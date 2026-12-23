@@ -57,7 +57,7 @@ colour core), so a `.sav`/`.state` pair means the same thing on both.
   - Downloads (4U+): list, add 2 genuine records sliced from the firmware, refusal message, remove,
     backup before each change; also in a release build.
   - Screen Style (P1): background and icon sheet from the photo picker, reset.
-  - Retro Screen, Paper Cut (Tomomix) and LCD Screen Effect (colour Tamas, on by default like iOS).
+  - Retro Screen, Paper Cut (Tomomix) and LCD Screen Effect (colour Tamas, on by default like iOS); Screen Glare (every Tama; Tomomix in Retro Screen).
 - Save export/import now uses the iOS file formats (.sav, .v1save, .t7save,
   .t18save, .v3save, .j2me), so saves move between iPhone and Android.
   Checked: Tama-Go export matches the iOS layout byte for byte; iOS-format

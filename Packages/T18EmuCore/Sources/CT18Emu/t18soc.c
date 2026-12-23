@@ -625,6 +625,11 @@ static void fb_present(tg18_t *t) {
    pause, a pass boundary (addresses go back) shows the picture after 0.7 s. */
 static void fb_note(void *ctx, uint32_t a) {
     tg18_t *t = (tg18_t *)ctx;
+    /* iOS port: drawing starts again after a pause of 8 ms or more, so the picture
+       before it was finished: show it now. lcd_refresh_event looks only 60 times a
+       second and missed pauses of about 10 ms (sushi bar, round 5: a picture every
+       0.7 s instead of 0.12 s). */
+    if (!t->fb_boot && t->fb_dirty && t->cpu.cycles - t->fb_last_cyc > t->cpu_hz / 125) fb_present(t);
 #ifndef PARADISE
     uint32_t px = (a - t->fb_src) >> 1;
     if (px < sizeof t->fb_raw * 8) {

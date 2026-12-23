@@ -51,6 +51,13 @@ void ios_mix_set_speed(uint32_t k);
 bool ios_mix_take_call(void);
 uint32_t ios_mix_run_frames(uint32_t frames, uint32_t max_ms);
 
+/* Connect: the infrared link with an m!x on another phone. While enabled, call
+ * give before every frame, with what the other sent during one of its frames
+ * (len 0 if nothing), run that one frame, then take what this one sent. */
+void ios_mix_link_enable(bool on);
+void ios_mix_link_give(const uint8_t *events, uint32_t len);
+uint32_t ios_mix_link_take(uint8_t *out, uint32_t max);
+
 /* bit 0 = A (left), bit 1 = B (middle), bit 2 = C (right). */
 void ios_mix_set_buttons(int mask);
 
@@ -58,6 +65,8 @@ void ios_mix_set_buttons(int mask);
  * that goes up whenever the picture changed since the last call. out may
  * be NULL (just the counter). */
 uint32_t ios_mix_get_frame_rgba(uint8_t *out);
+/* Wakes a throwaway core whose screen is off, so its picture isn't black. */
+bool ios_mix_draw_for_peek(void);
 
 /* Time away: the m!x keeps its clock by counting its own timer ticks, so
  * the seconds spent closed are replayed while it runs (capped at 7 days by

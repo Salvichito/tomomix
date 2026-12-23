@@ -78,11 +78,14 @@ uint32_t ios_v3_link_take(uint8_t *out, uint32_t max);
  * K-M, 0x60-0x6C N-Z, 0 = none; found headless 2026-11-28). The owner's
  * (Status, USER NAME) is 5 letters: RAM 0x394 and EEPROM 0x3F0. The pet's
  * (Status, NAME; sent in links) is 5: EEPROM 0x003, plus the copy the game
- * draws from, RAM 0x133, two bytes per letter (font code 0x0501 = A). */
+ * draws from, RAM 0x133, two bytes per letter (font code 0x0501 = A). The
+ * Uratama's pet name is 5 letters too, in its own codes (hiragana), at the
+ * same EEPROM spot and RAM 0x136 (2026-12-23); it has no owner name. */
 void ios_v3_set_owner_name(const uint8_t codes[5]);
 void ios_v3_set_pet_name(const uint8_t codes[5]);
 
-/* Gotchi Points (BCD at 0x154/0x155, 0-9999). */
+/* Gotchi Points: BCD at 0x154/0x155, 0-9999. The Uratama keeps a third
+ * byte, 0x157-0x159, and stops at 99999. */
 int ios_v3_get_points(void);
 void ios_v3_set_points(int value);
 

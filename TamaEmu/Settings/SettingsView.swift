@@ -158,6 +158,8 @@ struct SettingsView: View {
     @AppStorage private var buttonColorC: String
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
+    @AppStorage(WidgetSharedState.screenGlareEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
+    private var screenGlareEnabled = true
     @AppStorage(AppSettings.Keys.reminderNotificationsEnabled) private var reminderNotificationsEnabled = false
     @AppStorage(AppSettings.Keys.reminderIntervalHours) private var reminderIntervalHours = 8.0
     @AppStorage(AppSettings.Keys.liveTranslationUsesCloud) private var liveTranslationUsesCloud = false
@@ -353,7 +355,7 @@ struct SettingsView: View {
                 Button("Set") { setOwnerName() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(OwnerName.hint(for: RomLayout.layoutID(for: device)))
+                Text(OwnerName.hint(for: RomLayout.nameID(for: device)))
             }
             .alert("Pet's Name", isPresented: $showingPetNamePrompt) {
                 TextField("Name", text: $petNameDraft)
@@ -361,7 +363,7 @@ struct SettingsView: View {
                 Button("Set") { setPetName() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(OwnerName.v3PetNameHint)
+                Text(OwnerName.petNameHint(for: device.modelID))
             }
             .alert(toast ?? "", isPresented: Binding(get: { toast != nil }, set: { if !$0 { toast = nil } })) {
                 Button("OK") { toast = nil }
@@ -448,7 +450,7 @@ struct SettingsView: View {
                     showingOwnerNamePrompt = true
                 }
             }
-            if case .v3 = target, device.modelID == "connection-v3" {
+            if case .v3 = target {
                 Button("Pet's Name…") {
                     petNameDraft = ""
                     showingPetNamePrompt = true
@@ -499,7 +501,7 @@ struct SettingsView: View {
     }
 
     private func setOwnerName() {
-        switch OwnerName.encode(ownerNameDraft, deviceID: RomLayout.layoutID(for: device)) {
+        switch OwnerName.encode(ownerNameDraft, deviceID: RomLayout.nameID(for: device)) {
         case .failure(let error):
             showToastAfterPrompt(error.message)
         case .success(let bytes):
@@ -518,16 +520,18 @@ struct SettingsView: View {
         }
     }
 
-    /// Settings → Pet's Name (Connection V3): the name on Status → NAME,
-    /// which friends also see when you connect.
+    /// Settings → Pet's Name (Connection V3 and Uratama): the name on the
+    /// Status pages. On the V3, friends also see it when you connect.
     private func setPetName() {
         guard case .v3(let vm) = target else { return }
-        switch OwnerName.encodeV3PetName(petNameDraft) {
+        switch OwnerName.encodePetName(petNameDraft, deviceID: device.modelID) {
         case .failure(let error):
             showToastAfterPrompt(error.message)
         case .success(let codes):
             vm.setPetName(codes)
-            showToastAfterPrompt(String(localized: "Pet's name set. Friends will see it when you connect."))
+            showToastAfterPrompt(device.modelID == "uratama"
+                ? String(localized: "Name set. \(device.title) will use it from now on.")
+                : String(localized: "Pet's name set. Friends will see it when you connect."))
         }
     }
 
@@ -733,7 +737,7 @@ struct SettingsView: View {
                     if let deviceFrame {
                         Image(uiImage: deviceFrame)
                             .resizable()
-                            .interpolation(.none)
+                            .interpolation(device.family.hasDotGrid ? .high : .none)
                             .scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .padding(5)
@@ -963,13 +967,11 @@ struct SettingsView: View {
     }
 
     /// Every model whose clock the app can set, and Tomomix. Not the
-    /// Digimon (the core can't set its clock) or the phone games (they
-    /// read the phone's time all along).
+    /// phone games (they read the phone's time all along).
     private var supportsGlobalClock: Bool {
         switch target {
         case .j2me: false
-        case .firstGen(let vm): vm.canSyncClock
-        case .color, .t7, .t18, .v3, .mix, .smart, .pix, .tomomix: true
+        case .color, .firstGen, .t7, .t18, .v3, .mix, .smart, .pix, .tomomix: true
         }
     }
 
@@ -990,7 +992,7 @@ struct SettingsView: View {
     private func syncThisDeviceClock() {
         switch target {
         case .color(let vm): vm.syncClockToNow()
-        case .firstGen(let vm): if vm.canSyncClock { vm.syncClockToNow() }
+        case .firstGen(let vm): vm.syncClockToNow()
         case .t7(let vm): vm.syncClockToNow()
         case .t18(let vm): vm.syncClockToNow()
         case .v3(let vm): vm.syncClockToNow()
@@ -1101,6 +1103,9 @@ struct SettingsView: View {
         }
     }
 
+    /// Every device's screen has a glare; Tomomix's only in Retro Screen.
+    private var showsGlareSwitch: Bool { !target.isTomomix || tomoRetro }
+
     private var displaySection: some View {
         Section {
             segmentedRow(String(localized: "Appearance"), selection: $appearanceModeRaw) {
@@ -1133,6 +1138,12 @@ struct SettingsView: View {
                     set: { lcdEffectEnabled = $0; WidgetSharedState.requestWidgetRefresh() }
                 ))
             }
+            if showsGlareSwitch {
+                Toggle("Screen Glare", isOn: Binding(
+                    get: { screenGlareEnabled },
+                    set: { screenGlareEnabled = $0; WidgetSharedState.requestWidgetRefresh() }
+                ))
+            }
             if AppIconChoice.isSupported {
                 NavigationLink {
                     AppIconPickerView()
@@ -1149,7 +1160,10 @@ struct SettingsView: View {
                 Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
                 Text("Turn off Camera & Video Buttons or Translate Button to hide them from the play screen.")
                 if target.usesLCDView {
-                    Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
+                    Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
+                }
+                if showsGlareSwitch {
+                    Text("Screen Glare adds a light reflection over the screen, like glass.")
                 }
             }
         }

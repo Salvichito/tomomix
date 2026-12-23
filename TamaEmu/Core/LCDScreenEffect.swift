@@ -1,7 +1,8 @@
 import CoreGraphics
 import SwiftUI
 
-/// Scanlines + a glass-reflection sweep, shared verbatim between the
+/// Scanlines (Settings' LCD Screen Effect) + a glass-reflection sweep
+/// (Settings' Screen Glare), each with its own switch, shared verbatim between the
 /// in-app LCDView and the widget so the two can't drift apart visually —
 /// AppSettings' toggle is meant to turn the same look on/off in both
 /// places at once.
@@ -11,10 +12,11 @@ struct LCDScreenEffect: ViewModifier {
     /// stripe count.
     var rows: CGFloat = 128
     var enabled: Bool = true
+    let glare: Bool
 
     func body(content: Content) -> some View {
         content.overlay {
-            if enabled {
+            if enabled || glare {
                 GeometryReader { geo in
                     ZStack {
                         // The stripe pattern itself never changes — same
@@ -29,22 +31,24 @@ struct LCDScreenEffect: ViewModifier {
                         // once into a bitmap and reused as a plain Image
                         // instead — a GPU texture blit, not 128 path
                         // fills recomputed from scratch.
-                        if let scanlines = Self.scanlineImage(rows: rows) {
+                        if enabled, let scanlines = Self.scanlineImage(rows: rows) {
                             Image(decorative: scanlines, scale: 1)
                                 .resizable()
                                 .frame(width: geo.size.width, height: geo.size.height)
                                 .blendMode(.multiply)
                         }
 
-                        LinearGradient(
-                            stops: [
-                                .init(color: .white.opacity(0.22), location: 0),
-                                .init(color: .white.opacity(0.04), location: 0.4),
-                                .init(color: .white.opacity(0), location: 0.6),
-                            ],
-                            startPoint: .topLeading, endPoint: .bottomTrailing
-                        )
-                        .blendMode(.screen)
+                        if glare {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .white.opacity(0.22), location: 0),
+                                    .init(color: .white.opacity(0.04), location: 0.4),
+                                    .init(color: .white.opacity(0), location: 0.6),
+                                ],
+                                startPoint: .topLeading, endPoint: .bottomTrailing
+                            )
+                            .blendMode(.screen)
+                        }
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                 }
@@ -87,7 +91,7 @@ struct LCDScreenEffect: ViewModifier {
 }
 
 extension View {
-    func lcdScreenEffect(rows: CGFloat = 128, enabled: Bool = true) -> some View {
-        modifier(LCDScreenEffect(rows: rows, enabled: enabled))
+    func lcdScreenEffect(rows: CGFloat = 128, enabled: Bool = true, glare: Bool) -> some View {
+        modifier(LCDScreenEffect(rows: rows, enabled: enabled, glare: glare))
     }
 }

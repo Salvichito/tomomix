@@ -19,3 +19,9 @@ time, as the toy's own clock menu does.
 
 Fill Hearts, Gotchi Points and Your Name (Dec 2026): ios_pix.c writes the pet's data
 between frames, waiting while the toy's screen is off and its memory empty.
+
+Connecting (Dec 2026): ios_pix.c notices a code on the toy's screen and hands it to the
+app; the other phone's toy sees it through its camera.
+
+Layers (Dec 2026): pix_ppu.c (marked "Tomomix") draws the bitmap in front of sprites of a lower
+layer. Without it, a Tama Code came up covered by a white screen right after the photo.

@@ -21,8 +21,8 @@ line, for speed (2026-11-28). The emulation is unchanged: runs end byte-identica
 Tomomix changes (2026-12-19): Uratama v16.0 support in the shared core and
 bridge. LCD segments, clock offsets and EEPROM pins were measured with a
 locally supplied dump. Uratama uses a separate 2 KB EEPROM and URS1 state.
-Connection V3 retains the 1 KB EEPROM and 3VS1 layout. Infrared and direct
-name/points edits are Connection V3 only. To run the optional local test,
+Connection V3 retains the 1 KB EEPROM and 3VS1 layout. Infrared and
+owner name edits are Connection V3 only (the Uratama has no owner name). To run the optional local test,
 set URATAMA_ROM to the dump path when running swift test in this package.
 
 Taken over from upstream 1.7.8 (2026-12-21): interrupts end decimal mode on entry

@@ -1,5 +1,6 @@
 import BackgroundTasks
 import Foundation
+import Observation
 import TamaCore
 import UIKit
 
@@ -85,6 +86,18 @@ enum BackgroundRefresh {
                 guard let full = snapshot(false), let home = snapshot(true) else { return }
                 WidgetSharedState.publish(image: full, device: device, homeImage: home)
             }
+            // The Devices drawer's calling mark follows the attention icon.
+            switch self {
+            case .firstGen(let d, let state):
+                if !PetCalls.isHeard(d) {
+                    let hasIcon = V1IconProfile.forDevice(d.modelID).slots.contains { $0.light == 7 && $0.asset == "P1IconAttention" }
+                    PetCalls.set(hasIcon && state.icons[7], d)
+                } else if state.lamps != 0 {
+                    PetCalls.set(true, d)
+                }
+            case .t7(let d, let state): PetCalls.set(state.icons[9] != 0, d)
+            case .v3(let d, let state): PetCalls.set(state.icons[9] != 0, d)
+            }
             switch self {
             case .firstGen(let d, let state):
                 render(d) { renderP1Snapshot(state: state, deviceID: d.modelID, scale: 2, widgetIconsOnly: $0) }
@@ -149,10 +162,10 @@ enum BackgroundRefresh {
 
     /// ForegroundCatchUp's catch-up of one pet while the app is open: the
     /// same headless catch-up + save (no notification: the app is active).
-    /// Caller holds its EngineGate. Widget pictures are left to the page or
-    /// the next background pass.
-    static func catchUpWhileOpen(_ device: TamaDevice, budget: TimeInterval, shouldAbort: @escaping () -> Bool) {
-        _ = refresh(device, budget: budget, shouldAbort: shouldAbort)
+    /// Caller holds its EngineGate, and publishes the returned screen on the
+    /// main thread (the other families' pictures are already published).
+    static func catchUpWhileOpen(_ device: TamaDevice, budget: TimeInterval, shouldAbort: @escaping () -> Bool) -> WidgetScreen? {
+        refresh(device, budget: budget, shouldAbort: shouldAbort)
     }
 
     /// One Tama's headless catch-up + save. Caller holds its EngineGate.
@@ -166,6 +179,7 @@ enum BackgroundRefresh {
         // each used to post its own alert, arriving as a burst.
         var alreadyNotified = false
         let notifyCall = {
+            if PetCalls.isHeard(device) { PetCalls.set(true, device) }
             guard !isAppActive, !alreadyNotified else { return }
             alreadyNotified = true
             NotificationScheduler.fireCallingNotification(device: device)
@@ -190,7 +204,8 @@ enum BackgroundRefresh {
             // save() records how far the pass really got, so a pass cut
             // short here (budget, expiry, the app being opened) leaves the
             // rest owed rather than forgotten.
-            if let image = LCDImageBuilder.makeImage(from: engine.renderCurrentFrame(), width: 128, height: 128) {
+            if let image = LCDImageBuilder.makeImage(from: engine.renderCurrentFrame(), width: 128, height: 128),
+               !WidgetSharedState.isScreenOff(image) { // asleep: its last lit picture says more
                 WidgetSharedState.publish(image: image, device: device)
             }
             engine.save()
@@ -280,8 +295,9 @@ enum BackgroundRefresh {
             if (try? result.state.write(to: paths.t18StatePath, options: .atomic)) != nil {
                 paths.lastSavedAt = caughtUpTo.addingTimeInterval(result.advancedSeconds)
             }
-            if let image = T18EmulatorEngine.peekScreen(romData: romData, flashData: result.flash ?? savedFlash, state: result.state)?.makeImage() {
-                WidgetSharedState.publish(image: image, device: device)
+            if let screen = T18EmulatorEngine.peekScreen(romData: romData, flashData: result.flash ?? savedFlash, state: result.state) {
+                PetCalls.set(screen.attention, device)
+                if let image = screen.makeImage() { WidgetSharedState.publish(image: image, device: device) }
             }
 
         case .v3:
@@ -339,7 +355,8 @@ enum BackgroundRefresh {
             if let game = result.game {
                 try? game.write(to: paths.mixGamePath, options: .atomic)
             }
-            if let image = MixEmulatorEngine.peekScreen(romData: romData, gameData: result.game ?? savedGame, state: result.state)?.makeImage() {
+            if let image = MixEmulatorEngine.peekScreen(romData: romData, gameData: result.game ?? savedGame, state: result.state)?.makeImage(),
+               !WidgetSharedState.isScreenOff(image) {
                 WidgetSharedState.publish(image: image, device: device)
             }
 
@@ -369,7 +386,8 @@ enum BackgroundRefresh {
             if let game = result.game {
                 try? game.write(to: paths.smartGamePath, options: .atomic)
             }
-            if let image = SmartEmulatorEngine.peekScreen(romData: romData, gameData: result.game ?? savedGame, state: result.state)?.makeImage() {
+            if let image = SmartEmulatorEngine.peekScreen(romData: romData, gameData: result.game ?? savedGame, state: result.state)?.makeImage(),
+               !WidgetSharedState.isScreenOff(image) {
                 WidgetSharedState.publish(image: image, device: device)
             }
 
@@ -418,6 +436,7 @@ enum BackgroundRefresh {
                                                          clockFloorMs: clock.floor, clockOffsetMs: clock.offset)
             else { return nil }
             if let image = result.image { WidgetSharedState.publish(image: image, device: device) }
+            PetCalls.set(result.calling, device)
             if result.calling {
                 if !J2MEAlertState.alerted(device) {
                     notifyCall()
@@ -536,44 +555,150 @@ enum ForegroundCatchUp {
     private static let lock = NSLock()
     private static var running = CancelFlag()
 
-    /// The app came to the front: catch up everyone but `current` (the
-    /// page on screen, which does its own).
-    static func start(except current: TamaDevice?) {
+    /// Worth catching up now: not paused, not another device's to play, and
+    /// away long enough. Tamagotchi Monster works its time away out itself,
+    /// so it's only looked at (`phoneGames`) for the Devices drawer.
+    private static func isDue(_ device: TamaDevice, minimumAway: TimeInterval, phoneGames: Bool) -> Bool {
+        guard device.family != .tomomix, !DevicePauseState.isPaused(device),
+              SyncManager.mayRunInBackground(device.id) else { return false }
+        if device.family == .j2me { return phoneGames && device.modelID == "tamagotchi-monster" }
+        return Date().timeIntervalSince(SavePaths(device: device).lastSavedAt ?? Date()) > minimumAway
+    }
+
+    /// Another pet is waiting for the core `current` is playing on.
+    static func anyoneDue(sharingWith current: TamaDevice, minimumAway: TimeInterval) -> Bool {
+        let gate = EngineGate.gate(for: current)
+        return ActiveDeviceLookup.allImported().contains {
+            $0.id != current.id && EngineGate.gate(for: $0) === gate
+                && isDue($0, minimumAway: minimumAway, phoneGames: false)
+        }
+    }
+
+    /// The app came to the front, or the Devices drawer wants fresh
+    /// pictures: catch up everyone but `current` (the page on screen, which
+    /// does its own). `familyFree`: `current` isn't using its core, so the
+    /// pets sharing it get their turn too; `onFamilyDone` is called once
+    /// they've had it (not if this pass was replaced by another).
+    @MainActor
+    static func start(except current: TamaDevice?, familyFree: Bool = false,
+                      minimumAway: TimeInterval = ForegroundCatchUp.minimumAway,
+                      phoneGames: Bool = false, onFamilyDone: (@MainActor () -> Void)? = nil) {
         lock.lock()
         running.cancel()
         let flag = CancelFlag()
         running = flag
         lock.unlock()
 
-        let now = Date()
         let currentGate = current.map { EngineGate.gate(for: $0) }
         var groups: [ObjectIdentifier: [TamaDevice]] = [:]
         for device in ActiveDeviceLookup.allImported() {
-            guard device.family != .tomomix, device.family != .j2me,
-                  !DevicePauseState.isPaused(device), SyncManager.mayRunInBackground(device.id),
-                  now.timeIntervalSince(SavePaths(device: device).lastSavedAt ?? now) > minimumAway else { continue }
+            guard device.id != current?.id,
+                  isDue(device, minimumAway: minimumAway, phoneGames: phoneGames) else { continue }
             let gate = EngineGate.gate(for: device)
-            if gate === currentGate { continue }
+            if gate === currentGate, !familyFree { continue }
             groups[ObjectIdentifier(gate), default: []].append(device)
         }
+        let drawer = DeviceRefresh.shared
+        drawer.began(groups.values.flatMap { $0 }.map(\.id))
         for devices in groups.values {
+            let sharesCurrent = devices.first.map { EngineGate.gate(for: $0) === currentGate } ?? false
+            // Below the pages on purpose, though Xcode may warn that a page
+            // waits for it: at .userInitiated these filled the threads that
+            // pages start on, and the app froze for 20 s (Dec 2026).
             DispatchQueue.global(qos: .utility).async {
                 for device in devices {
-                    guard !flag.isCancelled else { return }
+                    guard !flag.isCancelled else { break }
                     let gate = EngineGate.gate(for: device)
-                    guard gate.acquire(timeout: 0) else { return }
-                    BackgroundRefresh.catchUpWhileOpen(device, budget: budget) { flag.isCancelled || gate.isWanted }
+                    // Waits only for a replaced pass, or a page that is just
+                    // stopping, to let go.
+                    guard gate.acquire(timeout: 5) else { break }
+                    let screen = BackgroundRefresh.catchUpWhileOpen(device, budget: budget) { flag.isCancelled || gate.isWanted }
                     let wanted = gate.isWanted
                     gate.release()
-                    if wanted { return }
+                    Task { @MainActor in
+                        screen?.publish()
+                        drawer.pictureChanged()
+                        if !flag.isCancelled { drawer.ended([device.id]) }
+                    }
+                    if wanted { break }
+                }
+                Task { @MainActor in
+                    guard !flag.isCancelled else { return }
+                    drawer.ended(devices.map(\.id))
+                    if sharesCurrent { onFamilyDone?() }
                 }
             }
         }
     }
 
     /// The app left the front.
+    @MainActor
     static func stopAll() {
         lock.lock(); running.cancel(); lock.unlock()
+        DeviceRefresh.shared.began([])
+    }
+}
+
+/// What the Devices drawer shows while pets catch up behind it: who is
+/// still on it, when to read the pictures again, and who is calling.
+/// Android: DeviceRefresh.
+@MainActor
+@Observable
+final class DeviceRefresh {
+    static let shared = DeviceRefresh()
+
+    /// The drawer opened, its button was tapped, or it has been open for
+    /// another minute.
+    enum Reason {
+        case opened, button, timer
+        /// A pet this long away is worth catching up. For the timer, well
+        /// under its minute: the last pass brought everyone up to then.
+        var minimumAway: TimeInterval {
+            switch self {
+            case .opened: return 60
+            case .button: return 1
+            case .timer: return 30
+            }
+        }
+    }
+
+    /// Catching up now, or waiting for their turn.
+    private(set) var working: Set<TamaDevice.ID> = []
+    /// Goes up whenever a saved picture was replaced.
+    private(set) var pictures = 0
+    private(set) var calling: Set<TamaDevice.ID> = PetCalls.ids()
+
+    fileprivate func began(_ ids: [TamaDevice.ID]) { working = Set(ids) }
+    fileprivate func ended(_ ids: [TamaDevice.ID]) { working.subtract(ids) }
+    func pictureChanged() { pictures += 1 }
+    fileprivate func callsChanged() { calling = PetCalls.ids() }
+}
+
+/// Which pets are calling, for the mark on their card in the Devices
+/// drawer. Toys with an attention icon: whether it's lit in their latest
+/// picture. The color ones only sing, so there it means "called since you
+/// last opened it" (isHeard); opening the page clears it. Any thread.
+/// Android: PetCalls.
+enum PetCalls {
+    private static let key = "petCalls"
+    private static let lock = NSLock()
+
+    static func isHeard(_ device: TamaDevice) -> Bool {
+        switch device.family {
+        case .ctama, .mix, .smart, .pix: return true
+        default: return device.modelID == "yasashii" // blinks its care buttons instead
+        }
+    }
+
+    static func ids() -> Set<TamaDevice.ID> { Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
+
+    static func set(_ calling: Bool, _ device: TamaDevice) {
+        lock.lock()
+        var all = ids()
+        let changed = calling ? all.insert(device.id).inserted : all.remove(device.id) != nil
+        if changed { UserDefaults.standard.set(all.sorted(), forKey: key) }
+        lock.unlock()
+        if changed { Task { @MainActor in DeviceRefresh.shared.callsChanged() } }
     }
 }
 

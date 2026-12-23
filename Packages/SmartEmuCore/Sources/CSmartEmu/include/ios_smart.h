@@ -43,6 +43,13 @@ bool ios_smart_set_points(int value);
  * a toy that is set up. */
 bool ios_smart_set_owner_name(const uint8_t codes[8]);
 
+/* Connect: the sound link with a Smart on another phone. While enabled, call
+ * give before every frame, with what the other sent during one of its frames
+ * (len 0 if nothing), run that one frame, then take what this one sent. */
+void ios_smart_link_enable(bool on);
+void ios_smart_link_give(const uint8_t *events, uint32_t len);
+uint32_t ios_smart_link_take(uint8_t *out, uint32_t max);
+
 /* UI thread. The screen quarter under the finger, 1..4 in reading order,
  * or 0 when it lifts. Call again whenever it changes. */
 void ios_smart_touch(int quad);

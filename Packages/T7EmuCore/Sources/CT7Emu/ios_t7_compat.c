@@ -318,9 +318,26 @@ static uint64_t s_frame_count = 0;
  * cycles -- the game clock is driven by cycles, so without this it drifted
  * by a few seconds a day. */
 
+/* Friends' bump (Connect) borrows the melody's timer 1: it loads $FE0C to
+ * receive and $FC18 to send, instead of the $FC00 the game sets at power-on.
+ * Its clean-up ($8D00) turns the timer back on without putting $FC00 back
+ * (Tama-Go's does), so every tune then played 2.05x too fast, and the save
+ * kept it that way. Whenever the timer is back on the melody's clock with
+ * its interrupt on, $FC00 goes back in; saves already stuck heal too.
+ * Android shares this file. */
+static void friends_melody_timer(void)
+{
+  if (!ios_t7_is_friends()) return;
+  if (!(g_cpureg[0x30] & 0x01) || (g_cpureg[0x31] & 0x0F) != 2 || !(g_cpureg[0x71] & 0x08)) return;
+  if (g_cpureg[0x34] == 0x00 && g_cpureg[0x35] == 0xFC) return;
+  t7_io_write(0x3034, 0x00);
+  t7_io_write(0x3035, 0xFC);
+}
+
 uint32_t ios_t7_step_frame(void)
 {
   s_frame_count++;
+  friends_melody_timer();
   int64_t want = T7_CLOCK_RATE / 60;
   s_frac += T7_CLOCK_RATE % 60;
   if (s_frac >= 60) { s_frac -= 60; want++; }

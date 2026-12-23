@@ -37,23 +37,55 @@ object ForegroundCatchUp {
 
     private fun key(d: TamaDevice) = if (d.family == Family.CTAMA) "ctama." + d.id else d.family.name
 
-    /** The app came to the front: catch up everyone but [except] (the page on screen). */
-    fun start(except: TamaDevice?) {
+    /** Its picture for the Devices drawer can be older than its save (the background worker saves
+     *  no pictures): the older of the two decides. Tamagotchi Monster works its time away out
+     *  itself, so it's only looked at ([phoneGames]) for the drawer. */
+    private fun isDue(d: TamaDevice, minAwaySecs: Double, phoneGames: Boolean): Boolean {
+        if (d.family == Family.TOMOMIX || Settings.isPaused(d.id) || !Paths.rom(d.id).exists() || !Sync.mayRunInBackground(d.id)) return false
+        if (d.family == Family.J2ME) return phoneGames && d.modelID == "tamagotchi-monster" &&
+            java.io.File(Paths.saves, d.id + ".j2me").exists()
         val now = System.currentTimeMillis()
-        val due = Settings.ownedOrder().mapNotNull { Catalog.find(it) }.filter { d ->
-            d.family != Family.TOMOMIX && d.family != Family.J2ME && !Settings.isPaused(d.id) &&
-                Paths.rom(d.id).exists() && Sync.mayRunInBackground(d.id) &&
-                (now - (Settings.caughtUpTo(d.id) ?: now)) / 1000.0 > MIN_OWED_SECS
-        }
+        val caughtUpTo = Settings.caughtUpTo(d.id) ?: return false
+        return (now - minOf(caughtUpTo, Paths.frame(d.id).lastModified())) / 1000.0 > minAwaySecs
+    }
+
+    private fun due(minAwaySecs: Double, phoneGames: Boolean) =
+        Settings.ownedOrder().mapNotNull { Catalog.find(it) }.filter { isDue(it, minAwaySecs, phoneGames) }
+
+    /** Another pet is waiting for the core [current] is playing on. */
+    fun anyoneDue(current: TamaDevice, minAwaySecs: Double) =
+        due(minAwaySecs, false).any { it.id != current.id && key(it) == key(current) }
+
+    /**
+     * The app came to the front, or the Devices drawer wants fresh pictures: catch up everyone
+     * but [except] (the page on screen, which does its own). [familyFree]: that page isn't using
+     * its core, so the pets sharing it get their turn too; [onFamilyDone] is called once they've
+     * had it (not if a starting page stopped them).
+     */
+    fun start(except: TamaDevice?, familyFree: Boolean = false, minAwaySecs: Double = MIN_OWED_SECS,
+              phoneGames: Boolean = false, onFamilyDone: () -> Unit = {}) {
+        val due = due(minAwaySecs, phoneGames).filter { it.id != except?.id }
         for ((k, list) in due.groupBy { key(it) }) {
-            if (except != null && k == key(except)) continue
+            val sharesCurrent = except != null && k == key(except)
+            if (sharesCurrent && !familyFree) continue
             if (groups[k]?.job?.isActive == true) continue
             val g = Group()
+            val ids = list.map { it.id }
             g.job = scope.launch(start = CoroutineStart.LAZY) {
-                for (d in list) { if (g.stopped) break; catchUp(d, g) }
-                groups.remove(k, g)
+                try {
+                    for (d in list) {
+                        if (g.stopped) break
+                        if (d.family == Family.J2ME) lookAt(d) else catchUp(d, g)
+                        DeviceRefresh.ended(listOf(d.id))
+                    }
+                } finally {
+                    DeviceRefresh.ended(ids)
+                    groups.remove(k, g)
+                }
+                if (sharesCurrent && !g.stopped) scope.launch(Dispatchers.Main) { onFamilyDone() }
             }
             groups[k] = g
+            DeviceRefresh.began(ids)
             g.job.start()
         }
     }
@@ -71,6 +103,34 @@ object ForegroundCatchUp {
         for (g in groups.values) { g.stopped = true; synchronized(g) { g.engine?.abortCatchUp() } }
     }
 
+    private fun savePicture(d: TamaDevice, e: NativeEngine) {
+        val raw = ByteArray(FrameDecoder.frameBytes(d.family) + 16)
+        // Asleep, the m!x's screen is off: wake it for the picture (its save is already on disk).
+        if (d.family == Family.MIX) NativeEngine.nMixDrawForPeek()
+        if (e.renderNow(raw) <= 0) return
+        val frame = FrameDecoder(d.family, uratama = d.modelID == "uratama").decode(raw, 0)
+        // A color toy asleep with its screen off: its last lit picture says more than a black card.
+        if (d.family.hasColorScreen && SavedFrames.isScreenOff(frame.bitmap)) return
+        SavedFrames.save(d, frame)
+    }
+
+    /** Tamagotchi Monster: booted at "now" to read its attention icon and draw it; nothing is saved
+     *  (CatchUpWorker.checkPhoneGame, without the notification). */
+    private fun lookAt(d: TamaDevice) {
+        val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
+        try {
+            if (!e.boot()) return
+            e.catchUp(1.0, 5.0)
+            val calling = e.takeCatchUpCall()
+            PetCalls.set(d.id, calling)
+            if (!calling) PhoneGameAlerts.set(d.id, false)
+            savePicture(d, e)
+            e.releaseCore()
+        } finally {
+            e.destroy()
+        }
+    }
+
     private fun catchUp(d: TamaDevice, g: Group) {
         val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
         try {
@@ -84,8 +144,12 @@ object ForegroundCatchUp {
             if (owed > 1 && !g.stopped) {
                 val adv = e.catchUp(owed, BUDGET_SECS)
                 if (adv > 0 && e.save()) Settings.setCaughtUpTo(d.id, caughtUpTo + (adv * 1000).toLong())
-                e.takeCatchUpCall() // the player is in the app: no notification
+                // The player is in the app: no notification, just the mark in the Devices drawer.
+                if (e.takeCatchUpCall() && PetCalls.isHeard(d)) PetCalls.set(d.id, true)
             }
+            // After the save: drawing can wake a sleeping toy.
+            if (d.family == Family.T18) PetCalls.set(d.id, NativeEngine.nT18Attention())
+            savePicture(d, e)
             e.releaseCore()
         } finally {
             synchronized(g) { g.engine = null } // never aborted after this

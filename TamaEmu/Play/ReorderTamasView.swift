@@ -123,8 +123,10 @@ struct SwipeUpGesture: UIGestureRecognizerRepresentable {
 
 /// "Devices": every owned device as a card, in gallery order, to jump
 /// straight to one. Cards show each device's last published frame (the
-/// same PNG the widget reads), loaded once when the sheet opens, so this
-/// adds no per-frame work.
+/// same PNG the widget reads), read again only when one is replaced, so
+/// this adds no per-frame work. Opening it, the refresh button, and every
+/// minute it stays open catch the pets up (GalleryViewModel.refreshDevices): a spinner while
+/// one is still at it, a bell on the ones calling.
 struct DeviceSwitcherView: View {
     let devices: [TamaDevice]
     /// Synced pets that aren't playable here yet, as faded cards.
@@ -133,12 +135,14 @@ struct DeviceSwitcherView: View {
     let onPick: (TamaDevice) -> Void
     var onPickMissing: (SyncManager.MissingPet) -> Void = { _ in }
     let onRearrange: () -> Void
+    var onRefresh: (DeviceRefresh.Reason) -> Void = { _ in }
     /// Archived devices (not shown as cards): a button below the grid
     /// opens their list.
     var archivedCount = 0
     var onShowArchived: () -> Void = {}
 
     @State private var frames: [TamaDevice.ID: UIImage] = [:]
+    private let refresh = DeviceRefresh.shared
 
     var body: some View {
         // The closed iPhone Duo keeps a strip down the right edge for its
@@ -147,9 +151,11 @@ struct DeviceSwitcherView: View {
         // Lay out over the whole drawer instead, keeping only as much
         // side inset as both edges share (a landscape notch, say).
         GeometryReader { geo in
-            let side = 16 + min(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing)
+            let shared = min(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing)
+            let side = 16 + shared
             VStack(spacing: 0) {
-                header
+                header(clearLeading: geo.safeAreaInsets.leading - shared,
+                       clearTrailing: geo.safeAreaInsets.trailing - shared)
                     .padding(.horizontal, side)
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 150), spacing: 14, alignment: .top)], spacing: 18) {
@@ -157,6 +163,7 @@ struct DeviceSwitcherView: View {
                             Button { onPick(device) } label: { card(device) }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(device.title)
+                                .accessibilityValue(status(of: device))
                                 .accessibilityAddTraits(device.id == selectedID ? .isSelected : [])
                         }
                         ForEach(missing) { pet in
@@ -182,8 +189,19 @@ struct DeviceSwitcherView: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task {
+            // Once the drawer is up, so its animation stays smooth.
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { onRefresh(.opened) }
+            // Left open: again every minute, unless still at it.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                if !Task.isCancelled, refresh.working.isEmpty,
+                   UIApplication.shared.applicationState == .active { onRefresh(.timer) }
+            }
+        }
+        .task(id: refresh.pictures) {
             let list = devices
-            frames = await Task.detached(priority: .userInitiated) {
+            let loaded = await Task.detached(priority: .userInitiated) {
                 var out: [TamaDevice.ID: UIImage] = [:]
                 for d in list {
                     if let url = WidgetSharedState.latestFramePath(for: d),
@@ -191,14 +209,27 @@ struct DeviceSwitcherView: View {
                 }
                 return out
             }.value
+            if !Task.isCancelled { frames = loaded }
         }
+    }
+
+    private func isCalling(_ device: TamaDevice) -> Bool {
+        refresh.calling.contains(device.id) && !DevicePauseState.isPaused(device)
+    }
+
+    /// What VoiceOver adds after the name.
+    private func status(of device: TamaDevice) -> String {
+        if DevicePauseState.isPaused(device) { return String(localized: "Paused") }
+        if isCalling(device) { return String(localized: "a11y.attention.on", defaultValue: "Calling for you") }
+        return refresh.working.contains(device.id) ? String(localized: "Catching up…") : ""
     }
 
     /// Title centered on the whole sheet, Rearrange laid over the left
     /// edge. A navigation bar centers the title only in the space the
     /// buttons leave, so on a narrow screen (iPhone Duo outer display)
-    /// the Rearrange pill pushed "Devices" off-center.
-    private var header: some View {
+    /// the Rearrange pill pushed "Devices" off-center. Only the buttons
+    /// step in from the Duo's clock strip, which would cover them.
+    private func header(clearLeading: CGFloat, clearTrailing: CGFloat) -> some View {
         ZStack {
             Text("Devices")
                 .font(.headline)
@@ -207,7 +238,10 @@ struct DeviceSwitcherView: View {
             HStack {
                 rearrangeButton
                 Spacer(minLength: 0)
+                refreshButton
             }
+            .padding(.leading, clearLeading)
+            .padding(.trailing, clearTrailing)
         }
         .padding(.top, 18)
         .padding(.bottom, 4)
@@ -218,6 +252,18 @@ struct DeviceSwitcherView: View {
             Button("Rearrange", action: onRearrange).buttonStyle(.glass)
         } else {
             Button("Rearrange", action: onRearrange).buttonStyle(.bordered)
+        }
+    }
+
+    @ViewBuilder private var refreshButton: some View {
+        let button = Button { onRefresh(.button) } label: {
+            Label("Refresh", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
+        }
+        .disabled(!refresh.working.isEmpty)
+        if #available(iOS 26, *) {
+            button.buttonStyle(.glass)
+        } else {
+            button.buttonStyle(.bordered)
         }
     }
 
@@ -266,7 +312,7 @@ struct DeviceSwitcherView: View {
                 if let image = frames[device.id] {
                     Image(uiImage: image)
                         .resizable()
-                        .interpolation(.none)
+                        .interpolation(device.family.hasDotGrid ? .high : .none)
                         .scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .padding(8)
@@ -283,6 +329,23 @@ struct DeviceSwitcherView: View {
                         .padding(6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .accessibilityLabel("Paused")
+                }
+                if isCalling(device) {
+                    Image(systemName: "bell.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(.red, in: Circle())
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                if refresh.working.contains(device.id) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .padding(5)
+                        .background(.regularMaterial, in: Circle())
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
             }
             .aspectRatio(1, contentMode: .fit)
@@ -647,7 +710,7 @@ struct ArchivedDevicesView: View {
                 if let image = frames[device.id] {
                     Image(uiImage: image)
                         .resizable()
-                        .interpolation(.none)
+                        .interpolation(device.family.hasDotGrid ? .high : .none)
                         .scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .padding(4)

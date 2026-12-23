@@ -437,6 +437,17 @@ JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
     free(e);
 }
 
+JNIEXPORT jboolean JNICALL FN(nT18Attention)(JNIEnv *env, jclass cls) {
+    extern bool ios_t18_attention(void);
+    return ios_t18_attention();
+}
+
+/* A saved m!x's still picture; the core must not be saved after this. */
+JNIEXPORT jboolean JNICALL FN(nMixDrawForPeek)(JNIEnv *env, jclass cls) {
+    extern bool ios_mix_draw_for_peek(void);
+    return ios_mix_draw_for_peek();
+}
+
 JNIEXPORT void JNICALL FN(nPixGesture)(JNIEnv *env, jclass cls, jint code) {
     ios_pix_gesture(code);
 }
@@ -525,7 +536,7 @@ JNIEXPORT jint JNICALL FN(nCopyFrame)(JNIEnv *env, jobject self, jlong h, jbyteA
 JNIEXPORT jint JNICALL FN(nRenderNow)(JNIEnv *env, jobject self, jlong h, jbyteArray out) {
     Eng *e = H(h);
     if (!e->priv || e->running) return 0;
-    uint8_t *buf = malloc(FRAME_MAX);
+    uint8_t *buf = calloc(1, FRAME_MAX);   /* an all-black screen isn't written */
     bool changed;
     if (e->family == FAM_T18) {
         /* draw_for_peek: wake the toy long enough to draw a picture */
@@ -669,8 +680,9 @@ JNIEXPORT void JNICALL FN(nLinkEnable)(JNIEnv *env, jobject self, jlong h, jbool
         lp_init(p, (int)window);
         e->port = p;
     } else if (on) {
-        /* The port lives as long as the engine: turn mode depends on the partner. */
-        lp_set_turns(e->port, window < 0);
+        /* The port lives as long as the engine (the loop may be using it):
+         * a new connection starts it afresh (link_port.c lp_restart). */
+        lp_restart(e->port, (int)window);
     }
     e->link_on = on;
     pthread_mutex_unlock(&e->link_lock);

@@ -48,3 +48,7 @@ gpl_spu.c steps silent channels many ticks at a time.
 
 Fill Hearts, Gotchi Points and Your Name (Dec 2026): `sm_poke` in smart.c writes one
 word of memory between frames; ios_smart_compat.c uses it on the pet's data.
+
+Connecting (Dec 2026): smart.c (marked "Tomomix") can hand the tones its speaker plays to
+the app and let its microphone hear another phone's, besides upstream's two consoles in one
+process.

@@ -229,6 +229,7 @@
     <string name="gemini_api_key">Gemini API Key</string>
     <string name="genes">Genes</string>
     <string name="get_a_free_key_at_aistudio_google_com_no">Get a free key at aistudio.google.com — no credit card needed.</string>
+    <string name="press_all_3_buttons">Press All 3 Buttons</string>
     <string name="fill_hearts">Fill Hearts</string>
     <string name="fill_hearts_premium">Fill Hearts (Premium)</string>
     <string name="get_gotchi_points">Get Gotchi Points</string>
@@ -572,6 +573,7 @@
     <string name="up_to_5_digits_max_99999_this_replaces_t">Up to 5 digits (max 99999). This replaces the current total.</string>
     <string name="up_to_5_letters_a_z_and">Up to 5 letters: A–Z, ! and ?</string>
     <string name="up_to_5_letters_a_z_numbers_and">Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪</string>
+    <string name="up_to_5_letters_a_z_numbers_hiragana_or">Up to 5 letters: A–Z, numbers, hiragana or katakana.</string>
     <string name="up_to_5_letters_this_device_only_has_hir">Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび).</string>
     <string name="up_to_8_letters_a_z_and_numbers">Up to 8 letters: A–Z and numbers.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Up to 8 letters: A–Z, numbers, and . ! ?</string>
@@ -647,7 +649,7 @@
     <string name="x_no_hearts_this_time">%1$s… no hearts this time</string>
     <string name="x_of_x">%1$s of %2$s</string>
     <string name="x_of_x_added">%1$s of %2$s Added</string>
-    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device\'s screen, on the play screen and the widget alike. These apply to every color device.</string>
+    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines to match a real device\'s screen, on the play screen and the widget alike. These apply to every color device.</string>
     <string name="x_then_x">%1$s, then %2$s</string>
     <string name="x_took_too_long_try_again">%1$s took too long. Try again.</string>
     <string name="x_waited_too_long_answer_calls_sooner">%1$s waited too long… answer calls sooner</string>
@@ -956,4 +958,16 @@
     <string name="premium_sub_archive">Pause pets you\'re not playing and tuck them away, then bring them back anytime.</string>
     <string name="copy_pictures_to_clipboard">Copy Pictures to Clipboard</string>
     <string name="picture_saved_and_copied">Picture saved to Photos and copied</string>
+    <string name="refresh">Refresh</string>
+    <string name="screen_glare">Screen Glare</string>
+    <string name="screen_glare_hint">Screen Glare adds a light reflection over the screen, like glass.</string>
+    <string name="choose_mix_the_first_option_with_b">Choose たまごっちm!x, the first option, with B.</string>
+    <string name="close_this_sheet_smart_connect">Close this sheet. On both devices, open the menu, swipe up, tap the connection icon (bottom right), then tap TAMAGOTCHI SMART.</string>
+    <string name="one_of_you_taps_listen">One of you taps LISTEN. Right after that, the other taps SPEAK.</string>
+    <string name="keep_both_on_screen_smart">Keep both on screen. It takes about a minute, then the two Tamas meet.</string>
+    <string name="close_this_sheet_pix_playdate">Close this sheet. On both devices, choose CONNECT, then PLAYDATE.</string>
+    <string name="one_of_you_chooses_visit_pix">One of you chooses VISIT. The photo takes itself, and then a code appears on that screen.</string>
+    <string name="the_other_chooses_invite_pix">The other chooses INVITE. The code arrives by itself: there is nothing to scan.</string>
+    <string name="bring_the_visitor_home_pix">When the visitor shows up on the other screen, whoever sent it presses B and answers YES. To bring it home, touch all three buttons at once, or choose Press All 3 Buttons in the ⋯ menu.</string>
+    <string name="gifts_work_the_same_way_pix">Gifts work the same way: choose GIFTS, then GIVE on one device and RECEIVE on the other.</string>
 </resources>

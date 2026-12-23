@@ -92,6 +92,64 @@ final class SmartEmulatorEngine {
         requestLock.lock(); pendingOwnerName = bytes; requestLock.unlock()
     }
 
+    // MARK: - Connecting to another one
+
+    /// Set from the main thread (SmartPlayViewModel), read once per frame by
+    /// the stepping thread, as in T18EmulatorEngine.
+    private let linkLock = NSLock()
+    private var requestedLinkPort: LinkPort?
+    /// Stepping thread only.
+    private var attachedLinkPort: LinkPort?
+    private var linkEnabledInCore = false
+    private var linkBytes = [UInt8](repeating: 0, count: 2048)
+
+    /// Connects this Tama to `port` (nil unplugs it). Takes effect at the
+    /// next frame. Safe from any thread, also before start().
+    /// The Smart talks by sound, 17-18 kHz from its speaker to the other's
+    /// microphone. The core hands over the tones it played each frame, and
+    /// its microphone hears the other side's.
+    func setLinkPort(_ port: LinkPort?) {
+        linkLock.lock(); requestedLinkPort = port; linkLock.unlock()
+    }
+
+    /// Before the frame's stepping. False if a stop came while waiting.
+    private func deliverLinkInput() -> Bool {
+        linkLock.lock(); let requested = requestedLinkPort; linkLock.unlock()
+        attachedLinkPort = requested
+        if (requested != nil) != linkEnabledInCore {
+            linkEnabledInCore = requested != nil
+            ios_smart_link_enable(linkEnabledInCore)
+        }
+        guard let port = attachedLinkPort else { return true }
+        let started = DispatchTime.now().uptimeNanoseconds
+        while true {
+            switch port.nextStep() {
+            case .run(let data):
+                // Every frame, also with nothing: it tells the core where the frame starts.
+                data.withUnsafeBytes { raw in
+                    ios_smart_link_give(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+                }
+                return true
+            case .wait:
+                stopLock.lock(); let stop = shouldStop; stopLock.unlock()
+                if stop { return false }
+                if DispatchTime.now().uptimeNanoseconds &- started > LinkPort.maxWaitNanos {
+                    port.giveUpWaiting()
+                    ios_smart_link_give(nil, 0)
+                    return true
+                }
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+        }
+    }
+
+    /// After the frame's stepping: what the game sent, if anything.
+    private func collectLinkOutput() {
+        guard let port = attachedLinkPort else { return }
+        let n = Int(ios_smart_link_take(&linkBytes, 2048))
+        port.finishFrame(Data(linkBytes[0..<n]))
+    }
+
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (ios_smart_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
@@ -250,7 +308,7 @@ final class SmartEmulatorEngine {
                 skipFades.toggle()
                 ios_smart_skip_fades(skipFades)
             }
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let wantsFast = fastForward; let wantsSpeed = self.speed; stopLock.unlock()
             if stop { break }
 
             let mask = input.currentMask()
@@ -268,6 +326,10 @@ final class SmartEmulatorEngine {
             if hearts { _ = ios_smart_fill_hearts() }
             if let ownerName { _ = ios_smart_set_owner_name(ownerName) }
 
+            if !deliverLinkInput() { break }
+            // Connected Tamas step together, one frame per frame.
+            let fast = wantsFast && attachedLinkPort == nil
+            let speed = attachedLinkPort == nil ? wantsSpeed : 1
             // At most ~12 ms of the 16.7 ms tick, so a slower phone runs
             // the toy a little slower instead of falling behind.
             ios_smart_set_speed(UInt32(speed))
@@ -278,6 +340,7 @@ final class SmartEmulatorEngine {
                 liveFramesStepped += extra
                 fastForwardExtraFrames += extra
             }
+            collectLinkOutput()
             if ios_smart_take_call() { onCallDetected?() }
             audioOutput.tick(buttonsDown: mask != 0)
             if fast != soundFast {
@@ -301,7 +364,7 @@ final class SmartEmulatorEngine {
             }
 
             if let (paths, livedUpTo) = autoSaveTo {
-                autoSave.tick(linked: false, paths: paths) {
+                autoSave.tick(linked: attachedLinkPort != nil, paths: paths) {
                     (files: [(Self.saveStateNow(), paths.smartStatePath), (Self.saveGameNow(), paths.smartGamePath)],
                      caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
                                      Date().addingTimeInterval(fastForwardExtraSeconds)))

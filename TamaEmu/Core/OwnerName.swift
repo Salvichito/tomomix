@@ -19,9 +19,17 @@ import TamaCore
 /// bump, which isn't emulated), Tomomix (has its own name fields).
 enum OwnerName {
     enum Format {
-        /// iD family, P's, Plus Color, Hexagontchi: 5 bytes, hiragana
-        /// table, unused letters filled with 108 (blank).
+        /// Plus Color, Hexagontchi: 5 bytes, hiragana table, unused letters
+        /// filled with 108 (blank). Their name font has no A–Z.
         case kana5(offset: Int)
+        /// iD family and P's: the same 5 bytes, but their name font also has
+        /// katakana, A–Z and 0–9, though a Japanese toy's own name screen
+        /// only offers hiragana. An English patch (the P's EN Patches) draws
+        /// the same letters, so patched or not makes no difference here.
+        case color5(offset: Int)
+        /// Plus Color with the English patch: A–Z drawn over the first 26
+        /// kana, so hiragana codes would come out as other letters.
+        case patched5(offset: Int)
         /// iD L English ("IDLE", v53): the same 5-byte spot style, but its
         /// letters are A–Z and symbols (the 4U's codes), not hiragana.
         case latin5(offset: Int)
@@ -48,14 +56,15 @@ enum OwnerName {
     static func format(for deviceID: String) -> Format? {
         switch deviceID {
         case "plus-color": .kana5(offset: 45841)
+        case RomLayout.plusColorEnglish: .patched5(offset: 45841)
         case "plus-color-hexa": .kana5(offset: 45845)
-        case "id", "id-melody": .kana5(offset: 45986)
-        case "idl": .kana5(offset: 46085)  // also Princess Spacey
+        case "id", "id-melody": .color5(offset: 45986)
+        case "idl": .color5(offset: 46085)  // also Princess Spacey
         // The English iD L is its own firmware build, and its memory sits
         // 32 bytes further on (found headless 2026-12-06: the toy greeted
         // "SALVI", ".!?♥★", "♪~…," and "0129" after a write here).
         case RomLayout.idlEnglish: .latin5(offset: 46117)
-        case "ps": .kana5(offset: 5295)  // A0 RAM 0x1307; see ps_repair_month in periph.c
+        case "ps": .color5(offset: 5295)  // A0 RAM 0x1307; see ps_repair_month in periph.c
         case "4u": .pairs8(offset: 5044)   // 4U+ (Japanese and English patch)
         case "4u-plain": .pairs8(offset: 5308)
         case "tamago": .tamaGo
@@ -74,7 +83,7 @@ enum OwnerName {
 
     static func maxLength(for deviceID: String) -> Int {
         switch format(for: deviceID) {
-        case .kana5, .latin5: 5
+        case .kana5, .color5, .patched5, .latin5: 5
         case .v3: 5
         default: 8
         }
@@ -85,7 +94,9 @@ enum OwnerName {
         switch format(for: deviceID) {
         case .kana5:
             String(localized: "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび).")
-        case .latin5:
+        case .color5:
+            String(localized: "Up to 5 letters: A–Z, numbers, hiragana or katakana.")
+        case .latin5, .patched5:
             String(localized: "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪")
         case .pairs8, .t18(_, false), .mix, .smart:
             String(localized: "Up to 8 letters: A–Z, numbers, hiragana or katakana.")
@@ -124,20 +135,15 @@ enum OwnerName {
 
         switch format {
         case .kana5:
-            // Romaji and katakana both become hiragana (the only kana here).
-            // No ヴ here: "v" is read as "b" (Salvi → さるび), and the old
-            // kana ゐ/ゑ the transform can produce become い/え.
-            let romaji = trimmed.lowercased().replacingOccurrences(of: "v", with: "b")
-            var kana = romaji.applyingTransform(.latinToHiragana, reverse: false) ?? romaji
-            kana = kana.replacingOccurrences(of: "ゐ", with: "い").replacingOccurrences(of: "ゑ", with: "え")
-            kana = kana.applyingTransform(.hiraganaToKatakana, reverse: true) ?? kana
-            return codes(for: kana, table: kanaTable, max: 5).map { codes in
+            return codes(for: hiragana(trimmed), table: kanaTable, max: 5).map { codes in
                 codes.map(UInt8.init) + Array(repeating: 108, count: 5 - codes.count)
             }
+        case .color5:
+            return fiveLetters(trimmed, table: colorTable)
+        case .patched5:
+            return fiveLetters(trimmed, table: plusColorEnglishTable)
         case .latin5:
-            return codes(for: trimmed.uppercased(), table: idlEnglishTable, max: 5).map { codes in
-                codes.map(UInt8.init) + Array(repeating: 108, count: 5 - codes.count)
-            }
+            return fiveLetters(trimmed, table: idlEnglishTable)
         case .pairs8, .mix:
             return codes(for: trimmed.uppercased(), table: fourUTable, max: 8).map { codes in
                 var bytes: [UInt8] = []
@@ -169,6 +175,22 @@ enum OwnerName {
         }
     }
 
+    private static func fiveLetters(_ text: String, table: [Character: Int]) -> Result<[UInt8], EncodeError> {
+        codes(for: text.uppercased(), table: table, max: 5).map { codes in
+            codes.map(UInt8.init) + Array(repeating: 108, count: 5 - codes.count)
+        }
+    }
+
+    /// Romaji and katakana both become hiragana (the only kana on some toys).
+    /// No ヴ here: "v" is read as "b" (Salvi → さるび), and the old kana ゐ/ゑ
+    /// the transform can produce become い/え.
+    private static func hiragana(_ text: String) -> String {
+        let romaji = text.lowercased().replacingOccurrences(of: "v", with: "b")
+        var kana = romaji.applyingTransform(.latinToHiragana, reverse: false) ?? romaji
+        kana = kana.replacingOccurrences(of: "ゐ", with: "い").replacingOccurrences(of: "ゑ", with: "え")
+        return kana.applyingTransform(.hiraganaToKatakana, reverse: true) ?? kana
+    }
+
     private static func codes(for text: String, table: [Character: Int], max: Int) -> Result<[Int], EncodeError> {
         var result: [Int] = []
         var missing: [Character] = []
@@ -180,13 +202,21 @@ enum OwnerName {
         return .success(result)
     }
 
-    /// Connection V3 pet's name (Settings → Pet's Name): 5 letters, same
-    /// codes as its owner name. Shown on Status → NAME and sent in links.
-    static let v3PetNameHint = String(localized: "Up to 5 letters: A–Z, ! and ?")
+    /// Settings → Pet's Name, 5 letters. Connection V3: same codes as its
+    /// owner name, shown on Status → NAME and sent in links. Uratama:
+    /// hiragana, shown on its Status page (it has no owner name).
+    static func petNameHint(for deviceID: String) -> String {
+        hint(for: deviceID == "uratama" ? "plus-color" : "connection-v3")
+    }
 
-    static func encodeV3PetName(_ text: String) -> Result<[UInt8], EncodeError> {
+    static func encodePetName(_ text: String, deviceID: String) -> Result<[UInt8], EncodeError> {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(.empty) }
+        if deviceID == "uratama" {
+            return codes(for: hiragana(trimmed), table: uratamaTable, max: 5).map { codes in
+                codes.map(UInt8.init) + Array(repeating: 0, count: 5 - codes.count)
+            }
+        }
         return encodeV3(trimmed, max: 5)
     }
 
@@ -224,7 +254,41 @@ enum OwnerName {
         (0x51, "ABCDEFGHIJ!?KLM"), (0x60, "NOPQRSTUVWXYZ"), (0x5B, "！"), (0x5C, "？"),
     ])
 
+    /// Uratama, read off its naming screen one code at a time (2026-12-23):
+    /// the color kana, but no ・, so the symbols after it sit one lower.
+    private static let uratamaTable: [Character: Int] = table([
+        (0, " "), (0, "　"),
+        (1, "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"),
+        (47, "ぁぃぅぇぉっゃゅょ"),
+        (56, "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ"),
+        (81, "ー〜…、。()「」.!?&○×♥"),
+        (98, "★@♪"), (104, "→←"),
+        (81, "-"), (82, "~"), (86, "（）"), (90, "．！？＆"), (96, "❤"),
+    ])
+
     private static let kanaTable: [Character: Int] = table(kanaRuns + [(108, " 　")])
+
+    /// iD, iD L (Japanese) and P's: the 4U's codes, without ヴ, % and +.
+    /// Read off the speech bubble one code at a time (2026-12-23), on the
+    /// P's with and without its English patch.
+    private static let colorTable: [Character: Int] = table(kanaRuns + [
+        (97, "♡"),
+        (108, " 　"),
+        (109, "0123456789"),
+        (119, "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン"),
+        (165, "ァィゥェォッャュョ"),
+        (174, "ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポ"),
+        (224, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+    ])
+
+    /// Plus Color with the English patch, read the same way (2026-12-23).
+    private static let plusColorEnglishTable: [Character: Int] = table([
+        (1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+        (108, " 　"),
+        (109, "0123456789"),
+        (81, "ー〜…、。()'」.・!?&○×♥"), (99, "★"), (101, "♪"),
+        (81, "-"), (82, "~"), (84, ","), (86, "（）’"), (90, "．"), (92, "！？"), (94, "＆"), (97, "❤♡"),
+    ])
 
     private static let fourUTable: [Character: Int] = table(kanaRuns + [
         (108, " 　"),
@@ -304,7 +368,27 @@ enum RomLayout {
     /// iD L English v53 ("IDLE"): plays as "idl", memory 32+ bytes on.
     static let idlEnglish = "idl-en"
 
+    /// Plus Color with the English patch. Its memory is laid out as on the
+    /// Japanese one; only the letters differ, so just `nameID` tells it apart.
+    static let plusColorEnglish = "plus-color-en"
+
     private static let idlEnglishResetVector: UInt32 = 0x024C_AA72
+
+    /// `layoutID`, or a more specific ID where a patch changed the letters
+    /// (for OwnerName). The Plus Color patch is known by the W–Z it draws
+    /// over four kana, by hash; any other patch counts as unpatched.
+    static func nameID(for device: TamaDevice) -> String {
+        let id = layoutID(for: device)
+        guard id == "plus-color",
+              let handle = try? FileHandle(forReadingFrom: SavePaths(device: device).importedROMPath)
+        else { return id }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: 0x29C37C)) != nil,
+              let glyphs = try? handle.read(upToCount: 336), glyphs.count == 336 else { return id }
+        var hash: UInt64 = 0
+        for byte in glyphs { hash = hash &* 0x0000_0100_0000_01B3 &+ UInt64(byte) &+ 1 }
+        return hash == 0x36F6_7E83_FA2F_E142 ? plusColorEnglish : id
+    }
 
     /// From a ROM already in memory (the running engine's).
     static func layoutID(modelID: String, rom: UnsafeBufferPointer<UInt8>) -> String {

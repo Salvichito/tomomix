@@ -487,7 +487,7 @@ final class EmulatorEngine {
     func setOwnerName(_ bytes: [UInt8]) -> Bool {
         let offset: Int
         switch OwnerName.format(for: layoutID) {
-        case .kana5(let o), .latin5(let o), .pairs8(let o): offset = o
+        case .kana5(let o), .color5(let o), .patched5(let o), .latin5(let o), .pairs8(let o): offset = o
         default: return false
         }
         let ptr = UnsafeMutableRawPointer(emu).advanced(by: offset).assumingMemoryBound(to: UInt8.self)
@@ -852,7 +852,8 @@ final class EmulatorEngine {
             var mask = input.currentMask()
             let panelAsleep = !emu.pointee.lcd.sleep_out || !emu.pointee.lcd.disp_on
             let keepAwake = emu.pointee.stay_awake || speed > 1
-            if mask == 0, keepAwake, panelAsleep, wakeHold == 0, wakeRest == 0 { wakeHold = 9 }
+            // Not while linked: C would cancel a connection.
+            if mask == 0, keepAwake, panelAsleep, wakeHold == 0, wakeRest == 0, currentRequestedLinkPort() == nil { wakeHold = 9 }
             if wakeHold > 0 {
                 mask |= 0b100
                 wakeHold -= 1

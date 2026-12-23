@@ -82,11 +82,11 @@ final class V3EmulatorEngine {
 
     private let pointsLock = NSLock()
     private var pendingPoints: Int?
-    /// Gotchi Points (BCD in RAM, 0-9999, the four digits the status page
-    /// shows). Applied by the stepping thread between frames. Safe from
-    /// any thread.
+    /// Gotchi Points (BCD in RAM: 0-9999 on the Connection V3, 0-99999 on
+    /// the Uratama; the core clamps to what the toy keeps). Applied by the
+    /// stepping thread between frames. Safe from any thread.
     func setPoints(_ value: Int) {
-        pointsLock.lock(); pendingPoints = max(0, min(9999, value)); pointsLock.unlock()
+        pointsLock.lock(); pendingPoints = max(0, min(99999, value)); pointsLock.unlock()
     }
     private var pendingHearts = false
     /// ⋯ "Fill Hearts". Same timing as points.

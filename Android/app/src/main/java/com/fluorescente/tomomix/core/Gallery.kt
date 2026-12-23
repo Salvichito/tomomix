@@ -5,6 +5,11 @@ import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.tomomix.TomomixController
 import com.fluorescente.tomomix.tomomix.TomomixStore
 import com.fluorescente.tomomix.widget.TamaWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * The set of owned Tamas and one controller each (port of the iOS
@@ -96,6 +101,56 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
         persist()
         if (_selected.value == device.id) _selected.value = _owned.value.firstOrNull()?.id
         syncLive()
+    }
+
+    // Devices drawer refresh
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** The page that stepped aside so the pets sharing its core could catch up. */
+    private var lent: String? = null
+    private var refreshJob: Job? = null
+
+    /**
+     * The Devices drawer opened, its refresh button was tapped, or it has been open another
+     * minute: catch every pet up and redraw its card. First-gen toys share one core, and so do Tama-Go/Friends, Meets/On and the
+     * rest of each family: when the page on screen is one of them and another needs it, it's saved
+     * and stopped for a moment, but not every minute (its sound would cut out): those wait for the
+     * button or the next opening. Main thread. iOS: GalleryViewModel.refreshDevices.
+     */
+    fun refreshDevices(reason: DeviceRefresh.Reason, mayStopPage: Boolean) {
+        if (refreshJob?.isActive == true) return
+        refreshJob = scope.launch {
+            val away = reason.minAwaySecs
+            val current = _selected.value?.let { device(it) }
+            val c = current?.let { controllers[it.id] }
+            var familyFree = false
+            if (current != null && c is TamaController) {
+                if (c.isRunning()) {
+                    if (mayStopPage && reason != DeviceRefresh.Reason.TIMER && c.canStepAside && ForegroundCatchUp.anyoneDue(current, away)) {
+                        lent = current.id
+                        c.stopForReplace() // saves its picture too
+                        familyFree = true
+                    } else c.refreshCard()
+                } else familyFree = !c.isStarting
+            } else (c as? TomomixController)?.let { if (it.isRunning) it.publishFrameNow() }
+            ForegroundCatchUp.start(current, familyFree, away, phoneGames = true) { returnLentPage() }
+            // The tomomix has no core to wait for: one step brings it up to now.
+            val tomo = _owned.value.firstOrNull { it.family == Family.TOMOMIX } ?: return@launch
+            if (tomo.id == _selected.value || !Sync.mayRunInBackground(tomo.id)) return@launch
+            val t = controller(tomo) as? TomomixController ?: return@launch
+            if (!t.paused && System.currentTimeMillis() - Paths.frame(tomo.id).lastModified() > away * 1000) t.handleWidgetAction(null)
+        }
+    }
+
+    /** The pets sharing its core are done, or the drawer closed: the page that stepped aside plays
+     *  on, if it's still the one on screen (starting it stops a catch-up still going). */
+    fun returnLentPage() {
+        scope.launch {
+            refreshJob?.join()
+            val id = lent ?: return@launch
+            lent = null
+            if (live == id && id in started) controllers[id]?.appear()
+        }
     }
 
     /** The live page's controller, if it is an emulated Tama. */

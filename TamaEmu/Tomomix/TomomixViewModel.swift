@@ -1531,6 +1531,7 @@ extension TomomixViewModel: SaveBackupHost {
     }
 
     func publishWidgetFrame() {
+        PetCalls.set(!waitingForStar && brain.attention, DeviceCatalog.tomomix)
         guard let images = widgetImages(),
               WidgetSharedState.publish(image: images.full, device: DeviceCatalog.tomomix, homeImage: images.home) else {
             // Keep the previous PNG and retry soon without redrawing every tick.

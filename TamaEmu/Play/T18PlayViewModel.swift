@@ -342,6 +342,7 @@ final class T18PlayViewModel: SaveBackupHost {
     func publishWidgetFrame() {
         lastWidgetFrame = Date()
         guard hasShownFrame, let image = screenImage else { return }
+        PetCalls.set(screenState.attention, selectedDevice)
         WidgetSharedState.publish(image: image, device: selectedDevice)
     }
 

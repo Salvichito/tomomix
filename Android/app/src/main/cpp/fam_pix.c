@@ -15,6 +15,7 @@ typedef struct {
     uint32_t last_seq;
     int sound_fast;
     bool capturing;
+    bool link_core;   /* the core is connected to another one (ios_pix_link_enable) */
 } Pix;
 #define PIXP(e) ((Pix *)(e)->priv)
 
@@ -81,12 +82,34 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
         for (int i = 0; i < 8; i++) codes[i] = name[i];
         ios_pix_set_owner_name(codes);
     }
-    ios_pix_set_speed(e->rtc_mult > 0 ? (uint32_t)e->rtc_mult : 1); /* its clock only */
+    /* Connected to another one (host.c link_before/after): the two step one
+     * frame per frame together, so no fast-forward and no Speed. */
+    bool linked = e->link_on;
+    if (linked != m->link_core) { m->link_core = linked; ios_pix_link_enable(linked); }
+    if (linked) {
+        fast = false;
+        pthread_mutex_lock(&e->link_lock);
+        /* Every frame, also with nothing: it tells the core where the frame starts. */
+        ios_pix_link_give(e->link_in, (uint32_t)e->link_in_len);
+        e->link_in_len = 0;
+        pthread_mutex_unlock(&e->link_lock);
+    }
+    ios_pix_set_speed(!linked && e->rtc_mult > 0 ? (uint32_t)e->rtc_mult : 1); /* its clock only */
     /* The host presents 60 frames/sec. The bridge steps the toy at 75 Hz. */
     if (ios_pix_run_frames(1, 12)) e->live_secs += 1.0 / 60;
     if (fast && ios_pix_run_frames(1, 4)) {
         e->live_secs += 1.0 / 60;
         e->ff_extra_secs += 1.0 / 60;
+    }
+    if (linked) {
+        uint8_t out[LP_MAXEV];
+        uint32_t n = ios_pix_link_take(out, sizeof out);
+        pthread_mutex_lock(&e->link_lock);
+        if (n && e->link_out_len + (int)n <= (int)sizeof e->link_out) {
+            memcpy(e->link_out + e->link_out_len, out, n);
+            e->link_out_len += (int)n;
+        }
+        pthread_mutex_unlock(&e->link_lock);
     }
     if (ios_pix_take_call()) *called = true;
     int k = fast ? 2 : 1;

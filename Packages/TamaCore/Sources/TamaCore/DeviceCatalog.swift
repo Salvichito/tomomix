@@ -34,6 +34,16 @@ public enum TamaDeviceFamily: Hashable, Sendable {
         case .v1, .t7, .v3, .j2me, .tomomix: false
         }
     }
+
+    /// The black-and-white dot screens. Their saved picture has hairline
+    /// gaps between dots, so small copies (widget, drawer, Settings) must
+    /// be shrunk smoothly: nearest-neighbour drops some lines and not others.
+    public var hasDotGrid: Bool {
+        switch self {
+        case .v1, .t7, .v3: true
+        default: false
+        }
+    }
 }
 
 public struct TamaDevice: Identifiable, Hashable, Sendable {

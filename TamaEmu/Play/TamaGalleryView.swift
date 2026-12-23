@@ -569,7 +569,7 @@ struct TamaGalleryView: View {
     private func v1ToolbarContent(viewModel: V1PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            if viewModel.canSyncClock { syncClockButton(device: viewModel.selectedDevice) }
+            syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             fillHeartsButton { viewModel.fillHearts() }
         }
@@ -729,6 +729,7 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
+            nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             fillHeartsButton { viewModel.fillHearts() }
             setPointsButton
         }
@@ -741,6 +742,7 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
+            nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             fillHeartsButton { viewModel.fillHearts() }
             setPointsButton
         }
@@ -753,6 +755,14 @@ struct TamaGalleryView: View {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
+            nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
+            // The Pix asks for all three to end a playdate.
+            Button {
+                viewModel.gesture(7)
+            } label: {
+                Label(String(localized: "Press All 3 Buttons"), systemImage: "hand.tap")
+            }
+            .disabled(viewModel.isPaused || viewModel.isLoading)
             fillHeartsButton { viewModel.fillHearts() }
             setPointsButton
         }
@@ -766,8 +776,7 @@ struct TamaGalleryView: View {
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             fillHeartsButton { viewModel.fillHearts() }
-            // The Uratama's points aren't mapped.
-            if viewModel.selectedDevice.modelID == "connection-v3" { setPointsButton }
+            setPointsButton
         }
         captureButtons(recordable: viewModel) { viewModel.screenshot() }
         translateButton(device: viewModel.selectedDevice, picture: .dots) {
@@ -1047,8 +1056,8 @@ struct TamaGalleryView: View {
                     .disabled(pointsInputText.isEmpty)
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    // The Connection V3 keeps four digits.
-                    Text(selectedV3ViewModel != nil
+                    // The Connection V3 keeps four digits (the Uratama five).
+                    Text(selectedDevice?.modelID == "connection-v3"
                         ? String(localized: "Up to 4 digits (max 9999). This replaces the current total.")
                         : String(localized: "Up to 5 digits (max 99999). This replaces the current total."))
                 }
@@ -1083,6 +1092,12 @@ struct TamaGalleryView: View {
                                 gallery.t18ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             } else if linkedDevice.family == .v1 {
                                 gallery.v1ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
+                            } else if linkedDevice.family == .mix {
+                                gallery.mixViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
+                            } else if linkedDevice.family == .smart {
+                                gallery.smartViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
+                            } else if linkedDevice.family == .pix {
+                                gallery.pixViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             } else {
                                 gallery.viewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
                             }
@@ -1103,6 +1118,7 @@ struct TamaGalleryView: View {
                     ReorderTamasView(gallery: gallery)
                 }
                 .sheet(isPresented: $showingSwitcher, onDismiss: {
+                    gallery.returnLentPage()
                     if rearrangeAfterSwitcher {
                         rearrangeAfterSwitcher = false
                         gallery.showingReorder = true
@@ -1127,6 +1143,11 @@ struct TamaGalleryView: View {
                         onRearrange: {
                             rearrangeAfterSwitcher = true
                             showingSwitcher = false
+                        },
+                        onRefresh: { reason in
+                            // A recording or a connection keeps its page running.
+                            gallery.refreshDevices(reason, mayStopPage: !isRecording && !showingMixingMeets
+                                && nearbyLink.device == nil && onlineLink.device == nil)
                         },
                         archivedCount: gallery.archivedDevices.count,
                         onShowArchived: {

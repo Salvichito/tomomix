@@ -8,6 +8,8 @@ struct TomoRetroScreen: ViewModifier {
     static let settingKey = "tomomix.retroScreen"
     let enabled: Bool
     let side: CGFloat
+    @AppStorage(WidgetSharedState.screenGlareEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
+    private var screenGlareEnabled = true
 
     /// The same dot grid as the color Tamas' 128×128 screens.
     static let pixelsAcross: CGFloat = 128
@@ -19,7 +21,7 @@ struct TomoRetroScreen: ViewModifier {
             LowResolution(content: content.environment(\.tomoRetro, true),
                           pixelsPerPoint: Self.pixelsAcross / side)
                 // Exactly the other Tamas' scanlines and glass sheen.
-                .lcdScreenEffect(rows: Self.pixelsAcross)
+                .lcdScreenEffect(rows: Self.pixelsAcross, glare: screenGlareEnabled)
         } else {
             content
         }

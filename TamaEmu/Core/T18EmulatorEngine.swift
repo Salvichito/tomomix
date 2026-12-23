@@ -11,6 +11,8 @@ struct T18ScreenState: Equatable {
     var rgba: [UInt8] // 4 bytes per pixel, row-major
     var backlight: Int // 0...255; 0 = the toy switched its screen off
     var seq: UInt32
+    /// The attention icon is lit: it's calling.
+    var attention = false
 
     static let side = Int(IOS_T18_LCD_WIDTH)
     static let byteCount = side * side * 4
@@ -439,7 +441,7 @@ final class T18EmulatorEngine {
     fileprivate static func currentScreen() -> T18ScreenState {
         var rgba = [UInt8](repeating: 0, count: T18ScreenState.byteCount)
         let seq = rgba.withUnsafeMutableBufferPointer { ios_t18_get_frame_rgba($0.baseAddress) }
-        return T18ScreenState(rgba: rgba, backlight: Int(ios_t18_backlight()), seq: seq)
+        return T18ScreenState(rgba: rgba, backlight: Int(ios_t18_backlight()), seq: seq, attention: ios_t18_attention())
     }
 
     fileprivate static func saveStateNow() -> Data? {
@@ -609,7 +611,7 @@ final class T18EmulatorEngine {
                 lastSeq = seq
                 lastBacklight = backlight
                 _ = rgba.withUnsafeMutableBufferPointer { ios_t18_get_frame_rgba($0.baseAddress) }
-                let state = T18ScreenState(rgba: rgba, backlight: backlight, seq: seq)
+                let state = T18ScreenState(rgba: rgba, backlight: backlight, seq: seq, attention: ios_t18_attention())
                 let callback = onFrame
                 DispatchQueue.main.async { callback?(state) }
             }

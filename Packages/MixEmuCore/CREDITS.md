@@ -40,3 +40,7 @@ files are unchanged, so later upstream fixes can be copied in as they are.
 
 Fill Hearts, Gotchi Points and Your Name (Dec 2026): ios_mix_compat.c finds the pet's data in
 the firmware by its own code and writes it as the game does; colour.c isn't changed for this.
+
+Connecting (Dec 2026): colour.c (marked "Tomomix") can hand its infrared port's bytes to the app
+and take another phone's, with their time within the frame, besides upstream's two consoles in one
+process.

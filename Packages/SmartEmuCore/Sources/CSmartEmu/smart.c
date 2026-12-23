@@ -131,6 +131,10 @@ typedef struct {
 /* two consoles when linked: everything works on the selected one */
 static sm_machine_t sm_[2];
 static int sm_cur, sm_linked;
+/* Tomomix: linked to a Smart on another phone. This console is 0; of the other
+   one only the speaker's log (tone, tone_n) is here, filled by the host. */
+static int sm_hosted;
+static uint32_t host_sent; /* tone_n up to which the host has taken ours */
 #define M (sm_[sm_cur])
 #define S M.s
 
@@ -1067,7 +1071,7 @@ void sm_deinit(void)
     free(M.rom);
     M.flash = M.rom = NULL;
     sm_cur = 0;
-    sm_linked = 0;
+    sm_linked = sm_hosted = 0;
   }
 }
 
@@ -1110,6 +1114,65 @@ void sm_link_start(void)
 
 void sm_link_stop(void) { sm_linked = 0; }
 int sm_is_linked(void) { return sm_linked; }
+
+/* Tomomix: the partner is on another phone. Before each frame the host gives
+   what the other's speaker did during one of its frames, and after it takes
+   what this one's did. Each change of the tone is 8 bytes: when in the frame
+   (cycles, 3 bytes, low first), on or off, the period (2) and the phase (2,
+   1/65536 of a period). A frame that begins with the tone on starts with one,
+   so the frame isn't mistaken for silence. */
+#define HOST_TONE 8u
+
+void sm_host_link(int on)
+{
+  on = on && sm_[0].flash;
+  if (on == sm_hosted) return;
+  sm_hosted = sm_linked = on;
+  sm_[0].lframe = 0;
+  sm_[0].tone_n = sm_[1].tone_n = 0;
+  host_sent = 0;
+}
+
+void sm_host_give(const uint8_t *ev, size_t n)
+{
+  uint64_t start = (sm_[0].lframe + 1) * FRAME_CYC; /* where the next frame begins */
+  size_t i;
+  if (!sm_hosted) return;
+  for (i = 0; i + HOST_TONE <= n; i += HOST_TONE, ev += HOST_TONE) {
+    sm_tone_t *e = &sm_[1].tone[sm_[1].tone_n++ & 1023];
+    e->t = start + (ev[0] | (uint32_t)ev[1] << 8 | (uint32_t)ev[2] << 16);
+    e->per = (uint32_t)(ev[4] | ev[5] << 8);
+    e->on = ev[3] && e->per;
+    e->ph = (ev[6] | ev[7] << 8) / 65536.0;
+  }
+}
+
+static uint8_t *put_tone(uint8_t *p, const sm_tone_t *e, uint64_t at, double ph)
+{
+  uint16_t w = (uint16_t)((ph - (double)(uint64_t)ph) * 65536.0);
+  p[0] = (uint8_t)at; p[1] = (uint8_t)(at >> 8); p[2] = (uint8_t)(at >> 16);
+  p[3] = e->on && e->per < 65536;
+  p[4] = (uint8_t)e->per; p[5] = (uint8_t)(e->per >> 8);
+  p[6] = (uint8_t)w; p[7] = (uint8_t)(w >> 8);
+  return p + HOST_TONE;
+}
+
+size_t sm_host_take(uint8_t *out, size_t max)
+{
+  const sm_machine_t *m = &sm_[0];
+  uint64_t start = m->lframe * FRAME_CYC;
+  uint8_t *p = out;
+  if (!sm_hosted || max < HOST_TONE) return 0;
+  if (host_sent) {
+    const sm_tone_t *e = &m->tone[(host_sent - 1) & 1023];
+    if (e->on) p = put_tone(p, e, 0, e->ph + (e->t < start ? (double)(start - e->t) / e->per : 0));
+  }
+  while (host_sent != m->tone_n && (size_t)(p - out) + HOST_TONE <= max) {
+    const sm_tone_t *e = &m->tone[host_sent++ & 1023];
+    p = put_tone(p, e, e->t > start ? e->t - start : 0, e->ph);
+  }
+  return (size_t)(p - out);
+}
 
 /* Tomomix: motion in mg on the toy's axes (all 0 = lying still, face up),
    and how loud the room is, 0 (silent) to 32767. */
@@ -1294,7 +1357,9 @@ static int16_t mic_input(void)
   if (f && fread(&v, 2, 1, f) == 1) return v;
   if (getenv("SM_MICNOISE")) return (int16_t)((rand() & 0x3ff) - 0x200 + atoi(getenv("SM_MICNOISE")));
 #endif
-  if (!sm_linked) {
+  /* Tomomix: connected to another phone, the toy hears the other one only
+     while its link code listens (timer F paces it); elsewhere, the room */
+  if (!sm_linked || (sm_hosted && !(S.tctl[5] & 0x2000))) {
     static uint32_t seed = 1;
     int32_t n = 0;
     if (M.mic_amp) {
@@ -1315,6 +1380,7 @@ static int16_t mic_input(void)
 #ifdef SM_DEBUG
     if (getenv(sm_cur ? "SM_DELAY1" : "SM_DELAY0")) delay = (uint64_t)atoll(getenv(sm_cur ? "SM_DELAY1" : "SM_DELAY0"));
 #endif
+    if (sm_hosted) return tone_at(o, t); /* Tomomix: this frame's sound is all here; the way between the phones is the delay */
     if (t < 3 * FRAME_CYC) return 0;
     r = tone_at(o, t - delay);
 #ifdef SM_DEBUG

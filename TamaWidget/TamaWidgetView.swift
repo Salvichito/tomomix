@@ -38,12 +38,13 @@ struct TamaWidgetView: View {
                     // same flat fill and cover the Tama.
                     Image(uiImage: image)
                         .resizable()
-                        .interpolation(.none)
+                        .interpolation(entry.hasDotGrid ? .high : .none)
                         .widgetAccentedRenderingMode(accentedMode)
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
-                        .lcdScreenEffect(enabled: entry.screenEffect && !isAccented)
+                        .lcdScreenEffect(enabled: entry.screenEffect && !isAccented,
+                                         glare: entry.screenGlare && !isAccented)
                         // Dims while a button press is on its way.
                         .invalidatableContent()
                         .overlay {

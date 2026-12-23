@@ -83,6 +83,64 @@ final class PixEmulatorEngine {
         requestLock.lock(); pendingOwnerName = bytes; requestLock.unlock()
     }
 
+    // MARK: - Connecting to another one
+
+    /// Set from the main thread (PixPlayViewModel), read once per frame by
+    /// the stepping thread, as in T18EmulatorEngine.
+    private let linkLock = NSLock()
+    private var requestedLinkPort: LinkPort?
+    /// Stepping thread only.
+    private var attachedLinkPort: LinkPort?
+    private var linkEnabledInCore = false
+    private var linkBytes = [UInt8](repeating: 0, count: 2048)
+
+    /// Connects this Tama to `port` (nil unplugs it). Takes effect at the
+    /// next frame. Safe from any thread, also before start().
+    /// The Pix connects by showing a code on its screen for the other one's
+    /// camera. The core notices a code on its own screen and hands it over;
+    /// the other side's camera then sees it.
+    func setLinkPort(_ port: LinkPort?) {
+        linkLock.lock(); requestedLinkPort = port; linkLock.unlock()
+    }
+
+    /// Before the frame's stepping. False if a stop came while waiting.
+    private func deliverLinkInput() -> Bool {
+        linkLock.lock(); let requested = requestedLinkPort; linkLock.unlock()
+        attachedLinkPort = requested
+        if (requested != nil) != linkEnabledInCore {
+            linkEnabledInCore = requested != nil
+            ios_pix_link_enable(linkEnabledInCore)
+        }
+        guard let port = attachedLinkPort else { return true }
+        let started = DispatchTime.now().uptimeNanoseconds
+        while true {
+            switch port.nextStep() {
+            case .run(let data):
+                // Every frame, also with nothing: it tells the core where the frame starts.
+                data.withUnsafeBytes { raw in
+                    ios_pix_link_give(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count))
+                }
+                return true
+            case .wait:
+                stopLock.lock(); let stop = shouldStop; stopLock.unlock()
+                if stop { return false }
+                if DispatchTime.now().uptimeNanoseconds &- started > LinkPort.maxWaitNanos {
+                    port.giveUpWaiting()
+                    ios_pix_link_give(nil, 0)
+                    return true
+                }
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+        }
+    }
+
+    /// After the frame's stepping: what the game sent, if anything.
+    private func collectLinkOutput() {
+        guard let port = attachedLinkPort else { return }
+        let n = Int(ios_pix_link_take(&linkBytes, 2048))
+        port.finishFrame(Data(linkBytes[0..<n]))
+    }
+
     private lazy var audioOutput = AudioOutput(
         toneProvider: { (ios_pix_sound_busy(), 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
@@ -233,7 +291,7 @@ final class PixEmulatorEngine {
         var rgba = [UInt8](repeating: 0, count: PixScreenState.byteCount)
 
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
+            stopLock.lock(); let stop = shouldStop; let wantsFast = fastForward; let wantsSpeed = self.speed; stopLock.unlock()
             if stop { break }
 
             let mask = input.currentMask()
@@ -251,6 +309,10 @@ final class PixEmulatorEngine {
             if hearts { ios_pix_fill_hearts() }
             if let ownerName { ios_pix_set_owner_name(ownerName.map(UInt16.init)) }
 
+            if !deliverLinkInput() { break }
+            // Connected Tamas step together, one frame per frame.
+            let fast = wantsFast && attachedLinkPort == nil
+            let speed = attachedLinkPort == nil ? wantsSpeed : 1
             // The bridge tracks fractional steps between the two frame rates.
             ios_pix_set_speed(UInt32(speed))
             liveFramesStepped += UInt64(ios_pix_run_frames(1, 12))
@@ -265,6 +327,7 @@ final class PixEmulatorEngine {
                 let callback = onCamera
                 DispatchQueue.main.async { callback?(camera) }
             }
+            collectLinkOutput()
             if ios_pix_take_call() { onCallDetected?() }
             audioOutput.tick(buttonsDown: mask != 0)
             if fast != soundFast {
@@ -288,7 +351,7 @@ final class PixEmulatorEngine {
             }
 
             if let (paths, livedUpTo) = autoSaveTo {
-                autoSave.tick(linked: false, paths: paths) {
+                autoSave.tick(linked: attachedLinkPort != nil, paths: paths) {
                     (files: [(Self.saveStateNow(), paths.pixStatePath), (Self.saveGameNow(), paths.pixGamePath)],
                      caughtUpTo: min(livedUpTo.addingTimeInterval(liveSecondsAdvanced),
                                      Date().addingTimeInterval(fastForwardExtraSeconds)))

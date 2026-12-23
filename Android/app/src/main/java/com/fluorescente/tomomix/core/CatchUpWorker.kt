@@ -48,7 +48,10 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 if (owed > 1) {
                     val adv = e.catchUp(owed, 20.0)
                     if (adv > 0 && e.save()) Settings.setCaughtUpTo(id, caughtUpTo + (adv * 1000).toLong())
-                    if (e.takeCatchUpCall()) Notifier.calling(d)
+                    if (e.takeCatchUpCall()) {
+                        if (PetCalls.isHeard(d)) PetCalls.set(id, true)
+                        Notifier.calling(d)
+                    }
                 }
                 e.releaseCore()
             } finally {
@@ -73,7 +76,9 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         try {
             if (!e.boot()) return
             e.catchUp(1.0, 5.0)
-            if (e.takeCatchUpCall()) {
+            val calling = e.takeCatchUpCall()
+            PetCalls.set(d.id, calling)
+            if (calling) {
                 if (!PhoneGameAlerts.alerted(d.id)) {
                     Notifier.calling(d)
                     PhoneGameAlerts.set(d.id, true)

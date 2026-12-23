@@ -710,6 +710,11 @@ static uint8_t *ram_ptr(uint32_t a)
 static uint64_t sif_due_[2];          /* s.now when the byte being sent is out, 0 = idle */
 static uint8_t sif_byte_[2];
 static int co_linked;
+/* Tomomix: linked to an m!x on another phone. This console is 0; what it sends
+   waits in q_*[1] for the host, and the host puts the other's bytes in q_*[0]
+   (co_host_link and the functions after it). */
+static int co_hosted;
+static uint64_t host_frame; /* link time this frame began */
 static uint64_t link_base[2], link_clock;
 /* bytes on the way to console i: link time they arrive, and the byte */
 static uint64_t q_t[2][SIF_Q];
@@ -1455,6 +1460,7 @@ void co_deinit(void)
   }
   cur = 0;
   co_linked = 0;
+  co_hosted = 0;
 }
 
 /* test hooks: read and write memory as console `cur` sees it */
@@ -1496,6 +1502,60 @@ void co_link_start(void)
 int co_is_linked(void)
 {
   return co_linked;
+}
+
+/* Tomomix: the partner is on another phone. Once per frame the host calls
+   co_host_frame and co_host_give (the other's bytes), runs the frame, then
+   co_host_take. Bytes travel as 3-byte events: when in its frame the byte was
+   complete (1/65536 of a frame, low byte first), and the byte. */
+#define HOST_FRAME (CO_FCLK / 60u)
+
+void co_host_link(int on)
+{
+  if (!flash_[0] || !l27_[0])
+    on = 0;
+  if (!!on == co_hosted)
+    return;
+  co_hosted = co_linked = !!on;
+  link_base[0] = st_[0].now;
+  host_frame = 0;
+  q_r[0] = q_w[0] = q_r[1] = q_w[1] = 0;
+  ir_from[0] = ir_from[1] = ir_to[0] = ir_to[1] = 0;
+}
+
+void co_host_frame(void)
+{
+  if (co_hosted)
+    host_frame = link_time();
+}
+
+void co_host_give(const uint8_t *ev, size_t n)
+{
+  size_t i;
+  if (!co_hosted)
+    return;
+  for (i = 0; i + 3 <= n; i += 3) {
+    unsigned w = q_w[0];
+    if (((w + 1) & (SIF_Q - 1)) == q_r[0])
+      return;
+    q_t[0][w] = host_frame + (uint64_t)(ev[i] | ev[i + 1] << 8) * HOST_FRAME / 65536u;
+    q_b[0][w] = ev[i + 2];
+    q_w[0] = (w + 1) & (SIF_Q - 1);
+  }
+}
+
+size_t co_host_take(uint8_t *out, size_t max)
+{
+  size_t n = 0;
+  while (co_hosted && q_r[1] != q_w[1] && n + 3 <= max) {
+    uint64_t t = (q_t[1][q_r[1]] - host_frame) * 65536u / HOST_FRAME;
+    if (t > 65535) t = 65535;
+    out[n++] = (uint8_t)t;
+    out[n++] = (uint8_t)(t >> 8);
+    out[n++] = q_b[1][q_r[1]];
+    q_r[1] = (q_r[1] + 1) & (SIF_Q - 1);
+  }
+  return n;
 }
 
 static void co_run_to(uint64_t end);
@@ -1615,6 +1675,7 @@ static void co_run_to(uint64_t end)
       c = next_event();
       if (c > end - s.now)
         c = end - s.now;
+      if (co_hosted && c > LINK_SLICE) c = LINK_SLICE; /* Tomomix: as linked consoles do, so no byte waits for the next timer */
       if (l27 && s.l27_owed && c > CO_FCLK / 600) c = CO_FCLK / 600; /* Tomomix: owed_ready is asked again */
     } else {
 #ifdef CO_DEBUG
@@ -1845,7 +1906,7 @@ uint32_t co_owed(void)
 size_t co_state_size(void)
 {
   size_t n = ST_ONE + 12 + sizeof(pn512_t) + 1;
-  if (co_linked)
+  if (co_linked && !co_hosted)
     n += ST_ONE + sizeof(pn512_t) + 3 * sizeof(uint64_t) + 2;
   return n;
 }
@@ -1865,7 +1926,7 @@ void co_state_save(uint8_t *out)
   memcpy(out, &pns, 4); out += 4;
   memcpy(out, &pn_[0], sizeof(pn512_t)); out += sizeof(pn512_t);
   *out++ = nfc_seen_[0];
-  if (co_linked) {
+  if (co_linked && !co_hosted) {
     put_one(&out, 1);
     memcpy(out, &pn_[1], sizeof(pn512_t)); out += sizeof(pn512_t);
     *out++ = nfc_seen_[1];
@@ -1927,7 +1988,7 @@ int co_state_load(const uint8_t *in, size_t len)
   memcpy(&pn_[0], in, sizeof(pn512_t)); in += sizeof(pn512_t);
   nfc_seen_[0] = *in++;
   pn_due_[0] = 0;
-  if (n > ST_ONE + 12 + sizeof(pn512_t) + 1 && co_linked) {
+  if (n > ST_ONE + 12 + sizeof(pn512_t) + 1 && co_linked && !co_hosted) {
     if (!get_one(&in, 1))
       return 1;
     memcpy(&pn_[1], in, sizeof(pn512_t)); in += sizeof(pn512_t);

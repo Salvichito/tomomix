@@ -17,17 +17,18 @@ import androidx.compose.ui.unit.IntSize
 
 /**
  * Scanlines plus a glass-reflection sweep over a screen (port of the iOS
- * LCDScreenEffect): one scanline per emulated pixel row. The stripes are
+ * LCDScreenEffect), each with its own switch: one scanline per emulated pixel row. The stripes are
  * drawn once into a bitmap and reused, so a still decoration costs a
  * texture draw per frame, not 128 rectangles.
  */
 @Composable
-fun LcdEffect(modifier: Modifier, rows: Int = 128) {
-    val lines = scanlines(rows)
+fun LcdEffect(modifier: Modifier, rows: Int = 128, lines: Boolean = true, glare: Boolean) {
+    if (!lines && !glare) return
+    val stripes = if (lines) scanlines(rows) else null
     Canvas(modifier) {
-        drawImage(lines, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+        if (stripes != null) drawImage(stripes, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
             filterQuality = FilterQuality.Low, blendMode = BlendMode.Multiply)
-        drawRect(
+        if (glare) drawRect(
             Brush.linearGradient(
                 0f to Color.White.copy(alpha = 0.22f), 0.4f to Color.White.copy(alpha = 0.04f), 0.6f to Color.Transparent,
                 start = Offset.Zero, end = Offset(size.width, size.height),
@@ -38,16 +39,33 @@ fun LcdEffect(modifier: Modifier, rows: Int = 128) {
 }
 
 /**
- * The same look drawn into a still picture, for the widget (Glance can't
+ * The black-and-white toys' glare (iOS GlassScreenFrame): a faint
+ * reflection that ends in a crisp diagonal edge, like printed glass.
+ */
+@Composable
+fun GlassGlare(modifier: Modifier) {
+    Canvas(modifier) {
+        drawRect(
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.22f), 0.45f to Color.White.copy(alpha = 0.05f), 0.46f to Color.White.copy(alpha = 0f),
+                start = Offset.Zero, end = Offset(size.width, size.height),
+            ),
+        )
+    }
+}
+
+/**
+ * [LcdEffect] drawn into a still picture, for the widget (Glance can't
  * blend layers): one stripe per emulated row of the 128-row screen, then the sheen.
  */
-fun bakeLcdEffect(bitmap: Bitmap, rows: Int = 128) {
+fun bakeLcdEffect(bitmap: Bitmap, rows: Int = 128, lines: Boolean, glare: Boolean) {
     val c = Canvas(bitmap)
     val w = bitmap.width.toFloat()
     val h = bitmap.height.toFloat()
     val stripe = Paint().apply { color = android.graphics.Color.argb(56, 0, 0, 0) } // 22% black
     val spacing = h / rows
-    for (row in 0 until rows) c.drawRect(0f, row * spacing, w, row * spacing + maxOf(1f, spacing * 0.35f), stripe)
+    if (lines) for (row in 0 until rows) c.drawRect(0f, row * spacing, w, row * spacing + maxOf(1f, spacing * 0.35f), stripe)
+    if (!glare) return
     val sheen = Paint().apply {
         shader = android.graphics.LinearGradient(0f, 0f, w, h,
             intArrayOf(0x38FFFFFF, 0x0AFFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.4f, 0.6f), android.graphics.Shader.TileMode.CLAMP)

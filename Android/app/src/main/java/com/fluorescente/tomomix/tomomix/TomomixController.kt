@@ -1345,6 +1345,7 @@ class TomomixController : PageController {
 
     private fun publishFrame() {
         lastWidgetFrame = now
+        com.fluorescente.tomomix.core.PetCalls.set(device.id, !waitingForStar && brain.attention)
         // A widget action can start the process before the Compose screen has ever opened.
         val bmp = snapshot?.invoke(512) ?: if (handlingWidgetAction) {
             Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also {
@@ -1362,6 +1363,7 @@ class TomomixController : PageController {
                 FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 if (!tmp.renameTo(out)) return@launch
                 lights.save(device.id)
+                com.fluorescente.tomomix.core.DeviceRefresh.pictureChanged()
                 com.fluorescente.tomomix.widget.TamaWidget.refresh()
             }
         }
@@ -1432,6 +1434,7 @@ class TomomixController : PageController {
         loop?.cancel(); loop = null
         TomomixStore.remove()
         TomomixNotifications.cancel()
+        com.fluorescente.tomomix.core.PetCalls.set(device.id, false)
         Paths.frame(device.id).delete()
     }
 }

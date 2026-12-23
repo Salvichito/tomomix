@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import com.fluorescente.tomomix.data.Backups
 import com.fluorescente.tomomix.data.CatchUpLimit
 import com.fluorescente.tomomix.data.Paths
-import com.fluorescente.tomomix.widget.WidgetLights
 import com.fluorescente.tomomix.data.SaveBackup
 import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.ui.Notifier
@@ -23,7 +22,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.util.Calendar
 
 data class PageState(
@@ -88,6 +86,8 @@ class TamaController(device: TamaDevice) : PageController {
     /** The page came on screen. */
     override fun appear() {
         wantLive = true
+        // Opened: a call it made while away has been answered (not for a widget tap's silent start).
+        if (PetCalls.isHeard(device) && Gallery.isForeground) PetCalls.set(device.id, false)
         if (engine != null) return
         val job = startJob
         if (job?.isActive == true) {
@@ -230,7 +230,7 @@ class TamaController(device: TamaDevice) : PageController {
             }
             while (true) { val p = pendingPokes.poll() ?: break; p(e) }
             // Sync Clock to Now, or a Global Clock sync this Tama still owes
-            // (the Digimon and phone games can't set theirs: nothing owed).
+            // (the phone games can't set theirs: nothing owed).
             val clockTime = if (supportsGlobalClock) com.fluorescente.tomomix.data.GlobalClock.clockTime(device, syncClock) else null
             if (clockTime != null) {
                 // Its own hours (the phone's time moved by the shift).
@@ -253,7 +253,10 @@ class TamaController(device: TamaDevice) : PageController {
             }
             engine = e
             // The player is looking at it now: a call still lit later is news (CatchUpWorker).
-            if (device.family == Family.J2ME) PhoneGameAlerts.set(device.id, false)
+            if (device.family == Family.J2ME) {
+                PhoneGameAlerts.set(device.id, false)
+                if (Gallery.isForeground) PetCalls.set(device.id, false)
+            }
             if (device.family == Family.SMART && NativeEngine.nSmartOwedSeconds() > 0) {
                 withContext(Dispatchers.Main) { followLiveCatchUp(e, gapSecs) }
             } else {
@@ -308,6 +311,7 @@ class TamaController(device: TamaDevice) : PageController {
         if (device.family == Family.T18) NativeEngine.nWebStop()
         val lived = e.liveSeconds()
         if (e.save()) markCaughtUp(lived)
+        if (device.family == Family.T18) PetCalls.set(device.id, NativeEngine.nT18Attention())
         e.releaseCore()
         e.destroy()
         publishFrame()
@@ -339,6 +343,7 @@ class TamaController(device: TamaDevice) : PageController {
         scope.launch(worker) {
             val e = NativeEngine(device.family, device.id, root)
             if (e.boot()) {
+                if (device.family == Family.MIX) NativeEngine.nMixDrawForPeek() // not a black screen
                 if (e.renderNow(raw) > 0) _frame.value = decoder.decode(raw, 0)
                 e.releaseCore()
             }
@@ -351,29 +356,7 @@ class TamaController(device: TamaDevice) : PageController {
     /** Saves the screen for the widget and the backup list. */
     private fun publishFrame() {
         val f = _frame.value ?: return
-        // A Pix turns its screen off when left alone: keep the last lit
-        // picture for the gallery, Devices grid and widget, not a black one.
-        if (device.family == Family.PIX && isScreenOff(f.bitmap)) return
-        runCatching {
-            val out = Paths.frame(device.id)
-            val tmp = File(out.path + ".tmp")
-            FileOutputStream(tmp).use { f.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            if (!tmp.renameTo(out)) return
-            if (!device.family.hasColorScreen) WidgetLights.lcd(device, f.icons, f.lamps).save(device.id)
-            com.fluorescente.tomomix.widget.TamaWidget.refresh()
-        }
-    }
-
-    /** True when (nearly) every pixel is black: a sleeping Pix screen. Samples a 32x32 grid. */
-    private fun isScreenOff(bmp: Bitmap): Boolean {
-        val w = bmp.width; val h = bmp.height
-        if (w == 0 || h == 0) return false
-        var lit = 0
-        for (gy in 0 until 32) for (gx in 0 until 32) {
-            val c = bmp.getPixel(gx * w / 32, gy * h / 32)
-            if (maxOf((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF) > 24 && ++lit > 4) return false
-        }
-        return true
+        SavedFrames.save(device, f)
     }
 
     /** Runs [body] with the engine stopped and saved, then starts it again. */
@@ -412,10 +395,9 @@ class TamaController(device: TamaDevice) : PageController {
     /** Runs [body] (export or import) with the save flushed to disk. */
     fun withSaveFiles(body: () -> Unit) = withStopped { body() }
 
-    /** Every model whose clock the app can set (not the Digimon, not the phone games). */
+    /** Every model whose clock the app can set (not the phone games). */
     val supportsGlobalClock: Boolean get() = when (device.family) {
-        Family.CTAMA, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
-        Family.V1 -> !device.modelID.startsWith("digimon")
+        Family.CTAMA, Family.V1, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
         else -> false
     }
 
@@ -574,18 +556,20 @@ class TamaController(device: TamaDevice) : PageController {
             Paths.frame(device.id).delete()
             Backups.deleteAll(device.id)
             Settings.clearDevice(device.id)
+            PetCalls.set(device.id, false)
         }
     }
 
     // ---- Connect Nearby ----
 
     @Volatile private var linkSend: ((ByteArray) -> Unit)? = null
-    @Volatile private var linkPeerDevice: String? = null
+    @Volatile private var linkTurns = false
 
     /** Wires this Tama to another phone ([send] = null unplugs it); [peerDevice] = the other's model. */
-    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, peerDevice: String? = null) {
+    /** [turns]: both apps agreed to take turns (OnlineLink hello, iOS LinkPort.takesTurns). */
+    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false) {
         linkSend = send
-        linkPeerDevice = peerDevice
+        linkTurns = turns
         engine?.let { attachLink(it) }
         scope.launch(Dispatchers.Main) { _state.update { it.copy(linkPeer = if (send == null) null else peerName) } }
     }
@@ -593,12 +577,30 @@ class TamaController(device: TamaDevice) : PageController {
     private fun attachLink(e: NativeEngine) {
         val send = linkSend
         e.linkSender = send
-        e.linkEnable(send != null, NearbyLink.window(device.modelID, linkPeerDevice))
+        e.linkEnable(send != null, NearbyLink.window(device.modelID, linkTurns))
     }
 
     fun linkReceive(bytes: ByteArray): ByteArray? = engine?.linkReceive(bytes)
 
     fun isRunning() = engine != null
+
+    /** The Devices drawer opened over this running page: its card shows the screen as it is now. */
+    fun refreshCard() {
+        scope.launch(worker) {
+            if (engine == null) return@launch
+            publishFrame()
+            if (device.family == Family.T18) PetCalls.set(device.id, NativeEngine.nT18Attention())
+        }
+    }
+
+    /** Whether this page may stop for a moment so a pet sharing its core can catch up
+     *  ([Gallery.refreshDevices]): not a phone game (it would start over from its intro),
+     *  a connection or a marriage under way. */
+    val canStepAside: Boolean get() = engine != null && device.family != Family.J2ME && device.family != Family.CTAMA &&
+        !_state.value.paused && !_state.value.loading && _state.value.linkPeer == null && _marriage.value == null
+
+    /** Starting up or catching up: using its core, though not running yet. */
+    val isStarting: Boolean get() = startJob?.isActive == true
 
     /** The widget's refresh while this page is on screen: save the picture now. */
     fun publishFrameNow() { scope.launch(Dispatchers.IO) { publishFrame() } }

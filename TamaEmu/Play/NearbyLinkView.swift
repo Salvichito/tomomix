@@ -370,6 +370,27 @@ struct NearbyLinkView: View {
                 String(localized: "Choose TAMAGOTCHI with B, then PLAYDATE, GIFT or MARRY (A moves down) with B. Both of you pick the same one."),
                 String(localized: "When both screens show WAITING, one of you presses B. Connecting can take a few minutes: both devices slow down until it's done."),
             ]
+        case "mix":
+            return [
+                open,
+                String(localized: "Choose たまごっちm!x, the first option, with B."),
+                String(localized: "Choose あそぶ (Play), the first option, with B."),
+                start,
+            ]
+        case "smart":
+            return [
+                String(localized: "Close this sheet. On both devices, open the menu, swipe up, tap the connection icon (bottom right), then tap TAMAGOTCHI SMART."),
+                String(localized: "One of you taps LISTEN. Right after that, the other taps SPEAK."),
+                String(localized: "Keep both on screen. It takes about a minute, then the two Tamas meet."),
+            ]
+        case _ where deviceID.hasPrefix("pix"):
+            return [
+                String(localized: "Close this sheet. On both devices, choose CONNECT, then PLAYDATE."),
+                String(localized: "One of you chooses VISIT. The photo takes itself, and then a code appears on that screen."),
+                String(localized: "The other chooses INVITE. The code arrives by itself: there is nothing to scan."),
+                String(localized: "When the visitor shows up on the other screen, whoever sent it presses B and answers YES. To bring it home, touch all three buttons at once, or choose Press All 3 Buttons in the ⋯ menu."),
+                String(localized: "Gifts work the same way: choose GIFTS, then GIVE on one device and RECEIVE on the other."),
+            ]
         case "id", "id-melody":
             return [open, String(localized: "Choose たまごっちiD, the first option, with B."), start]
         case "idl":

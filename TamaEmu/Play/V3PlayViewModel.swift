@@ -79,7 +79,7 @@ final class V3PlayViewModel: SaveBackupHost {
         }
     }
 
-    /// ⋯ "Set Points…" (0-9999 on this toy). Kept while paused and applied
+    /// ⋯ "Set Points…" (0-9999, or 0-99999 on the Uratama). Kept while paused and applied
     /// as soon as play resumes.
     func setPoints(_ value: Int) {
         if let engine {

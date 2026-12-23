@@ -298,7 +298,9 @@ final class OnlineLinkSession: NSObject {
     private func sendHello() {
         guard let socket, !sentHello, let device else { return }
         sentHello = true
-        let hello = ["dev": device.modelID, "title": device.title]
+        // "lk":"t1" = this app can take turns (LinkPort.takesTurns). A string:
+        // older apps read the hello as [String: String].
+        let hello = ["dev": device.modelID, "title": device.title, "lk": "t1"]
         guard let body = try? JSONSerialization.data(withJSONObject: hello) else { return }
         var message = Data([Self.helloMessage])
         message.append(body)
@@ -318,9 +320,12 @@ final class OnlineLinkSession: NSObject {
         peerDeviceID = theirDevice
         let name = String(localized: "your friend's \(title)")
 
+        // Take turns only if both apps can (see LinkPort.takesTurns).
+        let turns = LinkPort.alwaysTakesTurns(for: device.modelID)
+            || (info["lk"] == "t1" && LinkPort.takesTurns(for: device.modelID, with: theirDevice))
         let port = LinkPort(window: LinkPort.window(for: device.modelID),
                             bursts: LinkPort.burstsOnly(for: device.modelID),
-                            turns: LinkPort.takesTurns(for: device.modelID, with: theirDevice))
+                            turns: turns)
         let tag = Self.infraredMessage
         port.setSendHandler { [socket] data in
             var message = Data([tag])

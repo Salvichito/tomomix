@@ -271,6 +271,19 @@ private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
             tr(R.string.choose_tamagotchi_with_b_then_playdate_g),
             tr(R.string.when_both_screens_show_waiting_one_of_yo),
         )
+        deviceId == "mix" -> listOf(open, tr(R.string.choose_mix_the_first_option_with_b), tr(R.string.choose_play_the_first_option_with_b), start)
+        deviceId == "smart" -> listOf(
+            tr(R.string.close_this_sheet_smart_connect),
+            tr(R.string.one_of_you_taps_listen),
+            tr(R.string.keep_both_on_screen_smart),
+        )
+        deviceId.startsWith("pix") -> listOf(
+            tr(R.string.close_this_sheet_pix_playdate),
+            tr(R.string.one_of_you_chooses_visit_pix),
+            tr(R.string.the_other_chooses_invite_pix),
+            tr(R.string.bring_the_visitor_home_pix),
+            tr(R.string.gifts_work_the_same_way_pix),
+        )
         deviceId == "id" || deviceId == "id-melody" -> listOf(open, tr(R.string.choose_id_the_first_option_with_b), start)
         deviceId == "idl" -> if (peerDeviceId == "id" || peerDeviceId == "id-melody")
             listOf(open, tr(R.string.press_a_once_to_move_to_id_then_press_b), start)

@@ -54,6 +54,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 
+private val PixPadReach = 28.dp
+
 @Composable
 internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Boolean) {
     val haptic = LocalHapticFeedback.current
@@ -61,31 +63,46 @@ internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Bo
     Box(contentAlignment = Alignment.Center) {
         // Retain the normal A/B/C semantics for TalkBack.
         ButtonPad(enabled, { controller.pixGesture(1 shl it) }, {}, size = pad)
-        if (enabled) Box(Modifier.matchParentSize().pointerInput(controller) {
+        // It reaches a little above and below the pads, only to count fingers:
+        // three fingertips side by side don't fit in a row one button tall.
+        if (enabled) Box(Modifier.matchParentSize().requiredHeight(pad.button + PixPadReach * 2).pointerInput(controller) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
+                val reach = PixPadReach.toPx()
+                // Taps and slides start on the pads themselves.
+                val onPads = down.position.y in reach..(size.height - reach)
+                if (onPads) down.consume()
                 var origin = down.position.x
                 var slid = false
+                // Three fingers down press all three buttons at once, which the Pix
+                // asks for to end a playdate; the first one's tap no longer counts.
+                var allThree = false
                 val width = size.width.toFloat()
                 fun index(x: Float) = (x * 3 / width).toInt().coerceIn(0, 2)
-                contact = index(origin)
-                if (Settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+                if (onPads) contact = index(origin)
+                if (onPads && Settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                 try {
                     while (true) {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        val changes = awaitPointerEvent().changes
+                        if (!allThree && changes.count { it.pressed } >= 3) {
+                            allThree = true
+                            controller.pixGesture(7)
+                        }
+                        if (allThree) changes.forEach { it.consume() }
+                        val change = changes.firstOrNull { it.id == down.id } ?: break
+                        if (!onPads) { if (change.pressed) continue else break }
                         change.consume()
                         val x = change.position.x
                         val dx = x - origin
                         contact = index(x)
-                        if (abs(dx) >= width * 0.42f) {
+                        if (!allThree && abs(dx) >= width * 0.42f) {
                             controller.pixGesture(if (dx > 0) 5 else 6)
                             origin = x
                             slid = true
                         }
                         if (!change.pressed) {
-                            if (!slid && abs(dx) < width * 0.20f &&
-                                change.position.y in -20.dp.toPx()..(size.height + 20.dp.toPx())) {
+                            if (!allThree && !slid && abs(dx) < width * 0.20f &&
+                                change.position.y in (reach - 20.dp.toPx())..(size.height - reach + 20.dp.toPx())) {
                                 controller.pixGesture(1 shl index(origin))
                             }
                             break

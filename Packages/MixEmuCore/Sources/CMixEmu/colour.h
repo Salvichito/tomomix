@@ -63,6 +63,12 @@ void co_select(int which);
 /* Join the two consoles' infrared ports; co_run_pair runs both in lock step. */
 void co_link_start(void);
 int co_is_linked(void);
+
+/* Tomomix: a partner on another phone; see colour.c. */
+void co_host_link(int on);
+void co_host_frame(void);
+void co_host_give(const uint8_t *ev, size_t n);
+size_t co_host_take(uint8_t *out, size_t max);
 void co_run_pair(uint64_t cycles);
 void co_test_shift(long seconds);
 uint8_t co_test_peek(uint32_t a);

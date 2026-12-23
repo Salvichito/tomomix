@@ -799,7 +799,12 @@ void cpu_run_frame_awake(Emu *e, double target_secs, uint64_t cycle_ceiling)
          * bring it back (the P's froze, Dec 2026). */
         if (e->lcd.sleep_out && e->lcd.disp_on) *flag = 0;
         cpu_step(e);
-        if (e->cycles - ticked >= 256) {
+        /* Linked to another Tama: every step, as cpu_run_frame. The
+         * infrared receiver is paced and polled inside periph_tick, and
+         * ticking it only every 256 cycles broke every P's connection,
+         * nearby and online, in either link mode (headless, 2026-12-22:
+         * stuck on CONNECT / FAILED; per-step ticks complete it). */
+        if (e->link || e->cycles - ticked >= 256) {
             periph_tick(e, (uint32_t)(e->cycles - ticked));
             ticked = e->cycles;
         }

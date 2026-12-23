@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -249,6 +250,8 @@ fun GalleryScreen(
         onPick = { d -> switcher = false; Gallery.select(d.id) },
         onRearrange = { switcher = false; reorder = true },
         onDismiss = { switcher = false },
+        // Mixing Meets talks to the running Meets/On: its page keeps going.
+        onRefresh = { reason -> Gallery.refreshDevices(reason, mayStopPage = mixingMeetsFor == null) },
         archivedCount = archived.size,
         onShowArchived = { switcher = false; showArchived = true },
         missing = missing,
@@ -436,6 +439,12 @@ private fun OverflowMenu(
                 text = { Text(tr(R.string.mixing_meets_beta)) }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
                 onClick = { open = false; onMixingMeets() },
             )
+            // The Pix asks for all three to end a playdate.
+            if (tc != null && device.family == Family.PIX) DropdownMenuItem(
+                text = { Text(tr(R.string.press_all_3_buttons)) }, leadingIcon = { Icon(Icons.Rounded.TouchApp, null) },
+                enabled = !paused,
+                onClick = { open = false; tc.pixGesture(7) },
+            )
             if (tc != null && supportsHearts(device)) DropdownMenuItem(
                 text = { Text(if (premium) tr(R.string.fill_hearts) else tr(R.string.fill_hearts_premium)) },
                 leadingIcon = { Icon(if (premium) Icons.Rounded.Favorite else Icons.Rounded.Star, null) },
@@ -513,7 +522,7 @@ private fun OverflowMenu(
     )
     if (askPoints) {
         // The Connection V3 keeps four digits.
-        val digits = if (device.family == Family.V3) 4 else 5
+        val digits = if (device.modelID == "connection-v3") 4 else 5
         var text by remember { mutableStateOf("") }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { askPoints = false },
@@ -538,10 +547,9 @@ private fun OverflowMenu(
     }
 }
 
-/** Every model whose clock can be set (iOS: not the phone games, not the Digimon). */
+/** Every model whose clock can be set (iOS: not the phone games). */
 private fun canSyncClock(d: TamaDevice) = when (d.family) {
-    Family.CTAMA, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
-    Family.V1 -> !d.modelID.startsWith("digimon")
+    Family.CTAMA, Family.V1, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
     else -> false
 }
 
@@ -988,6 +996,8 @@ private fun LiveScreen(device: TamaDevice, c: TamaController, side: androidx.com
     TamaScreen(device, frame, side, Settings.sharpPixels,
         onIcon = { light, count -> c.openMenuIcon(light, count) },
         onButton = { b, down -> if (down) c.press(b) else c.release(b) })
+    // The color screens draw their own (LcdEffect).
+    if (!device.family.usesLcdView && Settings.screenGlare) GlassGlare(Modifier.size(side))
 }
 
 /**

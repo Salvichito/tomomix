@@ -1,4 +1,5 @@
 #include "link_port.h"
+#include <stddef.h>
 #include <string.h>
 
 enum { K_FRAME = 1, K_CONFIRM = 2, K_DONE = 3 };
@@ -152,9 +153,17 @@ void lp_finish_frame(LinkPort *p, const uint8_t *ev, int n, LpMsg *m) {
     pthread_mutex_unlock(&p->lock);
 }
 
-void lp_set_turns(LinkPort *p, bool on) {
+/* Frame counts in messages are absolute: kept from an earlier partner, they
+ * never match the new one's (which start at 0, as iOS makes a new LinkPort
+ * per connection), so every confirmation was ignored and each side held
+ * still until it gave up, again and again: the second connection since the
+ * app started always failed (found 2026-12-22, P's Android with iPhone). */
+void lp_restart(LinkPort *p, int window) {
     pthread_mutex_lock(&p->lock);
-    if (!p->bursts) { p->turns = on; p->leader = true; p->prev_tx = false; p->prev_played_ev = false; p->align_min = 0; }
+    memset((char *)p + offsetof(LinkPort, talking), 0, sizeof *p - offsetof(LinkPort, talking));
+    p->turns = window < 0;
+    p->window = window > 0 ? (uint32_t)window : window < 0 ? 3 : 1;
+    p->bursts = window == 0;
     pthread_mutex_unlock(&p->lock);
 }
 

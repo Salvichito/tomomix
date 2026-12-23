@@ -100,6 +100,9 @@ static int layout_mix(const uint8_t *rom, uint32_t len) {
 
 bool ios_mix_is_firmware(const uint8_t *rom, uint32_t len) { return layout_mix(rom, len) != 0; }
 
+/* Connect: see ios_mix_link_enable. */
+static bool g_linked;
+
 /* Stay awake: see wake_before_frame. */
 static unsigned g_host_mask;
 static int g_wake_hold, g_wake_rest;
@@ -119,6 +122,7 @@ bool ios_mix_take_call(void) { bool c = g_called; g_called = false; return c; }
 static uint32_t g_speed = 1, g_speed_acc; /* acc in 1/60 s */
 void ios_mix_set_speed(uint32_t k) { g_speed = k < 1 ? 1 : (k > 60 ? 60 : k); }
 static void speed_before_frame(void) {
+    if (g_linked) { g_speed_acc = 0; return; } /* both toys keep the same time */
     g_speed_acc += g_speed - 1;
     uint32_t extra = g_speed_acc / 60;
     g_speed_acc %= 60;
@@ -218,7 +222,23 @@ bool ios_mix_start(const uint8_t *rom, uint32_t len) {
     return true;
 }
 
+/* Connect: colour.c models the infrared port and how two m!x hear each other;
+ * here the other one is on another phone and the hosts carry its bytes. */
+void ios_mix_link_enable(bool on) {
+    g_linked = on && g_rom;
+    co_host_link(g_linked);
+}
+void ios_mix_link_give(const uint8_t *events, uint32_t len) {
+    if (!g_linked) return;
+    co_host_frame();
+    if (events) co_host_give(events, len);
+}
+uint32_t ios_mix_link_take(uint8_t *out, uint32_t max) {
+    return g_linked && out ? (uint32_t)co_host_take(out, max) : 0;
+}
+
 void ios_mix_stop(void) {
+    g_linked = false;
     if (!g_rom) return;
     co_deinit();
     free(g_rom);
@@ -253,6 +273,7 @@ void ios_mix_set_buttons(int mask) {
 }
 
 static void wake_before_frame(void) {
+    if (g_linked) return; /* a C press would leave the connection screen */
     if (!g_host_mask && !co_display_on() && !g_wake_hold && !g_wake_rest) {
         g_wake_hold = 9;
         co_set_buttons(4u);
@@ -309,6 +330,29 @@ uint32_t ios_mix_get_frame_rgba(uint8_t *out) {
         }
     }
     return g_seq;
+}
+
+/* For a still picture of a saved pet (Devices drawer, widget, paused page):
+ * left alone, the m!x turns its panel off, and the picture would be black.
+ * Wakes this (throwaway) core as live play does, with C while the panel is
+ * off, and gives it up to 2 s to draw. Never call it on a core whose state
+ * will be saved afterwards. */
+bool ios_mix_draw_for_peek(void) {
+    if (!g_rom) return false;
+    for (int i = 0; i < 120; i++) {
+        bool lit = false;
+        if (co_display_on()) {
+            const uint16_t *fb = co_frame();
+            for (uint32_t p = 1; p < IOS_MIX_LCD_SIDE * IOS_MIX_LCD_SIDE && !lit; p++) lit = fb[p] != fb[0];
+        }
+        if (lit && i % 30 >= 9) { co_set_buttons(0); return true; }
+        if (i == 0 && lit) return true;
+        co_set_buttons(!co_display_on() && i % 30 < 9 ? 4u : 0u);
+        co_run(FRAME_CYCLES);
+        co_audio(NULL, 0, CORE_RATE);
+    }
+    co_set_buttons(0);
+    return false;
 }
 
 void ios_mix_catch_up(int64_t seconds) { if (g_rom && seconds > 0) co_catch_up(seconds); }

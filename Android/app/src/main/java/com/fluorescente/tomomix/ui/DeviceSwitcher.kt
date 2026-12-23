@@ -46,8 +46,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VideogameAsset
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,18 +79,24 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.fluorescente.tomomix.core.DeviceRefresh
 import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.PetCalls
 import com.fluorescente.tomomix.core.ScreenFrame
 import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.data.Paths
 import com.fluorescente.tomomix.data.Settings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** From this many devices the page dots get the "All Devices" grid button (same number as iOS). */
@@ -131,8 +141,10 @@ fun PageDotsRow(count: Int, current: Int, hollowFrom: Int = count, onOpenSwitche
 /**
  * "Devices": every owned device as a card in gallery order; a tap jumps
  * straight to it. Cards show each device's last saved frame (the same PNG
- * the widget uses), read once when the sheet opens, so nothing is drawn
- * per frame. iOS: DeviceSwitcherView.
+ * the widget uses), read again only when one is replaced, so nothing is
+ * drawn per frame. Opening it, or the refresh button, catches every pet up
+ * first ([Gallery.refreshDevices]): a spinner while one is still at it, a
+ * bell on the ones calling. iOS: DeviceSwitcherView.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,9 +158,27 @@ fun DeviceSwitcherSheet(
     onPickMissing: (com.fluorescente.tomomix.core.Sync.MissingPet) -> Unit = {},
     archivedCount: Int = 0,
     onShowArchived: () -> Unit = {},
+    onRefresh: (DeviceRefresh.Reason) -> Unit = {},
 ) {
     var frames by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
-    LaunchedEffect(devices) {
+    val pictures by DeviceRefresh.pictures.collectAsState()
+    val working by DeviceRefresh.working.collectAsState()
+    val calling by PetCalls.ids.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(Unit) {
+        // Once the drawer is up, so its animation stays smooth.
+        delay(450)
+        onRefresh(DeviceRefresh.Reason.OPENED)
+        // Left open: again every minute, unless still at it or the app isn't in front.
+        while (true) {
+            delay(60_000)
+            if (DeviceRefresh.working.value.isEmpty() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                onRefresh(DeviceRefresh.Reason.TIMER)
+            }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { Gallery.returnLentPage() } }
+    LaunchedEffect(devices, pictures) {
         frames = withContext(Dispatchers.IO) {
             devices.mapNotNull { d ->
                 val f = Paths.frame(d.id)
@@ -160,6 +190,9 @@ fun DeviceSwitcherSheet(
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(R.string.devices), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton({ onRefresh(DeviceRefresh.Reason.BUTTON) }, enabled = working.isEmpty()) {
+                    Icon(Icons.Rounded.Refresh, tr(R.string.refresh))
+                }
                 TextButton(onRearrange) { Text(tr(R.string.rearrange)) }
             }
             LazyVerticalGrid(
@@ -169,7 +202,7 @@ fun DeviceSwitcherSheet(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 items(devices, key = { it.id }) { d ->
-                    SwitcherCard(d, frames[d.id], d.id == selectedId) { onPick(d) }
+                    SwitcherCard(d, frames[d.id], d.id == selectedId, d.id in calling, d.id in working) { onPick(d) }
                 }
                 items(missing, key = { "sync-missing:" + it.device.id }) { m ->
                     MissingSwitcherCard(m) { onPickMissing(m) }
@@ -226,12 +259,23 @@ private fun MissingSwitcherCard(m: com.fluorescente.tomomix.core.Sync.MissingPet
 private val DOT_FAMILIES = setOf(Family.V1, Family.T7, Family.V3)
 
 @Composable
-private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boolean, onClick: () -> Unit) {
+private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boolean, calls: Boolean, working: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
+    val paused = Settings.isPaused(device.id)
+    val calling = calls && !paused
+    // What TalkBack adds after the name.
+    val status = when {
+        calling -> tr(R.string.a11y_attention_on)
+        working -> tr(R.string.catching_up)
+        else -> null
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = device.title; selected = current },
+            .semantics {
+                contentDescription = device.title; selected = current
+                if (status != null) stateDescription = status
+            },
     ) {
         Surface(
             shape = shape,
@@ -248,7 +292,7 @@ private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boole
                     // screen picture already.
                     val screen = remember(frame) { ScreenFrame(frame.asAndroidBitmap(), IntArray(0), 0, true, 0, 0) }
                     BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(8.dp)).clearAndSetSemantics {}) {
-                        TamaScreen(device, screen, minOf(maxWidth, maxHeight), sharp = true)
+                        TamaScreen(device, screen, minOf(maxWidth, maxHeight), sharp = true, thumbnail = true)
                     }
                 } else if (frame != null) {
                     Image(frame, null, Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(8.dp)),
@@ -257,10 +301,20 @@ private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boole
                     Icon(if (device.family == Family.TOMOMIX) Icons.Rounded.AutoAwesome else Icons.Rounded.VideogameAsset, null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (Settings.isPaused(device.id)) {
+                if (paused) {
                     Icon(Icons.Rounded.Pause, tr(R.string.paused), tint = Color.White,
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
                             .background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(3.dp))
+                }
+                if (calling) {
+                    Icon(Icons.Rounded.Notifications, null, tint = Color.White,
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp)
+                            .background(Color(0xFFE53935), CircleShape).padding(4.dp))
+                }
+                if (working) {
+                    CircularProgressIndicator(strokeWidth = 2.dp,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(22.dp)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape).padding(4.dp))
                 }
             }
         }
@@ -295,7 +349,7 @@ fun DeviceThumbnail(device: TamaDevice, size: Dp) {
             if (f != null && device.family in DOT_FAMILIES) {
                 val screen = remember(f) { ScreenFrame(f.asAndroidBitmap(), IntArray(0), 0, true, 0, 0) }
                 BoxWithConstraints(Modifier.fillMaxSize().padding(5.dp).clip(RoundedCornerShape(6.dp))) {
-                    TamaScreen(device, screen, minOf(maxWidth, maxHeight), sharp = true)
+                    TamaScreen(device, screen, minOf(maxWidth, maxHeight), sharp = true, thumbnail = true)
                 }
             } else if (f != null) {
                 Image(f, null, Modifier.fillMaxSize().padding(5.dp).clip(RoundedCornerShape(6.dp)),

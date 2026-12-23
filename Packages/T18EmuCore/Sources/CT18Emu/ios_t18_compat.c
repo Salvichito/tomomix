@@ -90,6 +90,77 @@ static void fill_look(uint32_t us) {
     if (s_fill_gap < FILL_LOOK_MAX_US) s_fill_gap *= 2;
 }
 
+/* The English fan patches of four Meets got two words of the profile wrong:
+ * the ending after a Tama's name (っち, or CHI) should be TCHI, but the game
+ * leaves room for two letters there; and the word after the owner's name (the
+ * Japanese "'s") is now the last P of "APP", so SALVI reads SALVIP. Put right
+ * in the running copy only: the imported firmware file never changes.
+ * - owner: the pointers to that word move to the empty space behind the P.
+ *   The Sweets patch already shows nothing there.
+ * - ending: TCHI goes into the empty bytes in front of the old ending, four
+ *   pointers move to it, and those places copy 9 bytes, not 5. The longest
+ *   name (6 letters) then takes 21 bytes. All their buffers hold 24 or more
+ *   but one (20): it starts 4 bytes earlier, where nothing else is kept. The
+ *   fifth pointer fills what is sent to another toy, which has no room for
+ *   more, so it stays.
+ * Nothing changes unless every byte is as those patches have it. */
+typedef struct { uint32_t at; uint16_t was, now; } Edit;
+static bool apply_edits(const Edit *e, int n) {
+    for (int i = 0; i < n; i++)
+        if ((g_flash[e[i].at] | g_flash[e[i].at + 1] << 8) != e[i].was) return false;
+    for (int i = 0; i < n; i++) {
+        g_flash[e[i].at] = (uint8_t)e[i].now;
+        g_flash[e[i].at + 1] = (uint8_t)(e[i].now >> 8);
+    }
+    return true;
+}
+static void fix_english_patch(void) {
+    enum { ENDINGS = 4, OWNERS = 4 };
+    static const struct {
+        uint32_t ending, ending_ptr[ENDINGS], owner, owner_ptr[OWNERS];
+    } SPOTS[] = {
+        /* Sanrio v056, Pastel v055, Fantasy v047, Sweets v062 */
+        { 0x1B61A4, { 0x138E84, 0x13BCDC, 0x15B09C, 0x15B138 }, 0x1D2F6C, { 0x15B428, 0x15B81C, 0x15BB1C, 0x15F7D8 } },
+        { 0x1BD004, { 0x1464C8, 0x149318, 0x168984, 0x168A20 }, 0x1D7EC0, { 0x168D10, 0x169104, 0x169404, 0x16D0F0 } },
+        { 0x1BAB14, { 0x13F2C8, 0x142118, 0x161C0C, 0x161CA8 }, 0x1D7304, { 0x161F98, 0x16238C, 0x16268C, 0x1663D4 } },
+        { 0x1BA4D8, { 0x13CE94, 0x13FDC8, 0x15FA50, 0x15FAEC }, 0, { 0 } },
+    };
+    /* From each ending pointer back to its "copy 5 bytes" (the second place has two). */
+    static const struct { uint8_t ptr; uint16_t back; } COPY[] = { { 0, 0x148 }, { 1, 0x246 }, { 1, 0x22C }, { 2, 0x40 }, { 3, 0x3A } };
+    /* The short buffer, from the second pointer: where the code names its address. */
+    static const struct { int16_t from; uint16_t was, now; } MOVE[] = {
+        { -0x388, 0xA80D, 0xA80C }, { -0x37C, 0xA80D, 0xA80C }, { -0x374, 0x242E, 0x242A }, { -0x36C, 0x2622, 0x261E },
+        { -0x2F4, 0xA90D, 0xA90C }, { -0x2E4, 0xAB0D, 0xAB0C }, { -0x254, 0xA80D, 0xA80C }, { -0x24C, 0xAB0D, 0xAB0C },
+        { -0x23A, 0xA80D, 0xA80C }, { -0x232, 0xAB0D, 0xAB0C }, { 0x3A, 0xAB0D, 0xAB0C }, { 0x7A, 0xAB0D, 0xAB0C },
+    };
+    static const uint8_t EMPTY[12] = { 0 };
+    static const uint8_t KANA[8] = { 4, 52, 4, 17 }, CHI[8] = { 4, 226, 4, 231, 4, 232 };
+    static const uint8_t TCHI[8] = { 4, 243, 4, 226, 4, 231, 4, 232 };
+    static const uint8_t APP[8] = { 4, 224, 4, 239, 4, 239, 0, 0 };
+    for (size_t k = 0; k < sizeof SPOTS / sizeof *SPOTS; k++) {
+        const uint32_t end = SPOTS[k].ending, own = SPOTS[k].owner;
+        const uint8_t *p = g_flash + end;
+        if ((memcmp(p, KANA, 8) && memcmp(p, CHI, 8)) || memcmp(p - 12, EMPTY, 12)) continue;
+        Edit e[ENDINGS + 5 + 12];
+        int n = 0;
+        for (int i = 0; i < ENDINGS; i++) {
+            uint32_t at = SPOTS[k].ending_ptr[i];
+            if (rd32(g_flash + at) != 0x20000000u + end) return;
+            e[n++] = (Edit){ at, (uint16_t)end, (uint16_t)(end - 10) };
+        }
+        for (int i = 0; i < 5; i++) e[n++] = (Edit){ SPOTS[k].ending_ptr[COPY[i].ptr] - COPY[i].back, 0x2205, 0x2209 };
+        for (int i = 0; i < 12; i++) e[n++] = (Edit){ SPOTS[k].ending_ptr[1] + (uint32_t)(int32_t)MOVE[i].from, MOVE[i].was, MOVE[i].now };
+        if (apply_edits(e, n)) memcpy(g_flash + end - 10, TCHI, 8);
+        if (!own || memcmp(g_flash + own - 4, APP, 8)) return;
+        for (int i = 0; i < OWNERS; i++) {
+            if (rd32(g_flash + SPOTS[k].owner_ptr[i]) != 0x20000000u + own) return;
+            e[i] = (Edit){ SPOTS[k].owner_ptr[i], (uint16_t)own, (uint16_t)(own + 2) };
+        }
+        apply_edits(e, OWNERS);
+        return;
+    }
+}
+
 void ios_t18__mm_reset(void);   /* ios_t18_marry.c */
 bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     if (!ios_t18_is_firmware(rom, len)) return false;
@@ -102,6 +173,7 @@ bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     ios_t18_link_enable(false);
     s_ble_on = false; s_bh = s_bt = 0;
     memcpy(g_flash, rom, IOS_T18_FLASH_SIZE);
+    fix_english_patch();
     memset(g_written, 0, sizeof g_written);
     for (int i = 0; i < 128; i++) t18_fblk[i] = g_flash + ((uint32_t)i << 16);
     tg18_init(g_t, g_flash, IOS_T18_FLASH_SIZE);

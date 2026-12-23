@@ -229,6 +229,7 @@
     <string name="gemini_api_key">Gemini APIキー</string>
     <string name="genes">遺伝子</string>
     <string name="get_a_free_key_at_aistudio_google_com_no">aistudio.google.comで無料のキーを取得できます。クレジットカードは不要です。</string>
+    <string name="press_all_3_buttons">3つのボタンを同時に押す</string>
     <string name="fill_hearts">ハートを満タンに</string>
     <string name="fill_hearts_premium">ハートを満タンに（Premium）</string>
     <string name="get_gotchi_points">ごっちポイントを入手</string>
@@ -572,6 +573,7 @@
     <string name="up_to_5_digits_max_99999_this_replaces_t">5けたまで（最大99999）。今の合計と置き換わります。</string>
     <string name="up_to_5_letters_a_z_and">5文字まで：A–Z、!、?</string>
     <string name="up_to_5_letters_a_z_numbers_and">5文字まで：A–Z、数字、. , ! ? ~ ♥ ★ ♪</string>
+    <string name="up_to_5_letters_a_z_numbers_hiragana_or">5文字まで：A–Z、数字、ひらがな、カタカナ。</string>
     <string name="up_to_5_letters_this_device_only_has_hir">5文字まで。このデバイスはひらがなのみです。日本語で入力するか、ローマ字で入力してください（「sarubi」は さるび になります）。</string>
     <string name="up_to_8_letters_a_z_and_numbers">8文字まで：A–Zと数字。</string>
     <string name="up_to_8_letters_a_z_numbers_and">8文字まで：A–Z、数字、. ! ?</string>
@@ -647,7 +649,7 @@
     <string name="x_no_hearts_this_time">%1$s… 今回はハートなし</string>
     <string name="x_of_x">%2$s中%1$s</string>
     <string name="x_of_x_added">%2$s件中%1$s件を追加しました</string>
-    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s 「くっきりピクセル」は拡大しても液晶をくっきり表示します。オフにするとドット絵がなめらかになります。「液晶画面エフェクト」は走査線とガラスの反射を加えて、本物のデバイスの画面のようにします（プレイ画面とウィジェットの両方）。すべてのカラーのデバイスに適用されます。</string>
+    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s 「くっきりピクセル」は拡大しても液晶をくっきり表示します。オフにするとドット絵がなめらかになります。「液晶画面エフェクト」は走査線を加えて、本物のデバイスの画面のようにします（プレイ画面とウィジェットの両方）。すべてのカラーのデバイスに適用されます。</string>
     <string name="x_then_x">%1$s、次に%2$s</string>
     <string name="x_took_too_long_try_again">%1$sの応答に時間がかかりすぎました。もう一度お試しください。</string>
     <string name="x_waited_too_long_answer_calls_sooner">%1$sは待ちくたびれた… よびだしには早めに応えよう</string>
@@ -956,4 +958,16 @@
     <string name="premium_sub_archive">遊んでいないペットを一時停止してしまっておき、いつでも戻せます。</string>
     <string name="copy_pictures_to_clipboard">画像をクリップボードにコピー</string>
     <string name="picture_saved_and_copied">画像を写真に保存し、コピーしました</string>
+    <string name="refresh">更新</string>
+    <string name="screen_glare">画面の反射</string>
+    <string name="screen_glare_hint">「画面の反射」は、ガラスのような光の反射を画面に加えます。</string>
+    <string name="choose_mix_the_first_option_with_b">Bで、いちばん上の たまごっちm!x を選びます。</string>
+    <string name="close_this_sheet_smart_connect">この画面を閉じます。両方のデバイスでメニューを開き、上にスワイプして、つうしんのアイコン（右下）をタップし、TAMAGOTCHI SMARTをタップします。</string>
+    <string name="one_of_you_taps_listen">ひとりがLISTENをタップします。そのすぐあとに、もうひとりがSPEAKをタップします。</string>
+    <string name="keep_both_on_screen_smart">ふたりとも画面を開いたままにしてください。1分ほどで、ふたりのたまごっちが会えます。</string>
+    <string name="close_this_sheet_pix_playdate">この画面を閉じます。両方のデバイスでCONNECTを選び、次にPLAYDATEを選びます。</string>
+    <string name="one_of_you_chooses_visit_pix">ひとりがVISITを選びます。写真は自動で撮られ、そのあと画面にコードが出ます。</string>
+    <string name="the_other_chooses_invite_pix">もうひとりがINVITEを選びます。コードは自動で届くので、読み取る必要はありません。</string>
+    <string name="bring_the_visitor_home_pix">相手の画面に遊びに来た子が出たら、送った人はBを押してYESと答えます。おうちに戻すときは、3つのボタンを同時にタッチするか、⋯メニューの「3つのボタンを同時に押す」を選びます。</string>
+    <string name="gifts_work_the_same_way_pix">プレゼントも同じです。GIFTSを選び、片方でGIVE、もう片方でRECEIVEを選びます。</string>
 </resources>

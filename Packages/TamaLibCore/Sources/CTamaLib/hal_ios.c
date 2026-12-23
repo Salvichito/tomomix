@@ -1093,7 +1093,7 @@ uint8_t ios_hal_get_lamps(void)
  * watching which nibbles change every 1 s / 10 s / 1 min / 10 min / 1 h:
  *   P1, P2, Angel, Morino  at 0x010: hour 0-23 as one binary byte (lo, hi)
  *   Genjintch, Mothra,
- *   Yasashii              at 0x01A: hour 1-12, then a PM flag nibble (0/1)
+ *   Yasashii, Digimon     at 0x01A: hour 1-12, then a PM flag nibble (0/1)
  *   Tamaotch              at 0x102: hour 0-11 as two decimal digits, PM =
  *                                   bit 3 of the tens nibble
  *   Umino                 at 0x011: hour 1-12 as two decimal digits, then
@@ -1101,8 +1101,9 @@ uint8_t ios_hal_get_lamps(void)
  *                                   PM flag (0/1) just before, at 0x010
  *                                   (without it the ROM rebuilt the 0-23
  *                                   copy 12 hours off at the next noon)
- * Digimon's matching run counts hours past 24 and never wraps, so it isn't
- * a wall clock; left alone. */
+ * Digimon (V1-V3) also has a run that counts hours past 24 and never wraps;
+ * that one isn't its clock. The one at 0x01A is (2026-12-22: 50 emulated
+ * hours, right through noon and midnight, matching its clock screen). */
 enum { CLK_NONE, CLK_BIN24, CLK_12_PMFLAG, CLK_BCD11_PMBIT, CLK_UMINO };
 
 static void s_ram_put(u12_t addr, u4_t v)
@@ -1169,6 +1170,7 @@ bool ios_hal_set_clock(int hour, int minute, int second)
 	case IOS_HAL_MODEL_P1:               kind = CLK_BIN24;       b = 0x010; break;
 	case IOS_HAL_MODEL_GENJINTCH:
 	case IOS_HAL_MODEL_MOTHRA:
+	case IOS_HAL_MODEL_DIGIMON:
 	case IOS_HAL_MODEL_YASASHII:         kind = CLK_12_PMFLAG;   b = 0x01A; break;
 	case IOS_HAL_MODEL_TAMAOTCH:         kind = CLK_BCD11_PMBIT; b = 0x102; break;
 	case IOS_HAL_MODEL_ICON_PER_SEGMENT: kind = CLK_UMINO;       b = 0x011; break;

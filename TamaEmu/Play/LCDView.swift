@@ -22,6 +22,8 @@ struct LCDView: View {
     @AppStorage(AppSettings.Keys.sharpPixels) private var sharpPixels = true
     @AppStorage(WidgetSharedState.lcdEffectEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var lcdEffectEnabled = true
+    @AppStorage(WidgetSharedState.screenGlareEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
+    private var screenGlareEnabled = true
 
     var body: some View {
         GeometryReader { geo in
@@ -38,7 +40,7 @@ struct LCDView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .lcdScreenEffect(enabled: lcdEffectEnabled)
+            .lcdScreenEffect(enabled: lcdEffectEnabled, glare: screenGlareEnabled)
             .clipShape(RoundedRectangle(cornerRadius: rounded ? corner : 0, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: rounded ? corner : 0, style: .continuous)

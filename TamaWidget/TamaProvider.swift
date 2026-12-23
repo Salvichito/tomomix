@@ -22,11 +22,15 @@ struct TamaEntry: TimelineEntry {
     let isPremium: Bool
     /// Per-widget choice for tinted / clear Home Screens (Edit Widget).
     var tintedLook: TintedLook = .tinted
-    /// Scanlines + glass, only where the app itself draws them: every
+    /// Scanlines, only where the app itself draws them: every
     /// color device (TamaDeviceFamily.usesLCDView), and only while the LCD
     /// Screen Effect setting is on. Other models have no such effect, and
     /// Tomomix's own Retro Screen is already in its published picture.
     var screenEffect: Bool = false
+    /// The glass reflection, on the same devices (Settings' Screen Glare).
+    var screenGlare: Bool = false
+    /// Dot screens shrink smoothly (TamaDeviceFamily.hasDotGrid).
+    var hasDotGrid: Bool = false
     /// This Tama's own id (not its model: two iD Ls are two ids), so a
     /// tap on the widget opens the app on this Tama's page.
     var deviceID: String? = nil
@@ -93,6 +97,8 @@ struct TamaProvider: AppIntentTimelineProvider {
             isPremium: isPremium,
             tintedLook: configuration.tintedLook ?? .tinted,
             screenEffect: WidgetSharedState.lcdEffectEnabled && device.family.usesLCDView,
+            screenGlare: WidgetSharedState.screenGlareEnabled && device.family.usesLCDView,
+            hasDotGrid: device.family.hasDotGrid,
             deviceID: device.id,
             showButtons: (configuration.showButtons ?? false) && isPremium && image != nil,
             showRefresh: (configuration.showRefresh ?? true) && isPremium && image != nil

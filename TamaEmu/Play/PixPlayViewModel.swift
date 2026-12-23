@@ -38,6 +38,12 @@ final class PixPlayViewModel: SaveBackupHost {
     private var engine: PixEmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
+    /// for the badge on its page; nil when not connected.
+    private(set) var linkPeerName: String?
+    /// Kept here, not only on the engine: the engine is rebuilt every time
+    /// the page comes back, and the connection should survive that.
+    private var linkPort: LinkPort?
     private var startGeneration = 0
     private var loadCancel: CancelFlag?
     private var holdsGate = false
@@ -90,6 +96,14 @@ final class PixPlayViewModel: SaveBackupHost {
         guard !isPaused, !isFastForwarding, let engine else { return }
         isFastForwarding = true
         engine.setFastForward(true)
+    }
+
+    /// Connects this Tama to another one (Nearby or online), or unplugs it
+    /// (nil). Same as T18PlayViewModel.setLink.
+    func setLink(port: LinkPort?, peerName: String?) {
+        linkPort = port
+        linkPeerName = port == nil ? nil : peerName
+        engine?.setLinkPort(port)
     }
 
     /// Settings → Speed changed: on the running game at once (each start
@@ -419,6 +433,7 @@ final class PixPlayViewModel: SaveBackupHost {
                     newEngine.fillHearts()
                     self.heartsAwaitEngine = false
                 }
+                newEngine.setLinkPort(self.linkPort)
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.speedMultiplier(for: self.selectedDevice))
             }

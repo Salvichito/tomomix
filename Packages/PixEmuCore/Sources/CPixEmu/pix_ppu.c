@@ -69,7 +69,10 @@ static const uint8_t *span(uint32_t a, uint32_t n) {
 
 // decodes the sprite table into M.spr; returns how many entries to look at, and whether any visible sprite blends.
 // level: the blend level. At 0 a blending sprite changes nothing and is left out; at 16 it is drawn as a plain sprite.
-static int decode(uint32_t seg, int level, int *blend_any) {
+// Tomomix: layer: the bitmap's layer (register +0x0C, bits 13:12) while it shows, else 0. A sprite of a lower one (attribute
+// bits 13:12) lies behind it and is left out; of the same or a higher one, in front. The game shows a Tama Code this way,
+// over the sprites of the photo it was just taking, which covered the code before.
+static int decode(uint32_t seg, int level, int layer, int *blend_any) {
     int nspr = 0;
     *blend_any = 0;
     if (!seg) return 0;
@@ -79,6 +82,7 @@ static int decode(uint32_t seg, int level, int *blend_any) {
         s->on = 0;
         if (!(attr & 0x8000)) continue;
         if ((attr & 0x4000) && level == 0) continue;
+        if ((attr >> 12 & 3) < layer) continue;
         s->w = 8 << (sy >> 10 & 7); s->h = 8 << (sy >> 13 & 7);
         s->bpp = ((attr & 3) + 1) * 2;
         int x = (sx & 0x3ff) - ((attr & 0x40) ? 0x400 : 0);
@@ -183,7 +187,7 @@ static int setup(Pic *P) {
     if (fade & 0x80) { P->lv = (int)(fade & 0x1f); if (P->lv > 16) P->lv = 16; P->to = (fade & 0x20) ? 0 : 255; }
     if (P->lv == 16) return 0;          // (c * 0 + to * 16) // 16 = to
     int blend_any;
-    P->nspr = decode(io_get(DISP + 0x4c), P->level, &blend_any);
+    P->nspr = decode(io_get(DISP + 0x4c), P->level, P->bitmap ? (int)(io_get(DISP + 0x0c) >> 12 & 3) : 0, &blend_any);
     P->banks = 0;
     for (int n = 0; n < P->nspr; n++) {
         const Spr *s = &M.spr[n];

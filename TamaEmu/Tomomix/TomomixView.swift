@@ -229,7 +229,8 @@ private struct TomoScreen: View {
                     .resizable()
                     .interpolation(.none)
                     .frame(width: side, height: side)
-                    .lcdScreenEffect(rows: TomoRetroScreen.pixelsAcross, enabled: still.retro)
+                    .lcdScreenEffect(rows: TomoRetroScreen.pixelsAcross, enabled: still.retro,
+                                     glare: still.retro && WidgetSharedState.screenGlareEnabled)
             } else {
                 TomoScene(model: model, side: side)
                     // Tap anywhere on the screen to skip or dismiss (§2),

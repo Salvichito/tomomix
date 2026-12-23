@@ -74,6 +74,7 @@ final class NearbyLinkSession: NSObject {
     private static func family(of deviceID: String) -> String {
         if isMeetsOn(deviceID) { return "meets-on" }
         if deviceID.hasPrefix("digimon-") { return "digimon" }
+        if deviceID.hasPrefix("pix-") { return "pix" }
         return deviceID == "plus-color-hexa" ? "plus-color" : deviceID
     }
 
@@ -126,6 +127,15 @@ final class NearbyLinkSession: NSObject {
         // a V1 with a V2 too (the V2 answering). Every version speaks
         // the same protocol (DMComm), so all three are one family.
         ["digimon"],
+        // m!x with m!x, infrared (2026-12-22, headless, with a simulated
+        // network): Spacy with Spacy and with Melody, a visit and an item.
+        ["mix"],
+        // Smart with Smart, by sound (2026-12-22, headless, same way): a
+        // visit runs to its end and both get an item.
+        ["smart"],
+        // Pix with Pix, a code on one's screen read by the other's camera
+        // (2026-12-22, headless, same way): a playdate and a profile gift.
+        ["pix"],
     ]
 
     /// Bonjour service name; also listed in Info.plist (NSBonjourServices),
@@ -244,7 +254,7 @@ final class NearbyLinkSession: NSObject {
 
         let port = LinkPort(window: LinkPort.window(for: device?.modelID ?? ""),
                             bursts: LinkPort.burstsOnly(for: device?.modelID ?? ""),
-                            turns: LinkPort.takesTurns(for: device?.modelID ?? "", with: knownPeerDevices[peerID] ?? ""))
+                            turns: LinkPort.alwaysTakesTurns(for: device?.modelID ?? ""))
         let tag = Self.infraredMessage
         port.setSendHandler { [session] data in
             var message = Data([tag])

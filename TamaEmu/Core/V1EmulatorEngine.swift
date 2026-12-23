@@ -313,7 +313,7 @@ final class V1EmulatorEngine {
             // ⋯ "Sync Clock to Now": the clock jumps to the given time (the
             // pet lives none of the time in between). Only on top of a loaded save: a fresh boot is
             // still in its own clock-setting screen. The core refuses for
-            // Digimon and for a clock that was never set.
+            // a clock that was never set.
             if let clockTime {
                 let now = Calendar.current.dateComponents([.hour, .minute, .second], from: clockTime)
                 _ = ios_hal_set_clock(Int32(now.hour ?? 0), Int32(now.minute ?? 0), Int32(now.second ?? 0))

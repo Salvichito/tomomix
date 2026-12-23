@@ -233,7 +233,8 @@ object OnlineLink {
         val c = controller ?: return
         if (sentHello) return
         sentHello = true
-        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.title).toString().toByteArray()
+        // "lk":"t1" = this app can take turns (link_port.h turn mode), as iOS. A string: older iOS apps read the hello as all strings.
+        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.title).put("lk", "t1").toString().toByteArray()
         ws.send((byteArrayOf(HELLO) + body).toByteString())
     }
 
@@ -278,7 +279,9 @@ object OnlineLink {
             }
             val name = tr(R.string.your_friend_s_x, title)
             _phase.value = Phase.Connected(name, theirs)
-            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, theirs)
+            // Take turns only if both apps can and it's P's with P's (iOS LinkPort.takesTurns).
+            val turns = info?.optString("lk") == "t1" && c.device.modelID == "ps" && theirs == "ps"
+            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, turns)
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

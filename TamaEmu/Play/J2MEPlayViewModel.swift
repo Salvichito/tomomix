@@ -172,6 +172,7 @@ final class J2MEPlayViewModel: SaveBackupHost {
         errorMessage = nil
         // The player is looking at it now: a call still lit later is news.
         J2MEAlertState.setAlerted(false, device)
+        PetCalls.set(false, device)
     }
 
     func stopEngine() {

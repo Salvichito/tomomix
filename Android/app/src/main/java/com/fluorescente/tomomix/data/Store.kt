@@ -55,7 +55,11 @@ object Paths {
 /** App-wide and per-Tama settings, mirroring the iOS AppSettings. */
 object Settings {
     private val prefs: SharedPreferences by lazy {
-        TomomixApp.instance.getSharedPreferences("tomomix", Context.MODE_PRIVATE)
+        TomomixApp.instance.getSharedPreferences("tomomix", Context.MODE_PRIVATE).also {
+            // The glare used to be part of LCD Screen Effect: whoever had turned
+            // that off starts with it off too, then the two are independent.
+            if (!it.contains("screenGlare")) it.edit { putBoolean("screenGlare", it.getBoolean("lcdEffect", true)) }
+        }
     }
 
     val speedLadder = listOf(1, 2, 5, 10, 30, 60, 120, 300, 600)
@@ -155,10 +159,15 @@ object Settings {
             com.fluorescente.tomomix.core.NativeEngine.nSmartSkipFades(v)
         }
 
-    /** Scanlines and a glass sheen over the colour screens (iOS: on by default). */
+    /** Scanlines over the colour screens (iOS: on by default). */
     var lcdEffect: Boolean
         get() = tracked { prefs.getBoolean("lcdEffect", true) }
         set(v) { prefs.edit { putBoolean("lcdEffect", v) }; bump() }
+
+    /** The light reflection over the colour screens and Tomomix's Retro Screen (iOS: every screen). */
+    var screenGlare: Boolean
+        get() = tracked { prefs.getBoolean("screenGlare", true) }
+        set(v) { prefs.edit { putBoolean("screenGlare", v) }; bump() }
 
 
     /** Tomomix: big pixels and scan lines, like an old screen. */

@@ -8550,6 +8550,47 @@
         }
       }
     },
+    "As soon as both screens show the battle screen, one of you presses A. Only one, and quickly: the battle screen closes after about 9 seconds." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobald beide Bildschirme den Kampfbildschirm zeigen, drückt einer von euch A. Nur einer, und schnell: Der Kampfbildschirm schließt sich nach etwa 9 Sekunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En cuanto las dos pantallas muestren la pantalla de combate, uno de ustedes presiona A. Solo uno, y rápido: la pantalla de combate se cierra a los 9 segundos más o menos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dès que les deux écrans affichent l'écran de combat, l'un de vous appuie sur A. Un seul, et vite : l'écran de combat se ferme au bout d'environ 9 secondes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appena entrambi gli schermi mostrano la schermata di battaglia, uno di voi preme A. Solo uno, e in fretta: la schermata di battaglia si chiude dopo circa 9 secondi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方の画面にバトル画面が表示されたら、すぐにどちらか一人だけがAを押してください。バトル画面は約9秒で閉じます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assim que as duas telas mostrarem a tela de batalha, um de vocês aperta A. Só um, e rápido: a tela de batalha fecha depois de uns 9 segundos."
+          }
+        }
+      }
+    },
     "Ask your friend to open Connect on their device too, then tap their name here." : {
       "localizations" : {
         "de" : {
@@ -11498,6 +11539,47 @@
         }
       }
     },
+    "Choose たまごっちm!x, the first option, with B." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle mit B たまごっちm!x, die erste Option."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige たまごっちm!x, la primera opción, con B."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis たまごっちm!x, la première option, avec B."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli たまごっちm!x, la prima opzione, con B."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bで、いちばん上の たまごっちm!x を選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha たまごっちm!x, a primeira opção, com B."
+          }
+        }
+      }
+    },
     "Choose たまごっちP's, then あそぶ (Play): the first option both times." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11863,6 +11945,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fechar"
+          }
+        }
+      }
+    },
+    "Close this sheet. On both devices, choose CONNECT, then PLAYDATE." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe dieses Fenster. Wähle auf beiden Geräten CONNECT und dann PLAYDATE."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra esta hoja. En los dos dispositivos, elige CONNECT (CONECTARSE) y luego PLAYDATE (CITA JUEGO)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferme cette fenêtre. Sur les deux appareils, choisis CONNECT, puis PLAYDATE."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiudi questa finestra. Su entrambi i dispositivi scegli CONNECT e poi PLAYDATE."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画面を閉じます。両方のデバイスでCONNECTを選び、次にPLAYDATEを選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feche esta janela. Nos dois dispositivos, escolha CONNECT e depois PLAYDATE."
+          }
+        }
+      }
+    },
+    "Close this sheet. On both devices, open the menu, swipe up, tap the connection icon (bottom right), then tap TAMAGOTCHI SMART." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe dieses Fenster. Öffne auf beiden Geräten das Menü, wische nach oben, tippe auf das Verbindungssymbol (unten rechts) und dann auf TAMAGOTCHI SMART."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra esta hoja. En los dos dispositivos, abre el menú, desliza hacia arriba, toca el icono de conexión (abajo a la derecha) y luego TAMAGOTCHI SMART."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferme cette fenêtre. Sur les deux appareils, ouvre le menu, balaie vers le haut, touche l'icône de connexion (en bas à droite), puis TAMAGOTCHI SMART."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiudi questa finestra. Su entrambi i dispositivi apri il menu, scorri verso l'alto, tocca l'icona della connessione (in basso a destra) e poi TAMAGOTCHI SMART."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画面を閉じます。両方のデバイスでメニューを開き、上にスワイプして、つうしんのアイコン（右下）をタップし、TAMAGOTCHI SMARTをタップします。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feche esta janela. Nos dois dispositivos, abra o menu, deslize para cima, toque no ícone de conexão (embaixo à direita) e depois em TAMAGOTCHI SMART."
           }
         }
       }
@@ -12806,6 +12970,7 @@
       }
     },
     "Copy Pictures to Clipboard" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17053,6 +17218,47 @@
         }
       }
     },
+    "Gifts work the same way: choose GIFTS, then GIVE on one device and RECEIVE on the other." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschenke funktionieren genauso: Wähle GIFTS, dann GIVE auf einem Gerät und RECEIVE auf dem anderen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los regalos funcionan igual: elige GIFTS (REGALOS) y luego GIVE (DAR) en un dispositivo y RECEIVE (RECIBIR) en el otro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les cadeaux marchent de la même façon : choisis GIFTS, puis GIVE sur un appareil et RECEIVE sur l'autre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I regali funzionano allo stesso modo: scegli GIFTS, poi GIVE su un dispositivo e RECEIVE sull'altro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレゼントも同じです。GIFTSを選び、片方でGIVE、もう片方でRECEIVEを選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os presentes funcionam do mesmo jeito: escolha GIFTS, depois GIVE em um dispositivo e RECEIVE no outro."
+          }
+        }
+      }
+    },
     "Girl" : {
       "localizations" : {
         "de" : {
@@ -19461,6 +19667,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "agora mesmo"
+          }
+        }
+      }
+    },
+    "Keep both on screen. It takes about a minute, then the two Tamas meet." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lasst beide auf dem Bildschirm. Es dauert etwa eine Minute, dann treffen sich die beiden Tamas."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantened los dos en pantalla. Tarda alrededor de un minuto y luego los dos Tamas se encuentran."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardez les deux à l'écran. Il faut environ une minute, puis les deux Tamas se rencontrent."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenete entrambi sullo schermo. Ci vuole circa un minuto, poi i due Tama si incontrano."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ふたりとも画面を開いたままにしてください。1分ほどで、ふたりのたまごっちが会えます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenham os dois na tela. Leva cerca de um minuto e depois os dois Tamas se encontram."
           }
         }
       }
@@ -23745,6 +23992,47 @@
         }
       }
     },
+    "One of you chooses VISIT. The photo takes itself, and then a code appears on that screen." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einer von euch wählt VISIT. Das Foto wird von selbst gemacht, danach erscheint auf diesem Bildschirm ein Code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno elige VISIT (VISITAR). La foto se hace sola y después aparece un código en esa pantalla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'un de vous choisit VISIT. La photo se prend toute seule, puis un code apparaît sur cet écran."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno di voi sceglie VISIT. La foto si scatta da sola, poi su quello schermo appare un codice."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ひとりがVISITを選びます。写真は自動で撮られ、そのあと画面にコードが出ます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um de vocês escolhe VISIT. A foto é tirada sozinha e depois aparece um código nessa tela."
+          }
+        }
+      }
+    },
     "One of you chooses あそびにいく (Go visit). The other chooses ともだちをよぶ (Invite), then ふたりであそぶ (Two players), then a game." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -23782,6 +24070,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Um de vocês escolhe あそびにいく (Visitar). O outro escolhe ともだちをよぶ (Convidar), depois ふたりであそぶ (Dois jogadores) e depois um jogo."
+          }
+        }
+      }
+    },
+    "One of you taps LISTEN. Right after that, the other taps SPEAK." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einer von euch tippt auf LISTEN. Gleich danach tippt der andere auf SPEAK."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno toca LISTEN. Justo después, el otro toca SPEAK."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'un de vous touche LISTEN. Juste après, l'autre touche SPEAK."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno di voi tocca LISTEN. Subito dopo, l'altro tocca SPEAK."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ひとりがLISTENをタップします。そのすぐあとに、もうひとりがSPEAKをタップします。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um de vocês toca em LISTEN. Logo depois, o outro toca em SPEAK."
           }
         }
       }
@@ -25622,7 +25951,47 @@
         }
       }
     },
-    "Press the button you want to use." : {
+    "Press All 3 Buttons" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle 3 Tasten drücken"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presionar los 3 botones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appuyer sur les 3 boutons"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premi tutti e 3 i pulsanti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3つのボタンを同時に押す"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apertar os 3 botões"
+          }
+        }
+      }
+    },    "Press the button you want to use." : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
@@ -28114,6 +28483,7 @@
       }
     },
     "Saved to Photos and copied." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28271,6 +28641,87 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Repreender"
+          }
+        }
+      }
+    },
+    "Screen Glare" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmglanz"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reflejo de pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reflet de l'écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riflesso dello schermo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の反射"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reflexo da tela"
+          }
+        }
+      }
+    },
+    "Screen Glare adds a light reflection over the screen, like glass." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmglanz legt eine Lichtspiegelung über den Bildschirm, wie bei Glas."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reflejo de pantalla añade un reflejo de luz sobre la pantalla, como el del cristal."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reflet de l'écran ajoute un reflet de lumière sur l'écran, comme sur du verre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riflesso dello schermo aggiunge un riflesso di luce sullo schermo, come sul vetro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「画面の反射」は、ガラスのような光の反射を画面に加えます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reflexo da tela adiciona um reflexo de luz sobre a tela, como no vidro."
           }
         }
       }
@@ -29175,42 +29626,42 @@
         }
       }
     },
-    "Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines and a glass reflection to match a real device's screen, on the play screen and the widget alike. These apply to every color device." : {
+    "Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines to match a real device's screen, on the play screen and the widget alike. These apply to every color device." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scharfe Pixel hält das LCD beim Vergrößern scharf; ausgeschaltet wird die Pixelgrafik geglättet. LCD-Bildschirmeffekt fügt Scanlines und eine Glasspiegelung hinzu, wie beim Bildschirm eines echten Geräts, auf dem Spielbildschirm und im Widget. Das gilt für alle Farbgeräte."
+            "value" : "Scharfe Pixel hält das LCD beim Vergrößern scharf; ausgeschaltet wird die Pixelgrafik geglättet. LCD-Bildschirmeffekt fügt Scanlines hinzu, wie beim Bildschirm eines echten Geräts, auf dem Spielbildschirm und im Widget. Das gilt für alle Farbgeräte."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Píxeles nítidos mantiene la LCD definida al ampliarla; si lo desactivas, suaviza el pixel art. Efecto de pantalla LCD añade líneas de escaneo y un reflejo de cristal como la pantalla de un dispositivo real, tanto en la pantalla de juego como en el widget. Se aplica a todos los dispositivos a color."
+            "value" : "Píxeles nítidos mantiene la LCD definida al ampliarla; si lo desactivas, suaviza el pixel art. Efecto de pantalla LCD añade líneas de escaneo como la pantalla de un dispositivo real, tanto en la pantalla de juego como en el widget. Se aplica a todos los dispositivos a color."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pixels nets garde l'écran LCD net quand il est agrandi ; désactivé, il adoucit le pixel art. Effet écran LCD ajoute des lignes de balayage et un reflet de verre pour imiter l'écran d'un vrai appareil, sur l'écran de jeu comme sur le widget. Ces réglages s'appliquent à tous les appareils couleur."
+            "value" : "Pixels nets garde l'écran LCD net quand il est agrandi ; désactivé, il adoucit le pixel art. Effet écran LCD ajoute des lignes de balayage pour imiter l'écran d'un vrai appareil, sur l'écran de jeu comme sur le widget. Ces réglages s'appliquent à tous les appareils couleur."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pixel nitidi mantiene l'LCD nitido quando è ingrandito; disattivandolo, la pixel art viene ammorbidita. Effetto schermo LCD aggiunge linee di scansione e un riflesso sul vetro per imitare lo schermo di un vero dispositivo, sia nella schermata di gioco sia nel widget. Valgono per tutti i dispositivi a colori."
+            "value" : "Pixel nitidi mantiene l'LCD nitido quando è ingrandito; disattivandolo, la pixel art viene ammorbidita. Effetto schermo LCD aggiunge linee di scansione per imitare lo schermo di un vero dispositivo, sia nella schermata di gioco sia nel widget. Valgono per tutti i dispositivi a colori."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「くっきりピクセル」は拡大しても液晶をくっきり表示します。オフにするとドット絵がなめらかになります。「液晶画面エフェクト」は走査線とガラスの反射を加えて、本物のデバイスの画面のようにします（プレイ画面とウィジェットの両方）。すべてのカラーのデバイスに適用されます。"
+            "value" : "「くっきりピクセル」は拡大しても液晶をくっきり表示します。オフにするとドット絵がなめらかになります。「液晶画面エフェクト」は走査線を加えて、本物のデバイスの画面のようにします（プレイ画面とウィジェットの両方）。すべてのカラーのデバイスに適用されます。"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pixels nítidos mantém o LCD nítido quando ampliado; desligado, suaviza a pixel art. Efeito de tela LCD adiciona linhas de varredura e um reflexo de vidro para imitar a tela de um dispositivo real, tanto na tela de jogo quanto no widget. Estes ajustes valem para todos os dispositivos coloridos."
+            "value" : "Pixels nítidos mantém o LCD nítido quando ampliado; desligado, suaviza a pixel art. Efeito de tela LCD adiciona linhas de varredura para imitar a tela de um dispositivo real, tanto na tela de jogo quanto no widget. Estes ajustes valem para todos os dispositivos coloridos."
           }
         }
       }
@@ -32258,6 +32709,47 @@
         }
       }
     },
+    "The other chooses INVITE. The code arrives by itself: there is nothing to scan." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der andere wählt INVITE. Der Code kommt von selbst an, ihr müsst nichts scannen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El otro elige INVITE (INVITAR). El código llega solo: no hay que escanear nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'autre choisit INVITE. Le code arrive tout seul : il n'y a rien à scanner."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'altro sceglie INVITE. Il codice arriva da solo: non c'è niente da scansionare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もうひとりがINVITEを選びます。コードは自動で届くので、読み取る必要はありません。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O outro escolhe INVITE. O código chega sozinho: não é preciso escanear nada."
+          }
+        }
+      }
+    },
     "The other one is kept in Backups." : {
       "localizations" : {
         "de" : {
@@ -33433,6 +33925,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O tamanho deste arquivo corresponde a mais de um dispositivo. Qual é?"
+          }
+        }
+      }
+    },
+    "This firmware doesn't match this device. Check the ROM and try again." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Firmware passt nicht zu diesem Gerät. Prüfe das ROM und versuche es noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este firmware no corresponde a este dispositivo. Comprueba la ROM e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce firmware ne correspond pas à cet appareil. Vérifie la ROM et réessaie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo firmware non corrisponde a questo dispositivo. Controlla la ROM e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファームウェアはこのデバイスのものではありません。ROMを確認して、もう一度お試しください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este firmware não corresponde a este dispositivo. Confira a ROM e tente de novo."
           }
         }
       }
@@ -36213,6 +36746,47 @@
         }
       }
     },
+    "Up to 5 letters: A–Z, numbers, hiragana or katakana." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zu 5 Zeichen: A–Z, Ziffern, Hiragana oder Katakana."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta 5 letras: A–Z, números, hiragana o katakana."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu'à 5 lettres : A–Z, chiffres, hiragana ou katakana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino a 5 lettere: A–Z, numeri, hiragana o katakana."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5文字まで：A–Z、数字、ひらがな、カタカナ。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até 5 letras: A–Z, números, hiragana ou katakana."
+          }
+        }
+      }
+    },
     "Up to 5 letters. This device only has hiragana: type in Japanese, or in English letters (\"sarubi\" becomes さるび)." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -37252,47 +37826,6 @@
         }
       }
     },
-    "As soon as both screens show the battle screen, one of you presses A. Only one, and quickly: the battle screen closes after about 9 seconds." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sobald beide Bildschirme den Kampfbildschirm zeigen, drückt einer von euch A. Nur einer, und schnell: Der Kampfbildschirm schließt sich nach etwa 9 Sekunden."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En cuanto las dos pantallas muestren la pantalla de combate, uno de ustedes presiona A. Solo uno, y rápido: la pantalla de combate se cierra a los 9 segundos más o menos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dès que les deux écrans affichent l'écran de combat, l'un de vous appuie sur A. Un seul, et vite : l'écran de combat se ferme au bout d'environ 9 secondes."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appena entrambi gli schermi mostrano la schermata di battaglia, uno di voi preme A. Solo uno, e in fretta: la schermata di battaglia si chiude dopo circa 9 secondi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "両方の画面にバトル画面が表示されたら、すぐにどちらか一人だけがAを押してください。バトル画面は約9秒で閉じます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assim que as duas telas mostrarem a tela de batalha, um de vocês aperta A. Só um, e rápido: a tela de batalha fecha depois de uns 9 segundos."
-          }
-        }
-      }
-    },
     "When both screens show two hearts, one of you presses B." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -37412,6 +37945,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando chegar à idade adulta"
+          }
+        }
+      }
+    },
+    "When the visitor shows up on the other screen, whoever sent it presses B and answers YES. To bring it home, touch all three buttons at once, or choose Press All 3 Buttons in the ⋯ menu." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobald der Besucher auf dem anderen Bildschirm erscheint, drückt der Absender B und antwortet mit YES. Um ihn nach Hause zu holen, berühre alle drei Tasten gleichzeitig oder wähle im Menü ⋯ „Alle 3 Tasten drücken“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando el visitante aparezca en la otra pantalla, quien lo envió presiona B y responde YES (SÍ). Para traerlo a casa, toca los tres botones a la vez o elige Presionar los 3 botones en el menú ⋯."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand le visiteur apparaît sur l'autre écran, celui qui l'a envoyé appuie sur B et répond YES. Pour le ramener à la maison, touche les trois boutons en même temps, ou choisis Appuyer sur les 3 boutons dans le menu ⋯."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando il visitatore appare sull'altro schermo, chi l'ha mandato preme B e risponde YES. Per riportarlo a casa, tocca i tre pulsanti insieme o scegli Premi tutti e 3 i pulsanti nel menu ⋯."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手の画面に遊びに来た子が出たら、送った人はBを押してYESと答えます。おうちに戻すときは、3つのボタンを同時にタッチするか、⋯メニューの「3つのボタンを同時に押す」を選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando o visitante aparecer na outra tela, quem o enviou aperta B e responde YES. Para trazê-lo para casa, toque nos três botões ao mesmo tempo ou escolha Apertar os 3 botões no menu ⋯."
           }
         }
       }

@@ -35,6 +35,13 @@ bool ios_pix_camera_active(void);
 void ios_pix_camera_bgra(const uint8_t *bytes, uint32_t stride);
 void ios_pix_camera_nv21(const uint8_t *bytes, int width, int height, int rotation, bool mirror);
 void ios_pix_camera_reset(void);
+/* Connect: a Pix on another phone. While enabled, call give before every frame,
+ * with what the other sent during one of its frames (len 0 if nothing), run
+ * that frame, then take what this one sends (up to 2048 bytes). Nothing in it
+ * depends on timing, so the two toys needn't keep step. */
+void ios_pix_link_enable(bool on);
+void ios_pix_link_give(const uint8_t *events, uint32_t len);
+uint32_t ios_pix_link_take(uint8_t *out, uint32_t max);
 /* Off-core identification. GeneralPlus is recognized for diagnostics only. */
 #define IOS_PIX_UNKNOWN 0
 #define IOS_PIX_WAVE2 1
@@ -43,7 +50,7 @@ void ios_pix_camera_reset(void);
 int ios_pix_firmware(const uint8_t *rom, uint32_t len);
 bool ios_pix_is_v3(const uint8_t *rom, uint32_t len);
 
-/* UI thread. 1/2/4 = A/B/C, 5/6 = right/left swipe, 8 = shutter. */
+/* UI thread. 1/2/4 = A/B/C, 5/6 = right/left swipe, 7 = A, B and C at once, 8 = shutter. */
 void ios_pix_gesture(int gesture);
 
 /* Sound for live play, same scheme as ios_v3 (a ring the audio thread pulls

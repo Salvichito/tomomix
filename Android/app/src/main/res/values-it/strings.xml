@@ -229,6 +229,7 @@
     <string name="gemini_api_key">Chiave API Gemini</string>
     <string name="genes">Geni</string>
     <string name="get_a_free_key_at_aistudio_google_com_no">Ottieni una chiave gratuita su aistudio.google.com, senza carta di credito.</string>
+    <string name="press_all_3_buttons">Premi tutti e 3 i pulsanti</string>
     <string name="fill_hearts">Riempi i cuori</string>
     <string name="fill_hearts_premium">Riempi i cuori (Premium)</string>
     <string name="get_gotchi_points">Ottieni Gotchi Points</string>
@@ -572,6 +573,7 @@
     <string name="up_to_5_digits_max_99999_this_replaces_t">Fino a 5 cifre (max 99999). Sostituisce il totale attuale.</string>
     <string name="up_to_5_letters_a_z_and">Fino a 5 lettere: A–Z, ! e ?</string>
     <string name="up_to_5_letters_a_z_numbers_and">Fino a 5 lettere: A–Z, numeri e . , ! ? ~ ♥ ★ ♪</string>
+    <string name="up_to_5_letters_a_z_numbers_hiragana_or">Fino a 5 lettere: A–Z, numeri, hiragana o katakana.</string>
     <string name="up_to_5_letters_this_device_only_has_hir">Fino a 5 lettere. Questo dispositivo ha solo hiragana: scrivi in giapponese o con lettere latine («sarubi» diventa さるび).</string>
     <string name="up_to_8_letters_a_z_and_numbers">Fino a 8 lettere: A–Z e numeri.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Fino a 8 lettere: A–Z, numeri e . ! ?</string>
@@ -647,7 +649,7 @@
     <string name="x_no_hearts_this_time">%1$s… niente cuori questa volta</string>
     <string name="x_of_x">%1$s su %2$s</string>
     <string name="x_of_x_added">%1$s su %2$s aggiunti</string>
-    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Pixel nitidi mantiene l\'LCD nitido quando è ingrandito; disattivandolo, la pixel art viene ammorbidita. Effetto schermo LCD aggiunge linee di scansione e un riflesso sul vetro per imitare lo schermo di un vero dispositivo, sia nella schermata di gioco sia nel widget. Valgono per tutti i dispositivi a colori.</string>
+    <string name="x_sharp_pixels_keeps_the_lcd_crisp_when">%1$s Pixel nitidi mantiene l\'LCD nitido quando è ingrandito; disattivandolo, la pixel art viene ammorbidita. Effetto schermo LCD aggiunge linee di scansione per imitare lo schermo di un vero dispositivo, sia nella schermata di gioco sia nel widget. Valgono per tutti i dispositivi a colori.</string>
     <string name="x_then_x">%1$s, poi %2$s</string>
     <string name="x_took_too_long_try_again">%1$s ci ha messo troppo. Riprova.</string>
     <string name="x_waited_too_long_answer_calls_sooner">%1$s ha aspettato troppo… rispondi prima alle chiamate</string>
@@ -956,4 +958,16 @@
     <string name="premium_sub_archive">Metti in pausa gli animaletti con cui non giochi e mettili da parte, poi riprendili quando vuoi.</string>
     <string name="copy_pictures_to_clipboard">Copia le immagini negli appunti</string>
     <string name="picture_saved_and_copied">Immagine salvata in Foto e copiata</string>
+    <string name="refresh">Aggiorna</string>
+    <string name="screen_glare">Riflesso dello schermo</string>
+    <string name="screen_glare_hint">Riflesso dello schermo aggiunge un riflesso di luce sullo schermo, come sul vetro.</string>
+    <string name="choose_mix_the_first_option_with_b">Scegli たまごっちm!x, la prima opzione, con B.</string>
+    <string name="close_this_sheet_smart_connect">Chiudi questa finestra. Su entrambi i dispositivi apri il menu, scorri verso l\'alto, tocca l\'icona della connessione (in basso a destra) e poi TAMAGOTCHI SMART.</string>
+    <string name="one_of_you_taps_listen">Uno di voi tocca LISTEN. Subito dopo, l\'altro tocca SPEAK.</string>
+    <string name="keep_both_on_screen_smart">Tenete entrambi sullo schermo. Ci vuole circa un minuto, poi i due Tama si incontrano.</string>
+    <string name="close_this_sheet_pix_playdate">Chiudi questa finestra. Su entrambi i dispositivi scegli CONNECT e poi PLAYDATE.</string>
+    <string name="one_of_you_chooses_visit_pix">Uno di voi sceglie VISIT. La foto si scatta da sola, poi su quello schermo appare un codice.</string>
+    <string name="the_other_chooses_invite_pix">L\'altro sceglie INVITE. Il codice arriva da solo: non c\'è niente da scansionare.</string>
+    <string name="bring_the_visitor_home_pix">Quando il visitatore appare sull\'altro schermo, chi l\'ha mandato preme B e risponde YES. Per riportarlo a casa, tocca i tre pulsanti insieme o scegli Premi tutti e 3 i pulsanti nel menu ⋯.</string>
+    <string name="gifts_work_the_same_way_pix">I regali funzionano allo stesso modo: scegli GIFTS, poi GIVE su un dispositivo e RECEIVE sull\'altro.</string>
 </resources>
