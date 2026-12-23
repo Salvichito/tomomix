@@ -204,9 +204,14 @@ enum OwnerName {
 
     /// Settings → Pet's Name, 5 letters. Connection V3: same codes as its
     /// owner name, shown on Status → NAME and sent in links. Uratama:
-    /// hiragana, shown on its Status page (it has no owner name).
+    /// hiragana, or A–Z with the English patch, shown on its Status page
+    /// (it has no owner name). Takes `RomLayout.nameID`.
     static func petNameHint(for deviceID: String) -> String {
-        hint(for: deviceID == "uratama" ? "plus-color" : "connection-v3")
+        switch deviceID {
+        case "uratama": hint(for: "plus-color")
+        case RomLayout.uratamaEnglish: hint(for: RomLayout.plusColorEnglish)
+        default: hint(for: "connection-v3")
+        }
     }
 
     static func encodePetName(_ text: String, deviceID: String) -> Result<[UInt8], EncodeError> {
@@ -214,6 +219,11 @@ enum OwnerName {
         guard !trimmed.isEmpty else { return .failure(.empty) }
         if deviceID == "uratama" {
             return codes(for: hiragana(trimmed), table: uratamaTable, max: 5).map { codes in
+                codes.map(UInt8.init) + Array(repeating: 0, count: 5 - codes.count)
+            }
+        }
+        if deviceID == RomLayout.uratamaEnglish {
+            return codes(for: trimmed, table: uratamaEnglishTable, max: 5).map { codes in
                 codes.map(UInt8.init) + Array(repeating: 0, count: 5 - codes.count)
             }
         }
@@ -264,6 +274,18 @@ enum OwnerName {
         (81, "ー〜…、。()「」.!?&○×♥"),
         (98, "★@♪"), (104, "→←"),
         (81, "-"), (82, "~"), (86, "（）"), (90, "．！？＆"), (96, "❤"),
+    ])
+
+    /// Uratama with the English patch, which draws these over the kana.
+    /// Capitals and small letters are different codes.
+    private static let uratamaEnglishTable: [Character: Int] = table([
+        (0, " "), (0, "　"),
+        (1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"),
+        (63, "áéíóúüñç¿¡'+/:\"$,="),
+        (81, "ー〜…、。()「」.!?&○×♥"),
+        (98, "★@♪"), (104, "→←"),
+        (81, "-"), (82, "~"), (86, "（）"), (90, "．！？＆"), (96, "❤"),
+        (63, "ÁÉÍÓÚÜÑÇ"), (73, "’"), (77, "”"), (77, "“"),
     ])
 
     private static let kanaTable: [Character: Int] = table(kanaRuns + [(108, " 　")])
@@ -372,13 +394,29 @@ enum RomLayout {
     /// Japanese one; only the letters differ, so just `nameID` tells it apart.
     static let plusColorEnglish = "plus-color-en"
 
+    /// Uratama with the English patch: same memory and other letters, like
+    /// the Plus Color's. The patch leaves a mark in the ROM's unused end.
+    static let uratamaEnglish = "uratama-en"
+    private nonisolated static let uratamaMarkAt = 0x7FFE0
+    private nonisolated static let uratamaMark = Array("TOMOMIX URATAMA EN".utf8)
+
+    nonisolated static func isUratamaEnglish(_ rom: UnsafeBufferPointer<UInt8>) -> Bool {
+        rom.count == 0x80000 && rom[uratamaMarkAt..<(uratamaMarkAt + uratamaMark.count)].elementsEqual(uratamaMark)
+    }
+
     private static let idlEnglishResetVector: UInt32 = 0x024C_AA72
 
     /// `layoutID`, or a more specific ID where a patch changed the letters
     /// (for OwnerName). The Plus Color patch is known by the W–Z it draws
-    /// over four kana, by hash; any other patch counts as unpatched.
+    /// over four kana, by hash; any other patch counts as unpatched. The
+    /// Uratama patch carries a mark.
     static func nameID(for device: TamaDevice) -> String {
         let id = layoutID(for: device)
+        if id == "uratama" {
+            guard let rom = try? Data(contentsOf: SavePaths(device: device).importedROMPath, options: .mappedIfSafe)
+            else { return id }
+            return rom.withUnsafeBytes { isUratamaEnglish($0.bindMemory(to: UInt8.self)) } ? uratamaEnglish : id
+        }
         guard id == "plus-color",
               let handle = try? FileHandle(forReadingFrom: SavePaths(device: device).importedROMPath)
         else { return id }
@@ -431,7 +469,7 @@ final class RomLanguage {
     @ObservationIgnored private var reading: Set<String> = []
 
     /// Part of the stored answer; raise it when the rules below change.
-    private static let rulesVersion = 1
+    private static let rulesVersion = 2
 
     func mayBeJapanese(_ device: TamaDevice) -> Bool {
         let family = device.family
@@ -470,7 +508,9 @@ final class RomLanguage {
     nonisolated static func isEnglish(_ rom: UnsafeBufferPointer<UInt8>, family: TamaDeviceFamily) -> Bool {
         switch family {
         case .v1: return DeviceCatalog.romFingerprint(rom) == 0xEF93_2FA1 // P1 (English)
-        case .v3: return DeviceCatalog.romFingerprint(rom) == 0x01E1_CFB3 // Connection V3 (US/EU)
+        case .v3:
+            return DeviceCatalog.romFingerprint(rom) == 0x01E1_CFB3 // Connection V3 (US/EU)
+                || RomLayout.isUratamaEnglish(rom)
         case .smart: return hasWords(rom, letters: 0xCC...0xE5, pages: [0x00], length: 4, count: 100)
         case .t18, .mix: return hasWords(rom, letters: 0xE0...0xF9, pages: [0x04, 0x08], length: 5, count: 100)
         case .ctama:

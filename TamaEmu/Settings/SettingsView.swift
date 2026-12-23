@@ -363,7 +363,7 @@ struct SettingsView: View {
                 Button("Set") { setPetName() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(OwnerName.petNameHint(for: device.modelID))
+                Text(OwnerName.petNameHint(for: RomLayout.nameID(for: device)))
             }
             .alert(toast ?? "", isPresented: Binding(get: { toast != nil }, set: { if !$0 { toast = nil } })) {
                 Button("OK") { toast = nil }
@@ -524,7 +524,7 @@ struct SettingsView: View {
     /// Status pages. On the V3, friends also see it when you connect.
     private func setPetName() {
         guard case .v3(let vm) = target else { return }
-        switch OwnerName.encodePetName(petNameDraft, deviceID: device.modelID) {
+        switch OwnerName.encodePetName(petNameDraft, deviceID: RomLayout.nameID(for: device)) {
         case .failure(let error):
             showToastAfterPrompt(error.message)
         case .success(let codes):

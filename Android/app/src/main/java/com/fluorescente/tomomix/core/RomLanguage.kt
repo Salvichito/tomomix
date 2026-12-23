@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
  */
 object RomLanguage {
     /** Part of the stored answer; raise it when the rules in [RomText] change. */
-    private const val RULES_VERSION = 1
+    private const val RULES_VERSION = 2
 
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("romLanguage", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -68,7 +68,7 @@ internal object RomText {
 
     fun isEnglish(rom: ByteArray, family: Family): Boolean = when (family) {
         Family.V1 -> fingerprint(rom) == 0xEF932FA1.toInt() // P1 (English)
-        Family.V3 -> fingerprint(rom) == 0x01E1CFB3 // Connection V3 (US/EU)
+        Family.V3 -> fingerprint(rom) == 0x01E1CFB3 || RomLayout.isUratamaEnglish(rom) // Connection V3 (US/EU)
         Family.SMART -> hasWords(rom, 0xCC..0xE5, 2, 0x00, 0x00, length = 4, count = 100)
         Family.T18, Family.MIX -> hasWords(rom, 0xE0..0xF9, 2, 0x04, 0x08, length = 5, count = 100)
         Family.CTAMA ->

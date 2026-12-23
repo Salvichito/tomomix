@@ -22,6 +22,8 @@ object OwnerName {
         data class T18(val page: Int, val latinOnly: Boolean) : Format()
         data object V3 : Format()
         data object UratamaPet : Format()
+        /** Uratama with the English patch: A–Z, a–z and 0–9 drawn over the kana. */
+        data object PatchedUratamaPet : Format()
         data object Mix : Format()
         data object Smart : Format()
         data object Pix : Format()
@@ -49,14 +51,18 @@ object OwnerName {
     }
 
     /** Settings > Pet's Name: the V3's has its owner name's codes; the Uratama has a pet's name only. */
-    private fun petFormat(id: String): Format? = if (id == "uratama") Format.UratamaPet else format(id)
+    private fun petFormat(id: String): Format? = when (id) {
+        "uratama" -> Format.UratamaPet
+        RomLayout.URATAMA_ENGLISH -> Format.PatchedUratamaPet
+        else -> format(id)
+    }
 
     fun supports(id: String) = format(id) != null
 
     fun hint(id: String, pet: Boolean = false): String = when (val f = if (pet) petFormat(id) else format(id)) {
         is Format.Kana5, Format.UratamaPet -> tr(R.string.up_to_5_letters_this_device_only_has_hir)
         is Format.Color5 -> tr(R.string.up_to_5_letters_a_z_numbers_hiragana_or)
-        is Format.Latin5, is Format.Patched5 -> tr(R.string.up_to_5_letters_a_z_numbers_and)
+        is Format.Latin5, is Format.Patched5, Format.PatchedUratamaPet -> tr(R.string.up_to_5_letters_a_z_numbers_and)
         is Format.Pairs8, Format.Mix, Format.Smart -> tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
         is Format.T18 -> if (f.latinOnly) tr(R.string.up_to_8_letters_a_z_and_numbers) else tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
         Format.Pix -> tr(R.string.up_to_8_letters_a_z_and_numbers)
@@ -75,6 +81,7 @@ object OwnerName {
                 withOffset(f.offset, c.map { it.toByte() } + List(5 - c.size) { 108.toByte() })
             }
             Format.UratamaPet -> codes(hiragana(t), uratamaTable, 5).map { c -> (c.map { it.toByte() } + List(5 - c.size) { 0.toByte() }).toByteArray() }
+            Format.PatchedUratamaPet -> codes(t, uratamaEnglishTable, 5).map { c -> (c.map { it.toByte() } + List(5 - c.size) { 0.toByte() }).toByteArray() }
             is Format.Color5 -> fiveLetters(t, colorTable, f.offset)
             is Format.Patched5 -> fiveLetters(t, plusColorEnglishTable, f.offset)
             is Format.Latin5 -> fiveLetters(t, idlEnglishTable, f.offset)
@@ -148,6 +155,16 @@ object OwnerName {
         98 to "★@♪", 104 to "→←",
         81 to "-", 82 to "~", 86 to "（）", 90 to "．！？＆", 96 to "❤",
     ))
+    /** Uratama with the English patch (iOS uratamaEnglishTable). Capitals and small letters are different codes. */
+    private val uratamaEnglishTable = table(listOf(
+        0 to " 　",
+        1 to "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+        63 to "áéíóúüñç¿¡'+/:\"\$,=",
+        81 to "ー〜…、。()「」.!?&○×♥",
+        98 to "★@♪", 104 to "→←",
+        81 to "-", 82 to "~", 86 to "（）", 90 to "．！？＆", 96 to "❤",
+        63 to "ÁÉÍÓÚÜÑÇ", 73 to "’", 77 to "”", 77 to "“",
+    ))
     private val kanaTable = table(kanaRuns + listOf(108 to " 　"))
     /** iD, iD L (Japanese) and P's: the 4U's codes, without ヴ, % and + (iOS colorTable). */
     private val colorTable = table(kanaRuns + listOf(
@@ -220,15 +237,28 @@ object RomLayout {
     const val IDL_ENGLISH = "idl-en"
     /** Plus Color with the English patch: same memory, other letters, so only [nameID] tells it apart. */
     const val PLUS_COLOR_ENGLISH = "plus-color-en"
+    /** Uratama with the English patch: same memory and other letters, like the Plus Color's. */
+    const val URATAMA_ENGLISH = "uratama-en"
+    private const val URATAMA_MARK_AT = 0x7FFE0
+    private val URATAMA_MARK = "TOMOMIX URATAMA EN".toByteArray(Charsets.US_ASCII)
     private const val IDL_ENGLISH_RESET_VECTOR = 0x024CAA72L
 
     /**
      * [layoutID], or a more specific ID where a patch changed the letters (for
      * [OwnerName]). The Plus Color patch is known by the W-Z it draws over four
-     * kana, by hash; any other patch counts as unpatched. Same as iOS.
+     * kana, by hash; any other patch counts as unpatched. The Uratama patch
+     * carries a mark. Same as iOS.
      */
     fun nameID(device: TamaDevice): String {
         val id = layoutID(device)
+        if (id == "uratama") {
+            val mark = runCatching {
+                java.io.RandomAccessFile(com.fluorescente.tomomix.data.Paths.rom(device.id), "r").use { f ->
+                    f.seek(URATAMA_MARK_AT.toLong()); ByteArray(URATAMA_MARK.size).also { f.readFully(it) }
+                }
+            }.getOrNull()
+            return if (mark != null && mark.contentEquals(URATAMA_MARK)) URATAMA_ENGLISH else id
+        }
         if (id != "plus-color") return id
         val glyphs = runCatching {
             java.io.RandomAccessFile(com.fluorescente.tomomix.data.Paths.rom(device.id), "r").use { f ->
@@ -239,6 +269,10 @@ object RomLayout {
         for (b in glyphs) hash = hash * 0x100000001B3L + (b.toLong() and 0xFF) + 1
         return if (hash == 0x36F67E83FA2FE142L) PLUS_COLOR_ENGLISH else id
     }
+
+    /** Whether [rom] is an Uratama with the English patch, by the mark in its unused end. */
+    fun isUratamaEnglish(rom: ByteArray): Boolean =
+        rom.size == 0x80000 && URATAMA_MARK.indices.all { rom[URATAMA_MARK_AT + it] == URATAMA_MARK[it] }
 
     fun layoutID(device: TamaDevice): String {
         if (device.modelID != "idl") return device.modelID
