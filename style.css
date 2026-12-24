@@ -343,3 +343,11 @@ details.more .tip { margin-top: 14px; }
 .shot.device img { width: 150px; height: auto; object-fit: initial; border-radius: 24px 24px 0 0; box-shadow: 0 0 0 4px rgba(255,255,255,0.45), 0 10px 30px rgba(30, 20, 90, 0.35); }
 .shot.sils { align-items: flex-end; }
 .shot.sils img { height: 170px; }
+
+/* Theme templates */
+.dl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px !important; }
+.dl a { font-size: 14px; font-weight: 700; text-decoration: none; color: var(--link); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; }
+.dl a:hover { border-color: var(--brand); }
+.card.pic h3 .count { vertical-align: middle; }
+details.more li { font-weight: 400; margin-bottom: 8px; }
+details.more li b { font-weight: 700; }
