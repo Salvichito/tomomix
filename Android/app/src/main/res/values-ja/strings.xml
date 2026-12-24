@@ -153,6 +153,7 @@
     <string name="connect_2">接続</string>
     <string name="connect_nearby_needs_permission_to_find">「近くで接続」には、周りのスマホを探すための許可が必要です。システムの設定で許可できます。</string>
     <string name="connected_controller">接続中のコントローラ</string>
+    <string name="reconnecting_to_x">%1$sに再接続中…</string>
     <string name="connected_to_x">%1$sと接続しました</string>
     <string name="connecting_over_the_internet">インターネットで接続中…</string>
     <string name="connecting_to_x">%1$sに接続中…</string>

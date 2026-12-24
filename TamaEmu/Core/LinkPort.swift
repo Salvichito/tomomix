@@ -436,3 +436,48 @@ final class LinkPort: @unchecked Sendable {
         return UInt32(body[i]) | UInt32(body[i + 1]) << 8 | UInt32(body[i + 2]) << 16 | UInt32(body[i + 3]) << 24
     }
 }
+
+/// The live connection's port, behind a lock so incoming signal can go
+/// straight in from the network's own thread. NearbyLinkSession and
+/// OnlineLinkSession make the port on the main actor; what arrives between
+/// the connection coming up and that moment is kept for it, or the two
+/// sides' frame counts would never match.
+final class LinkPortBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var port: LinkPort?
+    private var early: [Data]?
+
+    func receive(_ message: Data) {
+        lock.lock(); defer { lock.unlock() }
+        if let port { port.receive(message) } else { early?.append(message) }
+    }
+
+    /// A connection is up and its port is about to be put in.
+    func expectPort() {
+        lock.lock(); defer { lock.unlock() }
+        if port == nil { early = [] }
+    }
+
+    func put(_ new: LinkPort) {
+        lock.lock(); defer { lock.unlock() }
+        silence()
+        port = new
+        early?.forEach { new.receive($0) }
+        early = nil
+    }
+
+    /// With the lock held. The engine may be in the middle of waiting for
+    /// the other Tama on the old port: that ends now too.
+    private func silence() {
+        port?.setSendHandler(nil)
+        port?.giveUpWaiting()
+    }
+
+    /// The connection is gone: its port falls silent.
+    func clear() {
+        lock.lock(); defer { lock.unlock() }
+        silence()
+        port = nil
+        early = nil
+    }
+}

@@ -67,13 +67,11 @@ static double f18_catchup(Eng *e, double secs, double budget, bool *called) {
     double deadline = now_secs() + budget;
     long steps = (long)(secs * 2), done = 0;
     while (done < steps) {
-        ios_t18_run_us(500000);
+        if (ios_t18_run_calls(500000)) *called = true;
         done++;
-        bool a = ios_t18_attention();
-        if (t->att_known && a && !t->att) *called = true;
-        t->att = a; t->att_known = true;
         if (done % 8 == 0 && (now_secs() >= deadline || e->stop)) break;
     }
+    t->att = ios_t18_attention(); t->att_known = true;
     return done / 2.0;
 }
 

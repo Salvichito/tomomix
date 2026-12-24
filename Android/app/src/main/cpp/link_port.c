@@ -1,5 +1,5 @@
 #include "link_port.h"
-#include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum { K_FRAME = 1, K_CONFIRM = 2, K_DONE = 3 };
@@ -153,18 +153,20 @@ void lp_finish_frame(LinkPort *p, const uint8_t *ev, int n, LpMsg *m) {
     pthread_mutex_unlock(&p->lock);
 }
 
-/* Frame counts in messages are absolute: kept from an earlier partner, they
- * never match the new one's (which start at 0, as iOS makes a new LinkPort
- * per connection), so every confirmation was ignored and each side held
- * still until it gave up, again and again: the second connection since the
- * app started always failed (found 2026-12-22, P's Android with iPhone). */
-void lp_restart(LinkPort *p, int window) {
-    pthread_mutex_lock(&p->lock);
-    memset((char *)p + offsetof(LinkPort, talking), 0, sizeof *p - offsetof(LinkPort, talking));
-    p->turns = window < 0;
-    p->window = window > 0 ? (uint32_t)window : window < 0 ? 3 : 1;
-    p->bursts = window == 0;
-    pthread_mutex_unlock(&p->lock);
+LinkPort *lp_new(int window) {
+    LinkPort *p = malloc(sizeof *p);
+    if (!p) return NULL;
+    lp_init(p, window);
+    p->refs = 1;
+    return p;
+}
+
+void lp_retain(LinkPort *p) { if (p) __atomic_add_fetch(&p->refs, 1, __ATOMIC_RELAXED); }
+
+void lp_release(LinkPort *p) {
+    if (!p || __atomic_sub_fetch(&p->refs, 1, __ATOMIC_ACQ_REL) > 0) return;
+    pthread_mutex_destroy(&p->lock);
+    free(p);
 }
 
 void lp_give_up(LinkPort *p, LpMsg *m) {
@@ -198,6 +200,10 @@ void lp_receive(LinkPort *p, const uint8_t *msg, int n, LpMsg *reply) {
                 memcpy(p->q[t], body + 5, (size_t)en);
                 p->qlen[t] = en;
                 p->qcount++;
+            } else {
+                /* This Tama is stopped (app in the background) while the
+                 * other plays on: lost, but still counted. */
+                p->played++;
             }
         }
         break;

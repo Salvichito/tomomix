@@ -1245,6 +1245,8 @@ struct TomoRoom: View {
     /// Misbehaving: the plant is knocked over (Paper Cut only, where the
     /// plant is its own layer).
     var plantDown = false
+    /// Which version of the meadow's left and right flowers to draw (0 = as drawn).
+    var flowers = (left: 0, right: 0)
     @Environment(\.tomoPaper) private var paper
 
     enum TimeOfDay: String { case morning, day, evening, night }
@@ -1270,7 +1272,10 @@ struct TomoRoom: View {
             let name = outdoors ? "tomo-outdoors" : "tomo-room"
             if paper, TomoPaperScenery.has(name) {
                 // Paper Cut: its layers (no white veil), each with its own shadow.
-                TomoPaperScenery(name: name, plantDown: plantDown)
+                TomoPaperScenery(name: name, plantDown: plantDown, flowers: flowers)
+            } else if outdoors, flowers.left > 0 || flowers.right > 0, TomoPaperScenery.has(name) {
+                // The same flat picture as `tomo-outdoors`, put together from its layers.
+                TomoPaperScenery(name: name, flowers: flowers, flat: true)
             } else if let room = TomoArt.item(name) {
                 Image(room).resizable().scaledToFill()
             } else {
@@ -1573,6 +1578,10 @@ struct TomoPaperScenery: View {
     /// Knocked over by a misbehaving tomomix: the plant tips over onto
     /// its side, and stands back up once it behaves.
     var plantDown = false
+    /// Which version of the left and right flowers to draw (0 = as drawn).
+    var flowers = (left: 0, right: 0)
+    /// Paper Cut off: no shadows, and the drawing's white veil on top.
+    var flat = false
 
     /// The bottom-left corner of the plant's pot in its 596-point drawing:
     /// what it tips over on.
@@ -1596,6 +1605,15 @@ struct TomoPaperScenery: View {
         TomoArt.item(name + "-hill") != nil || TomoArt.item(name + "-plant") != nil
     }
 
+    /// How many versions each flower has besides the one as drawn.
+    static let flowerVersions = 6
+
+    private func artName(_ layer: String) -> String? {
+        let version = layer == "flowers-left" ? flowers.left : layer == "flowers-right" ? flowers.right : 0
+        if version > 0, let art = TomoArt.item("\(name)-\(layer)-\(min(version, Self.flowerVersions))") { return art }
+        return TomoArt.item("\(name)-\(layer)")
+    }
+
     /// `potCorner` as a point of this view (the drawing fills it, cropped).
     static func pivot(in size: CGSize) -> UnitPoint {
         let s = max(size.width, size.height) / artSide
@@ -1609,17 +1627,18 @@ struct TomoPaperScenery: View {
             let side = max(geo.size.width, geo.size.height)
             ZStack {
                 ForEach(Self.layers, id: \.0) { layer, soft, drop in
-                    if let art = TomoArt.item("\(name)-\(layer)") {
+                    if let art = artName(layer) {
                         Image(art).resizable().scaledToFill()
                             .frame(width: geo.size.width, height: geo.size.height)
                             .clipShape(PlantLeafTip(on: layer == "plant" && tipClip), style: FillStyle(eoFill: true))
                             .rotationEffect(.degrees(layer == "plant" && plantDown ? -90 : 0),
                                             anchor: Self.pivot(in: geo.size))
                             .animation(plantDown ? .easeIn(duration: 0.4) : .easeOut(duration: 0.5), value: plantDown)
-                            .shadow(color: TomoPaperCut.shadowColor.opacity(soft > 0 ? 0.35 : 0),
+                            .shadow(color: TomoPaperCut.shadowColor.opacity(soft > 0 && !flat ? 0.35 : 0),
                                     radius: side * soft, x: side * drop * 0.4, y: side * drop)
                     }
                 }
+                if flat { Color.white.opacity(0.5) }
             }
             .onAppear { tipClip = plantDown }
             .onChange(of: plantDown) { _, down in
@@ -1839,11 +1858,11 @@ struct TomoBirthScene: View {
         ZStack {
             Text("A new tomomix will be born in")
                 .font(.tomo(.footnote))
-                .position(x: w / 2, y: h * 0.30)
+                .position(x: w / 2, y: h * 0.235)
             Text("\(seconds)")
                 .font(.tomo(.title))
                 .monospacedDigit()
-                .position(x: w / 2, y: h * 0.37)
+                .position(x: w / 2, y: h * 0.38)
         }
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.45), radius: 2, y: 1)

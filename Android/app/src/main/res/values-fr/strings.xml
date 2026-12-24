@@ -153,6 +153,7 @@
     <string name="connect_2">Connexion</string>
     <string name="connect_nearby_needs_permission_to_find">Connexion à proximité a besoin d\'une autorisation pour trouver les téléphones autour de toi. Tu peux l\'autoriser dans les réglages du système.</string>
     <string name="connected_controller">Manette connectée</string>
+    <string name="reconnecting_to_x">Reconnexion à %1$s…</string>
     <string name="connected_to_x">Connecté à %1$s</string>
     <string name="connecting_over_the_internet">Connexion par Internet…</string>
     <string name="connecting_to_x">Connexion à %1$s…</string>

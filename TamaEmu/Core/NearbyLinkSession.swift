@@ -36,6 +36,9 @@ final class NearbyLinkSession: NSObject {
         case searching
         case inviting(name: String)
         case connected(name: String)
+        /// One of the two phones dropped out (iOS cuts the connection when
+        /// the app leaves the screen): they are finding each other again.
+        case reconnecting(name: String)
     }
 
     private(set) var phase: Phase = .idle
@@ -57,6 +60,15 @@ final class NearbyLinkSession: NSObject {
         if case .connected = phase { return true }
         return false
     }
+
+    private var isReconnecting: Bool {
+        if case .reconnecting = phase { return true }
+        return false
+    }
+
+    /// Set when a dropped connection wasn't picked up again in time, for
+    /// the gallery to say so; it clears it.
+    var lostMessage: String?
 
     /// Models that have been shown to connect. Everything else keeps the
     /// feature hidden rather than offering something untested.
@@ -144,6 +156,26 @@ final class NearbyLinkSession: NSObject {
     /// First byte of every message, so other kinds can be added later
     /// without confusing an older build.
     private nonisolated static let infraredMessage: UInt8 = 0x01
+    /// The sender's token, see `me`.
+    private nonisolated static let helloMessage: UInt8 = 0x02
+    /// Disconnected on purpose: don't wait for this phone to return.
+    private nonisolated static let byeMessage: UInt8 = 0x03
+
+    // Reconnecting (Android's NearbyLink does the same). Each phone makes
+    // up a token and tells the other once connected. When the connection
+    // drops, both announce themselves with their token, look for the
+    // other's, and pair up again without asking. Older app versions never
+    // send a token (and ignore ours), so with those a drop ends the
+    // connection, as it always did.
+    private let me = String(UUID().uuidString.prefix(8))
+    private var them: String?
+    private var foundAgain: MCPeerID?
+    private static let returnTime: Duration = .seconds(120)
+    private var giveUpTask: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
+    /// The last sign of the two getting together again; the search starts
+    /// over when there has been none for a while.
+    private var lastProgress = Date.distantPast
 
     private let myPeerID = MCPeerID(displayName: UIDevice.current.name)
     private var session: MCSession?
@@ -153,17 +185,31 @@ final class NearbyLinkSession: NSObject {
     /// The live connection's port. In a locked box rather than a plain
     /// property so incoming signal can be dropped into it straight from
     /// the network's own thread, without queueing behind UI work.
-    @ObservationIgnored private nonisolated let portBox = PortBox()
+    @ObservationIgnored private nonisolated let portBox = LinkPortBox()
     /// Told whenever the connection comes up (a port and the other
     /// player's name) or goes away (nil, nil).
     private var onLinkChange: ((LinkPort?, String?) -> Void)?
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground),
+                                               name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    @objc private func appWillEnterForeground() {
+        if case .connected(let name) = phase, let session, session.connectedPeers.isEmpty {
+            connectionDropped(name: name)
+        } else if isReconnecting {
+            lookAgain()
+        }
+    }
 
     // MARK: - Driving it
 
     /// Start announcing this Tama and looking for others. Call when the
     /// Connect sheet opens. A no-op while already connected.
     func startSearching(for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
-        guard !isConnected else { return }
+        guard !isConnected, !isReconnecting else { return }
         teardown()
         self.device = device
         self.onLinkChange = onLinkChange
@@ -193,7 +239,7 @@ final class NearbyLinkSession: NSObject {
     /// The Connect sheet closed. Stops looking, but leaves an established
     /// connection alone -- the player has to see the Tama to use it.
     func sheetDidClose() {
-        guard !isConnected else { return }
+        guard !isConnected, !isReconnecting else { return }
         teardown()
     }
 
@@ -214,24 +260,122 @@ final class NearbyLinkSession: NSObject {
 
     /// Disconnect and stop everything.
     func end() {
+        if isConnected, them != nil, let old = session {
+            // Say so, or the other phone waits for this one to return; and
+            // let the message leave before cutting the connection.
+            try? old.send(Data([Self.byeMessage]), toPeers: old.connectedPeers, with: .reliable)
+            old.delegate = nil
+            session = nil
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                old.disconnect()
+            }
+        }
         teardown()
     }
 
-    private func teardown() {
-        let wasConnected = isConnected
-        pendingInvitation?(false, nil)
-        pendingInvitation = nil
-        incomingInviteName = nil
+    // MARK: - Reconnecting
+
+    private func connectionDropped(name: String) {
+        guard them != nil else {
+            teardown()
+            notice = String(localized: "The connection to \(name) ended.")
+            return
+        }
+        portBox.clear()
+        phase = .reconnecting(name: name)
+        onLinkChange?(nil, name)
+        giveUpTask?.cancel()
+        giveUpTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.returnTime)
+            guard !Task.isCancelled, let self, self.isReconnecting else { return }
+            self.teardown()
+            self.notice = String(localized: "The connection to \(name) ended.")
+            self.lostMessage = self.notice
+        }
+        lookAgain()
+    }
+
+    /// Announce this phone and look for the other, from scratch.
+    private func lookAgain() {
+        guard isReconnecting, let device else { return }
+        stopLooking()
+        session?.delegate = nil
+        session?.disconnect()
+        foundAgain = nil
+        lastProgress = Date()
+
+        let session = MCSession(peer: myPeerID, securityIdentity: nil, encryptionPreference: .required)
+        session.delegate = self
+        self.session = session
+        let advertiser = MCNearbyServiceAdvertiser(
+            peer: myPeerID,
+            discoveryInfo: ["dev": device.modelID, "title": device.title, "again": me],
+            serviceType: Self.serviceType
+        )
+        advertiser.delegate = self
+        advertiser.startAdvertisingPeer()
+        self.advertiser = advertiser
+        let browser = MCNearbyServiceBrowser(peer: myPeerID, serviceType: Self.serviceType)
+        browser.delegate = self
+        browser.startBrowsingForPeers()
+        self.browser = browser
+
+        searchTask?.cancel()
+        searchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, let self, self.isReconnecting else { return }
+                guard Date().timeIntervalSince(self.lastProgress) > 15 else { continue }
+                self.lookAgain()
+                return
+            }
+        }
+    }
+
+    /// One of the two asks (the lower token), the other accepts.
+    private func askAgain() {
+        guard isReconnecting, let them, me < them, let foundAgain, let browser, let session else { return }
+        lastProgress = Date()
+        browser.invitePeer(foundAgain, to: session, withContext: Data(me.utf8), timeout: 10)
+    }
+
+    private func stopLooking() {
         advertiser?.stopAdvertisingPeer()
         advertiser?.delegate = nil
         advertiser = nil
         browser?.stopBrowsingForPeers()
         browser?.delegate = nil
         browser = nil
+    }
+
+    private func didReceiveHello(_ token: String) {
+        guard isConnected, !token.isEmpty else { return }
+        them = token
+    }
+
+    private func didReceiveBye(from peerID: MCPeerID) {
+        guard isConnected else { return }
+        teardown()
+        notice = String(localized: "The connection to \(peerID.displayName) ended.")
+    }
+
+    private func teardown() {
+        let wasConnected = isConnected || isReconnecting
+        giveUpTask?.cancel()
+        giveUpTask = nil
+        searchTask?.cancel()
+        searchTask = nil
+        foundAgain = nil
+        them = nil
+        pendingInvitation?(false, nil)
+        pendingInvitation = nil
+        incomingInviteName = nil
+        stopLooking()
         session?.delegate = nil
         session?.disconnect()
         session = nil
-        portBox.swap(nil)?.setSendHandler(nil)
+        portBox.clear()
         peers = []
         knownPeerDevices = [:]
         peerDeviceID = nil
@@ -245,6 +389,11 @@ final class NearbyLinkSession: NSObject {
 
     private func didConnect(to peerID: MCPeerID) {
         guard let session, !isConnected else { return }
+        giveUpTask?.cancel()
+        giveUpTask = nil
+        searchTask?.cancel()
+        searchTask = nil
+        foundAgain = nil
         // Found each other: no need to keep announcing or looking.
         advertiser?.stopAdvertisingPeer()
         browser?.stopBrowsingForPeers()
@@ -264,8 +413,9 @@ final class NearbyLinkSession: NSObject {
             // send on from any thread.
             try? session.send(message, toPeers: [peerID], with: .reliable)
         }
-        portBox.swap(port)
-        peerDeviceID = knownPeerDevices[peerID]
+        try? session.send(Data([Self.helloMessage]) + Data(me.utf8), toPeers: [peerID], with: .reliable)
+        portBox.put(port)
+        peerDeviceID = knownPeerDevices[peerID] ?? peerDeviceID
         phase = .connected(name: peerID.displayName)
         onLinkChange?(port, peerID.displayName)
     }
@@ -273,8 +423,13 @@ final class NearbyLinkSession: NSObject {
     private func didDisconnect(from peerID: MCPeerID) {
         switch phase {
         case .connected:
-            teardown()
-            notice = String(localized: "The connection to \(peerID.displayName) ended.")
+            connectionDropped(name: peerID.displayName)
+        case .reconnecting:
+            // The invitation didn't come through: once more in a moment.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                self?.askAgain()
+            }
         case .inviting(let name) where name == peerID.displayName:
             phase = .searching
             notice = String(localized: "\(name) didn't connect. You can try again.")
@@ -285,6 +440,14 @@ final class NearbyLinkSession: NSObject {
 
     private func didFind(_ peerID: MCPeerID, info: [String: String]?) {
         guard let device, peerID != myPeerID else { return }
+        if isReconnecting {
+            guard let them, info?["again"] == them else { return }
+            foundAgain = peerID
+            askAgain()
+            return
+        }
+        // Waiting for the phone it was connected to, not for a new one.
+        if info?["again"] != nil { return }
         let theirDevice = info?["dev"] ?? ""
         let compatible = Self.canLink(device.modelID, theirDevice)
         knownPeerDevices[peerID] = theirDevice
@@ -300,9 +463,16 @@ final class NearbyLinkSession: NSObject {
 
     private func didLose(_ peerID: MCPeerID) {
         peers.removeAll { $0.id == peerID }
+        if foundAgain == peerID { foundAgain = nil }
     }
 
-    private func didReceiveInvite(from peerID: MCPeerID, handler: @escaping (Bool, MCSession?) -> Void) {
+    private func didReceiveInvite(from peerID: MCPeerID, context: Data?, handler: @escaping (Bool, MCSession?) -> Void) {
+        if isReconnecting {
+            let isThem = them != nil && context.map { String(decoding: $0, as: UTF8.self) } == them
+            if isThem { lastProgress = Date() }
+            handler(isThem, isThem ? session : nil)
+            return
+        }
         // Both players tapped each other at the same moment: that is a
         // yes from both, no need to ask.
         if case .inviting(let name) = phase, name == peerID.displayName {
@@ -319,6 +489,8 @@ final class NearbyLinkSession: NSObject {
     }
 
     private func didFail(_ message: String) {
+        // Just back from the background, perhaps: searchTask tries again.
+        if isReconnecting { return }
         teardown()
         notice = message
     }
@@ -330,19 +502,36 @@ final class NearbyLinkSession: NSObject {
 
 extension NearbyLinkSession: MCSessionDelegate {
     nonisolated func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        // The other Tama's first frames may arrive before didConnect.
+        if state == .connected { portBox.expectPort() }
         Task { @MainActor in
             guard session === self.session else { return }
             switch state {
             case .connected: self.didConnect(to: peerID)
             case .notConnected: self.didDisconnect(from: peerID)
-            default: break
+            default: self.lastProgress = Date()
             }
         }
     }
 
     nonisolated func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        guard data.first == Self.infraredMessage else { return }
-        portBox.get()?.receive(Data(data.dropFirst()))
+        let body = Data(data.dropFirst())
+        switch data.first {
+        case Self.infraredMessage:
+            portBox.receive(body)
+        case Self.helloMessage:
+            Task { @MainActor in
+                guard session === self.session else { return }
+                self.didReceiveHello(String(decoding: body, as: UTF8.self))
+            }
+        case Self.byeMessage:
+            Task { @MainActor in
+                guard session === self.session else { return }
+                self.didReceiveBye(from: peerID)
+            }
+        default:
+            break
+        }
     }
 
     nonisolated func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
@@ -380,7 +569,7 @@ extension NearbyLinkSession: MCNearbyServiceAdvertiserDelegate {
                 invitationHandler(false, nil)
                 return
             }
-            self.didReceiveInvite(from: peerID, handler: invitationHandler)
+            self.didReceiveInvite(from: peerID, context: context, handler: invitationHandler)
         }
     }
 
@@ -389,25 +578,5 @@ extension NearbyLinkSession: MCNearbyServiceAdvertiserDelegate {
             guard advertiser === self.advertiser else { return }
             self.didFail(String(localized: "Couldn't make this phone visible to others nearby. Check that Local Network access is allowed for Tomomix in Settings."))
         }
-    }
-}
-
-/// A LinkPort behind a lock, readable from any thread.
-private final class PortBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var port: LinkPort?
-
-    func get() -> LinkPort? {
-        lock.lock(); defer { lock.unlock() }
-        return port
-    }
-
-    /// Replaces the port and returns the previous one.
-    @discardableResult
-    func swap(_ new: LinkPort?) -> LinkPort? {
-        lock.lock(); defer { lock.unlock() }
-        let old = port
-        port = new
-        return old
     }
 }

@@ -61,6 +61,16 @@ is listed here and marked with an `// iOS port:` comment at the change site:
   next event are now added at once (same CPU state; checked bit-identical over 2 h of random
   play): ~90,000x when idle.
 
+- `t7.c` (2026-12-23): Tamagotchi Friends' tick (IRQ 3, every 122nd) now comes 33.6 times a second (4096 Hz / 122)
+  on its own accumulator, not with the 60 Hz video IRQ. At 60 Hz everything the game times by ticks (animations, the
+  minigames) ran 1.8x too fast. The rate is inferred from the ROM: its minigame clocks count 32 ticks plus the redraw
+  per second shown; SELECT GET now takes 0.98 s per second (0.58 s before). Upstream slows the whole core to 3.03 MHz
+  instead (45 ticks a second, "set by ear"). `t7_get_friends_acc()`/`t7_set_friends_acc()` let `ios_t7_save_state`
+  keep its phase.
+- `t7.c` (2026-12-23, separate from the entry above): the Tama-Go's video IRQ (IRQ 10 and NMI 6), which is its game
+  tick, comes at the same 33.6 Hz (`TAMAGO_VIDEO_CYCLES`). Its minigame clocks count 32 ticks per second too; LONG
+  JUMPER showed a second every 0.60 s and now takes 1.07 s. To undo, set `TAMAGO_VIDEO_CYCLES` to `VIDEO_PERIOD_CYCLES`.
+
 Build switches (Package.swift, not code changes): `T7_VIDEO_CYCLES`, `T7_FASTRUN`,
 `T7_IDLE`, the timing/speed subset of upstream's own Paradise build flags.
 

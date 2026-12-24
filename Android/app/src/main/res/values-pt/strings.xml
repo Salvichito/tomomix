@@ -153,6 +153,7 @@
     <string name="connect_2">Conectar</string>
     <string name="connect_nearby_needs_permission_to_find">Conectar por perto precisa de permissão para encontrar telefones ao redor. É possível permitir nos ajustes do sistema.</string>
     <string name="connected_controller">Controle conectado</string>
+    <string name="reconnecting_to_x">Reconectando a %1$s…</string>
     <string name="connected_to_x">Conectado a %1$s</string>
     <string name="connecting_over_the_internet">Conectando pela internet…</string>
     <string name="connecting_to_x">Conectando a %1$s…</string>

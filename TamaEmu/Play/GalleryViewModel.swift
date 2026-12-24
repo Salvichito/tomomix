@@ -367,6 +367,8 @@ final class GalleryViewModel {
         if !live {
             page.stopEngine()
             WatchRemote.silenced = false
+            // The press may have changed when it calls next.
+            if device.family == .t18, UIApplication.shared.applicationState != .active { NextCallAlerts.appLeft() }
         } else {
             // An already running page won't publish on stop after a widget press.
             switch device.family {

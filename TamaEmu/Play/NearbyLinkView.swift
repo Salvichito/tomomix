@@ -29,6 +29,8 @@ struct NearbyLinkView: View {
                 switch online.phase {
                 case .connected(let name):
                     connected(to: name, peerDeviceID: online.peerDeviceID) { online.end() }
+                case .reconnecting(let name):
+                    reconnecting(to: name) { online.end() }
                 case .waitingForFriend(let code):
                     waitingForFriend(code: code)
                 case .opening, .joining, .connecting:
@@ -37,6 +39,8 @@ struct NearbyLinkView: View {
                     switch session.phase {
                     case .connected(let name):
                         connected(to: name, peerDeviceID: session.peerDeviceID) { session.end() }
+                    case .reconnecting(let name):
+                        reconnecting(to: name) { session.end() }
                     case .inviting(let name):
                         waiting(for: name)
                     case .searching:
@@ -303,6 +307,19 @@ struct NearbyLinkView: View {
 
     // MARK: - Paired
 
+    /// One of the two phones dropped out: it is waited for, or let go.
+    private func reconnecting(to name: String, disconnect: @escaping () -> Void) -> some View {
+        ContentUnavailableView {
+            ProgressView()
+                .controlSize(.large)
+                .padding(.bottom, 8)
+        } description: {
+            Text("Reconnecting to \(name)…")
+        } actions: {
+            Button("Disconnect", role: .destructive, action: disconnect)
+        }
+    }
+
     private func connected(to name: String, peerDeviceID: String?, disconnect: @escaping () -> Void) -> some View {
         List {
             Section {
@@ -432,5 +449,26 @@ struct NearbyLinkView: View {
                 .background(Circle().fill(.tint))
             Text(text)
         }
+    }
+}
+
+/// Under a connected Tama's screen: who it is connected to, or that the
+/// connection dropped and is being picked up again.
+struct LinkBadge: View {
+    let peerName: String
+    let isLost: Bool
+
+    private var text: LocalizedStringKey {
+        isLost ? "Reconnecting to \(peerName)…" : "Connected to \(peerName)"
+    }
+
+    var body: some View {
+        Label(text, systemImage: "antenna.radiowaves.left.and.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background((isLost ? Color.orange : .green).opacity(0.85), in: Capsule())
+            .transition(.opacity)
     }
 }

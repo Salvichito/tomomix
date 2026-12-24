@@ -1140,18 +1140,31 @@ bool ios_hal_fill_hearts(void)
 	bool calling = s_ram_get(hunger) == 0 || s_ram_get(happy) == 0;
 	if (s_ram_get(hunger) < hunger_full) s_ram_put(hunger, hunger_full);
 	if (s_ram_get(happy) < happy_full) s_ram_put(happy, happy_full);
+	if (s_model == IOS_HAL_MODEL_GENJINTCH || s_model == IOS_HAL_MODEL_MOTHRA
+	    || s_model == IOS_HAL_MODEL_DIGIMON) {
+		/* What eating and playing do in these ROMs (Genjintch 0x647, Mothra
+		 * 0x647, Digimon V1 0x6DC): drop the two empty-heart calls (0x065
+		 * bits 2 and 1) and, on the first two, their time to answer (0x07A,
+		 * 0x07C; 0xFF = none), then, unless the third call (bit 0) is open,
+		 * the flags they raised in 0x006. Bit 0 there runs a clock at 0x040
+		 * that ends the pet's life at 16 waking hours, so leaving it on
+		 * killed a pet with full hearts. Done even when nothing is empty
+		 * now, to save pets filled before this was known (2026-12-23). */
+		u4_t calls = s_ram_get(0x065) & 0x9;
+		s_ram_put(0x065, calls);
+		if (s_model != IOS_HAL_MODEL_DIGIMON) {
+			for (u12_t i = 0; i < 4; i++) s_ram_put(0x07A + i, 0xF);
+		}
+		if (!(calls & 0x1)) s_ram_put(0x006, s_ram_get(0x006) & 0x6);
+		return true;
+	}
 	if (!calling) return true;
 	/* End the call for empty hearts, as feeding does. P1 family: the game
 	 * then puts the attention icon out itself. Umino: the icon is only drawn
-	 * once, so put it out here. Mothra: stop the two calls' time to answer
-	 * (0x07A food, 0x07C play; 0xFF = no call) and, unless its third call
-	 * (0x07E) is open, clear the icon's flag; the game does the rest. The
-	 * other toys' calls aren't mapped; theirs end the game's own way. */
+	 * once, so put it out here. The other toys' calls aren't mapped;
+	 * theirs end the game's own way. */
 	if (s_model == IOS_HAL_MODEL_P1) {
 		s_ram_put(0x208, 0);
-	} else if (s_model == IOS_HAL_MODEL_MOTHRA) {
-		for (u12_t i = 0; i < 4; i++) s_ram_put(0x07A + i, 0xF);
-		if (s_ram_get(0x07E) == 0xF && s_ram_get(0x07F) == 0xF) s_ram_put(0x006, s_ram_get(0x006) & 0x7);
 	} else if (s_model == IOS_HAL_MODEL_ICON_PER_SEGMENT) {
 		MEM_BUFFER_TYPE *mem = cpu_get_state()->memory;
 		SET_DISP2_MEMORY(mem, 0xEB8, 0);

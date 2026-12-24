@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 import Observation
+import os
 import TamaCore
 import UIKit
 
@@ -278,6 +279,9 @@ enum BackgroundRefresh {
             let savedFlash = try? Data(contentsOf: paths.t18FlashPath)
             let owed = Date().timeIntervalSince(caughtUpTo)
             guard owed > 1 else { return nil }
+            let passStart = Date()
+            // This stretch's call was worked out ahead: iOS shows its alert.
+            let announced = NextCallAlerts.hasAnnounced(device)
             let result = T18EmulatorEngine.catchUp(
                 romData: romData,
                 flashData: savedFlash,
@@ -285,7 +289,7 @@ enum BackgroundRefresh {
                 backlogSeconds: owed,
                 wallClockBudget: budget,
                 shouldAbort: shouldAbort,
-                onCallDetected: notifyCall
+                onCallDetected: announced ? nil : notifyCall
             )
             guard result.advancedSeconds > 0 else { return nil }
             try? paths.ensureDirectoriesExist()
@@ -294,10 +298,14 @@ enum BackgroundRefresh {
             }
             if (try? result.state.write(to: paths.t18StatePath, options: .atomic)) != nil {
                 paths.lastSavedAt = caughtUpTo.addingTimeInterval(result.advancedSeconds)
+                NextCallAlerts.advanced(device, from: caughtUpTo, to: caughtUpTo.addingTimeInterval(result.advancedSeconds))
             }
             if let screen = T18EmulatorEngine.peekScreen(romData: romData, flashData: result.flash ?? savedFlash, state: result.state) {
                 PetCalls.set(screen.attention, device)
                 if let image = screen.makeImage() { WidgetSharedState.publish(image: image, device: device) }
+            }
+            if !isAppActive {
+                NextCallAlerts.renew(device, budget: budget - Date().timeIntervalSince(passStart), shouldAbort: shouldAbort)
             }
 
         case .v3:
@@ -713,5 +721,218 @@ enum J2MEAlertState {
     static func setAlerted(_ on: Bool, _ device: TamaDevice) {
         if on { UserDefaults.standard.set(true, forKey: key(device)) }
         else { UserDefaults.standard.removeObject(forKey: key(device)) }
+    }
+}
+
+/// Alerts at the moment a pet calls, without waiting for iOS to wake the app
+/// (a background refresh can be hours away, and a baby needs something
+/// within minutes). When the app is left, a throwaway copy of the save is
+/// played ahead to its next call, and iOS is given an alert for that time.
+/// The pet itself isn't touched; opening the app takes the alert back.
+///
+/// Meets/On only for now: untouched, the same save always calls at the same
+/// times, and playing an hour ahead takes a second or two. What was worked
+/// out is kept, so leaving again without having touched the pet costs
+/// nothing. Android: NextCallAlerts.
+enum NextCallAlerts {
+    /// What a pet's saved state is known to do next. Holds only for exactly
+    /// the save it was made from: anything else that replaces or plays that
+    /// save moves `lastSavedAt`, and the forecast no longer matches.
+    private struct Forecast: Codable {
+        var savedAt: Date
+        /// Nil: it doesn't call before `lookedTo`.
+        var callAt: Date?
+        var lookedTo: Date
+        /// Times the pet was opened and left untouched since.
+        var visits = 0
+    }
+
+    /// Switching away and straight back shouldn't start anything.
+    private static let settleDelay: TimeInterval = 3
+    /// iOS gives an app about 30 s after it's left.
+    private static let budget: TimeInterval = 20
+    private static let horizon: TimeInterval = 12 * 3600
+    /// A forecast without a call is worked out again once this little is left of it.
+    private static let shortSight: TimeInterval = 3 * 3600
+    /// Being on screen can shift its calls by a minute each time.
+    private static let maxVisits = 3
+
+    private static let log = Logger(subsystem: "com.fluorescente.TamaEmu", category: "NextCall")
+    private static let lock = NSLock()
+    private static var running = CancelFlag()
+    /// One at a time and in order, so a cancel can't overtake an alert being added.
+    private static let alerts = DispatchQueue(label: "NextCallAlerts", qos: .utility)
+
+    private static func pets() -> [TamaDevice] {
+        ActiveDeviceLookup.allImported().filter { $0.family == .t18 }
+    }
+
+    /// Replaces the run under way, if any.
+    private static func newRun() -> CancelFlag {
+        lock.lock(); defer { lock.unlock() }
+        running.cancel()
+        running = CancelFlag()
+        return running
+    }
+
+    // MARK: - Leaving and coming back
+
+    /// The app was left, or a pet was played while it was closed (widget,
+    /// watch) and is saved again.
+    @MainActor
+    static func appLeft() {
+        let flag = newRun()
+        let devices = pets().filter { !DevicePauseState.isPaused($0) && SyncManager.mayRunInBackground($0.id) }
+        guard !devices.isEmpty else { return }
+        let leftAt = Date()
+        let old = task
+        task = UIApplication.shared.beginBackgroundTask(withName: "Next call") {
+            MainActor.assumeIsolated { finished(flag) }
+        }
+        if old != .invalid { UIApplication.shared.endBackgroundTask(old) }
+        let queue = DispatchQueue.global(qos: .utility)
+        queue.async {
+            let unknown = devices.filter { !scheduleKnown($0, flag: flag) }
+            guard !unknown.isEmpty else {
+                Task { @MainActor in finished(flag) }
+                return
+            }
+            queue.asyncAfter(deadline: .now() + settleDelay) {
+                let start = Date()
+                for (index, device) in unknown.enumerated() {
+                    let left = budget - Date().timeIntervalSince(start)
+                    guard !flag.isCancelled, left > 0.5 else { break }
+                    let gate = EngineGate.gate(for: device)
+                    // Held: being played (the watch), which calls this again when it's done.
+                    guard gate.acquire(timeout: 1) else { continue }
+                    look(device, from: leftAt, budget: left / Double(unknown.count - index), flag: flag) {
+                        flag.isCancelled || gate.isWanted
+                    }
+                    gate.release()
+                }
+                Task { @MainActor in finished(flag) }
+            }
+        }
+    }
+
+    @MainActor private static var task = UIBackgroundTaskIdentifier.invalid
+
+    /// This run is done, or iOS wants it to be. A newer run has its own background time.
+    @MainActor
+    private static func finished(_ flag: CancelFlag) {
+        lock.lock(); let isNewest = running === flag; lock.unlock()
+        flag.cancel()
+        guard isNewest, task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
+    }
+
+    /// The player is here: no alert needed. The forecasts stay.
+    @MainActor
+    static func appOpened() {
+        _ = newRun()
+        alerts.async { NotificationScheduler.cancelScheduledCalling(pets()) }
+    }
+
+    // MARK: - Keeping forecasts in step with the save
+
+    /// Time away was played on the save, untouched: it still calls when it was going to.
+    static func advanced(_ device: TamaDevice, from old: Date, to new: Date) {
+        guard var forecast = load(device), same(forecast.savedAt, old) else { return }
+        forecast.savedAt = new
+        store(forecast, device)
+    }
+
+    /// The pet was on screen from `old` to `new` and nobody touched it.
+    static func visited(_ device: TamaDevice, from old: Date, to new: Date) {
+        guard var forecast = load(device), same(forecast.savedAt, old) else { return }
+        forecast.savedAt = new
+        forecast.visits += 1
+        store(forecast.visits > maxVisits ? nil : forecast, device)
+    }
+
+    /// Background refresh: the alert for a call up to now was iOS's to show,
+    /// so finding that call while catching up isn't news.
+    static func hasAnnounced(_ device: TamaDevice) -> Bool {
+        guard let callAt = current(device)?.callAt else { return false }
+        return callAt < Date().addingTimeInterval(5 * 60)
+    }
+
+    /// Background refresh, gate held, save caught up: look on from here if
+    /// what's known has been used up.
+    static func renew(_ device: TamaDevice, budget: TimeInterval, shouldAbort: @escaping () -> Bool) {
+        guard budget > 0.5, let savedAt = SavePaths(device: device).lastSavedAt,
+              Date().timeIntervalSince(savedAt) < 60 else { return }
+        lock.lock(); let flag = running; lock.unlock()
+        guard !flag.isCancelled, !scheduleKnown(device, flag: flag) else { return }
+        look(device, from: Date(), budget: budget, flag: flag) { flag.isCancelled || shouldAbort() }
+    }
+
+    // MARK: - Looking ahead
+
+    /// False if it has to be worked out.
+    private static func scheduleKnown(_ device: TamaDevice, flag: CancelFlag) -> Bool {
+        guard let forecast = current(device) else { return false }
+        guard let callAt = forecast.callAt else { return forecast.lookedTo > Date().addingTimeInterval(shortSight) }
+        guard callAt > Date() else { return false }
+        schedule(device, at: callAt, flag: flag)
+        return true
+    }
+
+    /// Caller holds the gate.
+    private static func look(_ device: TamaDevice, from: Date, budget: TimeInterval, flag: CancelFlag,
+                             shouldAbort: @escaping () -> Bool) {
+        store(nil, device)
+        let paths = SavePaths(device: device)
+        guard let romData = try? Data(contentsOf: paths.importedROMPath),
+              let state = try? Data(contentsOf: paths.t18StatePath),
+              let savedAt = paths.lastSavedAt else { return }
+        let start = Date()
+        let behind = max(0, from.timeIntervalSince(savedAt))
+        guard let found = T18EmulatorEngine.nextCall(
+            romData: romData, flashData: try? Data(contentsOf: paths.t18FlashPath), stateData: state,
+            from: behind, maxSeconds: behind + horizon, wallClockBudget: budget, shouldAbort: shouldAbort
+        ) else { return }
+        let callAt = found.call.map { savedAt.addingTimeInterval($0) }
+        store(Forecast(savedAt: savedAt, callAt: callAt, lookedTo: savedAt.addingTimeInterval(found.looked)), device)
+        let took = Date().timeIntervalSince(start)
+        log.notice("\(device.id, privacy: .public): \(callAt.map { "calls at \($0.formatted(date: .omitted, time: .standard))" } ?? "no call", privacy: .public), looked \(found.looked / 60, format: .fixed(precision: 1)) min ahead in \(took, format: .fixed(precision: 2)) s")
+        if let callAt { schedule(device, at: callAt, flag: flag) }
+    }
+
+    private static func schedule(_ device: TamaDevice, at callAt: Date, flag: CancelFlag) {
+        alerts.sync {
+            guard !flag.isCancelled else { return }
+            NotificationScheduler.scheduleCalling(device: device, at: callAt)
+            // A real heads-up comes first: no plain reminder on top of it.
+            if AppSettings.reminderNotificationsEnabled,
+               callAt.timeIntervalSinceNow < AppSettings.reminderIntervalHours * 3600 {
+                ReminderNotificationScheduler.cancel()
+            }
+        }
+    }
+
+    // MARK: - Storage
+
+    private static func key(_ device: TamaDevice) -> String { "nextCall." + device.id }
+    private static func same(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) < 0.001 }
+
+    private static func load(_ device: TamaDevice) -> Forecast? {
+        UserDefaults.standard.data(forKey: key(device)).flatMap { try? JSONDecoder().decode(Forecast.self, from: $0) }
+    }
+
+    private static func store(_ forecast: Forecast?, _ device: TamaDevice) {
+        if let forecast, let data = try? JSONEncoder().encode(forecast) {
+            UserDefaults.standard.set(data, forKey: key(device))
+        } else {
+            UserDefaults.standard.removeObject(forKey: key(device))
+        }
+    }
+
+    /// The forecast, if it was made from the save as it is now.
+    private static func current(_ device: TamaDevice) -> Forecast? {
+        guard let forecast = load(device), let savedAt = SavePaths(device: device).lastSavedAt,
+              same(forecast.savedAt, savedAt) else { return nil }
+        return forecast
     }
 }

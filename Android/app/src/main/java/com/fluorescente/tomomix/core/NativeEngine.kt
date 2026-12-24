@@ -26,6 +26,9 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     /** Ends a catch-up running on another thread soon (ForegroundCatchUp). */
     fun abortCatchUp() = nAbortCatchUp(handle)
     fun destroy() = nDestroy(handle)
+    /** Meets/On, booted; never save it afterwards: seconds until its next call after [from] (-1: none)
+     *  and seconds looked, or null if [abortCatchUp] stopped it. */
+    fun t18NextCall(from: Double, max: Double, budgetSeconds: Double): DoubleArray? = nT18NextCall(handle, from, max, budgetSeconds)
 
     fun smartTouch(quarter: Int) = nSmartTouch(handle, quarter)
     fun button(index: Int, down: Boolean) = nButton(handle, index, down)
@@ -56,16 +59,14 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun sampleRate(): Int = nSampleRate(handle)
     fun setRecording(on: Boolean) = nSetRecording(handle, on)
     fun takeAudio(out: ShortArray): Int = nTakeAudio(handle, out)
-    /** Plugs this Tama into another phone's; [window] = frames one side may run ahead. */
-    fun linkEnable(on: Boolean, window: Int = 3) = nLinkEnable(handle, on, window)
+    /** Plugs this Tama into a connection ([LinkPort.attach]); 0 unplugs it. */
+    fun linkAttach(port: Long) = nLinkAttach(handle, port)
 
     // Meets/On marriage (marry_jni.c): queued for the engine thread; status = state, progress, error, growth stage
     fun mmBegin(ids: IntArray, pals: IntArray, sex: Int, english: Boolean, dna: Int, from: Int, seed: Int): Boolean =
         nMmBegin(handle, ids, pals, sex, english, dna, from, seed)
     fun mmCancel() = nMmCancel(handle)
     fun mmStatus(): IntArray = nMmStatus(handle)
-    /** Hands over a message from the other phone; returns a reply to send back, if any. */
-    fun linkReceive(bytes: ByteArray): ByteArray? = nLinkReceive(handle, bytes)
     /** Messages this Tama wants sent to the other phone (called from the native thread). */
     @Volatile var linkSender: ((ByteArray) -> Unit)? = null
 
@@ -80,6 +81,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nBoot(h: Long): Boolean
     private external fun nCatchUp(h: Long, secs: Double, budget: Double): Double
     private external fun nAbortCatchUp(h: Long)
+    private external fun nT18NextCall(h: Long, from: Double, max: Double, budget: Double): DoubleArray?
     private external fun nTakeCatchUpCall(h: Long): Boolean
     private external fun nStart(h: Long): Boolean
     private external fun nStop(h: Long)
@@ -109,11 +111,10 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSampleRate(h: Long): Int
     private external fun nSetRecording(h: Long, on: Boolean)
     private external fun nTakeAudio(h: Long, out: ShortArray): Int
-    private external fun nLinkEnable(h: Long, on: Boolean, window: Int)
+    private external fun nLinkAttach(h: Long, port: Long)
     private external fun nMmBegin(h: Long, ids: IntArray, pals: IntArray, sex: Int, english: Boolean, dna: Int, from: Int, seed: Int): Boolean
     private external fun nMmCancel(h: Long)
     private external fun nMmStatus(h: Long): IntArray
-    private external fun nLinkReceive(h: Long, bytes: ByteArray): ByteArray?
 
     companion object {
         init { System.loadLibrary("tomomix") }
@@ -134,6 +135,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
         /** Meets/On: its attention icon is lit (booted core only). */
         @JvmStatic external fun nT18Attention(): Boolean
+        /** Meets/On: something but time changed what it does next, since boot (a press, a set clock...). */
+        @JvmStatic external fun nT18Touched(): Boolean
         /** m!x: wakes a booted core whose screen is off, for a still picture. Never save it afterwards. */
         @JvmStatic external fun nMixDrawForPeek(): Boolean
         @JvmStatic external fun nPixGesture(code: Int)

@@ -106,6 +106,61 @@ check((await host3.closed) === 1000, "the old socket is closed");
 back3.close(1000);
 check((await guest3.closed) === 4000, "Cancel Invite tells a waiting friend");
 
+// Two apps that can return (back=1): a phone that drops out of a
+// connection comes back to it, either one, and both start over.
+const say = async (ws) => JSON.parse(await next(ws));
+async function returning() {
+  const h = open("/ws/new?resume=1&back=1");
+  const r = await say(h);
+  const g = open(`/ws/join/${r.code}?back=1`);
+  const seat = await say(g);
+  const gp = await say(g), hp = await say(h);
+  h.send(new Uint8Array([2, 1]));
+  await next(g);
+  return { h, g, code: r.code, hostKey: r.key, seat, gp, hp };
+}
+const c4 = await returning();
+check(c4.seat.t === "seat" && !!c4.seat.key && c4.seat.key !== c4.hostKey, "the friend gets a key of their own");
+check(c4.gp.back === true && c4.hp.back === true, "both hear they can return");
+c4.g.close(3001);
+check((await say(c4.h)).t === "away", "the inviter hears the friend dropped");
+const g5 = open(`/ws/back/${c4.code}?key=${c4.seat.key}`);
+check((await say(g5)).t === "peer" && (await say(c4.h)).t === "peer", "the friend returns, both hear it");
+g5.send(new Uint8Array([1, 4]));
+check(new Uint8Array(await next(c4.h))[1] === 4, "friend -> inviter works after returning");
+// The inviter returns while its old socket still looks open.
+const h5 = open(`/ws/back/${c4.code}?key=${c4.hostKey}`);
+check((await say(h5)).t === "peer" && (await say(g5)).t === "peer", "the inviter returns over a socket that looks open");
+check((await c4.h.closed) === 1000, "its old socket is closed");
+h5.send(new Uint8Array([1, 6]));
+check(new Uint8Array(await next(g5))[1] === 6, "inviter -> friend works after returning");
+// Both drop, then return one after the other.
+g5.close(3001);
+check((await say(h5)).t === "away", "away again");
+h5.close(3001);
+await h5.closed;
+await new Promise((r) => setTimeout(r, 300));
+const h6 = open(`/ws/back/${c4.code}?key=${c4.hostKey}`);
+check((await say(h6)).t === "away", "first one back waits");
+const g6 = open(`/ws/back/${c4.code}?key=${c4.seat.key}`);
+check((await say(g6)).t === "peer" && (await say(h6)).t === "peer", "then the other returns");
+const stranger = open(`/ws/back/${c4.code}?key=nope`);
+check((await stranger.closed) === 4404, "returning needs a key");
+h6.close(1000);
+check((await g6.closed) === 4000, "Disconnect still ends it at once");
+const late = open(`/ws/back/${c4.code}?key=${c4.seat.key}`);
+check((await late.closed) === 4404, "an ended connection can't be returned to");
+// One app that can't return (an older version): as before.
+const h7 = open("/ws/new?resume=1&back=1");
+const r7 = await say(h7);
+const g7 = open(`/ws/join/${r7.code}`);
+check((await say(g7)).back === undefined, "an older app isn't promised a return");
+await say(h7);
+h7.send(new Uint8Array([2, 1]));
+await next(g7);
+g7.close(3001);
+check((await h7.closed) === 4000, "with an older app a drop ends the connection");
+
 const page = await fetch(`${base}/j/${room.code}?m=plus-color`);
 const html = await page.text();
 check(page.ok && html.includes(`tomomix://join?code=${room.code}&m=plus-color`), "invite page links into the app");

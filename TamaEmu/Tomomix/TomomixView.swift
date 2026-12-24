@@ -656,7 +656,8 @@ private struct TomoScene: View {
                     )
                 case .alive:
                     TomoRoom(simNow: model.simTime(at: now), lightsOn: brain.lightsOn, asleep: brain.asleep,
-                             outdoors: model.outdoors, plantDown: brain.misbehaving)
+                             outdoors: model.outdoors, plantDown: brain.misbehaving,
+                             flowers: (brain.careMistakes, brain.disciplineMistakes))
                     stage(brain: brain, moment: moment, now: now)
                     if !brain.lightsOn && !model.outdoors {
                         Color(red: 0x1D / 255, green: 0x17 / 255, blue: 0x3C / 255).opacity(brain.asleep ? 0.7 : 0.55)

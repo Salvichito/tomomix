@@ -20,7 +20,8 @@ import TamaCore
 ///
 /// On the wire (identical on Android, see OnlineLink.kt): binary messages
 /// are [0x01 + LinkPort bytes] or [0x02 + hello JSON {dev, title}]; text
-/// messages come from the relay ({"t":"room","code"}, {"t":"peer"}).
+/// messages come from the relay ({"t":"room","code"}, {"t":"peer"},
+/// {"t":"seat","key"}, {"t":"away"}; see Server/relay/src/index.js).
 @MainActor
 @Observable
 final class OnlineLinkSession: NSObject {
@@ -35,6 +36,9 @@ final class OnlineLinkSession: NSObject {
         /// Both phones are in; swapping hellos.
         case connecting
         case connected(name: String)
+        /// One of the two phones dropped out (its app left the screen) and
+        /// may return.
+        case reconnecting(name: String)
     }
 
     private(set) var phase: Phase = .idle
@@ -61,6 +65,16 @@ final class OnlineLinkSession: NSObject {
     }
 
     var isActive: Bool { phase != .idle }
+
+    private var isReconnecting: Bool { Self.isReconnecting(phase) }
+    private static func isReconnecting(_ phase: Phase) -> Bool {
+        if case .reconnecting = phase { return true }
+        return false
+    }
+
+    /// Set when a dropped connection wasn't picked up again in time, for
+    /// the gallery to say so; it clears it.
+    var lostMessage: String?
 
     private var isWaitingForFriend: Bool {
         if case .waitingForFriend = phase { return true }
@@ -135,13 +149,21 @@ final class OnlineLinkSession: NSObject {
     private var onLinkChange: ((LinkPort?, String?) -> Void)?
     private var sentHello = false
     private var keepAlive: Timer?
-    @ObservationIgnored private nonisolated let portBox = OnlinePortBox()
+    @ObservationIgnored private nonisolated let portBox = LinkPortBox()
     /// Lets this phone come back to its own invite (/ws/rehost) after the
     /// connection dropped -- which it does as soon as the player switches
     /// to another app to send the code.
     private var resumeKey: String?
     private var reconnectAttempts = 0
     private var reconnectTask: Task<Void, Never>?
+    /// The room's code, and whether both apps can return to it after a drop
+    /// (/ws/back, with resumeKey), as the relay's "peer" says.
+    private var roomCode: String?
+    private var canReturn = false
+    /// How long a dropped connection is waited for (relay: RETURN_MINUTES).
+    private static let returnTime: Duration = .seconds(120)
+    private var giveUpTask: Task<Void, Never>?
+    private var pongDue = false
 
     override init() {
         super.init()
@@ -153,9 +175,54 @@ final class OnlineLinkSession: NSObject {
     /// while the app was in the background, so pick the invite up again
     /// at once (harmless if it was still alive -- the relay swaps it).
     @objc private func appWillEnterForeground() {
-        guard isWaitingForFriend, resumeKey != nil else { return }
-        reconnectAttempts = 0
-        rehost()
+        guard resumeKey != nil else { return }
+        if isWaitingForFriend {
+            reconnectAttempts = 0
+            rehost()
+        } else if isReconnecting, canReturn {
+            reconnectAttempts = 0
+            goBack()
+        } else if isConnected, canReturn, let socket {
+            // Perhaps cut while away without this phone noticing: ask.
+            pongDue = true
+            socket.send(.string("ping")) { _ in }
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, self.pongDue, socket === self.socket else { return }
+                self.linkLost()
+                self.goBack()
+            }
+        }
+    }
+
+    /// The connection is down, on either side, and may come back.
+    private func linkLost() {
+        guard case .connected(let name) = phase else { return }
+        portBox.clear()
+        phase = .reconnecting(name: name)
+        onLinkChange?(nil, name)
+        giveUpTask?.cancel()
+        giveUpTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.returnTime)
+            guard !Task.isCancelled else { return }
+            self?.returnFailed()
+        }
+    }
+
+    private func returnFailed() {
+        guard isReconnecting else { return }
+        teardown()
+        notice = String(localized: "The connection to your friend ended.")
+        lostMessage = notice
+    }
+
+    /// Return to a connection this phone dropped out of.
+    private func goBack() {
+        guard isReconnecting, let code = roomCode, let key = resumeKey else { return }
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        dropSocket()
+        open(path: "ws/back/\(code)", query: Self.keyQuery(key))
     }
 
     // MARK: - Driving it
@@ -178,7 +245,7 @@ final class OnlineLinkSession: NSObject {
         self.onLinkChange = onLinkChange
         notice = nil
         phase = .opening
-        open(path: "ws/new", query: "resume=1")
+        open(path: "ws/new", query: "resume=1&back=1")
     }
 
     /// "Join with Code", or a tapped invite link.
@@ -189,7 +256,8 @@ final class OnlineLinkSession: NSObject {
         self.onLinkChange = onLinkChange
         notice = nil
         phase = .joining(code: code)
-        open(path: "ws/join/\(code)")
+        roomCode = code
+        open(path: "ws/join/\(code)", query: "back=1")
     }
 
     /// The Connect sheet opened because of a tapped invite link.
@@ -249,7 +317,7 @@ final class OnlineLinkSession: NSObject {
                 guard let first = data.first else { break }
                 if first == Self.infraredMessage {
                     // Straight into the port, off the main thread, like Nearby.
-                    self.portBox.get()?.receive(Data(data.dropFirst()))
+                    self.portBox.receive(Data(data.dropFirst()))
                 } else if first == Self.helloMessage {
                     let body = Data(data.dropFirst())
                     Task { @MainActor in
@@ -258,6 +326,12 @@ final class OnlineLinkSession: NSObject {
                     }
                 }
             case .success(.string(let text)):
+                if text.contains("\"peer\"") {
+                    // A fresh start on both sides. Here, not on the main
+                    // actor: the friend's first frames may follow at once.
+                    self.portBox.clear()
+                    self.portBox.expectPort()
+                }
                 Task { @MainActor in
                     guard task === self.socket else { return }
                     self.didReceiveRelayMessage(text)
@@ -277,6 +351,10 @@ final class OnlineLinkSession: NSObject {
     }
 
     private func didReceiveRelayMessage(_ text: String) {
+        if text == "pong" {
+            pongDue = false
+            return
+        }
         guard let data = text.data(using: .utf8),
               let message = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let kind = message["t"] as? String else { return }
@@ -285,10 +363,22 @@ final class OnlineLinkSession: NSObject {
             if let key = message["key"] as? String { resumeKey = key }
             reconnectAttempts = 0
             if phase == .opening, let code = message["code"] as? String {
+                roomCode = code
                 phase = .waitingForFriend(code: code)
             }
+        case "seat":
+            resumeKey = message["key"] as? String
+        case "away":
+            linkLost()
         case "peer":
-            phase = .connecting
+            canReturn = message["back"] as? Bool ?? false
+            // Again, after one of the two returned: both start afresh.
+            if case .connected(let name) = phase {
+                phase = .reconnecting(name: name)
+                onLinkChange?(nil, name)
+            }
+            if !isReconnecting { phase = .connecting }
+            sentHello = false
             sendHello()
         default:
             break
@@ -308,7 +398,7 @@ final class OnlineLinkSession: NSObject {
     }
 
     private func didReceiveHello(_ body: Data) {
-        guard phase == .connecting, let socket, let device else { return }
+        guard phase == .connecting || isReconnecting, let socket, let device else { return }
         let info = (try? JSONSerialization.jsonObject(with: body)) as? [String: String] ?? [:]
         let theirDevice = info["dev"] ?? ""
         let title = info["title"] ?? String(localized: "a different device")
@@ -334,7 +424,10 @@ final class OnlineLinkSession: NSObject {
             // need. Called from the emulator thread; send is thread-safe.
             socket.send(.data(message)) { _ in }
         }
-        portBox.swap(port)
+        portBox.put(port)
+        giveUpTask?.cancel()
+        giveUpTask = nil
+        reconnectAttempts = 0
         phase = .connected(name: name)
         onLinkChange?(port, name)
     }
@@ -345,7 +438,18 @@ final class OnlineLinkSession: NSObject {
         // the background, or the network blipped): keep the same code and
         // reconnect to it, unless the relay itself ended the invite.
         if isWaitingForFriend, resumeKey != nil, ![4000, 4404, 4408, 4409].contains(code) {
-            scheduleRehost()
+            scheduleRetry()
+            return
+        }
+        // The same in the middle of a connection, if both apps can return
+        // to it.
+        if isConnected || isReconnecting, canReturn, resumeKey != nil, ![4000, 4404, 4408, 4409].contains(code) {
+            linkLost()
+            scheduleRetry()
+            return
+        }
+        if isReconnecting {
+            returnFailed()
             return
         }
         let was = phase
@@ -363,24 +467,27 @@ final class OnlineLinkSession: NSObject {
         }
     }
 
-    /// Try the invite again shortly; while the app is in the background,
-    /// wait for it to come back (appWillEnterForeground) instead.
-    private func scheduleRehost() {
+    /// Try the invite, or the dropped connection, again shortly; while the
+    /// app is in the background, wait for it to come back
+    /// (appWillEnterForeground) instead. A connection's tries end with
+    /// giveUpTask.
+    private func scheduleRetry() {
         reconnectTask?.cancel()
         reconnectTask = nil
         dropSocket()
         guard UIApplication.shared.applicationState != .background else { return }
-        guard reconnectAttempts < 6 else {
+        guard reconnectAttempts < 6 || isReconnecting else {
             teardown()
             notice = String(localized: "Couldn't reach the Tomomix server. Check your internet connection and try again.")
             return
         }
-        let delay = min(1 << reconnectAttempts, 8)
+        let delay = min(1 << min(reconnectAttempts, 3), 8)
         reconnectAttempts += 1
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self, self.isWaitingForFriend else { return }
+            guard !Task.isCancelled, let self else { return }
             self.rehost()
+            self.goBack()
         }
     }
 
@@ -390,8 +497,12 @@ final class OnlineLinkSession: NSObject {
         reconnectTask?.cancel()
         reconnectTask = nil
         dropSocket()
+        open(path: "ws/rehost/\(code)", query: Self.keyQuery(key))
+    }
+
+    private static func keyQuery(_ key: String) -> String {
         let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+"))
-        open(path: "ws/rehost/\(code)", query: "key=" + (key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key))
+        return "key=" + (key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key)
     }
 
     /// Let go of the socket without ending the invite. Not a normal
@@ -415,7 +526,12 @@ final class OnlineLinkSession: NSObject {
     }
 
     private func teardown() {
-        let wasConnected = isConnected
+        let wasConnected = isConnected || isReconnecting
+        giveUpTask?.cancel()
+        giveUpTask = nil
+        pongDue = false
+        canReturn = false
+        roomCode = nil
         reconnectTask?.cancel()
         reconnectTask = nil
         resumeKey = nil
@@ -425,31 +541,12 @@ final class OnlineLinkSession: NSObject {
         let old = socket
         socket = nil
         old?.cancel(with: .normalClosure, reason: nil)
-        portBox.swap(nil)?.setSendHandler(nil)
+        portBox.clear()
         sentHello = false
         peerDeviceID = nil
         phase = .idle
         if wasConnected { onLinkChange?(nil, nil) }
         onLinkChange = nil
         device = nil
-    }
-}
-
-/// A LinkPort behind a lock, readable from any thread.
-private final class OnlinePortBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var port: LinkPort?
-
-    func get() -> LinkPort? {
-        lock.lock(); defer { lock.unlock() }
-        return port
-    }
-
-    @discardableResult
-    func swap(_ new: LinkPort?) -> LinkPort? {
-        lock.lock(); defer { lock.unlock() }
-        let old = port
-        port = new
-        return old
     }
 }

@@ -148,6 +148,9 @@ class TomoSceneRenderer {
         const val CENTER = 306f / 596
         const val STAGE_W = 0.8f
         const val STAGE_H = 0.64f
+        /** How many versions each of the meadow's flowers has besides the one as drawn. */
+        private const val FLOWER_VERSIONS = 6
+
         /** The paper plant's shadow: how soft, and how far it falls (fractions of the screen, as in scenery()). */
         const val PLANT_SOFT = 0.045f
         const val PLANT_DROP = 0.02f
@@ -247,7 +250,8 @@ class TomoSceneRenderer {
             TomoBrain.Phase.star -> birthScene(c, side, m, now, if (moment?.isBirthIntro == true) moment else null, paper)
             TomoBrain.Phase.departed -> endingScene(c, side, m, now, moment?.progress(now))
             TomoBrain.Phase.alive -> {
-                room(c, side, m.simTime(now), m.outdoors, paper, plantDown = brain.misbehaving, nowMs = nowMs)
+                room(c, side, m.simTime(now), m.outdoors, paper, plantDown = brain.misbehaving, nowMs = nowMs,
+                    flowersLeft = brain.careMistakes, flowersRight = brain.disciplineMistakes)
                 stage(c, side, m, brain, moment, now, paper)
                 if (!brain.lightsOn && !m.outdoors) {
                     fill.color = INK; fill.alpha = ((if (brain.asleep) 0.7f else 0.55f) * 255).roundToInt()
@@ -282,7 +286,7 @@ class TomoSceneRenderer {
     /** [nightFade]: how far the sky behind has faded to the starry night (0…1),
      *  the dusk before the view tilts up for a new star. */
     private fun room(c: Canvas, side: Float, simNow: Long, outdoors: Boolean, paper: Boolean, nightFade: Double = 0.0,
-                     plantDown: Boolean = false, nowMs: Long = 0L) {
+                     plantDown: Boolean = false, nowMs: Long = 0L, flowersLeft: Int = 0, flowersRight: Int = 0) {
         sky(c, side, simNow, side, side)
         if (nightFade > 0) {
             c.saveLayerAlpha(0f, 0f, side, side, (nightFade * 255).roundToInt())
@@ -290,7 +294,8 @@ class TomoSceneRenderer {
             c.restore()
         }
         val name = if (outdoors) "tomo-outdoors" else "tomo-room"
-        c.drawBitmap(scenery(name, side.roundToInt(), paper), 0f, 0f, null)
+        val art = if (outdoors) scenery(name, side.roundToInt(), paper, flowersLeft, flowersRight) else scenery(name, side.roundToInt(), paper)
+        c.drawBitmap(art, 0f, 0f, null)
         if (paper) plant(c, name, side.roundToInt(), plantDown, nowMs)
     }
 
@@ -383,22 +388,26 @@ class TomoSceneRenderer {
     /** Retro Screen is on: flat colours instead of smooth gradients. */
     var retro = false
 
-    /** The paper scenery layers, composited once per size. */
-    private fun scenery(name: String, side: Int, paper: Boolean): Bitmap {
-        val key = "$name|$side|$paper"
+    /** The paper scenery layers, composited once per size.
+     *  [flowersLeft], [flowersRight]: which version of the meadow's flowers to draw (0 = as drawn). */
+    private fun scenery(name: String, side: Int, paper: Boolean, flowersLeft: Int = 0, flowersRight: Int = 0): Bitmap {
+        val left = flowersLeft.coerceIn(0, FLOWER_VERSIONS); val right = flowersRight.coerceIn(0, FLOWER_VERSIONS)
+        val key = "$name|$side|$paper|$left|$right"
         sceneryCache[key]?.let { return it }
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val cv = Canvas(out)
         val layered = TomoArt.item("$name-hill") != null || TomoArt.item("$name-plant") != null
-        if (paper && layered) {
+        if ((paper || left > 0 || right > 0) && layered) {
             val layers = listOf("base" to (0f to 0f), "hill" to (0.05f to 0.012f), "bush-right" to (0.04f to 0.015f),
                 "bush-left" to (0.04f to 0.015f), "plant" to (0.045f to 0.02f), "flowers-right" to (0.02f to 0.01f),
                 "flowers-left" to (0.02f to 0.01f))
             for ((layer, sd) in layers) {
                 if (layer == "plant") continue   // drawn on its own, so it can tip over (plant())
-                val art = TomoArt.item("$name-$layer") ?: continue
+                val version = when (layer) { "flowers-left" -> left; "flowers-right" -> right; else -> 0 }
+                val art = (if (version > 0) TomoArt.item("$name-$layer-$version") else null)
+                    ?: TomoArt.item("$name-$layer") ?: continue
                 val bmp = TomoArt.raster(art, side, side) ?: continue
-                if (sd.first > 0) {
+                if (paper && sd.first > 0) {
                     val alpha = bmp.extractAlpha()
                     val p = Paint().apply {
                         color = (0x59 shl 24) or (TomoArt.shadowColor and 0xFFFFFF)
@@ -410,6 +419,7 @@ class TomoSceneRenderer {
                 cv.drawBitmap(bmp, 0f, 0f, null)
                 bmp.recycle()
             }
+            if (!paper) cv.drawColor(0x80FFFFFF.toInt())   // Paper Cut off: the flat drawing's white veil
         } else {
             TomoArt.item(name)?.let { TomoArt.raster(it, side, side) }?.let { cv.drawBitmap(it, 0f, 0f, null); it.recycle() }
         }
@@ -1170,15 +1180,15 @@ class TomoSceneRenderer {
         }
     }
 
-    /** "A new tomomix will be born in" and the seconds left, under the star. */
+    /** "A new tomomix will be born in" and the seconds left, up in the sky. */
     private fun countdownText(c: Canvas, side: Float, seconds: Int) {
         val k = side / 300f
         textPaint.typeface = font; textPaint.color = -0x1; textPaint.alpha = 255
         textPaint.setShadowLayer(2 * k, 0f, k, 0x73000000)
         textPaint.textSize = 13 * k
-        c.drawText(tr(R.string.a_new_tomomix_will_be_born_in), side / 2, side * 0.705f + textPaint.textSize * 0.35f, textPaint)
+        c.drawText(tr(R.string.a_new_tomomix_will_be_born_in), side / 2, side * 0.235f + textPaint.textSize * 0.35f, textPaint)
         textPaint.textSize = 28 * k
-        c.drawText("$seconds", side / 2, side * 0.775f + textPaint.textSize * 0.35f, textPaint)
+        c.drawText("$seconds", side / 2, side * 0.38f + textPaint.textSize * 0.35f, textPaint)
         textPaint.clearShadowLayer()
     }
 

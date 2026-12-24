@@ -7,6 +7,7 @@
 #include "t18cpu.h"
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define SECTOR 4096u
 #define SECTORS (IOS_T18_FLASH_SIZE / SECTOR)
@@ -73,6 +74,12 @@ static uint32_t find_param(const uint8_t *fw, uint32_t len) {
 #define FILL_LOOK_US 1000000u          /* game time between looks at first... */
 #define FILL_LOOK_MAX_US 32000000u     /* ...doubling up to this */
 int t18_hle_find(void);
+
+/* ios_t18_attention, ios_t18_run_calls */
+static int s_calls = -1;        /* the call flags (bits 0-3) as last known, -1 = never seen */
+static int s_calls_seen = -1;   /* the last look, waiting for a second one */
+static bool s_egg;              /* it hasn't hatched, as last known */
+static bool s_touched;          /* ios_t18_touched */
 static uint32_t s_fill_wait, s_fill_gap;
 /* The core's own note of where a picture was interrupted belongs to the
  * session being replaced: t18_hle_find clears it when it finds the routine. */
@@ -170,6 +177,9 @@ bool ios_t18_start(const uint8_t *rom, uint32_t len) {
     g_t = calloc(1, tg18_struct_size());
     if (!g_flash || !t18_sram || !g_t) { ios_t18_stop(); return false; }
     s_live = s_capture = false;
+    s_calls = s_calls_seen = -1;
+    s_egg = false;
+    s_touched = false;
     ios_t18_link_enable(false);
     s_ble_on = false; s_bh = s_bt = 0;
     memcpy(g_flash, rom, IOS_T18_FLASH_SIZE);
@@ -237,6 +247,7 @@ void tg18_link_out(const uint8_t *d, int n) {
     s_bt++;
 }
 void ios_t18_ble_connect(bool on) {
+    if (on) s_touched = true;
     s_ble_on = on;
     s_bh = s_bt = 0;
     if (g_t) tg18_ble_connect(g_t, on);
@@ -256,6 +267,7 @@ uint32_t ios_t18_ble_take(uint8_t *out, uint32_t max) {
 }
 
 void ios_t18_link_enable(bool on) {
+    if (on) s_touched = true;
     s_link_on = on;
     s_in_h = s_in_t = s_out_h = s_out_t = 0;
     memset(s_given, 0, sizeof s_given);
@@ -380,7 +392,13 @@ void ios_t18_run_us(uint32_t us) {
         if (s_capture) snd_render(hz, step);
     }
 }
-void ios_t18_set_buttons(int mask) { if (g_t) tg18_set_buttons(g_t, mask & 7); }
+void ios_t18_set_buttons(int mask) {
+    if (!g_t) return;
+    if ((mask & 3) || ((mask & 4) && tg18_power(g_t))) s_touched = true;
+    tg18_set_buttons(g_t, mask & 7);
+}
+bool ios_t18_touched(void) { return s_touched; }
+void ios_t18__touch(void) { s_touched = true; }   /* for ios_t18_marry.c */
 
 uint32_t ios_t18_get_frame(uint16_t *out) {
     if (!g_t) return 0;
@@ -410,7 +428,71 @@ uint32_t ios_t18_get_frame_rgba(uint8_t *out) {
     return (uint32_t)tg18_picture_count(g_t);
 }
 uint32_t ios_t18_tone_hz(void) { return g_t ? tg18_tone_hz(g_t) : 0; }
-bool ios_t18_attention(void) { return g_t && tg18_attention(g_t); }
+/* Calls. The game keeps its data in SRAM only while it is switched on: for a
+ * moment after each once-a-minute wake the call flags still read 0, though the
+ * Tama is calling. So they count only once the game has loaded its data and
+ * two looks agree; until then the last known ones stand, or after a start the
+ * ones in its flash save. An egg has no data in SRAM at all. */
+#define CALL_LOOK_US 100000u
+#define PARAM_CALLS 0x0C
+#define PARAM_STAGE 0x52        /* 0 = egg */
+static bool dl_sram_live(void);
+static uint8_t param_saved(uint32_t off);
+static int calls_look(void) {
+    if (!g_t) return -1;
+    if (s_calls < 0 && param_saved(PARAM_STAGE) != 0xFF) {
+        s_calls = param_saved(PARAM_CALLS) & 0x0F;
+        s_egg = param_saved(PARAM_STAGE) == 0;
+    }
+    int now = -1;
+    if (tg18_power(g_t) && dl_sram_live()) {
+        int w = tg18_param_get16(g_t, PARAM_CALLS), st = tg18_param_get16(g_t, PARAM_STAGE);
+        if (w >= 0 && st >= 0) now = (w & 0x0F) | ((st & 0xFF) ? 0 : 0x10);
+    }
+    /* an egg can hatch, but nothing untouched turns back into one */
+    if (now >= 0 && now == s_calls_seen) { s_calls = now & 0x0F; s_egg = s_egg && (now & 0x10); }
+    s_calls_seen = now;
+    return s_calls;
+}
+bool ios_t18_attention(void) {
+    if (!g_t) return false;
+    int c = calls_look();
+    return c >= 0 ? c != 0 : tg18_attention(g_t);
+}
+
+bool ios_t18_run_calls(uint32_t us) {
+    bool called = false;
+    if (s_calls < 0) calls_look();
+    while (us) {
+        uint32_t n = us < CALL_LOOK_US ? us : CALL_LOOK_US;
+        ios_t18_run_us(n);
+        us -= n;
+        int before = s_calls;
+        bool egg = s_egg;
+        int now = calls_look();
+        /* a new reason to call, also while it already calls for another one,
+         * or a newborn: it needs something right away */
+        if (before >= 0 && ((now & ~before) || (egg && !s_egg))) called = true;
+    }
+    return called;
+}
+
+double ios_t18_next_call(double from_secs, double max_secs, double budget_secs, bool (*stop)(void *), void *ctx, double *looked) {
+    struct timespec t0, t;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    double call = -1;
+    long steps = (long)(max_secs * 2), done = 0;
+    while (g_t && done < steps && call < 0) {
+        if (ios_t18_run_calls(500000) && done / 2.0 >= from_secs) call = done / 2.0;
+        done++;
+        if (done % 8 == 0) {
+            clock_gettime(CLOCK_MONOTONIC, &t);
+            if ((double)(t.tv_sec - t0.tv_sec) + (t.tv_nsec - t0.tv_nsec) / 1e9 >= budget_secs || (stop && stop(ctx))) break;
+        }
+    }
+    if (looked) *looked = done / 2.0;
+    return call;
+}
 bool ios_t18_power(void) { return g_t && tg18_power(g_t); }
 
 /* Keep-awake: the core holds the game's home-screen idle counter low, as if
@@ -423,6 +505,7 @@ bool ios_t18_can_keep_awake(void) { return g_t && tg18_idle_addr(g_t) != 0; }
 
 void ios_t18_set_clock_mult(int k) {
     if (!g_t) return;
+    if (k > 1) s_touched = true;
     tg18_set_clock_mult(g_t, k);   /* clamps to 1-600; no-op if unchanged */
 }
 
@@ -453,7 +536,11 @@ bool ios_t18_draw_for_peek(void) {
     return (uint32_t)tg18_picture_count(g_t) != seq0;
 }
 
-void ios_t18_set_time(int y, int mo, int d, int h, int mi, int s) { if (g_t) tg18_set_time(g_t, y, mo, d, h, mi, s); }
+void ios_t18_set_time(int y, int mo, int d, int h, int mi, int s) {
+    if (!g_t) return;
+    s_touched = true;
+    tg18_set_time(g_t, y, mo, d, h, mi, s);
+}
 void ios_t18_get_time(int out6[6]) {
     if (g_t) tg18_get_time(g_t, out6);
     else memset(out6, 0, 6 * sizeof(int));
@@ -461,6 +548,7 @@ void ios_t18_get_time(int out6[6]) {
 
 bool ios_t18_set_owner_name(const uint8_t *pairs, uint32_t len) {
     if (!g_t || !pairs || len != 18) return false;
+    s_touched = true;
     /* Only where a set-up toy keeps its name: the first letter's leading
      * byte is 4 (Meets) or 8 (On). Anything else means another layout. */
     int first = tg18_param_get16(g_t, 0x7A);
@@ -473,6 +561,7 @@ bool ios_t18_set_owner_name(const uint8_t *pairs, uint32_t len) {
 int ios_t18_get_points(void) { return g_t ? tg18_param_get16(g_t, 0x20) : -1; }
 bool ios_t18_set_points(int value) {
     if (!g_t) return false;
+    s_touched = true;
     if (value < 0) value = 0;
     if (value > 65535) value = 65535;
     return tg18_param_set16(g_t, 0x20, value) == 0;
@@ -493,6 +582,7 @@ static void param_set8(uint32_t off, int v) {
  * calls +0x0C (1 hungry, 2 unhappy, 4 poop, 8 ill), stage +0x52. */
 bool ios_t18_fill_hearts(void) {
     if (!g_t || !tg18_power(g_t)) return false;
+    s_touched = true;
     int stage = param_get8(0x52);
     if (stage < 1 || stage > 8 || (param_get8(0x16) & 0x10)) return false;   /* egg, or gone */
     int mood = stage >= 4 ? 100 : 30;
@@ -598,6 +688,7 @@ static void dl_param_byte(uint32_t off, uint8_t v) {
         if (w >= 0) tg18_param_set16(g_t, even, (off & 1) ? ((w & 0xFF) | (v << 8)) : ((w & 0xFF00) | v));
     }
 }
+static uint8_t param_saved(uint32_t off) { return g_flash[DL_PART + DL_PARAM + off]; }
 static uint8_t dl_param_get(uint32_t off) {
     if (dl_sram_live()) { int w = tg18_param_get16(g_t, off & ~1u); if (w >= 0) return (uint8_t)((off & 1) ? w >> 8 : w); }
     return g_flash[DL_PART + DL_PARAM + off];

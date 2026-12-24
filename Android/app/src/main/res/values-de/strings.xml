@@ -153,6 +153,7 @@
     <string name="connect_2">Verbinden</string>
     <string name="connect_nearby_needs_permission_to_find">Verbinden in der Nähe braucht die Erlaubnis, Handys in deiner Umgebung zu finden. Du kannst sie in den Systemeinstellungen erteilen.</string>
     <string name="connected_controller">Verbundener Controller</string>
+    <string name="reconnecting_to_x">Verbindung mit %1$s wird wiederhergestellt …</string>
     <string name="connected_to_x">Verbunden mit %1$s</string>
     <string name="connecting_over_the_internet">Verbindung über das Internet…</string>
     <string name="connecting_to_x">Verbinde mit %1$s…</string>

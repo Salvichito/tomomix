@@ -849,6 +849,18 @@ static void autolink_tick(Emu *e)
 #define IRG_CLOSE_US 150.0
 #define IRG_DEMOD_STRETCH_US 150.0
 
+/* iOS/Android port: the apps carry events between two toys in batches, one
+ * per 1/60 s frame, so an event can come up to a frame after its mark ended.
+ * A packet played back the moment its first event arrives has no slack if
+ * that event came near the end of its frame: a later one then arrives after
+ * its turn, a pause is stretched, and the toy can't read the packet
+ * (headless, 2026-12-24: 6 of 12 Plus Color connections failed, even with no
+ * network delay, all with the same toy starting; none with this). So a packet,
+ * recognized by the long pause before it, starts this much later: a frame,
+ * less the packet's 9.6 ms opening mark, plus a margin. */
+#define IRG_NEW_PACKET_US 60000u
+#define IRG_PACKET_LEAD_US 10000.0
+
 static uint64_t irg_us2cyc(Emu *e, double us)
 {
     double mclk = e->cmu.mclk_hz > 0 ? e->cmu.mclk_hz : e->dev.osc3_hz;
@@ -896,6 +908,10 @@ static void irg_tick(Emu *e)
             e->irg_rx_have = 1;
             /* Start after the sender's gap, accounting for time already idle. */
             uint64_t start = e->irg_v_end + irg_us2cyc(e, (double)e->irg_rx_gap_us);
+            if (e->irg_rx_gap_us >= IRG_NEW_PACKET_US) {
+                uint64_t lead = e->cycles + irg_us2cyc(e, IRG_PACKET_LEAD_US);
+                if (start < lead) start = lead;
+            }
             e->irg_rx_start = start > e->cycles ? start : e->cycles;
             /* Stretch the low envelope without shifting the next gap. */
             e->irg_rx_until = e->irg_rx_start +

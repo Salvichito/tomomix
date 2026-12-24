@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
  */
 object RomLanguage {
     /** Part of the stored answer; raise it when the rules in [RomText] change. */
-    private const val RULES_VERSION = 2
+    private const val RULES_VERSION = 3
 
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("romLanguage", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -67,7 +67,7 @@ internal object RomText {
     private const val PRIME = 0x100000001B3L
 
     fun isEnglish(rom: ByteArray, family: Family): Boolean = when (family) {
-        Family.V1 -> fingerprint(rom) == 0xEF932FA1.toInt() // P1 (English)
+        Family.V1 -> fingerprint(rom) == 0xEF932FA1.toInt() || hasEnglishMark(rom) // P1 (English), our patches
         Family.V3 -> fingerprint(rom) == 0x01E1CFB3 || RomLayout.isUratamaEnglish(rom) // Connection V3 (US/EU)
         Family.SMART -> hasWords(rom, 0xCC..0xE5, 2, 0x00, 0x00, length = 4, count = 100)
         Family.T18, Family.MIX -> hasWords(rom, 0xE0..0xF9, 2, 0x04, 0x08, length = 5, count = 100)
@@ -76,6 +76,16 @@ internal object RomText {
                 hasWords(rom, 0xE0..0xF9, 1, 0, 0, length = 6, count = 60) || // iD L
                 !hasKanaFont(rom) // Plus Color: the patch draws A-Z over the kana
         Family.T7, Family.PIX, Family.J2ME, Family.TOMOMIX -> true
+    }
+
+    /**
+     * The mark our English patches of first-gen toys carry in unused program
+     * space, one letter per 16-bit word. They keep the Japanese ROM's
+     * fingerprint, so that can't tell them apart.
+     */
+    private fun hasEnglishMark(rom: ByteArray): Boolean {
+        val mark = "TOMOMIX EN".flatMap { listOf(0.toByte(), it.code.toByte()) }
+        return (0..rom.size - mark.size step 2).any { at -> mark.indices.all { rom[at + it] == mark[it] } }
     }
 
     /** 32-bit FNV-1a, as in [Catalog]. */

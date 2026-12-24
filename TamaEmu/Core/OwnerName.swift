@@ -469,7 +469,7 @@ final class RomLanguage {
     @ObservationIgnored private var reading: Set<String> = []
 
     /// Part of the stored answer; raise it when the rules below change.
-    private static let rulesVersion = 2
+    private static let rulesVersion = 3
 
     func mayBeJapanese(_ device: TamaDevice) -> Bool {
         let family = device.family
@@ -507,7 +507,9 @@ final class RomLanguage {
     /// 229 or more and the Japanese ones 18 or fewer.
     nonisolated static func isEnglish(_ rom: UnsafeBufferPointer<UInt8>, family: TamaDeviceFamily) -> Bool {
         switch family {
-        case .v1: return DeviceCatalog.romFingerprint(rom) == 0xEF93_2FA1 // P1 (English)
+        case .v1:
+            return DeviceCatalog.romFingerprint(rom) == 0xEF93_2FA1 // P1 (English)
+                || hasEnglishMark(rom)
         case .v3:
             return DeviceCatalog.romFingerprint(rom) == 0x01E1_CFB3 // Connection V3 (US/EU)
                 || RomLayout.isUratamaEnglish(rom)
@@ -518,6 +520,17 @@ final class RomLanguage {
                 || hasWords(rom, letters: 0xE0...0xF9, pages: [], length: 6, count: 60) // iD L
                 || !hasKanaFont(rom) // Plus Color: the patch draws A-Z over the kana
         case .t7, .pix, .j2me, .tomomix: return true
+        }
+    }
+
+    /// The mark our English patches of first-gen toys carry in unused program
+    /// space, one letter per 16-bit word. They keep the Japanese ROM's
+    /// fingerprint, so that can't tell them apart.
+    nonisolated private static func hasEnglishMark(_ rom: UnsafeBufferPointer<UInt8>) -> Bool {
+        let mark: [UInt8] = "TOMOMIX EN".utf8.flatMap { [0, $0] }
+        guard rom.count >= mark.count else { return false }
+        return stride(from: 0, through: rom.count - mark.count, by: 2).contains { at in
+            rom[at..<(at + mark.count)].elementsEqual(mark)
         }
     }
 

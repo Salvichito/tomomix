@@ -19,6 +19,7 @@
 
 typedef struct {
     pthread_mutex_t lock;
+    int refs;                    /* lp_retain / lp_release */
     bool talking;
     uint8_t q[LP_QUEUE][LP_MAXEV];
     int qlen[LP_QUEUE];
@@ -56,13 +57,19 @@ typedef struct { uint8_t b[LP_MAXEV + 8]; int n; } LpMsg;
 
 /* window 0 = burst mode (see LinkPort.bursts), < 0 = turn mode (LinkPort.turns). */
 void lp_init(LinkPort *p, int window);
+/* One port per connection, not per engine: frame counts in messages are
+ * absolute, so the port must start with the connection (a new partner
+ * counts from 0) and outlive the engine, which is stopped and made again
+ * whenever the app or the page leaves the screen. It goes on receiving
+ * meanwhile. Counted: the connection (LinkPort.kt) and the engine each hold
+ * one reference. lp_new returns the first. */
+LinkPort *lp_new(int window);
+void lp_retain(LinkPort *p);
+void lp_release(LinkPort *p);
 /* 1: run this frame with events in out (len in *n); 0: wait. *confirm gets a
  * message to send (n = 0 if none). */
 int  lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm);
 void lp_finish_frame(LinkPort *p, const uint8_t *events, int n, LpMsg *msg);
 void lp_give_up(LinkPort *p, LpMsg *msg);
-/* A new connection on a port that lives as long as its engine: everything
- * back to lp_init's state (counters too: the new partner counts from 0). */
-void lp_restart(LinkPort *p, int window);
 void lp_receive(LinkPort *p, const uint8_t *m, int n, LpMsg *reply);
 #endif

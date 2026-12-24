@@ -562,8 +562,10 @@ bool ios_t18_mm_active(void) { return M.active; }
 void ios_t18__mm_reset(void) { memset(&M, 0, sizeof M); }
 void ios_t18_mm_run_ms(void) { mm_ms(); }
 
+void ios_t18__touch(void);
 bool ios_t18_mm_begin(const ios_t18_mm_spec *spec, int from) {
     if (!g_t || !spec) return false;
+    ios_t18__touch();
     for (int p = 0; p < 4; p++) if (!ios_t18_mm_usable(spec->ids[p], MM_PARTS[p])) return false;
     bool keep_sex = M.have_sex; uint8_t sex = M.tama_sex;
     memset(&M, 0, sizeof M);

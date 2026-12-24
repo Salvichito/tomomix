@@ -18483,6 +18483,7 @@
       }
     },
     "Import Cards…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22688,6 +22689,7 @@
       }
     },
     "No Card" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26111,7 +26113,8 @@
           }
         }
       }
-    },    "Press the button you want to use." : {
+    },
+    "Press the button you want to use." : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
@@ -26634,6 +26637,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reorganizar dispositivos"
+          }
+        }
+      }
+    },
+    "Reconnecting to %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung mit %1$@ wird wiederhergestellt …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconectando con %1$@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnexion à %1$@…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riconnessione a %1$@…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@に再接続中…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconectando a %1$@…"
           }
         }
       }
@@ -31647,6 +31690,7 @@
       }
     },
     "TamaSma Card" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -33439,6 +33483,7 @@
       }
     },
     "These files aren't TamaSma Cards, or they're damaged: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

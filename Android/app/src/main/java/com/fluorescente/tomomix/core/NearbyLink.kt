@@ -35,6 +35,8 @@ object NearbyLink {
         data object Searching : Phase()
         data class Connecting(val name: String) : Phase()
         data class Connected(val name: String, val peerDeviceId: String? = null) : Phase()
+        /** The other phone dropped out (or this one did): finding each other again. */
+        data class Reconnecting(val name: String, val peerDeviceId: String? = null) : Phase()
         data class Failed(val message: String) : Phase()
     }
 
@@ -46,6 +48,27 @@ object NearbyLink {
     private var controller: TamaController? = null
     private var endpoint: String? = null
     private var ctx: Context? = null
+
+    // ---- Reconnecting (iOS NearbyLinkSession does the same) ----
+    // Each phone makes up a token and tells the other once connected. When
+    // the connection drops, both announce themselves and look under a
+    // service of their own, with their token in the name, and pair up again
+    // without asking. Older app versions never send a token (and
+    // ignore ours: link_port.c skips unknown kinds), so with those a drop
+    // ends the connection, as it always did.
+    private const val AGAIN = "$SERVICE.again"
+    private const val HELLO: Byte = 0x10
+    private const val BYE: Byte = 0x11
+    private const val RETURN_MS = 120_000L
+    private const val RETRY_MS = 3_000L
+    private val me = java.util.UUID.randomUUID().toString().take(8)
+    private var them: String? = null
+    private var foundAgain: String? = null
+    private var returnBy = 0L
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val giveUp = Runnable { reconnectFailed() }
+    private val search = Runnable { lookAgain() }
+    private val ask = Runnable { askAgain() }
 
     private val pairs = listOf(
         setOf("tamago"), setOf("connection-v3"), setOf("plus-color"), setOf("id"), setOf("idl"), setOf("ps"),
@@ -124,21 +147,91 @@ object NearbyLink {
 
     /** Closing the sheet while still searching stops looking; a live link stays. */
     fun sheetClosed() {
+        if (_phase.value is Phase.Reconnecting) return
         if (_phase.value !is Phase.Connected && _phase.value !is Phase.Connecting) stop()
         else ctx?.let { runCatching { client().stopAdvertising(); client().stopDiscovery() } }
     }
 
     fun stop() {
+        val live = endpoint
         ctx?.let {
-            runCatching { client().stopAdvertising(); client().stopDiscovery(); client().stopAllEndpoints() }
+            runCatching { client().stopAdvertising(); client().stopDiscovery() }
+            if (live != null && them != null) {
+                // On purpose: say so, or the other phone waits for this one to return.
+                runCatching { client().sendPayload(live, Payload.fromBytes(byteArrayOf(BYE))) }
+                main.postDelayed({ runCatching { client().disconnectFromEndpoint(live) } }, 500)
+            } else runCatching { client().stopAllEndpoints() }
         }
+        clearReconnect()
         // Only drop a link this session made: the same Tama may be linked
         // over the internet (OnlineLink), and closing Connect after that
         // used to cut it (iOS NearbyLinkSession.teardown does the same check).
-        if (endpoint != null) controller?.setLink(null, null)
+        if (live != null || _phase.value is Phase.Reconnecting) controller?.setLink(null, null)
         endpoint = null
+        them = null
         _peers.value = emptyList()
         _phase.value = Phase.Idle
+    }
+
+    private fun clearReconnect() {
+        main.removeCallbacks(giveUp); main.removeCallbacks(search); main.removeCallbacks(ask)
+        foundAgain = null
+    }
+
+    private fun reconnect(name: String, device: String?) {
+        _phase.value = Phase.Reconnecting(name, device)
+        controller?.linkLost(name)
+        returnBy = android.os.SystemClock.elapsedRealtime() + RETURN_MS
+        main.postDelayed(giveUp, RETURN_MS)
+        lookAgain()
+    }
+
+    private fun lookAgain() {
+        main.removeCallbacks(search)
+        if (_phase.value !is Phase.Reconnecting || ctx == null) return
+        foundAgain = null
+        runCatching { client().stopAdvertising(); client().stopDiscovery() }
+        val name = "${Build.MODEL}|${controller?.device?.modelID}|$me"
+        val retry = { e: Exception ->
+            android.util.Log.w("NearbyLink", "looking again failed", e)
+            main.removeCallbacks(search)
+            main.postDelayed(search, RETRY_MS)
+            Unit
+        }
+        client().startAdvertising(name, AGAIN, lifecycle, AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
+            .addOnFailureListener { retry(it) }
+        client().startDiscovery(AGAIN, againDiscovery, DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build())
+            .addOnFailureListener { retry(it) }
+    }
+
+    /** One of the two asks (the lower token), the other accepts. */
+    private fun askAgain() {
+        main.removeCallbacks(ask)
+        val id = foundAgain ?: return
+        if (_phase.value !is Phase.Reconnecting || me > (them ?: return)) return
+        client().requestConnection("${Build.MODEL}|${controller?.device?.modelID}|$me", id, lifecycle)
+            .addOnFailureListener { main.postDelayed(ask, RETRY_MS) }
+    }
+
+    private fun reconnectFailed() {
+        if (_phase.value !is Phase.Reconnecting) return
+        controller?.postMessage(tr(R.string.the_connection_to_your_friend_ended))
+        stop()
+    }
+
+    /** MainActivity onStart: searches may not survive the background. */
+    fun appForegrounded() {
+        if (_phase.value !is Phase.Reconnecting) return
+        if (android.os.SystemClock.elapsedRealtime() > returnBy) reconnectFailed() else lookAgain()
+    }
+
+    private val againDiscovery = object : EndpointDiscoveryCallback() {
+        override fun onEndpointFound(id: String, info: DiscoveredEndpointInfo) {
+            if (info.endpointName.split('|').getOrNull(2) != them) return
+            foundAgain = id
+            askAgain()
+        }
+        override fun onEndpointLost(id: String) { if (id == foundAgain) foundAgain = null }
     }
 
     private val discovery = object : EndpointDiscoveryCallback() {
@@ -152,6 +245,11 @@ object NearbyLink {
 
     private val lifecycle = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(id: String, info: ConnectionInfo) {
+            if (_phase.value is Phase.Reconnecting) {
+                if (them != null && info.endpointName.split('|').getOrNull(2) == them) client().acceptConnection(id, payloads)
+                else client().rejectConnection(id)
+                return
+            }
             val dev = info.endpointName.substringAfter('|', "")
             val mine = controller?.device?.modelID
             if (mine == null || !canLink(mine, dev)) { client().rejectConnection(id); return }
@@ -160,17 +258,23 @@ object NearbyLink {
             client().acceptConnection(id, payloads)
         }
         override fun onConnectionResult(id: String, result: ConnectionResolution) {
+            val again = _phase.value as? Phase.Reconnecting
+            if (!result.status.isSuccess && again != null) { main.postDelayed(ask, RETRY_MS); return }
             if (!result.status.isSuccess) { _phase.value = Phase.Failed(tr(R.string.the_other_phone_didn_t_connect)); return }
             endpoint = id
             runCatching { client().stopAdvertising(); client().stopDiscovery() }
-            val name = (_phase.value as? Phase.Connecting)?.name ?: tr(R.string.a_friend)
-            _phase.value = Phase.Connected(name, pendingPeerDevice)
+            clearReconnect()
+            val name = again?.name ?: (_phase.value as? Phase.Connecting)?.name ?: tr(R.string.a_friend)
+            _phase.value = Phase.Connected(name, if (again != null) again.peerDeviceId else pendingPeerDevice)
+            client().sendPayload(id, Payload.fromBytes(byteArrayOf(HELLO) + me.toByteArray()))
             controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
         }
         override fun onDisconnected(id: String) {
             if (id != endpoint) return
-            controller?.setLink(null, null)
             endpoint = null
+            val was = _phase.value as? Phase.Connected
+            if (was != null && them != null) { reconnect(was.name, was.peerDeviceId); return }
+            controller?.setLink(null, null)
             _phase.value = Phase.Idle
         }
     }
@@ -178,7 +282,12 @@ object NearbyLink {
     private val payloads = object : PayloadCallback() {
         override fun onPayloadReceived(id: String, payload: Payload) {
             val bytes = payload.asBytes() ?: return
-            controller?.linkReceive(bytes)?.let { reply -> client().sendPayload(id, Payload.fromBytes(reply)) }
+            if (id != endpoint) return
+            when (bytes.firstOrNull()) {
+                HELLO -> them = String(bytes, 1, bytes.size - 1)
+                BYE -> { them = null; stop() }
+                else -> controller?.linkReceive(bytes)
+            }
         }
         override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {}
     }

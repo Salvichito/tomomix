@@ -128,7 +128,7 @@ uint8_t T7_HOT t7_step_one(void)
 
 
 /* Tamagotchi Friends: its frame tick comes from IRQ 3, every 122nd one (counter $55). Instead of
- * 7.3 kHz of interrupts: at the video rate set the counter just below and fire IRQ 3 once. */
+ * thousands of interrupts a second: once per tick set the counter just below and fire IRQ 3 once. */
 static inline void t7_friends_tick(void)
 {
   if (!g_t7_static_off) return;
@@ -149,16 +149,30 @@ static uint32_t s_tbh_accumulator = 0;
 #define VIDEO_HZ 60
 #define VIDEO_PERIOD_CYCLES (T7_CLOCK_RATE / VIDEO_HZ)
 static uint32_t s_video_accumulator = 0;
+/* iOS port (Dec 2026, both apps): Friends' tick at its own rate, not the video's. Upstream fired it at 60 Hz, so
+ * everything the game times by ticks (animations, the minigames' clock and speed) ran 1.8x too fast. IRQ 3 is
+ * taken as a 4096 Hz time base: 4096 / 122 = 33.6 ticks a second. The rate comes from the ROM's own minigame
+ * clocks, which count 32 ticks plus the redraw (about 2 more) per second shown. See CREDITS.md. */
+#define FRIENDS_TICK_CYCLES 119141u   /* 122 / 4096 s at 4 MHz */
+static uint32_t s_friends_accumulator = 0;
+/* iOS port: the Tama-Go's tick is the video IRQ itself, and its minigame clocks count 32 of them per
+ * second like Friends' do, so it gets Friends' rate. Separate change: set to VIDEO_PERIOD_CYCLES to undo. */
+#define TAMAGO_VIDEO_CYCLES FRIENDS_TICK_CYCLES
 uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
 {
   if (!g_initialised) return 0;
   uint32_t spent = 0;
+  const uint32_t video_period = g_t7_static_off ? VIDEO_PERIOD_CYCLES : TAMAGO_VIDEO_CYCLES;
   while (spent < target_cycles) {
     uint32_t step = target_cycles - spent;
-    uint32_t to_video = VIDEO_PERIOD_CYCLES - s_video_accumulator;
+    uint32_t to_video = video_period - s_video_accumulator;
     uint32_t to_tbh   = TBH_RATE - s_tbh_accumulator;
     if (to_video < step) step = to_video;
     if (to_tbh   < step) step = to_tbh;
+    if (g_t7_static_off) {
+      uint32_t to_tick = FRIENDS_TICK_CYCLES - s_friends_accumulator;
+      if (to_tick < step) step = to_tick;
+    }
     if (step == 0) step = 1;
     uint32_t did = 0;
 #ifdef T7_FASTRUN
@@ -176,11 +190,17 @@ uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
 #endif
     spent += did;
     s_video_accumulator += did;
-    if (s_video_accumulator >= VIDEO_PERIOD_CYCLES) {
-      s_video_accumulator -= VIDEO_PERIOD_CYCLES;
+    if (s_video_accumulator >= video_period) {
+      s_video_accumulator -= video_period;
       t7_fire_irq(10);
       t7_fire_nmi(6);
-      t7_friends_tick();
+    }
+    if (g_t7_static_off) {
+      s_friends_accumulator += did;
+      if (s_friends_accumulator >= FRIENDS_TICK_CYCLES) {
+        s_friends_accumulator -= FRIENDS_TICK_CYCLES;
+        t7_friends_tick();
+      }
     }
     s_tbh_accumulator += did;
     if (s_tbh_accumulator >= TBH_RATE) {
@@ -199,6 +219,8 @@ uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
  * half a game second lost per app launch). ios_t7_save_state/load_state carry them. */
 void t7_get_timer_acc(uint32_t *video, uint32_t *tbh) { *video = s_video_accumulator; *tbh = s_tbh_accumulator; }
 void t7_set_timer_acc(uint32_t video, uint32_t tbh) { s_video_accumulator = video; s_tbh_accumulator = tbh; }
+uint32_t t7_get_friends_acc(void) { return s_friends_accumulator; }
+void t7_set_friends_acc(uint32_t v) { s_friends_accumulator = v < FRIENDS_TICK_CYCLES ? v : 0; }
 #else
 
 

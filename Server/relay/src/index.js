@@ -20,6 +20,15 @@
 //                                  a friend who joins meanwhile waits:
 //                                  what they send is kept for the inviter.
 //   {"t":"peer"}                   the other phone is here, say hello
+//   {"t":"peer","back":true}       same, and both apps opened with back=1:
+//                                  a phone that drops (its app left the
+//                                  screen) has RETURN_MINUTES to come back
+//                                  with /ws/back/<CODE>?key=<key>. Then
+//                                  both hear "peer" again and start their
+//                                  link afresh.
+//   {"t":"seat","key":"..."}       the friend's own key for that (the
+//                                  inviter uses the one from "room")
+//   {"t":"away"}                   the other phone dropped, wait for it
 // The relay ends a room by closing the sockets, with these codes:
 //   4000 the other phone left      4404 no such invite (wrong or used)
 //   4408 the invite expired        4409 someone already joined
@@ -36,6 +45,8 @@ const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
 const CODE_RE = /^[A-HJ-NP-Z]{6}$/;
 const MODEL_RE = /^[a-z0-9~_-]{1,40}$/;
 const INVITE_MINUTES = 10;
+/// How long a phone that dropped out of a connection may take to return.
+const RETURN_MINUTES = 2;
 const MAX_MESSAGE = 64 * 1024;
 
 function newCode() {
@@ -75,6 +86,17 @@ export default {
       const headers = new Headers(request.headers);
       headers.set("X-Room-Code", code);
       headers.set("X-Room-Role", "rehost");
+      return room.fetch(new Request(request.url, { headers }));
+    }
+
+    const back = path.match(/^\/ws\/back\/([A-Za-z]{6})$/);
+    if (back) {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket only", { status: 426 });
+      const code = back[1].toUpperCase();
+      const room = env.ROOMS.get(env.ROOMS.idFromName(code));
+      const headers = new Headers(request.headers);
+      headers.set("X-Room-Code", code);
+      headers.set("X-Room-Role", "back");
       return room.fetch(new Request(request.url, { headers }));
     }
 
@@ -154,7 +176,9 @@ function invitePage(code, model, env) {
 ///
 /// Storage: created, joined, key (resumable rooms), paired (the inviter
 /// has sent its first message, so both sides are talking), backlog (what
-/// the friend sent while the inviter was away).
+/// the friend sent while the inviter was away), hostBack / guestBack /
+/// guestKey (that phone's app can return to a connection it dropped out
+/// of, see /ws/back).
 const MAX_BACKLOG = 32;
 
 export class Room {
@@ -184,6 +208,7 @@ export class Room {
       if (url.searchParams.get("resume") === "1") {
         key = crypto.randomUUID();
         await storage.put("key", key);
+        if (url.searchParams.get("back") === "1") await storage.put("hostBack", true);
       }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server, ["host"]);
@@ -198,15 +223,12 @@ export class Room {
       }
       if (await storage.get("paired")) return this.refuse(4000, "Friend left");
       // The old socket may still look open here; this one replaces it.
-      for (const old of this.ctx.getWebSockets("host")) {
-        old.serializeAttachment({ replaced: true });
-        try { old.close(1000, "Replaced"); } catch { /* already gone */ }
-      }
+      this.replace("host");
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server, ["host"]);
       server.send(JSON.stringify({ t: "room", code, key }));
       if (await storage.get("joined")) {
-        server.send(JSON.stringify({ t: "peer" }));
+        server.send(await this.peerMessage());
         const backlog = (await storage.get("backlog")) || [];
         for (const message of backlog) server.send(message);
         await storage.delete("backlog");
@@ -214,8 +236,34 @@ export class Room {
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    if (role === "back") {
+      const given = url.searchParams.get("key");
+      const mine = !given ? null
+        : given === (await storage.get("key")) ? "host"
+        : given === (await storage.get("guestKey")) ? "guest" : null;
+      if (!mine || !(await storage.get("paired")) || !(await this.canReturn())) {
+        return this.refuse(4404, "No such connection");
+      }
+      this.replace(mine);
+      const [client, server] = Object.values(new WebSocketPair());
+      this.ctx.acceptWebSocket(server, [mine]);
+      const others = this.live(mine === "host" ? "guest" : "host");
+      if (others.length === 0) {
+        server.send(JSON.stringify({ t: "away" }));
+      } else {
+        // Both are here again: each says hello and starts counting from 0.
+        await storage.deleteAlarm();
+        const peer = await this.peerMessage();
+        for (const ws of others) {
+          try { ws.send(peer); } catch { /* closing */ }
+        }
+        server.send(peer);
+      }
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     const resumable = !!(await storage.get("key"));
-    const hosts = this.liveHosts();
+    const hosts = this.live("host");
     if (!(await storage.get("created")) || (hosts.length === 0 && !resumable)) {
       return this.refuse(4404, "No such invite");
     }
@@ -231,15 +279,38 @@ export class Room {
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, ["guest"]);
-    const hello = JSON.stringify({ t: "peer" });
+    if (resumable && url.searchParams.get("back") === "1") {
+      const key = crypto.randomUUID();
+      await storage.put({ guestBack: true, guestKey: key });
+      server.send(JSON.stringify({ t: "seat", key }));
+    }
+    const hello = await this.peerMessage();
     for (const ws of hosts) ws.send(hello);
     server.send(hello);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /// Host sockets that weren't replaced by a rehost.
-  liveHosts() {
-    return this.ctx.getWebSockets("host").filter((ws) => !ws.deserializeAttachment()?.replaced);
+  /// This side's sockets that weren't replaced by a newer one or lost.
+  live(role) {
+    return this.ctx.getWebSockets(role).filter((ws) => !ws.deserializeAttachment()?.replaced);
+  }
+
+  /// This side is opening a new socket. The old one may still look open
+  /// here; from now on nothing it says or does counts.
+  replace(role) {
+    for (const old of this.ctx.getWebSockets(role)) {
+      old.serializeAttachment({ replaced: true });
+      try { old.close(1000, "Replaced"); } catch { /* already gone */ }
+    }
+  }
+
+  /// Both apps know how to return to a connection.
+  async canReturn() {
+    return !!(await this.ctx.storage.get("hostBack")) && !!(await this.ctx.storage.get("guestBack"));
+  }
+
+  async peerMessage() {
+    return JSON.stringify((await this.canReturn()) ? { t: "peer", back: true } : { t: "peer" });
   }
 
   async webSocketMessage(ws, message) {
@@ -247,15 +318,15 @@ export class Room {
     if (message.byteLength > MAX_MESSAGE) return;
     const mine = this.ctx.getTags(ws)[0];
     const storage = this.ctx.storage;
+    if (ws.deserializeAttachment()?.replaced) return;
     if (mine === "host") {
-      if (ws.deserializeAttachment()?.replaced) return;
       if (!(await storage.get("paired")) && (await storage.get("joined"))) {
         // Both sides are talking now: the room no longer waits for anyone.
         await storage.put("paired", true);
         await storage.delete("backlog");
         await storage.deleteAlarm();
       }
-      for (const peer of this.ctx.getWebSockets("guest")) {
+      for (const peer of this.live("guest")) {
         try { peer.send(message); } catch { /* closing */ }
       }
       return;
@@ -270,7 +341,7 @@ export class Room {
         await storage.put("backlog", backlog);
       }
     }
-    for (const peer of this.liveHosts()) {
+    for (const peer of this.live("host")) {
       try { peer.send(message); } catch { /* closing */ }
     }
   }
@@ -283,23 +354,38 @@ export class Room {
     await this.socketGone(ws, false);
   }
 
-  /// `cancelled`: the phone closed on purpose (Cancel Invite), not a
-  /// connection lost because its app went to the background.
+  /// `cancelled`: the phone closed on purpose (Cancel Invite, Disconnect),
+  /// not a connection lost because its app went to the background.
   async socketGone(ws, cancelled) {
     const storage = this.ctx.storage;
+    if (ws.deserializeAttachment()?.replaced) return;
     if (this.ctx.getTags(ws)[0] === "host" && !cancelled) {
       // A resumable inviter that stepped away
       // before the two were talking: keep the room for its return.
       if ((await storage.get("key")) && !(await storage.get("paired"))) return;
     }
-    if (ws.deserializeAttachment()?.replaced) return;
+    if (!cancelled && (await storage.get("paired")) && (await this.canReturn())) {
+      // Dropped out of a connection: hold it for a while, and tell the other.
+      ws.serializeAttachment({ replaced: true });
+      await storage.setAlarm(Date.now() + RETURN_MINUTES * 60 * 1000);
+      const away = JSON.stringify({ t: "away" });
+      for (const other of this.live(this.ctx.getTags(ws)[0] === "host" ? "guest" : "host")) {
+        try { other.send(away); } catch { /* closing */ }
+      }
+      return;
+    }
     await this.end(ws, 4000, "Friend left");
   }
 
   /// The invite ran out before a friend joined (or before the inviter
-  /// came back to a friend who did).
+  /// came back to a friend who did), or a phone that dropped out of a
+  /// connection didn't return in time.
   async alarm() {
-    if (await this.ctx.storage.get("paired")) return;
+    if (await this.ctx.storage.get("paired")) {
+      if (this.live("host").length && this.live("guest").length) return;
+      await this.end(null, 4000, "Friend left");
+      return;
+    }
     if (!(await this.ctx.storage.get("key")) && (await this.ctx.storage.get("joined"))) return;
     await this.end(null, 4408, "Invite expired");
   }

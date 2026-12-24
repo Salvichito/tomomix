@@ -171,6 +171,18 @@ int ios_t18_backlight(void);
 uint32_t ios_t18_tone_hz(void);
 /* The Tama is calling (the game's call flags), when known for this build. */
 bool ios_t18_attention(void);
+/* ios_t18_run_us that also watches for calls: true if the Tama started
+ * calling, found one more reason to, or hatched meanwhile. For time away. */
+bool ios_t18_run_calls(uint32_t us);
+/* Throwaway cores only: plays ahead, untouched, until the Tama next calls and
+ * says in how many seconds that is, passing over calls before from_secs. -1 if
+ * it didn't within max_secs, or when budget_secs of real time ran out or
+ * stop(ctx) said so first (looked = how far it got). */
+double ios_t18_next_call(double from_secs, double max_secs, double budget_secs, bool (*stop)(void *ctx), void *ctx, double *looked);
+/* Since ios_t18_start, something changed what the Tama does next: a press, a
+ * set clock, points, a connection... A C that only wakes it doesn't count.
+ * While false, an earlier ios_t18_next_call still holds, give or take a minute. */
+bool ios_t18_touched(void);
 /* The game is running (not switched off to save power). */
 bool ios_t18_power(void);
 

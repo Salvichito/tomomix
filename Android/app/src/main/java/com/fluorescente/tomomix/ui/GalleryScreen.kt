@@ -786,8 +786,9 @@ private fun Page(
                 }
                 state.linkPeer?.let {
                     Spacer(Modifier.height(10.dp))
-                    Text(tr(R.string.connected_to_x, it), style = MaterialTheme.typography.labelLarge, color = Color.White,
-                        modifier = Modifier.background(Color(0xD934A853), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
+                    Text(tr(if (state.linkLost) R.string.reconnecting_to_x else R.string.connected_to_x, it),
+                        style = MaterialTheme.typography.labelLarge, color = Color.White,
+                        modifier = Modifier.background(if (state.linkLost) Color(0xD9D9730D) else Color(0xD934A853), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
                 }
                 state.error?.let {
                     Spacer(Modifier.height(10.dp))

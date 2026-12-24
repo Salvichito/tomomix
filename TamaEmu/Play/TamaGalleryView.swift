@@ -200,6 +200,17 @@ struct TamaGalleryView: View {
         .onChange(of: onlineLink.hasPendingInvite) { _, pending in
             if pending { openConnectForInvite() }
         }
+        // A dropped connection that didn't come back.
+        .onChange(of: onlineLink.lostMessage) { _, message in
+            guard let message else { return }
+            toast = message
+            onlineLink.lostMessage = nil
+        }
+        .onChange(of: nearbyLink.lostMessage) { _, message in
+            guard let message else { return }
+            toast = message
+            nearbyLink.lostMessage = nil
+        }
         // Tapping a home-screen widget opens the app on that widget's Tama.
         // Same route as a tapped notification, so cold launch, coming
         // forward and already-open all behave the same way.
@@ -253,6 +264,8 @@ struct TamaGalleryView: View {
                 ForegroundCatchUp.stopAll()
                 BackgroundRefresh.scheduleNext()
                 ReminderNotificationScheduler.scheduleIfEnabled()
+                // After the page is saved, and after the reminder it may replace.
+                NextCallAlerts.appLeft()
                 SyncManager.shared.stopBeats()
                 // Scoped to this one onChange — not GalleryViewModel's
                 // pageDidDisappear, which also fires on an ordinary swipe
@@ -260,6 +273,7 @@ struct TamaGalleryView: View {
                 // screen widget's timer is about leaving the app entirely.
                 WidgetSharedState.recordAppClosed()
             case .active:
+                NextCallAlerts.appOpened()
                 gallery.pageDidAppear(current)
                 // Everyone else catches up meanwhile, on the other cores.
                 ForegroundCatchUp.start(except: current)

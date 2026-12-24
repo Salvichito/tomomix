@@ -90,6 +90,29 @@ object ForegroundCatchUp {
         }
     }
 
+    /**
+     * Something else needs [d]'s core for a while with the app closed
+     * (NextCallAlerts): waits for the family's catch-up, then runs [block] like
+     * one, so a page that starts stops it too ([yieldTo]). [block] hands over
+     * each engine it runs, and null before destroying it. False if it couldn't.
+     */
+    suspend fun borrow(d: TamaDevice, block: (run: (NativeEngine?) -> Boolean) -> Unit): Boolean {
+        val k = key(d)
+        groups[k]?.job?.join()
+        val g = Group()
+        g.job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block { e -> synchronized(g) { g.engine = e; !g.stopped } }
+            } finally {
+                groups.remove(k, g)
+            }
+        }
+        if (groups.putIfAbsent(k, g) != null) { g.job.cancel(); return false }
+        g.job.start()
+        g.job.join()
+        return true
+    }
+
     /** A page of [d]'s family is starting: stop that family and wait for its save. */
     suspend fun yieldTo(d: TamaDevice) {
         val g = groups[key(d)] ?: return
@@ -144,7 +167,11 @@ object ForegroundCatchUp {
             val owed = (now - caughtUpTo) / 1000.0
             if (owed > 1 && !g.stopped) {
                 val adv = e.catchUp(owed, BUDGET_SECS)
-                if (adv > 0 && e.save()) Settings.setCaughtUpTo(d.id, caughtUpTo + (adv * 1000).toLong())
+                if (adv > 0 && e.save()) {
+                    val reached = caughtUpTo + (adv * 1000).toLong()
+                    Settings.setCaughtUpTo(d.id, reached)
+                    if (d.family == Family.T18) NextCallAlerts.advanced(d.id, caughtUpTo, reached)
+                }
                 // The player is in the app: no notification, just the mark in the Devices drawer.
                 if (e.takeCatchUpCall() && PetCalls.isHeard(d)) PetCalls.set(d.id, true)
             }

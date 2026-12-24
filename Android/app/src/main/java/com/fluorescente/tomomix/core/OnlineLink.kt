@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit
  *
  * The same as the iOS OnlineLinkSession, message for message, so the two
  * can play together: binary [0x01 + link-port bytes] or [0x02 + hello
- * JSON {dev, title}]; text from the relay {"t":"room","code"[,"key"]} / {"t":"peer"};
+ * JSON {dev, title}]; text from the relay {"t":"room","code"[,"key"]} / {"t":"peer"[,"back"]}
+ * / {"t":"seat","key"} / {"t":"away"};
  * the relay closes with 4000 left, 4404 no such code, 4408 expired,
  * 4409 already joined.
  */
@@ -37,6 +38,8 @@ object OnlineLink {
         data class Joining(val code: String) : Phase()
         data object Connecting : Phase()
         data class Connected(val name: String, val peerDeviceId: String) : Phase()
+        /** One of the two phones dropped out (its app left the screen) and may return. */
+        data class Reconnecting(val name: String, val peerDeviceId: String) : Phase()
     }
 
     data class Invite(val code: String, val modelId: String?)
@@ -129,10 +132,21 @@ object OnlineLink {
      *  connection dropped, e.g. while the player was in another app sending
      *  the code. Same as iOS. */
     @Volatile private var resumeKey: String? = null
+    /** The room's code, and whether both apps can return to it after a drop
+     *  (/ws/back, with [resumeKey]), as the relay's "peer" says. */
+    @Volatile private var roomCode: String? = null
+    @Volatile private var canReturn = false
+    /** How long a dropped connection is waited for (relay: RETURN_MINUTES). */
+    private const val RETURN_MS = 120_000L
+    private var returnBy = 0L
+    @Volatile private var pongDue = false
     private var reconnectAttempts = 0
     private var inForeground = true
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    private val retry = Runnable { rehost() }
+    private val retry = Runnable { rehost(); goBack() }
+    private val giveUp = Runnable { returnFailed() }
+    /** No answer to the ping sent on return: that socket is dead. */
+    private val noPong = Runnable { if (pongDue) { linkLost(); goBack() } }
 
     /** MainActivity onStart: back from sending the code, pick the invite up
      *  again at once (harmless if the socket survived: the relay swaps it). */
@@ -143,7 +157,49 @@ object OnlineLink {
                 reconnectAttempts = 0
                 rehost()
             }
+            if (canReturn) when (_phase.value) {
+                is Phase.Reconnecting -> {
+                    reconnectAttempts = 0
+                    if (android.os.SystemClock.elapsedRealtime() > returnBy) returnFailed() else goBack()
+                }
+                // Perhaps cut while away without this phone noticing: ask.
+                is Phase.Connected -> {
+                    pongDue = true
+                    socket?.send("ping")
+                    main.removeCallbacks(noPong)
+                    main.postDelayed(noPong, 3000)
+                }
+                else -> {}
+            }
         }
+    }
+
+    /** The connection is down, on either side, and may come back. */
+    private fun linkLost() {
+        val was = _phase.value as? Phase.Connected ?: return
+        _phase.value = Phase.Reconnecting(was.name, was.peerDeviceId)
+        controller?.linkLost(was.name)
+        returnBy = android.os.SystemClock.elapsedRealtime() + RETURN_MS
+        main.removeCallbacks(giveUp)
+        main.postDelayed(giveUp, RETURN_MS)
+    }
+
+    private fun returnFailed() {
+        if (_phase.value !is Phase.Reconnecting) return
+        val c = controller
+        stop()
+        _notice.value = tr(R.string.the_connection_to_your_friend_ended)
+        c?.postMessage(tr(R.string.the_connection_to_your_friend_ended))
+    }
+
+    /** Return to a connection this phone dropped out of. */
+    private fun goBack() {
+        if (_phase.value !is Phase.Reconnecting) return
+        main.removeCallbacks(retry)
+        val code = roomCode ?: return
+        val key = resumeKey ?: return
+        dropSocket()
+        open("ws/back/$code?key=" + Uri.encode(key))
     }
 
     /** MainActivity onStop: don't burn retries while in the background. */
@@ -155,7 +211,7 @@ object OnlineLink {
         controller = c
         _notice.value = null
         _phase.value = Phase.Opening
-        open("ws/new?resume=1")
+        open("ws/new?resume=1&back=1")
     }
 
     fun join(text: String, c: TamaController) {
@@ -165,7 +221,8 @@ object OnlineLink {
         controller = c
         _notice.value = null
         _phase.value = Phase.Joining(code)
-        open("ws/join/$code")
+        roomCode = code
+        open("ws/join/$code?back=1")
     }
 
     /** The sheet closed: drop a half-made connection, keep a shared code. */
@@ -178,12 +235,17 @@ object OnlineLink {
 
     fun stop() {
         main.removeCallbacks(retry)
+        main.removeCallbacks(giveUp)
+        main.removeCallbacks(noPong)
+        pongDue = false
+        canReturn = false
+        roomCode = null
         resumeKey = null
         reconnectAttempts = 0
         val ws = socket
         socket = null
         ws?.close(1000, null)
-        val wasConnected = _phase.value is Phase.Connected
+        val wasConnected = _phase.value is Phase.Connected || _phase.value is Phase.Reconnecting
         if (wasConnected) controller?.setLink(null, null)
         controller = null
         sentHello = false
@@ -213,13 +275,14 @@ object OnlineLink {
         open("ws/rehost/$code?key=" + Uri.encode(key))
     }
 
-    /** The connection dropped while waiting for a friend: try again soon,
-     *  or once the app is back in front. Runs on the main thread. */
-    private fun scheduleRehost() {
+    /** The connection dropped while waiting for a friend, or in the middle
+     *  of one: try again soon, or once the app is back in front. Runs on the
+     *  main thread. A connection's tries end with [giveUp]. */
+    private fun scheduleRetry() {
         main.removeCallbacks(retry)
         dropSocket()
         if (!inForeground) return
-        if (reconnectAttempts >= 6) {
+        if (reconnectAttempts >= 6 && _phase.value is Phase.WaitingForFriend) {
             stop()
             _notice.value = tr(R.string.couldn_t_reach_the_tomomix_server_check)
             return
@@ -243,14 +306,27 @@ object OnlineLink {
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!mine(webSocket)) return
+            if (text == "pong") { pongDue = false; return }
             val m = runCatching { JSONObject(text) }.getOrNull() ?: return
             when (m.optString("t")) {
                 "room" -> {
                     m.optString("key").takeIf { it.isNotEmpty() }?.let { resumeKey = it }
                     main.post { reconnectAttempts = 0 }
-                    if (_phase.value == Phase.Opening) _phase.value = Phase.WaitingForFriend(m.optString("code"))
+                    if (_phase.value == Phase.Opening) {
+                        roomCode = m.optString("code")
+                        _phase.value = Phase.WaitingForFriend(m.optString("code"))
+                    }
                 }
-                "peer" -> { _phase.value = Phase.Connecting; sendHello(webSocket) }
+                "seat" -> resumeKey = m.optString("key").takeIf { it.isNotEmpty() }
+                "away" -> linkLost()
+                "peer" -> {
+                    canReturn = m.optBoolean("back")
+                    // Again, after one of the two returned: both start their link afresh.
+                    linkLost()
+                    if (_phase.value !is Phase.Reconnecting) _phase.value = Phase.Connecting
+                    sentHello = false
+                    sendHello(webSocket)
+                }
             }
         }
 
@@ -258,16 +334,14 @@ object OnlineLink {
             if (!mine(webSocket) || bytes.size == 0) return
             val data = bytes.toByteArray()
             when (data[0]) {
-                IR -> controller?.linkReceive(data.copyOfRange(1, data.size))?.let { reply ->
-                    webSocket.send((byteArrayOf(IR) + reply).toByteString())
-                }
+                IR -> controller?.linkReceive(data.copyOfRange(1, data.size))
                 HELLO -> hello(webSocket, data.copyOfRange(1, data.size))
             }
         }
 
         private fun hello(ws: WebSocket, body: ByteArray) {
             val c = controller ?: return
-            if (_phase.value != Phase.Connecting) return
+            if (_phase.value != Phase.Connecting && _phase.value !is Phase.Reconnecting) return
             sendHello(ws)
             val info = runCatching { JSONObject(String(body)) }.getOrNull()
             val theirs = info?.optString("dev").orEmpty()
@@ -278,6 +352,8 @@ object OnlineLink {
                 return
             }
             val name = tr(R.string.your_friend_s_x, title)
+            main.removeCallbacks(giveUp)
+            main.post { reconnectAttempts = 0 }
             _phase.value = Phase.Connected(name, theirs)
             // Take turns only if both apps can and it's P's with P's (iOS LinkPort.takesTurns).
             val turns = info?.optString("lk") == "t1" && c.device.modelID == "ps" && theirs == "ps"
@@ -300,9 +376,17 @@ object OnlineLink {
             // Waiting for a friend and the connection dropped: keep the same
             // code and reconnect, unless the relay itself ended the invite.
             if (was is Phase.WaitingForFriend && resumeKey != null && code !in listOf(4000, 4404, 4408, 4409)) {
-                main.post { if (mine(ws) && _phase.value is Phase.WaitingForFriend) scheduleRehost() }
+                main.post { if (mine(ws) && _phase.value is Phase.WaitingForFriend) scheduleRetry() }
                 return
             }
+            // The same in the middle of a connection, if both apps can return to it.
+            if ((was is Phase.Connected || was is Phase.Reconnecting) && canReturn && resumeKey != null &&
+                code !in listOf(4000, 4404, 4408, 4409)) {
+                linkLost()
+                main.post { if (mine(ws) && _phase.value is Phase.Reconnecting) scheduleRetry() }
+                return
+            }
+            if (was is Phase.Reconnecting) { returnFailed(); return }
             stop()
             _notice.value = when (code) {
                 4404 -> if (was is Phase.WaitingForFriend) tr(R.string.your_invite_expired_send_a_new_one) else tr(R.string.that_code_didn_t_work_it_may_be_mistyped)

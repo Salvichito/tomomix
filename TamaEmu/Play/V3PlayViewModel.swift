@@ -36,6 +36,9 @@ final class V3PlayViewModel: SaveBackupHost {
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
+    /// That connection dropped and is being picked up again (a name, but no
+    /// port for now).
+    var linkIsLost: Bool { linkPeerName != nil && linkPort == nil }
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
@@ -120,7 +123,7 @@ final class V3PlayViewModel: SaveBackupHost {
     /// unplugs it (nil). Same as T7PlayViewModel.setLink.
     func setLink(port: LinkPort?, peerName: String?) {
         linkPort = port
-        linkPeerName = port == nil ? nil : peerName
+        linkPeerName = peerName
         engine?.setLinkPort(port)
     }
 

@@ -46,6 +46,9 @@ final class T18PlayViewModel: SaveBackupHost {
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
+    /// That connection dropped and is being picked up again (a name, but no
+    /// port for now).
+    var linkIsLost: Bool { linkPeerName != nil && linkPort == nil }
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
@@ -56,6 +59,9 @@ final class T18PlayViewModel: SaveBackupHost {
     private var holdsGate = false
     /// See T7PlayViewModel.liveStartCaughtUpTo.
     private var liveStartCaughtUpTo: Date?
+    /// The saved moment this run went on from without a gap; nil if it
+    /// didn't (NextCallAlerts).
+    private var liveStartSavedAt: Date?
 
     private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
@@ -97,7 +103,7 @@ final class T18PlayViewModel: SaveBackupHost {
     /// Center), or unplugs it (nil). Same as V3PlayViewModel.setLink.
     func setLink(port: LinkPort?, peerName: String?) {
         linkPort = port
-        linkPeerName = port == nil ? nil : peerName
+        linkPeerName = peerName
         engine?.setLinkPort(port)
     }
 
@@ -242,7 +248,11 @@ final class T18PlayViewModel: SaveBackupHost {
            (try? state.write(to: paths.t18StatePath, options: .atomic)) != nil {
             let now = Date()
             let caughtUpTo = liveStartCaughtUpTo?.addingTimeInterval(engine.liveSecondsAdvanced) ?? now
-            paths.lastSavedAt = min(caughtUpTo, now.addingTimeInterval(engine.fastForwardExtraSeconds))
+            let savedAt = min(caughtUpTo, now.addingTimeInterval(engine.fastForwardExtraSeconds))
+            paths.lastSavedAt = savedAt
+            if let from = liveStartSavedAt, !ios_t18_touched() {
+                NextCallAlerts.visited(selectedDevice, from: from, to: savedAt)
+            }
         }
         engine.release()
         paths.makeBackup(reason: .automatic)
@@ -373,6 +383,7 @@ final class T18PlayViewModel: SaveBackupHost {
         let cancel = CancelFlag()
         loadCancel = cancel
         let gate = EngineGate.gate(for: device)
+        NotificationScheduler.requestAuthorizationIfNeeded()
         isLoading = true
 
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -418,6 +429,7 @@ final class T18PlayViewModel: SaveBackupHost {
                 if let flash { try? flash.write(to: paths.t18FlashPath, options: .atomic) }
                 if (try? state.write(to: paths.t18StatePath, options: .atomic)) != nil {
                     paths.lastSavedAt = caughtUpTo
+                    NextCallAlerts.advanced(device, from: catchUpFrom, to: caughtUpTo)
                 }
             }
 
@@ -448,6 +460,7 @@ final class T18PlayViewModel: SaveBackupHost {
                 let stillBehind = Date().timeIntervalSince(stateCaughtUpTo) > 0.5
                 let livedUpTo = (stateToLoad == nil || (stillBehind && !didCatchUp)) ? Date() : stateCaughtUpTo
                 self.liveStartCaughtUpTo = livedUpTo
+                self.liveStartSavedAt = stateToLoad != nil && livedUpTo == stateCaughtUpTo ? livedUpTo : nil
                 newEngine.autoSaveTo = (SavePaths(device: device), livedUpTo)
                 guard newEngine.start(
                     romData: romData, flashData: flashToLoad, stateData: stateToLoad,

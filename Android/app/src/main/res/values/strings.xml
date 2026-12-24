@@ -153,6 +153,7 @@
     <string name="connect_2">Connect</string>
     <string name="connect_nearby_needs_permission_to_find">Connect Nearby needs permission to find phones around you. You can allow it in the system settings.</string>
     <string name="connected_controller">Connected controller</string>
+    <string name="reconnecting_to_x">Reconnecting to %1$s…</string>
     <string name="connected_to_x">Connected to %1$s</string>
     <string name="connecting_over_the_internet">Connecting over the internet…</string>
     <string name="connecting_to_x">Connecting to %1$s…</string>

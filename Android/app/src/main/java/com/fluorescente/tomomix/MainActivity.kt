@@ -82,10 +82,12 @@ class MainActivity : ComponentActivity() {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 leftByUser = false
+                com.fluorescente.tomomix.core.NextCallAlerts.appOpened(this@MainActivity)
                 Gallery.setForeground(true)
                 // Everyone else catches up meanwhile (iOS ForegroundCatchUp).
                 com.fluorescente.tomomix.core.ForegroundCatchUp.start(Gallery.current()?.device)
                 com.fluorescente.tomomix.core.OnlineLink.appForegrounded()
+                com.fluorescente.tomomix.core.NearbyLink.appForegrounded()
                 com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
                 com.fluorescente.tomomix.widget.WidgetTicker.stop(this@MainActivity)
             }
@@ -102,6 +104,7 @@ class MainActivity : ComponentActivity() {
                 Gallery.setForeground(false)
                 com.fluorescente.tomomix.core.ForegroundCatchUp.stopAll()
                 com.fluorescente.tomomix.core.ReminderWorker.scheduleIfEnabled(this@MainActivity)
+                com.fluorescente.tomomix.core.NextCallAlerts.appLeft(this@MainActivity)
                 // The widget's neglect timer starts now (iOS recordAppClosed).
                 com.fluorescente.tomomix.data.Settings.appClosedAt = System.currentTimeMillis()
                 com.fluorescente.tomomix.widget.TamaWidget.refresh()

@@ -207,7 +207,11 @@ static void send_link(Eng *e, JNIEnv *env, jmethodID mid, const LpMsg *m) {
 #define LINK_MAX_WAIT 5.0
 
 static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
+    pthread_mutex_lock(&e->link_lock);
     LinkPort *p = e->link_on ? e->port : NULL;
+    lp_retain(p); /* a connection may end or be replaced mid-frame */
+    pthread_mutex_unlock(&e->link_lock);
+    e->frame_port = p;
     if (!p) return true;
     uint8_t ev[LP_MAXEV];
     int n = 0;
@@ -217,7 +221,7 @@ static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
         int run = lp_next_step(p, ev, &n, &confirm);
         send_link(e, env, send, &confirm);
         if (run) break;
-        if (e->stop) return false;
+        if (e->stop) { e->frame_port = NULL; lp_release(p); return false; }
         if (now_secs() - started > LINK_MAX_WAIT) {
             LpMsg done; lp_give_up(p, &done); send_link(e, env, send, &done);
             n = 0;
@@ -235,8 +239,9 @@ static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
 }
 
 static void link_after(Eng *e, JNIEnv *env, jmethodID send) {
-    LinkPort *p = e->link_on ? e->port : NULL;
+    LinkPort *p = e->frame_port;
     if (!p) return;
+    e->frame_port = NULL;
     uint8_t ev[LP_MAXEV];
     int n;
     pthread_mutex_lock(&e->link_lock);
@@ -247,6 +252,7 @@ static void link_after(Eng *e, JNIEnv *env, jmethodID send) {
     pthread_mutex_unlock(&e->link_lock);
     LpMsg m;
     lp_finish_frame(p, ev, n, &m);
+    lp_release(p);
     send_link(e, env, send, &m);
 }
 
@@ -433,13 +439,35 @@ JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
     FN(nReleaseCore)(env, self, h);
     if (e->jvm_obj) (*env)->DeleteGlobalRef(env, (jobject)e->jvm_obj);
     free(e->req_fig);
-    free(e->port);
+    lp_release(e->port);
     free(e);
 }
 
 JNIEXPORT jboolean JNICALL FN(nT18Attention)(JNIEnv *env, jclass cls) {
     extern bool ios_t18_attention(void);
     return ios_t18_attention();
+}
+
+/* Meets/On: whether anything but time changed what it does next (since boot). */
+JNIEXPORT jboolean JNICALL FN(nT18Touched)(JNIEnv *env, jclass cls) {
+    extern bool ios_t18_touched(void);
+    return ios_t18_touched();
+}
+
+/* Meets/On, booted and never saved afterwards: plays ahead to its next call
+ * (NextCallAlerts). { seconds until it or -1, seconds looked }, or null if
+ * nAbortCatchUp stopped it. */
+static bool next_call_stop(void *e) { return ((Eng *)e)->stop; }
+JNIEXPORT jdoubleArray JNICALL FN(nT18NextCall)(JNIEnv *env, jobject self, jlong h, jdouble from, jdouble max, jdouble budget) {
+    extern double ios_t18_next_call(double, double, double, bool (*)(void *), void *, double *);
+    Eng *e = H(h);
+    if (!e->priv || e->running || e->family != FAM_T18) return NULL;
+    double r[2];
+    r[0] = ios_t18_next_call(from, max, budget, next_call_stop, e, &r[1]);
+    if (e->stop) return NULL;
+    jdoubleArray a = (*env)->NewDoubleArray(env, 2);
+    if (a) (*env)->SetDoubleArrayRegion(env, a, 0, 2, r);
+    return a;
 }
 
 /* A saved m!x's still picture; the core must not be saved after this. */
@@ -677,38 +705,44 @@ JNIEXPORT jint JNICALL FN(nGetPoints)(JNIEnv *env, jobject self, jlong h) {
     return e->priv && ops->get_points ? ops->get_points(e) : -1;
 }
 
-/* Nearby link: plug this Tama into the other phone's (window = how many
- * frames one side may run ahead), and hand it what the other side sent.
- * Returns a reply to send back, or null. */
-JNIEXPORT void JNICALL FN(nLinkEnable)(JNIEnv *env, jobject self, jlong h, jboolean on, jint window) {
+/* Plug this Tama into a connection's port (LinkPort.kt), or unplug it (0). */
+JNIEXPORT void JNICALL FN(nLinkAttach)(JNIEnv *env, jobject self, jlong h, jlong port) {
     Eng *e = H(h);
+    LinkPort *p = (LinkPort *)(intptr_t)port;
+    lp_retain(p);
     pthread_mutex_lock(&e->link_lock);
+    LinkPort *old = e->port;
+    e->port = p;
     e->link_in_len = 0;
     e->link_out_len = 0;
-    if (on && !e->port) {
-        LinkPort *p = malloc(sizeof *p);
-        lp_init(p, (int)window);
-        e->port = p;
-    } else if (on) {
-        /* The port lives as long as the engine (the loop may be using it):
-         * a new connection starts it afresh (link_port.c lp_restart). */
-        lp_restart(e->port, (int)window);
-    }
-    e->link_on = on;
+    e->link_on = p != NULL;
     pthread_mutex_unlock(&e->link_lock);
-    /* The port itself is freed only with the engine (the loop may be using it). */
-    if (!on && e->port) { LpMsg m; lp_give_up(e->port, &m); }
+    lp_release(old);
 }
 
-JNIEXPORT jbyteArray JNICALL FN(nLinkReceive)(JNIEnv *env, jobject self, jlong h, jbyteArray msg) {
-    Eng *e = H(h);
-    if (!e->port || !e->link_on) return NULL;
+/* The port of one connection (LinkPort.kt). window = how many frames one
+ * side may run ahead, 0 bursts, < 0 turns (link_port.h). */
+#define PORT_FN(name) Java_com_fluorescente_tomomix_core_LinkPort_##name
+
+JNIEXPORT jlong JNICALL PORT_FN(nNew)(JNIEnv *env, jclass cls, jint window) {
+    return (jlong)(intptr_t)lp_new((int)window);
+}
+
+JNIEXPORT void JNICALL PORT_FN(nRelease)(JNIEnv *env, jclass cls, jlong port) {
+    LinkPort *p = (LinkPort *)(intptr_t)port;
+    LpMsg m;
+    lp_give_up(p, &m); /* an engine waiting on it goes on at once */
+    lp_release(p);
+}
+
+/* What the other side sent. Returns a reply to send back, or null. */
+JNIEXPORT jbyteArray JNICALL PORT_FN(nReceive)(JNIEnv *env, jclass cls, jlong port, jbyteArray msg) {
     jsize n = (*env)->GetArrayLength(env, msg);
     uint8_t buf[LP_MAXEV + 16];
     if (n > (jsize)sizeof buf) n = sizeof buf;
     (*env)->GetByteArrayRegion(env, msg, 0, n, (jbyte *)buf);
     LpMsg reply;
-    lp_receive(e->port, buf, n, &reply);
+    lp_receive((LinkPort *)(intptr_t)port, buf, n, &reply);
     if (!reply.n) return NULL;
     jbyteArray a = (*env)->NewByteArray(env, reply.n);
     (*env)->SetByteArrayRegion(env, a, 0, reply.n, (const jbyte *)reply.b);

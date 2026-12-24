@@ -81,7 +81,22 @@ enum NotificationScheduler {
         }
     }
 
-    private static func post(deviceID: TamaDevice.ID, deviceTitle: String) {
+    /// The same alert, handed to iOS now to show at `date`: it needs nothing
+    /// running by then (NextCallAlerts).
+    static func scheduleCalling(device: TamaDevice, at date: Date) {
+        post(deviceID: device.id, deviceTitle: device.title,
+             trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false))
+    }
+
+    /// Takes back alerts from scheduleCalling that haven't shown yet. Waits
+    /// on a system service: not on the main thread.
+    static func cancelScheduledCalling(_ devices: [TamaDevice]) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: devices.map { identifier($0.title) })
+    }
+
+    private static func identifier(_ deviceTitle: String) -> String { "tama-calling-\(deviceTitle)" }
+
+    private static func post(deviceID: TamaDevice.ID, deviceTitle: String, trigger: UNNotificationTrigger? = nil) {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Your \(deviceTitle) is calling")
         content.body = String(localized: "It needs your attention.")
@@ -91,9 +106,9 @@ enum NotificationScheduler {
         let request = UNNotificationRequest(
             // One per Tama: a newer call replaces the older one in
             // Notification Center instead of piling up beside it.
-            identifier: "tama-calling-\(deviceTitle)",
+            identifier: identifier(deviceTitle),
             content: content,
-            trigger: nil
+            trigger: trigger
         )
         UNUserNotificationCenter.current().add(request)
     }

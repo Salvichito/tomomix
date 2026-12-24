@@ -59,6 +59,9 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// Who this Tama is currently connected to (NearbyLinkSession), for
     /// the badge on its page -- nil when not connected.
     private(set) var linkPeerName: String?
+    /// That connection dropped and is being picked up again (a name, but no
+    /// port for now).
+    var linkIsLost: Bool { linkPeerName != nil && linkPort == nil }
     /// Kept here rather than only on the engine: the engine is rebuilt
     /// every time this page comes back on screen, and the connection
     /// should survive that.
@@ -186,7 +189,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// otherwise the next time it starts.
     func setLink(port: LinkPort?, peerName: String?) {
         linkPort = port
-        linkPeerName = port == nil ? nil : peerName
+        linkPeerName = peerName
         engine?.setLinkPort(port)
     }
 

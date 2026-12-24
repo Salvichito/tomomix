@@ -34,6 +34,8 @@ data class PageState(
     val fastForward: Boolean = false,
     val error: String? = null,
     val linkPeer: String? = null,
+    /** [linkPeer] dropped out: waiting for it to return. */
+    val linkLost: Boolean = false,
     val message: String? = null,
 )
 
@@ -75,6 +77,8 @@ class TamaController(device: TamaDevice) : PageController {
 
     private var engine: NativeEngine? = null
     private var liveStartCaughtUpTo = 0L
+    /** Meets/On: the saved moment this run went on from without a gap, 0 if it didn't ([NextCallAlerts]). */
+    private var liveStartSavedAt = 0L
     private var startJob: Job? = null
     @Volatile private var cancelStart = false
     private var lastWidgetFrame = 0L
@@ -223,7 +227,10 @@ class TamaController(device: TamaDevice) : PageController {
                 val percent = CatchUpLimit.percent(catchUpFrom, caughtUpTo)
                 withContext(Dispatchers.Main) { if (!cancelStart) _state.update { it.copy(catchUpPercent = percent) } }
             }
-            if (progressed && e.save()) Settings.setCaughtUpTo(device.id, caughtUpTo)
+            if (progressed && e.save()) {
+                Settings.setCaughtUpTo(device.id, caughtUpTo)
+                if (device.family == Family.T18) NextCallAlerts.advanced(device.id, catchUpFrom, caughtUpTo)
+            }
             if (e.takeCatchUpCall()) Notifier.calling(device)
             if (cancelStart) {
                 e.releaseCore(); e.destroy()
@@ -242,6 +249,7 @@ class TamaController(device: TamaDevice) : PageController {
             }
             val stillBehind = System.currentTimeMillis() - caughtUpTo > 1000
             liveStartCaughtUpTo = if (stillBehind && !progressed) System.currentTimeMillis() else caughtUpTo
+            liveStartSavedAt = if (device.family == Family.T18 && Settings.caughtUpTo(device.id) == liveStartCaughtUpTo) liveStartCaughtUpTo else 0L
             e.listener = { events -> onNative(e, events) }
             // A first picture straight away (the live loop only sends changes).
             val n = e.renderNow(raw)
@@ -311,7 +319,11 @@ class TamaController(device: TamaDevice) : PageController {
         e.stop()
         if (device.family == Family.T18) NativeEngine.nWebStop()
         val lived = e.liveSeconds()
-        if (e.save()) markCaughtUp(lived)
+        if (e.save()) {
+            markCaughtUp(lived)
+            if (liveStartSavedAt > 0 && !NativeEngine.nT18Touched())
+                Settings.caughtUpTo(device.id)?.let { NextCallAlerts.visited(device.id, liveStartSavedAt, it) }
+        }
         if (device.family == Family.T18) PetCalls.set(device.id, NativeEngine.nT18Attention())
         e.releaseCore()
         e.destroy()
@@ -533,7 +545,8 @@ class TamaController(device: TamaDevice) : PageController {
         ok to ok
     }, false, done)
 
-    private fun postMessage(text: String) = scope.launch(Dispatchers.Main) {
+    /** A line for the page's snackbar. */
+    fun postMessage(text: String) = scope.launch(Dispatchers.Main) {
         _state.update { it.copy(message = text) }
     }
 
@@ -572,25 +585,34 @@ class TamaController(device: TamaDevice) : PageController {
 
     // ---- Connect Nearby ----
 
-    @Volatile private var linkSend: ((ByteArray) -> Unit)? = null
-    @Volatile private var linkTurns = false
+    /** The connection's port, kept while the engine comes and goes. */
+    @Volatile private var linkPort: LinkPort? = null
 
-    /** Wires this Tama to another phone ([send] = null unplugs it); [peerDevice] = the other's model. */
-    /** [turns]: both apps agreed to take turns (OnlineLink hello, iOS LinkPort.takesTurns). */
-    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false) {
-        linkSend = send
-        linkTurns = turns
-        engine?.let { attachLink(it) }
-        scope.launch(Dispatchers.Main) { _state.update { it.copy(linkPeer = if (send == null) null else peerName) } }
+    /** Wires this Tama to another phone ([send] = null unplugs it).
+     *  [turns]: both apps agreed to take turns (OnlineLink hello, iOS LinkPort.takesTurns). */
+    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false) =
+        swapLink(send?.let { LinkPort(NearbyLink.window(device.modelID, turns), it) }, if (send == null) null else peerName, lost = false)
+
+    /** The other phone dropped out and may return: unplugged meanwhile, its name stays. */
+    fun linkLost(peerName: String) = swapLink(null, peerName, lost = true)
+
+    private fun swapLink(port: LinkPort?, peerName: String?, lost: Boolean) {
+        val old = linkPort
+        linkPort = port
+        old?.close()
+        // On the worker, as everything that touches the engine. A start under
+        // way there attaches the newest port itself.
+        scope.launch(worker) { engine?.let { attachLink(it) } }
+        scope.launch(Dispatchers.Main) { _state.update { it.copy(linkPeer = peerName, linkLost = lost) } }
     }
 
     private fun attachLink(e: NativeEngine) {
-        val send = linkSend
-        e.linkSender = send
-        e.linkEnable(send != null, NearbyLink.window(device.modelID, linkTurns))
+        val port = linkPort
+        e.linkSender = if (port == null) null else { bytes -> port.send(bytes) }
+        if (port != null) port.attach(e) else e.linkAttach(0)
     }
 
-    fun linkReceive(bytes: ByteArray): ByteArray? = engine?.linkReceive(bytes)
+    fun linkReceive(bytes: ByteArray) { linkPort?.receive(bytes) }
 
     fun isRunning() = engine != null
 
@@ -643,6 +665,8 @@ class TamaController(device: TamaDevice) : PageController {
         cancelStart = true
         _state.update { it.copy(loading = false, catchUpPercent = null, fastForward = false) }
         withContext(worker) { stopAndSave() }
+        // The press may have changed when it calls next.
+        if (device.family == Family.T18 && !Gallery.isForeground) NextCallAlerts.appLeft(com.fluorescente.tomomix.TomomixApp.instance)
     }
     internal fun engineForLink(): NativeEngine? = engine
 

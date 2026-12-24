@@ -117,7 +117,8 @@ struct Eng {
     double save_due;               /* now_secs() of the next one */
     double saved_live, saved_ff;   /* live_secs and ff_extra_secs it holds */
 
-    LinkPort *port;               /* set while linked to another phone */
+    LinkPort *port;               /* set while linked to another phone (link_lock; holds a reference) */
+    LinkPort *frame_port;         /* the port this frame uses, live thread only */
 };
 
 /* Per-family operations (fam_*.c). All return false/0 on failure. */

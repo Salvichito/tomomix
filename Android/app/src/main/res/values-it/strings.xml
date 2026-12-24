@@ -153,6 +153,7 @@
     <string name="connect_2">Connetti</string>
     <string name="connect_nearby_needs_permission_to_find">Connetti nelle vicinanze ha bisogno del permesso per trovare i telefoni intorno a te. Puoi concederlo nelle impostazioni di sistema.</string>
     <string name="connected_controller">Controller collegato</string>
+    <string name="reconnecting_to_x">Riconnessione a %1$s…</string>
     <string name="connected_to_x">Connesso a %1$s</string>
     <string name="connecting_over_the_internet">Connessione via Internet…</string>
     <string name="connecting_to_x">Connessione a %1$s…</string>

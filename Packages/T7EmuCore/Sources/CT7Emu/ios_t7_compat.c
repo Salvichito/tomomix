@@ -198,6 +198,11 @@ bool ios_t7_figure_insert(const uint8_t *data, uint32_t len)
 
 /* ----- ios_t7.h entry points ------------------------------------------- */
 
+/* Friends' tick (t7.c). The save keeps it in the padding of iOS2's run
+ * flags (bytes 4-7), which is 0 in saves from before Dec 2026. */
+uint32_t t7_get_friends_acc(void);
+void t7_set_friends_acc(uint32_t v);
+
 /* See ios_t7_step_frame. */
 static int64_t s_cycle_debt = 0;   /* cycles run beyond what was owed so far */
 static uint32_t s_frac = 0;        /* 0..59: sixtieths of a cycle owed */
@@ -209,6 +214,7 @@ bool ios_t7_start(const uint8_t *romBytes, uint32_t romLen)
   memset(s_persist, 0, sizeof(s_persist));
   s_cycle_debt = 0; s_frac = 0;
   if (!t7_init()) return false;
+  t7_set_friends_acc(0);
   /* Sound starts off: catch-up runs without it. With the sound hardware on,
    * the melody sequencer's timer IRQ fires 512 times a second even in
    * silence, which defeats T7_IDLE (Tama-Go catch-up ~1800x -> ~200x real
@@ -470,6 +476,8 @@ uint32_t ios_t7_save_state(uint8_t *out, uint32_t bufsize)
   memcpy(p, &tbh, 4); p += 4;
   uint8_t run[8] = {0}; int64_t remain[2];
   t7_snd_get_timers(run, remain);
+  uint32_t tick = t7_get_friends_acc();
+  memcpy(run + 4, &tick, 4);
   memcpy(p, run, 8); p += 8;
   memcpy(p, remain, 16);
   return needed;
@@ -480,7 +488,7 @@ bool ios_t7_load_state(const uint8_t *data, uint32_t len)
   if (!t7_deserialize_state(data, len)) return false;
   t7_cpu_set_p(g_cpu.p);
   uint32_t core = t7_serialize_state(NULL, 0);
-  uint32_t magic = 0;
+  uint32_t magic = 0, tick = 0;
   if (len >= core + IOS_T7_TRAILER_SIZE) memcpy(&magic, data + core, 4);
   if (magic == IOS_T7_TRAILER2_MAGIC && len < core + IOS_T7_TRAILER2_SIZE) magic = 0;
   if (magic == IOS_T7_TRAILER_MAGIC || magic == IOS_T7_TRAILER2_MAGIC) {
@@ -497,11 +505,13 @@ bool ios_t7_load_state(const uint8_t *data, uint32_t len)
       p += 4;
       memcpy(run, p, 8); p += 8;
       memcpy(remain, p, 16);
+      memcpy(&tick, run + 4, 4);
       t7_snd_set_timers(run, remain);
     }
   } else {
     s_cycle_debt = 0; s_frac = 0;
   }
+  t7_set_friends_acc(tick);
   return true;
 }
 

@@ -37,6 +37,7 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             if (d.family == Family.TOMOMIX || Settings.isPaused(id) || !Paths.rom(id).exists()) continue
             if (!Sync.mayRunInBackground(id)) continue
             if (d.family == Family.J2ME) { checkPhoneGame(d); continue }
+            if (d.family == Family.T18) { NextCallAlerts.backgroundPass(d); continue }
             val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
             try {
                 e.setOptions(Settings.speed(d), d.family == Family.T18 || Settings.stayAwake(d))

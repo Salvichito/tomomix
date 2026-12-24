@@ -295,6 +295,7 @@ final class WatchRemote: NSObject {
         if !appActive {
             GalleryViewModel.shared.sleepAfterWatch()
             BackgroundRefresh.scheduleNext()
+            NextCallAlerts.appLeft()
             endBackgroundTask()
         }
         updateSilence()

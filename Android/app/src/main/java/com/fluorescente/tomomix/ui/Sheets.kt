@@ -56,6 +56,7 @@ fun LinkSheet(c: PageController, onPremium: () -> Unit, onDismiss: () -> Unit) {
         if (tc != null && online.pending.value != null) {
             // answered above
         } else if (tc != null && phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected &&
+            phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting &&
             online.phase.value == com.fluorescente.tomomix.core.OnlineLink.Phase.Idle) ask.launch(link.permissions())
     }
     ModalBottomSheet({ link.sheetClosed(); online.sheetClosed(); onDismiss() }) {
@@ -93,6 +94,7 @@ fun LinkSheet(c: PageController, onPremium: () -> Unit, onDismiss: () -> Unit) {
                         androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Text(tr(R.string.connecting_to_x, p.name), modifier = Modifier.padding(start = 12.dp))
                     }
+                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting -> Reconnecting(p.name) { link.stop(); onDismiss() }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Failed -> {
                         Text(p.message, color = MaterialTheme.colorScheme.error)
                         FarAway(tc, onPremium)
@@ -181,6 +183,18 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
     }
 }
 
+/** One of the two phones dropped out: it is waited for, or let go. */
+@Composable
+private fun Reconnecting(name: String, onDisconnect: () -> Unit) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(tr(R.string.reconnecting_to_x, name), modifier = Modifier.padding(start = 12.dp))
+    }
+    androidx.compose.material3.OutlinedButton(onDisconnect, Modifier.padding(top = 12.dp)) {
+        Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
+    }
+}
+
 /** An internet connection in progress or made (OnlineLink). */
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com.fluorescente.tomomix.core.TamaController, onDismiss: () -> Unit) {
@@ -232,6 +246,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
                 Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
             }
         }
+        is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting -> Reconnecting(p.name) { online.stop(); onDismiss() }
         else -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             Text(if (p == com.fluorescente.tomomix.core.OnlineLink.Phase.Opening) tr(R.string.making_an_invite) else tr(R.string.connecting_over_the_internet),

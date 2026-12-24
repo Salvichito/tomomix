@@ -680,20 +680,44 @@ extension T18EmulatorEngine {
         let stepMicros: UInt32 = 500_000
         let steps = Int(backlogSeconds * 2)
         var done = 0
-        var lastAttention: Bool?
         while done < steps {
-            ios_t18_run_us(stepMicros)
+            if ios_t18_run_calls(stepMicros) { onCallDetected?() }
             done += 1
-            if onCallDetected != nil {
-                let attention = ios_t18_attention()
-                if let last = lastAttention, attention, !last { onCallDetected?() }
-                lastAttention = attention
-            }
             if done % 8 == 0, DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
                 break
             }
         }
         guard let state = saveStateNow() else { return (stateData, flashData, 0) }
         return (state, saveFlashNow() ?? flashData, Double(done) / 2)
+    }
+
+    /// Plays a throwaway copy of a save ahead, untouched, to the first call
+    /// at least `from` seconds after it (NextCallAlerts). `call` is nil if
+    /// none came within `maxSeconds` or before the budget ran out; `looked`
+    /// says how far it got. Nil if stopped early or the save didn't load.
+    /// Caller holds the gate.
+    static func nextCall(
+        romData: Data, flashData: Data?, stateData: Data,
+        from: TimeInterval, maxSeconds: TimeInterval, wallClockBudget: TimeInterval,
+        shouldAbort: @escaping () -> Bool
+    ) -> (call: TimeInterval?, looked: TimeInterval)? {
+        guard boot(romData: romData, flashData: flashData, stateData: stateData) else { return nil }
+        defer { ios_t18_stop() }
+        final class Stop {
+            let asked: () -> Bool
+            var stopped = false
+            init(_ asked: @escaping () -> Bool) { self.asked = asked }
+        }
+        let stop = Stop(shouldAbort)
+        var looked = 0.0
+        let call = withExtendedLifetime(stop) {
+            ios_t18_next_call(from, maxSeconds, wallClockBudget, { context in
+                guard let context else { return false }
+                let stop = Unmanaged<Stop>.fromOpaque(context).takeUnretainedValue()
+                stop.stopped = stop.asked()
+                return stop.stopped
+            }, Unmanaged.passUnretained(stop).toOpaque(), &looked)
+        }
+        return stop.stopped ? nil : (call >= 0 ? call : nil, looked)
     }
 }
