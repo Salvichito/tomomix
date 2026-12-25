@@ -433,8 +433,8 @@ details.more { font-weight: 400; }
 
 /* Home: the best adult, glowing */
 .shot.star-pet { position: relative; display: grid; place-items: center; }
-.shot.star-pet::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(255, 244, 190, 0.95) 0, rgba(255, 226, 130, 0.6) 26%, rgba(255, 216, 74, 0) 62%); animation: pet-glow 3.5s ease-in-out infinite; }
-.shot.star-pet img { position: relative; top: 8px; width: 210px; height: 210px; object-fit: contain; filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.9)); }
+.shot.star-pet::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(255, 236, 160, 1) 0, rgba(255, 236, 190, 0.85) 34%, rgba(240, 225, 255, 0.4) 50%, rgba(225, 215, 255, 0) 70%); animation: pet-glow 3.5s ease-in-out infinite; }
+.shot.star-pet img { position: relative; top: 8px; width: 210px; height: 210px; object-fit: contain; filter: drop-shadow(2px 5px 5px rgba(93, 60, 150, 0.45)); }
 @keyframes pet-glow { 50% { opacity: 0.7; transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .shot.star-pet::before { animation: none; } }
 @media (max-width: 760px) { .pics .shot.star-pet img { width: 156px; height: 156px; } }
