@@ -48,6 +48,9 @@ header { background: var(--brand) url("img/pattern.svg") center top / 713px; col
 .boards label { cursor: pointer; }
 .boards span { display: block; height: 100%; padding: 16px 18px; border: 2px solid var(--line); border-radius: 18px; font-size: 15px; }
 .boards b { display: block; font-size: 26px; font-weight: 800; line-height: 1.2; margin-bottom: 4px; }
+.boards .soon { cursor: not-allowed; }
+.boards .soon span { position: relative; background: color-mix(in srgb, var(--muted) 9%, transparent); color: var(--muted); filter: grayscale(1); opacity: 0.75; }
+.boards .soon em { position: absolute; top: 18px; right: 16px; padding: 3px 11px; border-radius: 999px; background: var(--line); font: 700 13px/1.5 "Plus Jakarta Sans", sans-serif; }
 .boards :checked + span { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 14%, transparent); }
 .boards :focus-visible + span, button:focus-visible, summary:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .check { display: flex; gap: 12px; margin-bottom: 20px; cursor: pointer; }

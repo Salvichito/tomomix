@@ -6,7 +6,7 @@
 <title>Tomomix on a little device</title>
 <meta name="description" content="Put the Tomomix pet on a Waveshare ESP32-S3 touch board, straight from your browser.">
 <link rel="icon" href="img/icon.png">
-<link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="page.css?v=2">
 </head>
 <body>
 
@@ -30,9 +30,10 @@
   <p class="notice" id="unsupported" hidden>This browser can't install to a device. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer.</p>
 
   <section class="card" id="installer">
-    <h2>1. Check your board</h2>
+    <h2>1. Which board do you have?</h2>
     <div class="boards" role="radiogroup" aria-label="Board">
       <label><input type="radio" name="board" value="lcd154" checked><span><b>1.54"</b>ESP32-S3-Touch-LCD-1.54<small>240 x 240 screen</small></span></label>
+      <div class="soon" aria-disabled="true"><span><b>2.16"</b>ESP32-S3-Touch-AMOLED-2.16<small>480 x 480 screen</small><em>Coming soon</em></span></div>
     </div>
 
     <h2>2. Plug it in</h2>
@@ -67,7 +68,7 @@
     <h2>Good to know</h2>
     <details><summary>Updating</summary><p>Install again from this page. Your tomomix and your album stay on the board.</p></details>
     <details><summary>My board isn't in the list</summary><p>Unplug it. Hold the right button, plug it in, and let go. Then try again. If that doesn't help, try another cable or USB port: many cables only charge.</p></details>
-    <details><summary>The screen stays dark after installing</summary><p>Unplug the board and plug it in again. If it is still dark, check that you have the board shown above, and install again.</p></details>
+    <details><summary>The screen stays dark after installing</summary><p>Unplug the board and plug it in again. If it is still dark, check that you have the 1.54" board, and install again.</p></details>
     <details><summary>Installing stopped halfway</summary><p>Nothing is broken. Plug the board in again and install once more. If it isn't found, hold the right button while you plug it in.</p></details>
     <details>
       <summary>Going back to what I had before</summary>
@@ -81,7 +82,7 @@
 </main>
 
 <footer class="wrap">
-  <p>Free software under the <a href="https://github.com/Salvichito/tomomix/blob/main/LICENSE">GPLv3</a>, with its <a href="https://github.com/Salvichito/tomomix/tree/452f81db93c909679e74d1e97b96d066ef5cb357/ESP32">source code</a> on GitHub. Installs with Espressif's <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Apache-2.0). A personal project, not affiliated with Waveshare or any virtual pet toy manufacturer.</p>
+  <p>Free software under the <a href="https://github.com/Salvichito/tomomix/blob/main/LICENSE">GPLv3</a>, with its <a href="https://github.com/Salvichito/tomomix/tree/465383f21589007a183634b520c7a56c4b460670/ESP32">source code</a> on GitHub. Installs with Espressif's <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Apache-2.0). A personal project, not affiliated with Waveshare or any virtual pet toy manufacturer.</p>
 </footer>
 <script type="module" src="install.js?v=11"></script>
 </body>
