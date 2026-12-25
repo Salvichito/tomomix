@@ -47,7 +47,7 @@ battery or being turned off, so it asks for the time after that. The pet then ca
 - `main/` is the hardware: `lcd154/` and `amoled216/` have what differs (screen, touch, power), the rest is
   shared. The game always thinks in 240 x 240; the 2.16" draws it at twice that, with its own sharper art.
 - `web/` is the install page. It needs `firmware/` next to it, which is what `try-page.sh` arranges.
-- `tools/make_site.py` puts that page together for the website, with only the boards you name.
+- `tools/make_site.py` puts that page together for the website, with the boards you don't name as coming soon.
 - `host/run.sh "script" [folder] [board]` plays the game on a computer and saves pictures of the screen.
 - `tools/compare_rules.sh` checks that `core/brain` still does exactly what the app does.
 - `tools/make_art.py` redraws `firmware/*/art.bin` and `core/art_ids.h` from the app's drawings.
