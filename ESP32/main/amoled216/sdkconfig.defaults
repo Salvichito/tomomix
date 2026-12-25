@@ -1,0 +1,7 @@
+# The board's extra memory: for pictures unpacked to be turned or resized
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_MEMTEST=n
+# If the extra memory fails, play on without what needs it
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y

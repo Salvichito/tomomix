@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomomix on a little device</title>
+<meta name="description" content="Put the Tomomix pet on a Waveshare ESP32-S3 touch board, straight from your browser.">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="bar"><img src="img/icon.png" alt=""><img class="logo" src="img/logo.svg" alt="Tomomix"></div>
+    <div class="hero">
+      <div>
+        <h1>A tomomix you can hold</h1>
+        <p>The same little pet as in the app, on its own device with three buttons. Free, and installed from this page.</p>
+      </div>
+      <div class="device">
+        <img src="img/screen.png" alt="A grown-up tomomix in its room, on the device's screen">
+        <div class="keys" aria-hidden="true"><i>A</i><i>B</i><i>C</i></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="notice" id="unsupported" hidden>This browser can't install to a device. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer.</p>
+
+  <section class="card" id="installer">
+    <h2>1. Which board do you have?</h2>
+    <div class="boards" role="radiogroup" aria-label="Board">
+      <label><input type="radio" name="board" value="lcd154"><span><b>1.54"</b>ESP32-S3-Touch-LCD-1.54<small>240 x 240 screen</small></span></label>
+      <label><input type="radio" name="board" value="amoled216"><span><b>2.16"</b>ESP32-S3-Touch-AMOLED-2.16<small>480 x 480 screen</small></span></label>
+    </div>
+
+    <h2>2. Plug it in</h2>
+    <p>Use a USB cable that carries data, not only power. Then press a button on the board to wake it.</p>
+
+    <h2>3. Install</h2>
+    <p>Tomomix replaces the program on the board. If you have something on it that you want back later, keep a copy first.</p>
+    <label class="check"><input type="checkbox" id="copy"><span>Save a full copy of the board to this computer first <small>Can take up to 25 minutes. Not needed when you're updating Tomomix.</small></span></label>
+    <button id="install" disabled>Install Tomomix</button>
+    <p class="hint" id="pick">Choose your board first.</p>
+
+    <div id="work" hidden>
+      <progress id="bar" max="1" value="0" aria-labelledby="status"></progress>
+      <p id="status" role="status"></p>
+      <p id="percent" class="hint"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Playing</h2>
+    <p>The buttons, from left to right, are A, B and C. You can also touch the screen.</p>
+    <table>
+      <tr><th>A</th><td>Next icon. In Follow Me, left.</td></tr>
+      <tr><th>B</th><td>Choose. In Follow Me, right. With no icon picked, go outside or back in.</td></tr>
+      <tr><th>C</th><td>Back.</td></tr>
+      <tr><th>Hold C</th><td>Settings: sound, brightness, clock, difficulty, pause, turn off and more.</td></tr>
+    </table>
+    <p>The screen turns off by itself, and any button turns it back on. Your tomomix lives on in the meantime and beeps when it needs you.</p>
+  </section>
+
+  <section>
+    <h2>Good to know</h2>
+    <details><summary>Updating</summary><p>Install again from this page. Your tomomix and your album stay on the board.</p></details>
+    <details><summary>My board isn't in the list</summary><p>Unplug it. Hold the right button, plug it in, and let go. Then try again. If that doesn't help, try another cable or USB port: many cables only charge.</p></details>
+    <details><summary>The screen stays dark after installing</summary><p>Unplug the board and plug it in again. If it is still dark, check that you chose the right board above, and install again.</p></details>
+    <details><summary>Installing stopped halfway</summary><p>Nothing is broken. Plug the board in again and install once more. If it isn't found, hold the right button while you plug it in.</p></details>
+    <details>
+      <summary>Going back to what I had before</summary>
+      <p>If you saved a full copy, you can put it back here. Everything on the board is replaced, including your tomomix. Only use a copy that came from the same board.</p>
+      <p><input type="file" id="file" accept=".bin" hidden><button id="choose" class="quiet">Choose a copy</button></p>
+      <p id="chosen" hidden><b></b><br><button id="restore">Put it back on the board</button></p>
+      <p>You can also use another project's own installer, such as <a href="https://maragotchi.github.io/tamacube/">Tamacube</a> or <a href="https://waviegotchi.github.io/TamaNest">TamaNest</a>.</p>
+    </details>
+    <details><summary>How it differs from the app</summary><p>It is in English only, and it doesn't share a pet with your phone. After the battery runs out it asks you for the time.</p></details>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Free software under the <a href="https://github.com/Salvichito/tomomix">GPLv3</a>. Installs with Espressif's <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Apache-2.0). A personal project, not affiliated with Waveshare or any virtual pet toy manufacturer.</p>
+</footer>
+<script type="module" src="install.js?v=11"></script>
+</body>
+</html>

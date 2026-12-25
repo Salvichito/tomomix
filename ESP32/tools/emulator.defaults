@@ -1,0 +1,5 @@
+# QEMU prints on the plain serial port, and reads its flash wrong in the faster mode
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+# and it only has the slower kind of extra memory
+CONFIG_SPIRAM_MODE_QUAD=y
