@@ -477,6 +477,21 @@ class TomomixController : PageController {
         }
     }
 
+    /** Devices drawer → "Fill Every Heart": caught up first, then drawn, saved and its calls
+     *  rescheduled, on screen or not. */
+    fun fillHearts(): Boolean {
+        if (!isRunning) tick()
+        if (waitingForStar || !brain.fillHearts()) return false
+        publishFrame()
+        save()
+        changed()
+        if (!isRunning) {
+            TomomixNotifications.schedule(saveFile())
+            com.fluorescente.tomomix.core.Sync.petStopped(device)
+        }
+        return true
+    }
+
     /** Input while stopped: start the page on screen if this device may play it (Sync decides;
      *  when the pet is on another device its page says so instead). True: still stopped, so
      *  the input is ignored and nothing changes on this device. */

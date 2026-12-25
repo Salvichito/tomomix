@@ -490,5 +490,7 @@ object SyncPetCodec : SyncPetFiles {
         Settings.setCaughtUpTo(d.id, minOf(b.savedAt, System.currentTimeMillis()))
         b.theme?.let { Settings.setThemeId(d, it) }
         Settings.setPaused(d.id, b.paused)
+        // It was paused earlier, on the other device: unpausing owes nothing.
+        Settings.forgetPauseMoment(d.id)
     }
 }

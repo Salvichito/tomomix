@@ -23,6 +23,10 @@ final class WatchLink: NSObject {
     private(set) var switching = false
     /// The last hello/ping didn't get through to the phone.
     private(set) var unreachable = false
+    /// Hellos/pings in a row that failed. One alone (a brief radio gap)
+    /// doesn't stop play: it dimmed the screen and switched the buttons
+    /// off until the next ping got through, 3 s or more later.
+    @ObservationIgnored private var failures = 0
     /// The phone answered but has no Tama to run (none added yet).
     private(set) var phoneHasNoTama = false
 
@@ -57,6 +61,7 @@ final class WatchLink: NSObject {
     /// stay locked in a pocket) and keep it awake with a ping every 3 s.
     func hello() {
         wantsLink = true
+        failures = 0
         ask("hello")
         heartbeat?.invalidate()
         let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
@@ -114,7 +119,8 @@ final class WatchLink: NSObject {
             // the phone being out of range counts as unreachable.
             WatchLink.log.error("\(kind, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             Task { @MainActor in
-                self.live = false
+                self.failures += 1
+                if self.failures > 1 { self.live = false }
                 if step != nil { self.switching = false }
             }
         })
@@ -149,6 +155,7 @@ final class WatchLink: NSObject {
 
     fileprivate func apply(_ message: [String: Any]) {
         guard !message.isEmpty else { return }
+        failures = 0
         if let live = message["live"] as? Bool {
             self.live = live
             phoneHasNoTama = !live && (message["name"] as? String ?? "").isEmpty
@@ -197,7 +204,7 @@ extension WatchLink: WCSessionDelegate {
     }
 
     /// Screen pictures: confirming each one is what lets the phone send
-    /// the next (see WatchRemote.frameInFlightSince).
+    /// the next (see WatchRemote.framesInFlight).
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         let copy = message as NSDictionary
         replyHandler([:])

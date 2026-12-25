@@ -127,6 +127,79 @@ uint8_t T7_HOT t7_step_one(void)
 }
 
 
+/* iOS port (Dec 2026, both apps): Friends' bump. The toy switches a radio carrier on and off (bit 0 of $303C) and
+ * reads the other's on port A bit 7, a bit at a time from timer 1's interrupt (IRQ 10, 8 per ms): 100 us on, then
+ * 250 us off for a 0 or 600 us for a 1. Its driver ($A4E2-$A939, bank 0) keeps everything in work RAM:
+ *   $0160 type, $0161 length, ($C5) the bytes, $0164 state (1 sending, 2 listening, $80 done, others: errors),
+ *   $0166 part of the message now on the air (1 sync, $20 checksum), $0169 bit 0 a byte is going out.
+ * Sending runs as on the toy, with the interrupt at its real rate (it used to come at 60 Hz, so a message took over
+ * ten seconds); the message is handed over once its last byte is on the air. A message for this toy goes in whole
+ * when the game is listening, and is lost if it isn't, as over the air. Between the two apps it travels in the
+ * Tama-Go's 32 bytes: $F0, type, length, up to 28 bytes, and their sum last. */
+#define BUMP_TYPE  0x160
+#define BUMP_LEN   0x161
+#define BUMP_STATE 0x164
+#define BUMP_PART  0x166
+#define BUMP_BYTE  0x169
+#define BUMP_MAX   28
+#define BUMP_BIT_CYCLES  500u                    /* 125 us */
+#define BUMP_KEEP_CYCLES (T7_CLOCK_RATE / 5)     /* how long a message waits for the game to listen */
+static uint8_t  s_bump_tx[32], s_bump_rx[32];
+static bool     s_bump_tx_made, s_bump_tx_ready, s_bump_rx_pending;
+static uint32_t s_bump_acc, s_bump_rx_age, s_bump_activity;
+
+static inline bool bump_sending(void) { return (g_wram[BUMP_BYTE] & 1) && (g_cpureg[0x71] & 0x20); }
+static uint8_t bump_sum(const uint8_t *p) { int s = 0; for (int i = 0; i < 31; i++) s += p[i]; return (uint8_t)s; }
+
+/* One interrupt of the byte going out. */
+static void bump_bit(void)
+{
+  if (g_wram[BUMP_STATE] == 1 && g_wram[BUMP_PART] == 1) {
+    uint8_t n = g_wram[BUMP_LEN];
+    uint16_t from = (uint16_t)(g_wram[0xC5] | (g_wram[0xC6] << 8));
+    s_bump_tx_made = n <= BUMP_MAX;
+    memset(s_bump_tx, 0, sizeof s_bump_tx);
+    s_bump_tx[0] = 0xF0; s_bump_tx[1] = g_wram[BUMP_TYPE]; s_bump_tx[2] = n;
+    for (int i = 0; s_bump_tx_made && i < n; i++) s_bump_tx[3 + i] = t7_ram_read((uint16_t)(from + i));
+    s_bump_tx[31] = bump_sum(s_bump_tx);
+  } else if (g_wram[BUMP_STATE] == 1 && g_wram[BUMP_PART] == 0x20 && s_bump_tx_made) {
+    s_bump_tx_made = false; s_bump_tx_ready = true;
+  }
+  t7_fire_irq(10);
+}
+
+static void bump_listen(uint32_t cycles)
+{
+  bool listening = g_wram[BUMP_STATE] == 2;
+  if (listening) s_bump_activity++;
+  if (!s_bump_rx_pending) return;
+  if (!listening) {
+    s_bump_rx_age += cycles;
+    if (s_bump_rx_age > BUMP_KEEP_CYCLES) s_bump_rx_pending = false;
+    return;
+  }
+  uint16_t to = (uint16_t)(g_wram[0xC5] | (g_wram[0xC6] << 8));
+  g_wram[BUMP_TYPE] = s_bump_rx[1]; g_wram[BUMP_LEN] = s_bump_rx[2];
+  for (int i = 0; i < s_bump_rx[2]; i++) t7_ram_write((uint16_t)(to + i), s_bump_rx[3 + i]);
+  g_wram[BUMP_PART] = 0x10;
+  g_wram[BUMP_STATE] = 0x80;
+  s_bump_rx_pending = false;
+}
+
+bool t7_bump_take(uint8_t *out32)
+{
+  if (!s_bump_tx_ready) return false;
+  memcpy(out32, s_bump_tx, 32); s_bump_tx_ready = false;
+  return true;
+}
+void t7_bump_give(const uint8_t *in32)
+{
+  if (in32[0] != 0xF0 || in32[2] > BUMP_MAX || in32[31] != bump_sum(in32)) return;
+  memcpy(s_bump_rx, in32, 32); s_bump_rx_pending = true; s_bump_rx_age = 0;
+}
+uint32_t t7_bump_activity(void) { return s_bump_activity; }
+void t7_bump_reset(void) { s_bump_tx_made = s_bump_tx_ready = s_bump_rx_pending = false; s_bump_acc = 0; }
+
 /* Tamagotchi Friends: its frame tick comes from IRQ 3, every 122nd one (counter $55). Instead of
  * thousands of interrupts a second: once per tick set the counter just below and fire IRQ 3 once. */
 static inline void t7_friends_tick(void)
@@ -172,6 +245,7 @@ uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
     if (g_t7_static_off) {
       uint32_t to_tick = FRIENDS_TICK_CYCLES - s_friends_accumulator;
       if (to_tick < step) step = to_tick;
+      if (bump_sending() && BUMP_BIT_CYCLES - s_bump_acc < step) step = BUMP_BIT_CYCLES - s_bump_acc;
     }
     if (step == 0) step = 1;
     uint32_t did = 0;
@@ -201,6 +275,11 @@ uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
         s_friends_accumulator -= FRIENDS_TICK_CYCLES;
         t7_friends_tick();
       }
+      if (bump_sending()) {
+        s_bump_acc += did;
+        if (s_bump_acc >= BUMP_BIT_CYCLES) { s_bump_acc = 0; bump_bit(); }
+      } else s_bump_acc = 0;
+      bump_listen(did);
     }
     s_tbh_accumulator += did;
     if (s_tbh_accumulator >= TBH_RATE) {

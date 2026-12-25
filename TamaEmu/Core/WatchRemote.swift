@@ -14,6 +14,10 @@ protocol WatchMirrorable: AnyObject {
     var watchTitle: String { get }
     /// The screen right now, or nil if there's nothing to show yet.
     func watchFrame() -> CGImage?
+    /// Equal for two moments that show the same picture, so WatchRemote
+    /// can look for a change often without drawing anything. nil for a
+    /// page that can't tell without drawing.
+    var watchFrameKey: (any Equatable)? { get }
     /// Still catching up on time spent away (the watch says "Waking…").
     var watchIsLoading: Bool { get }
     func watchPress(_ button: InputController.Button)
@@ -49,9 +53,16 @@ final class WatchRemote: NSObject {
     static let shared = WatchRemote()
     nonisolated static let log = Logger(subsystem: "com.fluorescente.TamaEmu", category: "WatchRemote")
 
-    /// Frames per second sent to the watch at most. The screens are pixel
-    /// art that changes a few times a second; only changed frames are sent.
-    private static let frameInterval: TimeInterval = 1.0 / 6.0
+    /// How often the screen is checked for a change. The screens are pixel
+    /// art that changes a few times a second; only changed frames are drawn
+    /// and sent, so checking often costs little and a change (what a button
+    /// press did, above all) leaves at once.
+    private static let frameInterval: TimeInterval = 1.0 / 20.0
+    /// Pages without a watchFrameKey are drawn to find out: less often.
+    private static let keylessInterval: TimeInterval = 1.0 / 6.0
+    /// Drawn again this often even with the same key, for what a key
+    /// doesn't cover (a screen setting changed, say).
+    private static let recheckInterval: TimeInterval = 1
     /// No word from the watch for this long while the phone is in the
     /// background: assume it's gone. The watch pings every 3 s, but in the
     /// Simulator the pings reached a backgrounded phone in bursts with
@@ -68,6 +79,9 @@ final class WatchRemote: NSObject {
     private weak var current: WatchMirrorable?
     private var timer: Timer?
     private var lastSentPNG: Data?
+    /// The key and time of the last picture drawn, sent or not.
+    private var lastDrawnKey: (any Equatable)?
+    private var lastDrawn = Date.distantPast
     private var appActive = false
     /// Buttons the watch is holding down, released if the watch goes away
     /// mid-press (so a lost "up" can't leave a button stuck).
@@ -109,7 +123,7 @@ final class WatchRemote: NSObject {
     /// A page came on screen (GalleryViewModel.pageDidAppear).
     func show(_ page: WatchMirrorable) {
         current = page
-        lastSentPNG = nil
+        forgetSent()
         refresh()
     }
 
@@ -138,7 +152,7 @@ final class WatchRemote: NSObject {
             if let current { saveContext(from: current) }
         }
         updateSilence()
-        lastSentPNG = nil
+        forgetSent()
         refresh()
     }
 
@@ -161,6 +175,7 @@ final class WatchRemote: NSObject {
         } else if !shouldRun, let t = timer {
             t.invalidate()
             timer = nil
+            framesInFlight.removeAll()
             releaseHeld()
         }
     }
@@ -169,30 +184,80 @@ final class WatchRemote: NSObject {
     private var isLoading: Bool { current?.watchIsLoading ?? false }
     private var lastSentLoading = false
 
-    /// When the picture now on its way to the watch was sent; nil once the
-    /// watch confirmed it. Only one at a time: sending every changed frame
-    /// let them queue up faster than the link delivers (seconds of lag that
+    /// Pictures on their way to the watch: when each was sent, until the
+    /// watch confirms it. Kept to a few: sending every changed frame let
+    /// them queue up faster than the link delivers (seconds of lag that
     /// kept growing), so frames that changed meanwhile are skipped and the
     /// next one sent is always the newest.
-    private var frameInFlightSince: Date?
+    private var framesInFlight: [Int: Date] = [:]
+    private var lastFrameID = 0
+    /// Two at a time while they're small: with one, whatever a button press
+    /// changed waited for the last animation frame to be confirmed first.
+    private var maxInFlight: Int { (lastSentPNG?.count ?? 0) <= Self.smallImageBytes ? 2 : 1 }
+    private static let smallImageBytes = 6_000
+    /// A picture not confirmed after this long is taken for lost.
+    private static let confirmTimeout: TimeInterval = 3
+    /// After a failed send, wait a moment instead of failing 20 times a second.
+    private var retryAfter = Date.distantPast
 
     private func tick() {
         guard let session, session.isReachable, isLive, let current else { return }
-        if let since = frameInFlightSince, Date().timeIntervalSince(since) < 3 { return }
+        let now = Date()
+        guard now >= retryAfter else { return }
+        framesInFlight = framesInFlight.filter { now.timeIntervalSince($0.value) < Self.confirmTimeout }
+        guard framesInFlight.count < maxInFlight else { return }
         let loading = isLoading
+        if loading == lastSentLoading {
+            let age = now.timeIntervalSince(lastDrawn)
+            if let key = current.watchFrameKey {
+                if age < Self.recheckInterval, Self.same(key, lastDrawnKey) { return }
+            } else if age < Self.keylessInterval {
+                return
+            }
+        }
+        lastDrawnKey = current.watchFrameKey
+        lastDrawn = now
         let png = Self.png(current.watchFrame())
         guard png != lastSentPNG || loading != lastSentLoading else { return }
         lastSentPNG = png
         lastSentLoading = loading
         var msg: [String: Any] = ["live": true, "loading": loading, "name": current.watchTitle]
         if let png { msg["img"] = png }
-        frameInFlightSince = Date()
+        lastFrameID += 1
+        let id = lastFrameID
+        framesInFlight[id] = now
         session.sendMessage(msg, replyHandler: { _ in
-            Task { @MainActor in WatchRemote.shared.frameInFlightSince = nil }
+            Task { @MainActor in WatchRemote.shared.frameConfirmed(id) }
         }, errorHandler: { error in
             WatchRemote.log.error("frame failed: \(error.localizedDescription, privacy: .public)")
-            Task { @MainActor in WatchRemote.shared.frameInFlightSince = nil }
+            Task { @MainActor in WatchRemote.shared.frameFailed(id) }
         })
+    }
+
+    /// The watch has it: if the screen changed meanwhile, send that now
+    /// rather than at the next check.
+    private func frameConfirmed(_ id: Int) {
+        guard framesInFlight.removeValue(forKey: id) != nil else { return }
+        if timer != nil { tick() }
+    }
+
+    /// Never arrived: forget it was sent, or a screen that then stays the
+    /// same would never reach the watch.
+    private func frameFailed(_ id: Int) {
+        guard framesInFlight.removeValue(forKey: id) != nil else { return }
+        forgetSent()
+        retryAfter = Date().addingTimeInterval(0.5)
+    }
+
+    /// The next check draws and sends the screen whatever was sent before.
+    private func forgetSent() {
+        lastSentPNG = nil
+        lastDrawn = .distantPast
+    }
+
+    private static func same(_ a: any Equatable, _ b: (any Equatable)?) -> Bool {
+        func equals<T: Equatable>(_ a: T) -> Bool { (b as? T) == a }
+        return equals(a)
     }
 
     /// With no page running (a synced pet still being checked, say), the
@@ -235,7 +300,10 @@ final class WatchRemote: NSObject {
         watchSpoke()
         switch kind {
         case "hello":
-            lastSentPNG = nil
+            // A watch app that just opened won't confirm older pictures.
+            framesInFlight.removeAll()
+            retryAfter = .distantPast
+            forgetSent()
             refresh()
             return status()
         case "ping":
@@ -326,13 +394,16 @@ final class WatchRemote: NSObject {
 
     private static func png(_ image: CGImage?) -> Data? {
         guard let image else { return nil }
-        let scaled = image
+        // Nearly every screen has few enough colors for a palette PNG:
+        // about half the size of ImageIO's (measured 2026-12-24 on 42
+        // color-toy screens: 0.6-3.7 KB instead of 1.3-7.6 KB).
+        if let small = palettePNG(image), small.count <= maxImageBytes { return small }
         // PNG keeps the black-and-white screens crisp and tiny; the
         // color screens can come out bigger than a watch message may be
         // (65 KB, measured 87 KB for a Plus Color frame), so those go as
         // JPEG instead. The watch reads either.
-        if let png = encode(scaled, as: .png), png.count <= maxImageBytes { return png }
-        return encode(scaled, as: .jpeg, quality: 0.8)
+        if let png = encode(image, as: .png), png.count <= maxImageBytes { return png }
+        return encode(image, as: .jpeg, quality: 0.8)
     }
 
     /// Well under WatchConnectivity's message limit, leaving room for
@@ -346,6 +417,87 @@ final class WatchRemote: NSObject {
         CGImageDestinationAddImage(dest, image, options)
         guard CGImageDestinationFinalize(dest) else { return nil }
         return data as Data
+    }
+
+    /// The picture as a PNG with a color table (lossless), or nil if it has
+    /// more than 256 colors. ImageIO only writes full-color ones.
+    private static func palettePNG(_ image: CGImage) -> Data? {
+        let width = image.width, height = image.height
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var pixels = [UInt32](repeating: 0, count: width * height)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            ) else { return false }
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+
+        // Every row starts with its filter type: 0, none.
+        var rows = [UInt8]()
+        rows.reserveCapacity((width + 1) * height)
+        var palette = [UInt8]()
+        var indexes: [UInt32: UInt8] = [:]
+        var lastColor: UInt32?
+        var lastIndex: UInt8 = 0
+        for y in 0..<height {
+            rows.append(0)
+            for x in 0..<width {
+                let color = pixels[y * width + x] & 0xFFFFFF
+                if color != lastColor {
+                    if let known = indexes[color] {
+                        lastIndex = known
+                    } else {
+                        guard indexes.count < 256 else { return nil }
+                        lastIndex = UInt8(indexes.count)
+                        indexes[color] = lastIndex
+                        palette += [UInt8(color >> 16), UInt8(color >> 8 & 0xFF), UInt8(color & 0xFF)]
+                    }
+                    lastColor = color
+                }
+                rows.append(lastIndex)
+            }
+        }
+        // Foundation's "zlib" is the bare deflate stream; a PNG wants the
+        // zlib header and checksum around it.
+        guard let deflated = try? (Data(rows) as NSData).compressed(using: .zlib) else { return nil }
+        var s1: UInt32 = 1, s2: UInt32 = 0
+        for byte in rows {
+            s1 = (s1 + UInt32(byte)) % 65521
+            s2 = (s2 + s1) % 65521
+        }
+        var idat = Data([0x78, 0x5E])
+        idat.append(deflated as Data)
+        idat.append(bigEndian(s2 << 16 | s1))
+
+        var png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        // 8 bits per pixel, color type 3 (palette).
+        appendChunk("IHDR", bigEndian(UInt32(width)) + bigEndian(UInt32(height)) + Data([8, 3, 0, 0, 0]), to: &png)
+        appendChunk("PLTE", Data(palette), to: &png)
+        appendChunk("IDAT", idat, to: &png)
+        appendChunk("IEND", Data(), to: &png)
+        return png
+    }
+
+    private static func bigEndian(_ value: UInt32) -> Data {
+        withUnsafeBytes(of: value.bigEndian) { Data($0) }
+    }
+
+    private static func appendChunk(_ type: String, _ body: Data, to png: inout Data) {
+        let checked = Data(type.utf8) + body
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in checked { crc = crcTable[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8) }
+        png.append(bigEndian(UInt32(body.count)))
+        png.append(checked)
+        png.append(bigEndian(~crc))
+    }
+
+    private static let crcTable: [UInt32] = (0..<256).map { n in
+        (0..<8).reduce(UInt32(n)) { c, _ in c & 1 == 1 ? 0xEDB8_8320 ^ (c >> 1) : c >> 1 }
     }
 }
 
@@ -363,7 +515,7 @@ extension WatchRemote: WCSessionDelegate {
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in
-            WatchRemote.shared.lastSentPNG = nil
+            WatchRemote.shared.forgetSent()
             WatchRemote.shared.refresh()
         }
     }
@@ -384,6 +536,14 @@ extension WatchRemote: WCSessionDelegate {
 
 // MARK: - Pages
 
+/// watchFrameKey of a page that keeps its screen as an image and makes a
+/// new one for every change.
+private struct WatchImageKey: Equatable {
+    let image: CGImage?
+    var cropped = false
+    static func == (a: WatchImageKey, b: WatchImageKey) -> Bool { a.image === b.image && a.cropped == b.cropped }
+}
+
 // Each screen goes over at (about) its real size and the watch enlarges it
 // with hard pixel edges. The first version sent the styled 240 px video
 // frame (~32 KB each): measured in the Simulator 2026-11-26, the watch then
@@ -394,6 +554,7 @@ extension PlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     /// The raw 128x128 LCD, exactly as the core drew it.
     func watchFrame() -> CGImage? { lcdImage }
+    var watchFrameKey: (any Equatable)? { WatchImageKey(image: lcdImage) }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -403,6 +564,7 @@ extension V1PlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     /// 140 px: the dot matrix plus its icon rows, still legible.
     func watchFrame() -> CGImage? { renderP1Snapshot(state: screenState, deviceID: selectedDevice.modelID, scale: 0.5) }
+    var watchFrameKey: (any Equatable)? { screenState }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -411,6 +573,7 @@ extension V1PlayViewModel: WatchMirrorable {
 extension T7PlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { renderT7Snapshot(state: screenState, isFriends: isFriends, scale: 0.5) }
+    var watchFrameKey: (any Equatable)? { screenState }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -419,6 +582,7 @@ extension T7PlayViewModel: WatchMirrorable {
 extension T18PlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { screenImage }
+    var watchFrameKey: (any Equatable)? { WatchImageKey(image: screenImage) }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -427,6 +591,7 @@ extension T18PlayViewModel: WatchMirrorable {
 extension V3PlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { renderV3Snapshot(state: screenState, scale: 0.5) }
+    var watchFrameKey: (any Equatable)? { screenState }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -435,6 +600,7 @@ extension V3PlayViewModel: WatchMirrorable {
 extension MixPlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { screenImage }
+    var watchFrameKey: (any Equatable)? { WatchImageKey(image: screenImage) }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -443,6 +609,7 @@ extension MixPlayViewModel: WatchMirrorable {
 extension SmartPlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { screenImage }
+    var watchFrameKey: (any Equatable)? { WatchImageKey(image: screenImage) }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -451,6 +618,7 @@ extension SmartPlayViewModel: WatchMirrorable {
 extension PixPlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { screenImage }
+    var watchFrameKey: (any Equatable)? { WatchImageKey(image: screenImage) }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -459,6 +627,7 @@ extension PixPlayViewModel: WatchMirrorable {
 extension J2MEPlayViewModel: WatchMirrorable {
     var watchTitle: String { selectedDevice.title }
     func watchFrame() -> CGImage? { screen?.shownImage }
+    var watchFrameKey: (any Equatable)? { screen.map { WatchImageKey(image: $0.image, cropped: $0.cropped) } }
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
@@ -467,6 +636,7 @@ extension J2MEPlayViewModel: WatchMirrorable {
 extension TomomixViewModel: WatchMirrorable {
     var watchTitle: String { displayName }
     func watchFrame() -> CGImage? { recordingFrame(side: 160) }
+    var watchFrameKey: (any Equatable)? { nil }
     var watchIsLoading: Bool { false }
     func watchPress(_ button: InputController.Button) { press(button) }
     func watchRelease(_ button: InputController.Button) { release(button) }

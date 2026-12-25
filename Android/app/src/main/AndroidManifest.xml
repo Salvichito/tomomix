@@ -168,6 +168,7 @@
         </activity>
         <!-- A pet's next call, worked out when the app was left (NextCallAlerts). -->
         <receiver android:name=".core.NextCallReceiver" android:exported="false" />
+        <receiver android:name=".tomomix.TomomixNotifications$CallReceiver" android:exported="false" />
         <receiver android:name=".widget.TamaWidgetReceiver" android:exported="true" android:label="Tomomix">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

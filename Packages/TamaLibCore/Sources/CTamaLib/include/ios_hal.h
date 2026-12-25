@@ -139,6 +139,13 @@ uint64_t ios_hal_quick_response_us(void);
 #define IOS_HAL_LAMP_STATUS     (1 << 5)
 uint8_t ios_hal_get_lamps(void);
 
+/* The pet is sick. Most of these toys don't call for that. Always false on
+ * the Yasashii, where no sickness was ever seen. */
+bool ios_hal_is_sick(void);
+/* The pet's age group, 0 for an egg or when it can't be read. Only good for
+ * telling that it grew up: the number goes up each time. */
+int ios_hal_stage(void);
+
 /* Sets the toy's own clock (hour 0-23), for the manual "Sync Clock to
  * Now": the clock jumps, the pet lives none of the time in between. Writes the
  * time straight into the ROM's clock RAM, which is in a different place and

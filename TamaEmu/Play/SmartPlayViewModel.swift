@@ -100,10 +100,12 @@ final class SmartPlayViewModel: SaveBackupHost {
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        // Still catching up: see PlayViewModel.togglePause().
+        if isLoading, loadCancel != nil, engine == nil { return }
         if isPaused {
             stopEngine()
         } else {
-            startEngine(discardingGap: true)
+            startEngine(skippingPause: true)
         }
     }
 
@@ -362,8 +364,9 @@ final class SmartPlayViewModel: SaveBackupHost {
         if button == .b { engine?.input.release(.b) }
     }
 
-    /// `discardingGap` is for unpausing: the time spent paused is not owed.
-    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
+    /// `skippingPause`: unpausing, the time spent paused is not owed.
+    /// `discardingGap`: no time away is owed at all.
+    private func startEngine(discardingGap: Bool = false, skippingPause: Bool = false, syncClock: Bool = false) {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
@@ -392,7 +395,7 @@ final class SmartPlayViewModel: SaveBackupHost {
             @Sendable func releaseGate() { gate.release() }
             guard !cancel.isCancelled else { releaseGate(); return }
 
-            if discardingGap { paths.markSyncedNow() }
+            if discardingGap { paths.markSyncedNow() } else if skippingPause { paths.skipPause() }
 
             let cardID = SmartCardLibrary.insertedID(for: device)
             let card = SmartCardLibrary.insertedData(for: device)
@@ -446,6 +449,17 @@ final class SmartPlayViewModel: SaveBackupHost {
             let passGap = gap
             await MainActor.run {
                 guard self.startGeneration == generation else { releaseGate(); return }
+                // Paused while it caught up: it goes no further, and shows
+                // the screen it got to.
+                guard !self.isPaused else {
+                    releaseGate()
+                    self.errorMessage = nil
+                    self.isLoading = false
+                    self.catchUpPercent = nil
+                    self.hasShownFrame = false
+                    self.showSavedScreenIfNeeded()
+                    return
+                }
                 let newEngine = SmartEmulatorEngine(onFrame: { [weak self] state in
                     guard self?.startGeneration == generation else { return }
                     self?.show(state)

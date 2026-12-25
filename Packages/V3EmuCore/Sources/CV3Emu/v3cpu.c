@@ -108,7 +108,7 @@ static void ee_port(int value)
     }
   }
 }
-/* ---- infrared (CON_V3_IR.py): receiver PB bit 2, sender PC bit 2; constants in cycles, here in ticks ---- */
+/* ---- infrared (CON_V3_IR.py): receiver PB bit 2, sender PC bit 2 (Uratama: PB bit 0); constants in cycles, here in ticks ---- */
 #define IR_T(c) ((int32_t)(c) * (int32_t)V3_TICKS)
 #define IR_AGC_B IR_T(38232)
 #define IR_AGC_S IR_T(9908)
@@ -118,7 +118,15 @@ static void ee_port(int value)
 #define IR_END IR_T(4680)
 #define IR_PULSE_TH IR_T(104 + 5)
 #define IR_BIT_TH IR_T((5508 + 3088) / 2)
-enum { IR_IDLE, IR_SEND, IR_STOP };
+/* iOS/Android port: the apps carry the bytes between two toys once per 1/60 s
+ * frame. A byte can come up to a frame (16.7 ms) after it was sent, and the
+ * opening mark and gap give only 12 ms of slack: when the first byte came just
+ * before its frame ended and a later one just after, the train ran dry, broke
+ * off early and the toy couldn't read it (headless, 2026-12-24: half of all
+ * connections failed, even with no network delay). So a train starts this much
+ * later: 8 ms, the missing 4.7 plus a margin. */
+#define IR_LEAD_T IR_T(32000)
+enum { IR_IDLE, IR_SEND, IR_STOP, IR_LEAD };
 static void ir_port(int value)          /* port_handler: the CPU wrote port C */
 {
   if (S.ir_prev == (uint8_t)value) return;
@@ -146,6 +154,11 @@ static void ir_rx_clock(int32_t t)
 {
   S.ir_rxb += t;
   if (S.ir_rxb < 0) return;
+  if (S.ir_rxstep == IR_LEAD) {
+    cpu_port_in(PB, 4, 0);
+    S.ir_rxb = -IR_AGC_B; S.ir_rxs = -IR_AGC_S; S.ir_rxstep = IR_SEND;
+    return;
+  }
   cpu_port_in(PB, 4, 1);
   S.ir_rxs += t;
   if (S.ir_rxstep == IR_STOP) { S.ir_rxstep = IR_IDLE; return; }
@@ -164,9 +177,8 @@ void v3_ir_rx(const uint8_t *d, int n)   /* serial_rx_handler: bytes from the ot
 {
   for (int i = 0; i < n && S.ir_rxn < sizeof S.ir_rxq; i++) S.ir_rxq[S.ir_rxn++] = d[i];
   if (S.ir_rxstep == IR_IDLE && S.ir_rxn) {
-    cpu_port_in(PB, 4, 0);
     S.ir_rxbyte = S.ir_rxq[0]; S.ir_rxn--; memmove(S.ir_rxq, S.ir_rxq + 1, S.ir_rxn);
-    S.ir_rxbits = 0; S.ir_rxb = -IR_AGC_B; S.ir_rxs = -IR_AGC_S; S.ir_rxstep = IR_SEND;
+    S.ir_rxbits = 0; S.ir_rxb = -IR_LEAD_T; S.ir_rxstep = IR_LEAD;
   }
 }
 int v3_ir_tx(uint8_t *out, int max)       /* emit_serial_tx: bytes the toy sent */
@@ -180,6 +192,9 @@ static void emit_port(int p)
 {
   if (uratama) {
     if (p == PCP) ee_port(port_read(PCP) >> 2);
+    /* Tomomix 2026-12-24: the Uratama sends on PB bit 0 (its send routine,
+     * 0x8743, is the V3's with another port) and listens on PB bit 2 too. */
+    else if (p == PB) ir_port((port_read(PB) & 1) << 2);
   } else if (p == PD) ee_port(port_read(PD));
   else if (p == PCP) ir_port(port_read(PCP));
 }

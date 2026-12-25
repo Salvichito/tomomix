@@ -49,6 +49,13 @@ bool ios_mix_set_owner_name(const uint8_t *pairs, uint32_t len);
 void ios_mix_set_speed(uint32_t k);
 /* The toy started calling since the last time this was asked (live or catch-up). */
 bool ios_mix_take_call(void);
+/* The same during a catch-up, by what it calls for: 2 = something new since
+ * the session was loaded (hatching too), 1 = only what it already called for,
+ * 0 = nothing. */
+int ios_mix_take_news(void);
+/* The pet's age group, 0 for an egg or when it can't be read. Only good for
+ * telling that it grew up: the number goes up each time. */
+int ios_mix_stage(void);
 uint32_t ios_mix_run_frames(uint32_t frames, uint32_t max_ms);
 
 /* Connect: the infrared link with an m!x on another phone. While enabled, call
@@ -73,6 +80,12 @@ bool ios_mix_draw_for_peek(void);
  * the core). catching_up stays true until they all are. */
 void ios_mix_catch_up(int64_t seconds);
 bool ios_mix_catching_up(void);
+/* Ends a pass, finished or not: how many of its seconds the app may count as
+ * lived; the caller runs another pass for the rest. If nothing could be
+ * replayed (the toy never sat idle on a normal screen) that is all of them,
+ * and they stay owed in the session until the toy is on one. looking_ahead:
+ * only what was really replayed, for a copy that is thrown away. */
+int64_t ios_mix_catch_up_end(bool looking_ahead);
 /// Seconds of time away not replayed yet.
 int64_t ios_mix_owed_seconds(void);
 

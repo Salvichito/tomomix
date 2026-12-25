@@ -41,6 +41,8 @@ object ForegroundCatchUp {
      *  no pictures): the older of the two decides. Tamagotchi Monster works its time away out
      *  itself, so it's only looked at ([phoneGames]) for the drawer. */
     private fun isDue(d: TamaDevice, minAwaySecs: Double, phoneGames: Boolean): Boolean {
+        // "Fill Every Heart" waits for nobody's clock, a paused one's neither.
+        if (HeartsFill.owes(d.id)) return d.family != Family.TOMOMIX && Paths.rom(d.id).exists() && Sync.mayRunInBackground(d.id)
         if (d.family == Family.TOMOMIX || Settings.isPaused(d.id) || !Paths.rom(d.id).exists() || !Sync.mayRunInBackground(d.id)) return false
         if (d.family == Family.J2ME) return phoneGames && d.modelID == "tamagotchi-monster" &&
             java.io.File(Paths.saves, d.id + ".j2me").exists()
@@ -121,6 +123,17 @@ object ForegroundCatchUp {
         g.job.join()
     }
 
+    /** Stops the catch-up under way, keeping what it did, so a new [start] covers everyone. */
+    suspend fun stopAndWait() {
+        stopAll()
+        join()
+    }
+
+    /** Waits until every pet had its turn. */
+    suspend fun join() {
+        for (g in groups.values.toList()) g.job.join()
+    }
+
     /** The app left the front. */
     fun stopAll() {
         for (g in groups.values) { g.stopped = true; synchronized(g) { g.engine?.abortCatchUp() } }
@@ -138,16 +151,19 @@ object ForegroundCatchUp {
     }
 
     /** Tamagotchi Monster: booted at "now" to read its attention icon and draw it; nothing is saved
-     *  (CatchUpWorker.checkPhoneGame, without the notification). */
+     *  (CatchUpWorker.checkPhoneGame, without the notification), unless its hearts are to be filled. */
     private fun lookAt(d: TamaDevice) {
         val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
         try {
             if (!e.boot()) return
+            val filled = if (HeartsFill.owes(d.id)) e.fillHeartsClosed() >= 0 else null
             e.catchUp(1.0, 5.0)
             val calling = e.takeCatchUpCall()
             PetCalls.set(d.id, calling)
             if (!calling) PhoneGameAlerts.set(d.id, false)
             savePicture(d, e)
+            // After the picture: saving closes the game.
+            if (filled != null) HeartsFill.finishPhoneGame(d, filled && e.save())
             e.releaseCore()
         } finally {
             e.destroy()
@@ -164,17 +180,19 @@ object ForegroundCatchUp {
             if (g.stopped || !e.boot()) return
             val now = System.currentTimeMillis()
             val caughtUpTo = CatchUpLimit.start(Settings.caughtUpTo(d.id) ?: now, d, now)
-            val owed = (now - caughtUpTo) / 1000.0
+            // A paused one is only here for its hearts: its clock stands still.
+            val owed = if (Settings.isPaused(d.id)) 0.0 else (now - caughtUpTo) / 1000.0
             if (owed > 1 && !g.stopped) {
                 val adv = e.catchUp(owed, BUDGET_SECS)
                 if (adv > 0 && e.save()) {
                     val reached = caughtUpTo + (adv * 1000).toLong()
                     Settings.setCaughtUpTo(d.id, reached)
-                    if (d.family == Family.T18) NextCallAlerts.advanced(d.id, caughtUpTo, reached)
+                    NextCallAlerts.advanced(d.id, caughtUpTo, reached)
                 }
                 // The player is in the app: no notification, just the mark in the Devices drawer.
-                if (e.takeCatchUpCall() && PetCalls.isHeard(d)) PetCalls.set(d.id, true)
+                if ((e.takeCatchUpCall() || e.takeCatchUpAgain()) && PetCalls.isHeard(d)) PetCalls.set(d.id, true)
             }
+            if (HeartsFill.owes(d.id) && !g.stopped) HeartsFill.fill(d, e)
             // After the save: drawing can wake a sleeping toy.
             if (d.family == Family.T18) PetCalls.set(d.id, NativeEngine.nT18Attention())
             savePicture(d, e)

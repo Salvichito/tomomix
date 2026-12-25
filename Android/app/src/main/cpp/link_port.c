@@ -8,7 +8,8 @@ enum { K_FRAME = 1, K_CONFIRM = 2, K_DONE = 3 };
 void lp_init(LinkPort *p, int window) {
     memset(p, 0, sizeof *p);
     pthread_mutex_init(&p->lock, NULL);
-    p->turns = window < 0;
+    if (window == LP_SWAP) p->swap = ls_new();
+    p->turns = window < 0;   /* also if there was no memory for that */
     p->window = window > 0 ? (uint32_t)window : window < 0 ? 3 : 1;
     p->bursts = window == 0;
 }
@@ -22,6 +23,7 @@ static uint32_t get32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 |
 static void start_talking(LinkPort *p, bool leads) {
     p->talking = true; p->quiet = 0; p->peer_quiet = 0; p->played_events_this_frame = false;
     p->leader = leads; p->prev_tx = false; p->prev_played_ev = false; p->align_min = 0;
+    p->peer_holds = false;
 }
 static void drop_head(LinkPort *p) { p->qhead = (p->qhead + 1) % LP_QUEUE; p->qcount--; p->played++; }
 static void stop_talking(LinkPort *p) {
@@ -92,8 +94,18 @@ int lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm) {
             while (p->qcount > 0 && p->qlen[p->qhead] == 0 && (int32_t)(p->qp[p->qhead] - p->align_min) < 0) drop_head(p);
             if (p->qcount == 0) {
                 confirmation_if_needed(p, confirm);
+                /* Both finished transmitting at the same moment, so both
+                 * follow and wait for a frame neither will send (until the
+                 * 5 s give-up): lead again. */
+                bool stuck = p->peer_holds;
+                if (stuck) {
+                    p->leader = true; p->peer_holds = false;
+                    *n = 0;
+                    p->played_events_this_frame = false;
+                    p->prev_played_ev = false;
+                }
                 pthread_mutex_unlock(&p->lock);
-                return 0;
+                return stuck;
             }
         }
         int i = p->qhead;
@@ -143,6 +155,7 @@ void lp_finish_frame(LinkPort *p, const uint8_t *ev, int n, LpMsg *m) {
         memcpy(m->b + m->n, ev, (size_t)n);
         m->n += n;
         p->sent++;
+        p->peer_holds = false;
         if (p->turns) {
             /* Just finished transmitting: follow until the other has seen all of it. */
             if (n == 0 && p->prev_tx) { p->leader = false; p->align_min = p->sent; }
@@ -166,10 +179,12 @@ void lp_retain(LinkPort *p) { if (p) __atomic_add_fetch(&p->refs, 1, __ATOMIC_RE
 void lp_release(LinkPort *p) {
     if (!p || __atomic_sub_fetch(&p->refs, 1, __ATOMIC_ACQ_REL) > 0) return;
     pthread_mutex_destroy(&p->lock);
+    ls_free(p->swap);
     free(p);
 }
 
 void lp_give_up(LinkPort *p, LpMsg *m) {
+    if (p->swap) { ls_give_up(p->swap); m->n = 0; return; }
     pthread_mutex_lock(&p->lock);
     stop_talking(p);
     pthread_mutex_unlock(&p->lock);
@@ -179,6 +194,7 @@ void lp_give_up(LinkPort *p, LpMsg *m) {
 void lp_receive(LinkPort *p, const uint8_t *msg, int n, LpMsg *reply) {
     reply->n = 0;
     if (n < 1) return;
+    if (p->swap) { ls_receive(p->swap, msg, n); return; }
     const uint8_t *body = msg + 1;
     int bn = n - 1;
     pthread_mutex_lock(&p->lock);
@@ -186,6 +202,7 @@ void lp_receive(LinkPort *p, const uint8_t *msg, int n, LpMsg *reply) {
     case K_FRAME: {
         if (bn < 5) break;
         note_confirmed(p, get32(body));
+        p->peer_holds = false;
         p->peer_quiet = body[4];
         int en = bn - 5;
         if (en > LP_MAXEV) en = LP_MAXEV;
@@ -209,7 +226,10 @@ void lp_receive(LinkPort *p, const uint8_t *msg, int n, LpMsg *reply) {
         break;
     }
     case K_CONFIRM:
-        if (bn >= 4) note_confirmed(p, get32(body));
+        if (bn < 4) break;
+        note_confirmed(p, get32(body));
+        /* Only a Tama that holds still sends these. */
+        p->peer_holds = p->turns && p->talking && get32(body) == p->sent;
         break;
     case K_DONE:
         stop_talking(p);

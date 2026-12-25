@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -45,10 +46,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideogameAsset
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +59,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +94,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fluorescente.tomomix.core.DeviceRefresh
 import com.fluorescente.tomomix.core.Family
+import com.fluorescente.tomomix.core.HeartsFillStatus
 import com.fluorescente.tomomix.core.PetCalls
 import com.fluorescente.tomomix.core.ScreenFrame
 import com.fluorescente.tomomix.core.TamaDevice
@@ -159,6 +164,8 @@ fun DeviceSwitcherSheet(
     archivedCount: Int = 0,
     onShowArchived: () -> Unit = {},
     onRefresh: (DeviceRefresh.Reason) -> Unit = {},
+    onFillHearts: () -> Unit = {},
+    onPremium: () -> Unit = {},
 ) {
     var frames by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
     val pictures by DeviceRefresh.pictures.collectAsState()
@@ -207,17 +214,56 @@ fun DeviceSwitcherSheet(
                 items(missing, key = { "sync-missing:" + it.device.id }) { m ->
                     MissingSwitcherCard(m) { onPickMissing(m) }
                 }
-                // Archived pets aren't cards: one button opens their list (iOS: same).
-                if (archivedCount > 0) item(key = "archived", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.OutlinedButton(onShowArchived) {
+                // Archived pets aren't cards: one button opens their list (iOS: same). Next to it,
+                // "Fill Every Heart"; below it where they don't fit on one line.
+                item(key = "bottom-buttons", span = { GridItemSpan(maxLineSpan) }) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                        if (archivedCount > 0) OutlinedButton(onShowArchived) {
                             Icon(Icons.Rounded.Inventory2, null, Modifier.size(18.dp))
                             Text(tr(R.string.archived_count, archivedCount), Modifier.padding(start = 8.dp))
                         }
+                        FillHeartsButton(onFillHearts, onPremium)
                     }
                 }
             }
         }
+    }
+}
+
+/** "Fill Every Heart" (Premium): asks first, spins while at it, then says who was left out. iOS: same. */
+@Composable
+private fun FillHeartsButton(onFill: () -> Unit, onPremium: () -> Unit) {
+    val filling by HeartsFillStatus.running.collectAsState()
+    val result by HeartsFillStatus.result.collectAsState()
+    var confirm by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { HeartsFillStatus.dismiss() } }
+    val premium = Premium.isPremium
+    OutlinedButton({ if (premium) confirm = true else onPremium() }, enabled = !filling) {
+        if (filling) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        else Icon(if (premium) Icons.Rounded.Favorite else Icons.Rounded.Star, null, Modifier.size(18.dp))
+        Text(
+            tr(if (filling) R.string.filling_hearts else if (premium) R.string.fill_every_heart else R.string.fill_every_heart_premium),
+            Modifier.padding(start = 8.dp),
+        )
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text(tr(R.string.dont_be_lazy)) },
+        text = { Text(tr(R.string.fill_every_heart_msg)) },
+        confirmButton = { TextButton({ confirm = false; onFill() }) { Text(tr(R.string.fill_them_anyway)) } },
+        dismissButton = { TextButton({ confirm = false }) { Text(tr(R.string.fill_hearts_myself)) } },
+    )
+    result?.let { r ->
+        val lines = listOfNotNull(
+            if (r.skipped > 0) tr(R.string.hearts_skipped_count, r.skipped) else null,
+            if (r.waiting > 0) tr(R.string.hearts_waiting_count, r.waiting) else null,
+        )
+        AlertDialog(
+            onDismissRequest = { HeartsFillStatus.dismiss() },
+            title = { Text(tr(R.string.hearts_filled_count, r.filled)) },
+            text = { Text(lines.joinToString("\n\n")) },
+            confirmButton = { TextButton({ HeartsFillStatus.dismiss() }) { Text(tr(R.string.ok)) } },
+        )
     }
 }
 

@@ -227,7 +227,12 @@ object Settings {
     // --- per-device bookkeeping (not user-facing settings) ---
 
     fun isPaused(id: String) = prefs.getBoolean("paused.$id", false)
-    fun setPaused(id: String, v: Boolean) = prefs.edit { putBoolean("paused.$id", v) }
+    fun setPaused(id: String, v: Boolean) = prefs.edit {
+        putBoolean("paused.$id", v)
+        if (v) putLong("pausedAt.$id", System.currentTimeMillis())
+    }
+    /** Forgets when it was paused: unpausing then owes nothing (as for pets paused before Dec 2026). */
+    fun forgetPauseMoment(id: String) = prefs.edit { remove("pausedAt.$id") }
 
     /**
      * The real moment (epoch ms) this device's saved state is caught up to.
@@ -235,7 +240,23 @@ object Settings {
      */
     fun caughtUpTo(id: String): Long? = prefs.getLong("caughtUpTo.$id", -1).takeIf { it > 0 }
     fun setCaughtUpTo(id: String, ms: Long) = prefs.edit { putLong("caughtUpTo.$id", ms) }
-    fun markSyncedNow(id: String) = setCaughtUpTo(id, System.currentTimeMillis())
+    /** When "Fill Every Heart" was asked for this pet and it's still waiting (epoch ms), or null (HeartsFill). */
+    fun heartsOwedSince(id: String): Long? = prefs.getLong("heartsOwed.$id", -1).takeIf { it > 0 }
+    fun setHeartsOwedSince(id: String, ms: Long?) = prefs.edit { if (ms != null) putLong("heartsOwed.$id", ms) else remove("heartsOwed.$id") }
+    fun markSyncedNow(id: String) { setCaughtUpTo(id, System.currentTimeMillis()); forgetPauseMoment(id) }
+
+    /**
+     * Unpausing: only the time it was paused is skipped. Time away it still owed when it was paused
+     * (its page was left while it caught up) stays owed. iOS: SavePaths.skipPause.
+     */
+    fun skipPause(id: String) {
+        val pausedAt = prefs.getLong("pausedAt.$id", -1)
+        val savedAt = caughtUpTo(id)
+        val paused = System.currentTimeMillis() - pausedAt
+        if (pausedAt <= 0 || savedAt == null || paused < 0) return markSyncedNow(id)
+        setCaughtUpTo(id, savedAt + paused)
+        forgetPauseMoment(id)
+    }
 
     fun ownedOrder(): List<String> =
         prefs.getString("owned", "")!!.split(',').filter { it.isNotBlank() }
@@ -250,7 +271,7 @@ object Settings {
     fun moveId(from: String, to: String) {
         val all = prefs.all
         prefs.edit {
-            for (prefix in listOf("theme.", "tamaName.", "paused.", "caughtUpTo.", "stayAwake.", "speed.", "figure.plugged.",
+            for (prefix in listOf("theme.", "tamaName.", "paused.", "pausedAt.", "caughtUpTo.", "stayAwake.", "speed.", "figure.plugged.",
                 "globalClock.ownOffset.", "globalClock.ownOffsetHours.", "globalClock.syncedGeneration.", "globalClock.usesRealTime.")) {
                 when (val v = all[prefix + from] ?: continue) {
                     is String -> putString(prefix + to, v)
@@ -267,8 +288,8 @@ object Settings {
     }
 
     fun clearDevice(id: String) = prefs.edit {
-        remove("paused.$id"); remove("caughtUpTo.$id"); remove("speed.$id"); remove("stayAwake.$id")
-        remove("theme.$id"); remove("tamaName.$id")
+        remove("paused.$id"); remove("pausedAt.$id"); remove("caughtUpTo.$id"); remove("speed.$id"); remove("stayAwake.$id")
+        remove("theme.$id"); remove("tamaName.$id"); remove("heartsOwed.$id")
     }
 
     /** The name the player gave this Tama (keyed by its own id, so each copy has its own), or null. */

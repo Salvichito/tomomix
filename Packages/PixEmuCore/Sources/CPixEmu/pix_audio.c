@@ -40,6 +40,15 @@ void snd_timer6_write(uint32_t off, uint32_t v, int was_running) {
 
 static uint64_t rate(void) { return M.audio_rate; }
 
+// Tomomix: another rate from here on (the phone's own); the position is converted as in pix_state_load.
+void snd_set_rate(uint32_t rate) {
+    uint64_t r0 = M.audio_rate, r1 = rate;
+    if (!r0 || !r1 || r0 == r1) return;
+    M.snd.pos = M.snd.pos / r0 * r1 + M.snd.pos % r0 * r1 / r0;
+    M.snd.silence = M.snd.silence * r1 / r0;
+    M.audio_rate = rate;
+}
+
 static void apply(const SndEvent *e) {
     Sound *s = &M.snd;
     s->cur_on = e->on; s->cP = e->P; s->cS = e->S; s->cZ = e->Z;

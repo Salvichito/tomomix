@@ -57,7 +57,11 @@ final class MixEmulatorEngine {
 
     private var fastForward = false
     private var fastForwardExtraFrames: UInt64 = 0
-    var fastForwardExtraSeconds: TimeInterval { Double(fastForwardExtraFrames) / 60 }
+    var fastForwardExtraSeconds: TimeInterval { startLead + Double(fastForwardExtraFrames) / 60 }
+    /// How far ahead of real time an earlier fast-forward had left the toy
+    /// when this run started: still to be taken off its next time away. At
+    /// most an hour, in case the phone's own clock was set back.
+    private var startLead: TimeInterval = 0
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
@@ -194,6 +198,7 @@ final class MixEmulatorEngine {
 
         liveFramesStepped = 0
         fastForwardExtraFrames = 0
+        if clockTime != nil { startLead = 0 }
         audioOutput.isMuted = false
         stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
         let t = Thread { [weak self] in
@@ -230,6 +235,17 @@ final class MixEmulatorEngine {
             }
         }
         return true
+    }
+
+    /// "Fill Every Heart" (HeartsFill): a saved pet's hearts to full, without
+    /// playing it. Nil if nothing was filled (an egg, or gone). Caller holds the gate.
+    /// `behind`: it still has time away to replay, which would empty them again.
+    static func fillHeartsClosed(romData: Data, gameData: Data?, state: Data) -> (state: Data, game: Data?, behind: Bool)? {
+        guard boot(romData: romData, gameData: gameData, stateData: state) else { return nil }
+        defer { ios_mix_stop() }
+        guard ios_mix_owed_seconds() < 60 else { return (state, gameData, true) }
+        guard ios_mix_fill_hearts(), let state = saveStateNow() else { return nil }
+        return (state, saveGameNow() ?? gameData, false)
     }
 
     /// What a saved Tama's screen was showing, without running it (a
@@ -286,7 +302,9 @@ final class MixEmulatorEngine {
 
     /// Where the once-a-minute save goes (AutoSave), and up to when the
     /// state this run starts from had been lived. Set before start().
-    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)? {
+        didSet { startLead = min(3600, max(0, autoSaveTo?.livedUpTo.timeIntervalSinceNow ?? 0)) }
+    }
 
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
@@ -384,6 +402,9 @@ extension MixEmulatorEngine {
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
         shouldAbort: (() -> Bool)? = nil,
+        lookingAhead: Bool = false,
+        onStillCalling: (() -> Void)? = nil,
+        watch: CatchUpWatch? = nil,
         onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, game: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 1 else { return (stateData, gameData, 0) }
@@ -396,19 +417,18 @@ extension MixEmulatorEngine {
         var frames: UInt64 = 0
         while ios_mix_catching_up() {
             frames += UInt64(ios_mix_run_frames(30, 0))
-            if ios_mix_take_call() { onCallDetected?() }
+            switch ios_mix_take_news() {
+            case 2: onCallDetected?()
+            case 1: onStillCalling?()
+            default: break
+            }
+            if watch?.look(stage: ios_mix_stage(), at: TimeInterval(owed - ios_mix_owed_seconds())) == true { break }
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true { break }
         }
         // Report only what was replayed, so callers run another pass for
         // the rest (as with Meets) instead of the clock racing in play.
-        // Past the core's 7-day cap, the time away is skipped once that much
-        // is replayed.
-        // If none of it could be replayed (the toy never sat idle on a
-        // normal screen during the pass), keep it all owed in the session:
-        // play replays it once the toy is back on a normal screen.
-        let left = ios_mix_owed_seconds()
-        var advanced = left == 0 ? owed : min(owed, 7 * 86400) - left
-        if advanced <= 0 { advanced = owed }
+        // (NextCallAlerts, whose copy is thrown away, needs the truth.)
+        let advanced = ios_mix_catch_up_end(lookingAhead)
         guard let state = saveStateNow() else { return (stateData, gameData, 0) }
         return (state, saveGameNow() ?? gameData, TimeInterval(advanced))
     }

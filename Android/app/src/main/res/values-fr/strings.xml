@@ -133,6 +133,15 @@
     <string name="choose_play_the_first_option_with_b">Choisis あそぶ (Jouer), la première option, avec B.</string>
     <string name="choose_tama_go_with_b_then_game_or_visit">Choisis TAMA-GO avec B, puis GAME ou VISIT (appuie sur A pour aller à VISIT) avec B. Choisissez tous les deux la même chose.</string>
     <string name="choose_tamagotchi_with_b_then_playdate_g">Choisis TAMAGOTCHI avec B, puis PLAYDATE, GIFT ou MARRY (A descend) avec B. Choisissez tous les deux la même chose.</string>
+    <string name="close_this_sheet_on_both_friends_press_a">Ferme cette fenêtre. Sur les deux appareils, appuie sur A jusqu\'à ce que l\'icône de connexion (la cinquième) s\'allume, puis appuie sur B. Les deux Tamas doivent être réveillés.</string>
+    <string name="choose_bff_bump_visit_bump_or_exchange">Choisis BFF BUMP, VISIT BUMP ou, pour un cadeau, EXCHANGE (A descend) avec B. Choisissez tous les deux la même option.</string>
+    <string name="close_this_sheet_only_one_uses_the_menu_4u">Ferme cette fenêtre et laisse les deux appareils sur leur écran d\'accueil. Une seule personne utilise le menu : si vous le faites tous les deux, la connexion échoue.</string>
+    <string name="choose_greeting_or_tamagotchi_4u">Sur cet appareil, appuie sur A jusqu\'à ce que l\'icône de connexion (la deuxième) s\'allume, puis appuie sur B. Choisis あいさツーしん (salutation) pour échanger vos profils, ou たまごっち4U pour les jeux (ツーしんゲーム), les cadeaux (アイテムこうかん) et les photos (きねんしゃしん).</string>
+    <string name="the_other_device_joins_by_itself_4u">Continue à choisir avec B jusqu\'à ce que l\'écran de contact apparaisse. L\'autre appareil se connecte tout seul. Les cadeaux et les photos peuvent prendre environ une minute.</string>
+    <string name="to_propose_4u">Pour une demande en mariage, l\'un de vous choisit プロポーズ (demander), puis する (oui). Ensuite, l\'autre choisit プロポーズ, puis うける (accepter).</string>
+    <string name="one_of_you_takes_the_right_half_of_the_heart">L\'un de vous choisit la moitié droite du cœur, HOST ou RECEIVE, et appuie sur B jusqu\'à ce que l\'écran affiche CONNECT.</string>
+    <string name="within_30_seconds_the_other_takes_the_left_half">Dans les 30 secondes, l\'autre choisit la moitié gauche, VISIT ou GIVE, et appuie sur B. Le contact se fait tout seul.</string>
+    <string name="choose_uratama_the_first_option_with_b">Choisis ウラたま (Uratama), la première option, avec B. Choisis ensuite ゲーム (jeu), et le même jeu sur les deux. Pour un cadeau, celui qui l\'offre choisit あげる (donner) et l\'autre もらう (recevoir).</string>
     <string name="choose_v3_to_v3_the_first_option_with_b">Choisis V3 TO V3, la première option, avec B. Puis GAME, VISIT ou PRESENT (A descend) avec B. Choisissez tous les deux la même chose.</string>
     <string name="classic">Classique</string>
     <string name="clean">Nettoyer</string>
@@ -568,7 +577,7 @@
     <string name="type_the_6_letter_code_from_your_friend">Saisis le code à 6 lettres de l\'invitation de ton ami.</string>
     <string name="unlock_premium">Débloquer Premium…</string>
     <string name="unlocks">Débloque</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">Débloque plusieurs appareils, l’archivage, la Synchro, l’invitation d’un ami en ligne, le fond Ambiance et les thèmes de couleur, d’autres icônes d’app, la Traduction en direct, l’Avance rapide, les photos/vidéos, les astuces de points et les widgets. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C’est entièrement facultatif, mais chaque soutien compte. Merci !</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">Débloque plusieurs appareils, l’archivage, la Synchro, l’invitation d’un ami en ligne, le fond Ambiance et les thèmes de couleur, d’autres icônes d’app, l’option sans logo, la Traduction en direct, l’Avance rapide, les photos/vidéos, les astuces de points et les widgets. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C’est entièrement facultatif, mais chaque soutien compte. Merci !</string>
     <string name="unnamed_download">Téléchargement sans nom</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">Jusqu\'à 4 chiffres (max 9999). Cela remplace le total actuel.</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">Jusqu\'à 5 chiffres (max 99999). Cela remplace le total actuel.</string>
@@ -676,6 +685,8 @@
     <string name="your_tomomix_2">ton tomomix</string>
     <string name="your_tomomix_and_its_progress_will_be_go">Ton tomomix et sa progression seront perdus. Tu pourras en ajouter un nouveau plus tard depuis le menu ⋯.</string>
     <string name="your_turn_tap_left_or_right_a_b">À toi ! Touche gauche ou droite (A / B)</string>
+    <string name="your_x_is_growing_up">Ton %1$s grandit !</string>
+    <string name="come_see_who_they_became">Viens voir à quoi il ressemble maintenant.</string>
     <string name="your_x_is_calling">Ton %1$s t\'appelle</string>
     <string name="your_x_is_home">Ton %1$s est rentré</string>
     <string name="your_x_is_on_its_way_home_with_good_news">Ton %1$s rentre avec une bonne nouvelle.</string>
@@ -978,4 +989,18 @@
     <string name="import_your_own_dumps_of_tamasma_cards">Importe tes propres dumps de TamaSma Cards (fichiers .bin) et touche une carte pour l\'insérer.</string>
     <string name="then_on_the_smart_s_screen_hold">Ensuite, sur l\'écran du Smart, ouvre le menu, balaie vers le haut, maintiens l\'icône de connexion (en bas à droite), puis TAMASMA CARD, puis DOWNLOAD.</string>
     <string name="what_you_download_stays_after">Ce que tu télécharges reste après avoir retiré la carte. Télécharger une autre carte le remplace.</string>
+    <string name="no_logo">Sans logo</string>
+    <string name="hide_the_logo">Masquer le logo</string>
+    <string name="premium_sub_no_logo">Retire le logo Tomomix de l’écran de jeu.</string>
+    <string name="no_logo_hint">Sans logo fait partie de Premium. Les photos et vidéos enregistrées Avec cadre Tomomix gardent un petit logo.</string>
+    <string name="fill_every_heart">Remplir tous les cœurs</string>
+    <string name="fill_every_heart_premium">Remplir tous les cœurs (Premium)</string>
+    <string name="filling_hearts">Remplissage des cœurs…</string>
+    <string name="dont_be_lazy">Quelle flemme !</string>
+    <string name="fill_every_heart_msg">La faim et le bonheur seront remplis sur tous les appareils qui ne sont pas archivés. Mais tes compagnons préfèrent de loin que tu t\'occupes d\'eux.</string>
+    <string name="fill_hearts_myself">Je m\'en occupe</string>
+    <string name="fill_them_anyway">Remplir quand même</string>
+    <string name="hearts_filled_count">Compagnons aux cœurs pleins : %1$d</string>
+    <string name="hearts_skipped_count">Ignorés : %1$d. Les œufs, les compagnons partis et ceux qui sont sur un autre appareil ne reçoivent pas de cœurs.</string>
+    <string name="hearts_waiting_count">Encore en rattrapage : %1$d. Ils auront leurs cœurs dès qu\'ils auront fini.</string>
 </resources>

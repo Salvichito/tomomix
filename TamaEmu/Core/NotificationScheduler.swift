@@ -88,13 +88,36 @@ enum NotificationScheduler {
              trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false))
     }
 
-    /// Takes back alerts from scheduleCalling that haven't shown yet. Waits
+    /// It became a child, a teen... Doesn't say who: that's for the player to see.
+    static func fireGrownNotification(device: TamaDevice) {
+        DispatchQueue.main.async {
+            guard UIApplication.shared.applicationState == .background else { return }
+            postGrown(device)
+        }
+    }
+
+    static func scheduleGrown(device: TamaDevice, at date: Date) {
+        postGrown(device, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false))
+    }
+
+    /// Takes back scheduled alerts that haven't shown yet. Waits
     /// on a system service: not on the main thread.
     static func cancelScheduledCalling(_ devices: [TamaDevice]) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: devices.map { identifier($0.title) })
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: devices.flatMap { [identifier($0.title), grownIdentifier($0)] })
     }
 
     private static func identifier(_ deviceTitle: String) -> String { "tama-calling-\(deviceTitle)" }
+
+    private static func grownIdentifier(_ device: TamaDevice) -> String { "tama-grown-\(device.id)" }
+
+    private static func postGrown(_ device: TamaDevice, trigger: UNNotificationTrigger? = nil) {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Your \(device.title) is growing up!")
+        content.body = String(localized: "Come see who they became.")
+        content.sound = .default
+        content.userInfo = [deviceIDKey: device.id]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: grownIdentifier(device), content: content, trigger: trigger))
+    }
 
     private static func post(deviceID: TamaDevice.ID, deviceTitle: String, trigger: UNNotificationTrigger? = nil) {
         let content = UNMutableNotificationContent()

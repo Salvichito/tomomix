@@ -49,7 +49,9 @@ bool ios_v3_is_firmware(const uint8_t *rom, uint32_t len) {
     return reset >= 0xC000u && reset < 0xFFFAu;
 }
 
+static int s_egg; /* 1 = an egg, 0 = hatched, -1 = not looked yet */
 bool ios_v3_start(const uint8_t *rom, uint32_t len) {
+    s_egg = -1;
     if (!ios_v3_is_firmware(rom, len)) return false;
     ios_v3_stop();
     g_rom = malloc(len);
@@ -70,21 +72,41 @@ bool ios_v3_running(void) { return g_rom != NULL; }
 #define RING 16384u
 static int16_t s_ring[RING];
 static volatile uint32_t s_w, s_r;
-static uint32_t s_rfrac;
 static int32_t s_last;
+/* Audio thread: whether it waits for enough samples, and for how many samples
+ * in a row the toy has been silent. */
+static bool s_filling = true;
+static uint32_t s_silent;
 static bool s_live, s_capture;
 static uint32_t s_rate = 48000, s_frac_us, s_speed = 1;
 static double s_phase;
 static uint32_t s_quiet_ms = 1000;
 #define AMP 26000
 
+/* How much an edge of the square bends the sample `t` (in turns) after or
+ * before it: a PolyBLEP. Plain samples of a square can only change on a sample,
+ * so the edges jitter, heard as a faint rough sound under the note that isn't in
+ * tune with it. */
+static double edge(double t, double turn) {
+    if (t < turn) { t /= turn; return t + t - t * t - 1; }
+    if (t > 1 - turn) { t = (t - 1) / turn; return t * t + t + t + 1; }
+    return 0;
+}
+
 static void snd_render(uint32_t hz, uint32_t us) {
     s_frac_us += us * s_rate / s_speed;
     uint32_t n = s_frac_us / 1000000u; s_frac_us %= 1000000u;
     uint32_t w = s_w;
+    double turn = (double)hz / s_rate;
     for (uint32_t i = 0; i < n; i++) {
         int16_t v = 0;
-        if (hz) { v = s_phase < 0.5 ? AMP : -AMP; s_phase += (double)hz / s_rate; if (s_phase >= 1.0) s_phase -= 1.0; }
+        if (hz) {
+            double level = s_phase < 0.5 ? 1 : -1;
+            if (turn < 0.25) level += edge(s_phase, turn) - edge(s_phase < 0.5 ? s_phase + 0.5 : s_phase - 0.5, turn);
+            v = (int16_t)(level * AMP);
+            s_phase += turn;
+            if (s_phase >= 1.0) s_phase -= 1.0;
+        }
         s_ring[w & (RING - 1)] = v; w++;
     }
     __atomic_store_n(&s_w, w, __ATOMIC_RELEASE);
@@ -93,6 +115,7 @@ static void snd_render(uint32_t hz, uint32_t us) {
 void ios_v3_sound_live(bool on, uint32_t sample_rate) {
     s_live = on; s_capture = on;
     if (sample_rate) s_rate = sample_rate;
+    s_filling = true; s_silent = 0;
     s_frac_us = 0; s_phase = 0; s_quiet_ms = 1000; s_speed = 1;
 }
 void ios_v3_sound_capture(bool on) { s_capture = on && s_live; }
@@ -102,38 +125,57 @@ bool ios_v3_sound_busy(void) { return s_live && s_quiet_ms < 200; }
  * newest `keep` samples, so sound doesn't play late. */
 void ios_v3_sound_skip_to(uint32_t keep) {
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE);
-    if (w - s_r > keep) { s_r = w - keep; s_rfrac = 0; }
+    if (w - s_r > keep) s_r = w - keep;
 }
 
+/* The ring holds samples at the phone's own rate, handed over as they are.
+ * `target` is how many to keep waiting between the emulator and the speaker.
+ * Until Dec 2026 a short ring was made up for by playing 4-8% slower, which
+ * bent the pitch of a note. Now the wait is only put right while the toy is
+ * silent, so a tune always keeps its pitch (the same as ios_mix_sound_pull). */
 uint32_t ios_v3_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
-    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, step = 65536;
-    if (target) {
-        uint32_t hard = RING * 3 / 4;
-        if (have > hard) { s_r = w - target; have = target; s_rfrac = 0; }
-        if      (have < target / 2)     step = 60293;
-        else if (have < target * 3 / 4) step = 62915;
-        else if (have > target * 3)     step = 66847;
+    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, frame = s_rate / 60;
+    if (target < n + 2 * frame) target = n + 2 * frame; /* or a big chunk runs dry every time */
+    if (target > RING / 2) target = RING / 2;
+    if (have > RING * 3 / 4) { s_r = w - target; have = target; }
+    if (s_silent > s_rate / 10) {
+        /* too far behind: skip silence, never into the next note */
+        while (have > target + frame && s_ring[s_r & (RING - 1)] == 0) { s_r++; have--; }
+        if (have < target / 2) s_filling = true;
     }
+    if (s_filling && have >= target) s_filling = false;
     uint32_t real = 0;
     for (uint32_t i = 0; i < n; i++) {
-        have = w - s_r;
-        if (have >= 2) {
-            int32_t a = s_ring[s_r & (RING - 1)], b = s_ring[(s_r + 1) & (RING - 1)];
-            int32_t v = a + (int32_t)(((int64_t)(b - a) * s_rfrac) >> 16);
-            out[i] = (int16_t)v; s_last = v;
-            s_rfrac += step; s_r += s_rfrac >> 16; s_rfrac &= 0xFFFF;
-            real++;
+        if (!s_filling && have) {
+            s_last = s_ring[s_r++ & (RING - 1)];
+            have--; real++;
         } else {
+            s_filling = true;
             s_last = (s_last * 255) / 256;
-            out[i] = (int16_t)s_last;
         }
+        out[i] = (int16_t)s_last;
+        s_silent = s_last ? 0 : s_silent + 1;
     }
     return real;
 }
 
 /* ---- running ---- */
+/* The apps carry the bytes between two toys once per frame, so an answer comes
+ * about 100 ms later than between real ones. A toy that has just sent a packet
+ * asked again by then, talking over the answer. So it stands still for up to
+ * this many frames after sending, until the answer comes (headless,
+ * 2026-12-24: connections took 6.3 packets on average, now 4.9; 4 is the
+ * least possible). */
+#define LINK_WAIT_FRAMES 6
+static int s_link_wait;
+static bool s_link_sending;
+
 void ios_v3_run_us(uint32_t us) {
     if (!g_rom) return;
+    if (s_link_wait > 0) {
+        s_link_wait--;
+        if (us < 20000) return;   /* live frames only, never catch-up */
+    }
     if (!s_live || !s_capture) {
         /* in 1 s pieces: v3_run's 32-bit fast path takes up to ~1 s */
         uint32_t total = us;
@@ -201,11 +243,15 @@ uint32_t ios_v3_get_frame(uint8_t *dots, uint8_t *icons) {
 
 /* ---- infrared link ---- */
 void ios_v3_link_give(const uint8_t *bytes, uint32_t n) {
-    if (g_rom && !g_ura && bytes && n) v3_ir_rx(bytes, (int)(n > 64 ? 64 : n));
+    if (n) { s_link_wait = 0; s_link_sending = false; }
+    if (g_rom && bytes && n) v3_ir_rx(bytes, (int)(n > 64 ? 64 : n));
 }
 uint32_t ios_v3_link_take(uint8_t *out, uint32_t max) {
-    if (!g_rom || g_ura || !out || !max) return 0;
-    return (uint32_t)v3_ir_tx(out, (int)(max > 64 ? 64 : max));
+    if (!g_rom || !out || !max) return 0;
+    uint32_t n = (uint32_t)v3_ir_tx(out, (int)(max > 64 ? 64 : max));
+    if (n) s_link_sending = true;
+    else if (s_link_sending) { s_link_sending = false; s_link_wait = LINK_WAIT_FRAMES; }
+    return n;
 }
 
 /* ---- clock and points (RAM addresses from upstream main.c) ---- */
@@ -215,6 +261,31 @@ static uint8_t *ram(uint32_t a) { return v3_ram() + (a - 0x40u); }
  * Both models use separate decimal digits, except for hour and month. */
 static uint8_t *clock_digits(void) { return ram(g_ura ? 0x80 : 0x81); }
 static uint8_t *date_digits(void) { return ram(g_ura ? 0x140 : 0x13D); }
+
+/* Found headless on 2026-12-24: turns on with the skull, and clearing it
+ * takes the skull away. */
+bool ios_v3_is_sick(void) {
+    return g_rom && (ram(g_ura ? 0x6B : 0x6C)[0] & 1);
+}
+
+/* Three bytes the game fills in when the pet hatches and keeps for life (the
+ * first two are the hours it gets up and goes to bed), all 0 in an egg.
+ * Followed headless on V3 and Uratama, from the egg on and for days. */
+bool ios_v3_take_hatched(void) {
+    if (!g_rom) return false;
+    int filled = !!*ram(0xC9) + !!*ram(0xCA) + !!*ram(0xCF);
+    bool hatched = s_egg == 1 && filled == 3;
+    if (filled == 3) s_egg = 0;
+    else if (!filled && s_egg) s_egg = 1; /* nothing turns back into an egg */
+    return hatched;
+}
+
+/* 1 baby, 2 child, 3 teen, 4 adult (followed headless for six days on the V3,
+ * from baby to child on the Uratama). */
+int ios_v3_stage(void) {
+    int stage = g_rom ? *ram(0xCF) : 0;
+    return stage <= 8 ? stage : 0;
+}
 
 bool ios_v3_set_time(int month, int day, int hour, int minute, int second) {
     if (!ios_v3_clock_running()) return false;   /* never set in the game: leave it */

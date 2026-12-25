@@ -608,6 +608,7 @@ extension V1EmulatorEngine {
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
         shouldAbort: (() -> Bool)? = nil,
+        watch: CatchUpWatch? = nil,
         onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, advancedSeconds: TimeInterval) {
         guard backlogSeconds > 0 else { return (state, 0) }
@@ -625,6 +626,7 @@ extension V1EmulatorEngine {
         // as a new edge.
         var lastAttentionOn: Bool?
         var lampCalls = LampCallTracker()
+        var lastSick: Bool?
 
         while !outOfTime {
             let remaining = backlogSeconds - Double(advancedUs) / 1_000_000
@@ -670,7 +672,15 @@ extension V1EmulatorEngine {
                 batchesSinceCheck += 1
                 if batchesSinceCheck >= 64 {
                     batchesSinceCheck = 0
-                    if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
+                    // News too, though most of these toys don't call for it.
+                    if onCallDetected != nil {
+                        let sick = ios_hal_is_sick()
+                        if let last = lastSick, sick, !last { onCallDetected?() }
+                        lastSick = sick
+                    }
+                    let seconds = Double(advancedUs + UInt64(ios_hal_elapsed_us() &- startUs)) / 1_000_000
+                    if watch?.look(stage: ios_hal_stage(), at: seconds) == true
+                        || DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
                         outOfTime = true
                         break
                     }
@@ -692,6 +702,23 @@ extension V1EmulatorEngine {
         }
 
         return (currentState, Double(advancedUs) / 1_000_000)
+    }
+
+    /// "Fill Every Heart" (HeartsFill): a saved pet's hearts to full, without
+    /// playing it. Nil if nothing was filled. Caller holds the gate.
+    static func fillHeartsClosed(romWords: [UInt16], state: Data) -> Data? {
+        let started = romWords.withUnsafeBufferPointer { buf in
+            ios_hal_start(buf.baseAddress, UInt32(buf.count), V1EmulatorEngine.model(for: romWords))
+        }
+        guard started == 0 else { return nil }
+        defer { ios_hal_stop() }
+        let loaded = state.withUnsafeBytes { raw in
+            ios_hal_load_state(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(state.count))
+        }
+        guard loaded, ios_hal_fill_hearts() else { return nil }
+        var buffer = [UInt8](repeating: 0, count: Int(ios_hal_state_size()))
+        let written = buffer.withUnsafeMutableBufferPointer { ios_hal_save_state($0.baseAddress, UInt32($0.count)) }
+        return written > 0 ? Data(buffer[0..<Int(written)]) : nil
     }
 
     /// The screen a saved state was showing, without running it -- for a

@@ -11,6 +11,9 @@ Sound (Dec 2026): pix_audio.c plays the speaker pin as an even square at the
 note's pitch, its level set by the firmware's pulse width, instead of the narrow
 pulse itself (which sounded thin and nasal, and much quieter than the other devices).
 
+The samples are made at the phone's own rate (`snd_set_rate`), and notes always keep their
+pitch: before, ios_pix.c slowed them a little whenever few samples were waiting.
+
 Speed and call alerts (Dec 2026): ios_pix.c can run the clock chip faster than the
 toy (Settings > Speed) and hears the call tune (call_melody.h).
 
@@ -25,3 +28,6 @@ app; the other phone's toy sees it through its camera.
 
 Layers (Dec 2026): pix_ppu.c (marked "Tomomix") draws the bitmap in front of sprites of a lower
 layer. Without it, a Tama Code came up covered by a white screen right after the photo.
+
+No black screen (Dec 2026): ios_pix.c keeps the last picture while the toy switches off and is
+woken, and hurries through it with its clock standing still.

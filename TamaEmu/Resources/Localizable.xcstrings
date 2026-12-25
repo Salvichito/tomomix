@@ -11001,6 +11001,47 @@
         }
       }
     },
+    "Choose BFF BUMP, VISIT BUMP, or EXCHANGE for a gift (A moves down) with B. Both of you pick the same one." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle mit B BFF BUMP, VISIT BUMP oder für ein Geschenk EXCHANGE (A geht nach unten). Beide wählen dasselbe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige BFF BUMP, VISIT BUMP o, para un regalo, EXCHANGE (A baja) con B. Los dos eligen lo mismo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis BFF BUMP, VISIT BUMP ou, pour un cadeau, EXCHANGE (A descend) avec B. Choisissez tous les deux la même option."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli BFF BUMP, VISIT BUMP o, per un regalo, EXCHANGE (A scende) con B. Scegliete entrambi la stessa opzione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BFF BUMP、VISIT BUMP、プレゼントならEXCHANGEをBで選びます（Aで下に移動）。ふたりとも同じものを選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha BFF BUMP, VISIT BUMP ou, para um presente, EXCHANGE (A desce) com B. Os dois escolhem a mesma opção."
+          }
+        }
+      }
+    },
     "Choose Device" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11457,6 +11498,47 @@
         }
       }
     },
+    "Choose ウラたま (Uratama), the first option, with B. Then choose ゲーム (Game), and the same game on both. For a gift, the one giving it chooses あげる (Give) and the other もらう (Get)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle mit B ウラたま (Uratama), die erste Option. Wählt dann ゲーム (Spiel) und auf beiden Geräten dasselbe Spiel. Bei einem Geschenk wählt, wer es gibt, あげる (geben) und der andere もらう (bekommen)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige ウラたま (Uratama), la primera opción, con B. Luego elige ゲーム (juego) y el mismo juego en los dos. Para un regalo, quien lo da elige あげる (dar) y el otro もらう (recibir)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis ウラたま (Uratama), la première option, avec B. Choisis ensuite ゲーム (jeu), et le même jeu sur les deux. Pour un cadeau, celui qui l'offre choisit あげる (donner) et l'autre もらう (recevoir)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli ウラたま (Uratama), la prima opzione, con B. Poi scegli ゲーム (gioco), e lo stesso gioco su entrambi. Per un regalo, chi lo fa sceglie あげる (dare) e l'altro もらう (ricevere)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bでいちばん上のウラたまを選びます。次にゲームを選び、ふたりとも同じゲームを選びます。プレゼントのときは、あげる人が「あげる」、もう一人が「もらう」を選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha ウラたま (Uratama), a primeira opção, com B. Depois escolha ゲーム (jogo), e o mesmo jogo nos dois. Para um presente, quem dá escolhe あげる (dar) e o outro もらう (receber)."
+          }
+        }
+      }
+    },
     "Choose たまごっちiD, the first option, with B." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11826,6 +11908,47 @@
         }
       }
     },
+    "Clear the Tomomix logo off the play screen." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entferne das Tomomix-Logo vom Spielbildschirm."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quita el logo de Tomomix de la pantalla de juego."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retire le logo Tomomix de l’écran de jeu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Togli il logo Tomomix dalla schermata di gioco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイ画面からTomomixのロゴを消せます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tire o logotipo do Tomomix da tela de jogo."
+          }
+        }
+      }
+    },
     "Clock" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11945,6 +12068,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fechar"
+          }
+        }
+      }
+    },
+    "Close this sheet and leave both devices on their home screen. Only one of you uses the menu: if both do, the connection fails." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe dieses Fenster und lass beide Geräte auf ihrem Startbildschirm. Nur einer von euch benutzt das Menü: Wenn es beide tun, schlägt die Verbindung fehl."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra esta hoja y deja los dos dispositivos en su pantalla principal. Solo uno usa el menú: si lo usan los dos, la conexión falla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferme cette fenêtre et laisse les deux appareils sur leur écran d'accueil. Une seule personne utilise le menu : si vous le faites tous les deux, la connexion échoue."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiudi questa finestra e lascia entrambi i dispositivi sulla schermata principale. Solo uno di voi usa il menu: se lo usate entrambi, la connessione non riesce."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画面を閉じ、両方のデバイスをホーム画面のままにします。メニューを使うのはどちらか1人だけです。2人とも使うと通信に失敗します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feche esta janela e deixe os dois dispositivos na tela inicial. Só uma pessoa usa o menu: se as duas usarem, a conexão falha."
           }
         }
       }
@@ -12150,6 +12314,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feche esta janela. Nos dois dispositivos, aperte A até o ícone de conexão (o quinto, no canto superior direito) acender e depois aperte B."
+          }
+        }
+      }
+    },
+    "Close this sheet. On both devices, press A until the connection icon (the fifth one) is lit, then press B. Both Tamas need to be awake." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe dieses Fenster. Drücke auf beiden Geräten A, bis das Verbindungssymbol (das fünfte) leuchtet, dann drücke B. Beide Tamas müssen wach sein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra esta hoja. En los dos dispositivos, presiona A hasta que se ilumine el icono de conexión (el quinto) y luego presiona B. Los dos Tamas tienen que estar despiertos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferme cette fenêtre. Sur les deux appareils, appuie sur A jusqu'à ce que l'icône de connexion (la cinquième) s'allume, puis appuie sur B. Les deux Tamas doivent être réveillés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiudi questa finestra. Su entrambi i dispositivi premi A finché non si accende l'icona di connessione (la quinta), poi premi B. Entrambi i Tama devono essere svegli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画面を閉じます。両方のデバイスで通信アイコン（5つ目）が光るまでAを押し、Bを押します。どちらのたまごっちも起きている必要があります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feche esta janela. Nos dois dispositivos, aperte A até o ícone de conexão (o quinto) acender e depois aperte B. Os dois Tamas precisam estar acordados."
           }
         }
       }
@@ -12436,6 +12641,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cor %1$lld"
+          }
+        }
+      }
+    },
+    "Come see who they became." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schau nach, was daraus geworden ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ven a ver cómo es ahora."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viens voir à quoi il ressemble maintenant."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vieni a vedere com'è ora."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "だれになったか見てみよう。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venha ver como ficou."
           }
         }
       }
@@ -14892,6 +15138,47 @@
         }
       }
     },
+    "Don't be lazy!" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sei nicht so faul!"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¡Nada de pereza!"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle flemme !"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente pigrizia!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なまけちゃダメ！"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada de preguiça!"
+          }
+        }
+      }
+    },
     "Done" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15915,6 +16202,88 @@
         }
       }
     },
+    "Fill Every Heart" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Herzen füllen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llenar todos los corazones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplir tous les cœurs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riempi tutti i cuori"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "みんなのハートを満タンに"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encher todos os corações"
+          }
+        }
+      }
+    },
+    "Fill Every Heart (Premium)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Herzen füllen (Premium)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llenar todos los corazones (Premium)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplir tous les cœurs (Premium)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riempi tutti i cuori (Premium)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "みんなのハートを満タンに（Premium）"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encher todos os corações (Premium)"
+          }
+        }
+      }
+    },
     "Fill Hearts" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -15993,6 +16362,87 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encher corações (Premium)"
+          }
+        }
+      }
+    },
+    "Fill Them Anyway" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem füllen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llenar de todos modos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplir quand même"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riempi lo stesso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "それでも満タンにする"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encher mesmo assim"
+          }
+        }
+      }
+    },
+    "Filling Hearts…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzen werden gefüllt…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llenando corazones…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplissage des cœurs…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riempimento dei cuori…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハートを満タンにしています…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enchendo corações…"
           }
         }
       }
@@ -17913,6 +18363,47 @@
         }
       }
     },
+    "Hide the Logo" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logo ausblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar el logo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer le logo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi il logo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ロゴを非表示"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar o logotipo"
+          }
+        }
+      }
+    },
     "Hints" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -18236,6 +18727,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fome"
+          }
+        }
+      }
+    },
+    "I'll Do It Myself" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich mach's selbst"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo hago yo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je m'en occupe"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ci penso io"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分でお世話する"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixa comigo"
           }
         }
       }
@@ -19789,6 +20321,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mantenham os dois na tela. Leva cerca de um minuto e depois os dois Tamas se encontram."
+          }
+        }
+      }
+    },
+    "Keep choosing with B until the touch screen appears. The other device joins by itself. Gifts and photos can take about a minute." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle weiter mit B, bis der Berührungsbildschirm erscheint. Das andere Gerät verbindet sich von selbst. Geschenke und Fotos können etwa eine Minute dauern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigue eligiendo con B hasta que aparezca la pantalla de tocar. El otro dispositivo se une solo. Los regalos y las fotos pueden tardar cerca de un minuto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue à choisir avec B jusqu'à ce que l'écran de contact apparaisse. L'autre appareil se connecte tout seul. Les cadeaux et les photos peuvent prendre environ une minute."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua a scegliere con B finché non appare la schermata di contatto. L'altro dispositivo si collega da solo. Regali e foto possono richiedere circa un minuto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タッチの画面が出るまでBで選びます。もう1台は自動でつながります。プレゼントと写真は1分ほどかかることがあります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue escolhendo com B até aparecer a tela de toque. O outro dispositivo se conecta sozinho. Presentes e fotos podem levar cerca de um minuto."
           }
         }
       }
@@ -22934,6 +23507,87 @@
         }
       }
     },
+    "No Logo" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Logo"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin logo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans logo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun logo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ロゴなし"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem logotipo"
+          }
+        }
+      }
+    },
+    "No Logo is part of Premium. Pictures and videos saved With Tomomix Frame keep a small logo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Logo gehört zu Premium. Fotos und Videos, die Mit Tomomix-Rahmen gespeichert werden, behalten ein kleines Logo."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin logo es parte de Premium. Las fotos y videos guardados Con marco de Tomomix conservan un logo pequeño."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans logo fait partie de Premium. Les photos et vidéos enregistrées Avec cadre Tomomix gardent un petit logo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun logo fa parte di Premium. Foto e video salvati Con cornice Tomomix mantengono un piccolo logo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ロゴなし」はPremiumの機能です。「Tomomixフレーム付き」で保存した写真とビデオには小さなロゴが残ります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem logotipo faz parte do Premium. Fotos e vídeos salvos Com moldura Tomomix mantêm um logotipo pequeno."
+          }
+        }
+      }
+    },
     "No Meets/On item found in this file." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -23872,6 +24526,47 @@
         }
       }
     },
+    "On that device, press A until the connection icon (the second one) is lit, then press B. Choose あいさツーしん (Send Greeting) to swap profiles, or たまごっち4U for games (ツーしんゲーム), gifts (アイテムこうかん) and photos (きねんしゃしん)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf diesem Gerät A, bis das Verbindungssymbol (das zweite) leuchtet, dann drücke B. Wähle あいさツーしん (Gruß), um Profile zu tauschen, oder たまごっち4U für Spiele (ツーしんゲーム), Geschenke (アイテムこうかん) und Fotos (きねんしゃしん)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En ese dispositivo, presiona A hasta que se ilumine el icono de conexión (el segundo) y luego presiona B. Elige あいさツーしん (saludo) para intercambiar perfiles, o たまごっち4U para juegos (ツーしんゲーム), regalos (アイテムこうかん) y fotos (きねんしゃしん)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur cet appareil, appuie sur A jusqu'à ce que l'icône de connexion (la deuxième) s'allume, puis appuie sur B. Choisis あいさツーしん (salutation) pour échanger vos profils, ou たまごっち4U pour les jeux (ツーしんゲーム), les cadeaux (アイテムこうかん) et les photos (きねんしゃしん)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su quel dispositivo premi A finché non si accende l'icona di connessione (la seconda), poi premi B. Scegli あいさツーしん (saluto) per scambiare i profili, oppure たまごっち4U per giochi (ツーしんゲーム), regali (アイテムこうかん) e foto (きねんしゃしん)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使うほうのデバイスで通信アイコン（2つ目）が光るまでAを押し、Bを押します。プロフィール交換は「あいさツーしん」、ゲーム（ツーしんゲーム）、プレゼント（アイテムこうかん）、写真（きねんしゃしん）は「たまごっち4U」を選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nesse dispositivo, aperte A até o ícone de conexão (o segundo) acender e depois aperte B. Escolha あいさツーしん (saudação) para trocar perfis, ou たまごっち4U para jogos (ツーしんゲーム), presentes (アイテムこうかん) e fotos (きねんしゃしん)."
+          }
+        }
+      }
+    },
     "On this device" : {
       "localizations" : {
         "de" : {
@@ -24110,6 +24805,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mais uma dose…"
+          }
+        }
+      }
+    },
+    "One of you chooses the right half of the heart, HOST or RECEIVE, and presses B until the screen shows CONNECT." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einer von euch wählt die rechte Herzhälfte, HOST oder RECEIVE, und drückt B, bis CONNECT auf dem Bildschirm steht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno elige la mitad derecha del corazón, HOST o RECEIVE, y presiona B hasta que la pantalla muestre CONNECT."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'un de vous choisit la moitié droite du cœur, HOST ou RECEIVE, et appuie sur B jusqu'à ce que l'écran affiche CONNECT."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno di voi sceglie la metà destra del cuore, HOST o RECEIVE, e preme B finché lo schermo non mostra CONNECT."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一人がハートの右半分、HOST、またはRECEIVEを選び、CONNECTと表示されるまでBを押します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um dos dois escolhe a metade direita do coração, HOST ou RECEIVE, e aperta B até a tela mostrar CONNECT."
           }
         }
       }
@@ -25253,6 +25989,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bichinhos"
+          }
+        }
+      }
+    },
+    "Pets with full hearts: %lld" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haustiere mit vollen Herzen: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mascotas con los corazones llenos: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compagnons aux cœurs pleins : %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animaletti con i cuori pieni: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハートが満タンのペット：%lld"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bichinhos com os corações cheios: %lld"
           }
         }
       }
@@ -30244,6 +31021,47 @@
         }
       }
     },
+    "Skipped: %lld. Eggs, pets that have left and pets on another device don't get hearts." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersprungen: %lld. Eier, Haustiere, die nicht mehr da sind, und Haustiere auf einem anderen Gerät bekommen keine Herzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitidas: %lld. Los huevos, las mascotas que se fueron y las que están en otro dispositivo no reciben corazones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorés : %lld. Les œufs, les compagnons partis et ceux qui sont sur un autre appareil ne reçoivent pas de cœurs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saltati: %lld. Le uova, gli animaletti che se ne sono andati e quelli su un altro dispositivo non ricevono cuori."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スキップ：%lld。たまご、旅立ったペット、別のデバイスにいるペットは対象外です。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorados: %lld. Ovos, bichinhos que já se foram e os que estão em outro dispositivo não recebem corações."
+          }
+        }
+      }
+    },
     "slots" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -31106,6 +31924,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manter acordado"
+          }
+        }
+      }
+    },
+    "Still catching up: %lld. They get their hearts as soon as they're done." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holen noch auf: %lld. Sie bekommen ihre Herzen, sobald sie fertig sind."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún poniéndose al día: %lld. Recibirán sus corazones en cuanto terminen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encore en rattrapage : %lld. Ils auront leurs cœurs dès qu'ils auront fini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancora in recupero: %lld. Riceveranno i cuori appena avranno finito."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ進行中：%lld。終わりしだいハートが満タンになります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda recuperando: %lld. Eles recebem os corações assim que terminarem."
           }
         }
       }
@@ -34214,6 +35073,46 @@
         }
       }
     },
+    "This fills hunger and happiness on every device that isn't archived. But your pets would much rather be looked after by you." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit werden Hunger und Glück auf jedem Gerät gefüllt, das nicht archiviert ist. Aber deine Haustiere möchten viel lieber von dir umsorgt werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto llena el hambre y la felicidad en todos los dispositivos que no estén archivados. Pero tus mascotas prefieren mil veces que las cuides tú."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La faim et le bonheur seront remplis sur tous les appareils qui ne sont pas archivés. Mais tes compagnons préfèrent de loin que tu t'occupes d'eux."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riempie fame e felicità su tutti i dispositivi non archiviati. Ma i tuoi animaletti preferiscono di gran lunga le tue cure."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アーカイブしていないすべてのデバイスで、おなかとごきげんが満タンになります。でもペットたちは、あなたにお世話してもらうほうがずっとうれしいはずです。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto enche a fome e a felicidade em todos os dispositivos que não estão arquivados. Mas os bichinhos preferem mil vezes os seus cuidados."
+          }
+        }
+      }
+    },
     "This firmware doesn't match this device. Check the ROM and try again." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -35449,6 +36348,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para jogar aqui com um bichinho clássico, adicione o mesmo dispositivo com o firmware dele neste telefone. O firmware nunca é sincronizado."
+          }
+        }
+      }
+    },
+    "To propose, one of you chooses プロポーズ (Propose), then する (Yes). After that, the other chooses プロポーズ, then うける (Accept)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für einen Heiratsantrag wählt einer von euch プロポーズ (Antrag), dann する (Ja). Danach wählt der andere プロポーズ, dann うける (Annehmen)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para pedir matrimonio, uno elige プロポーズ (proponer) y luego する (sí). Después, el otro elige プロポーズ y luego うける (aceptar)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour une demande en mariage, l'un de vous choisit プロポーズ (demander), puis する (oui). Ensuite, l'autre choisit プロポーズ, puis うける (accepter)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per una proposta di matrimonio, uno di voi sceglie プロポーズ (proposta), poi する (sì). Dopo, l'altro sceglie プロポーズ, poi うける (accetta)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロポーズは、まず1人が「プロポーズ」から「する」を選びます。そのあと、もう1人が「プロポーズ」から「うける」を選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para pedir em casamento, uma pessoa escolhe プロポーズ (pedido) e depois する (sim). Em seguida, a outra escolhe プロポーズ e depois うける (aceitar)."
           }
         }
       }
@@ -36695,42 +37635,42 @@
         }
       }
     },
-    "Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!" : {
+    "Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, hiding the logo, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schaltet mehr als ein Gerät, Archivieren, Sync, Freunde online einladen, den Ambiente-Hintergrund und Farbthemen, weitere App-Symbole, Live-Übersetzung, Vorspulen, Foto-/Videoaufnahme, die Punkte-Hacks und Widgets frei. Premium hilft, die Kosten für Betrieb und Pflege dieser App zu decken, und unterstützt ihre Weiterentwicklung. Es ist völlig freiwillig, aber jede Unterstützung hilft. Danke!"
+            "value" : "Schaltet mehr als ein Gerät, Archivieren, Sync, Freunde online einladen, den Ambiente-Hintergrund und Farbthemen, weitere App-Symbole, Ausblenden des Logos, Live-Übersetzung, Vorspulen, Foto-/Videoaufnahme, die Punkte-Hacks und Widgets frei. Premium hilft, die Kosten für Betrieb und Pflege dieser App zu decken, und unterstützt ihre Weiterentwicklung. Es ist völlig freiwillig, aber jede Unterstützung hilft. Danke!"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desbloquea más de un dispositivo, archivar, Sincronizar, invitar a un amigo en línea, Fondo ambiente y temas de color, más iconos de la app, Traducción en vivo, Avance rápido, capturas de fotos y videos, los trucos de puntos y los widgets. Premium ayuda a cubrir los gastos de mantener esta app en marcha y a seguir desarrollándola. Es totalmente opcional, pero cada ayuda cuenta. ¡Gracias!"
+            "value" : "Desbloquea más de un dispositivo, archivar, Sincronizar, invitar a un amigo en línea, Fondo ambiente y temas de color, más iconos de la app, ocultar el logo, Traducción en vivo, Avance rápido, capturas de fotos y videos, los trucos de puntos y los widgets. Premium ayuda a cubrir los gastos de mantener esta app en marcha y a seguir desarrollándola. Es totalmente opcional, pero cada ayuda cuenta. ¡Gracias!"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Débloque plusieurs appareils, l’archivage, la Synchro, l’invitation d’un ami en ligne, le fond Ambiance et les thèmes de couleur, d’autres icônes d’app, la Traduction en direct, l’Avance rapide, les photos/vidéos, les astuces de points et les widgets. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C’est entièrement facultatif, mais chaque soutien compte. Merci !"
+            "value" : "Débloque plusieurs appareils, l’archivage, la Synchro, l’invitation d’un ami en ligne, le fond Ambiance et les thèmes de couleur, d’autres icônes d’app, l’option sans logo, la Traduction en direct, l’Avance rapide, les photos/vidéos, les astuces de points et les widgets. Premium aide à couvrir les frais de fonctionnement et de maintenance de cette app, tout en soutenant son développement. C’est entièrement facultatif, mais chaque soutien compte. Merci !"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sblocca più di un dispositivo, l’archiviazione, Sincronizza, l’invito di un amico online, lo sfondo Ambiente e i temi di colore, altre icone dell’app, Traduzione dal vivo, Avanti veloce, foto/video, i trucchi punti e i widget. Premium aiuta a coprire i costi di gestione e manutenzione di questa app e ne sostiene lo sviluppo. È del tutto facoltativo, ma ogni aiuto conta. Grazie!"
+            "value" : "Sblocca più di un dispositivo, l’archiviazione, Sincronizza, l’invito di un amico online, lo sfondo Ambiente e i temi di colore, altre icone dell’app, l’opzione senza logo, Traduzione dal vivo, Avanti veloce, foto/video, i trucchi punti e i widget. Premium aiuta a coprire i costi di gestione e manutenzione di questa app e ne sostiene lo sviluppo. È del tutto facoltativo, ma ogni aiuto conta. Grazie!"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "複数のデバイス、アーカイブ、同期、オンラインでの友だち招待、アンビエント背景とカラーテーマ、追加のアプリアイコン、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザ、ウィジェットが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！"
+            "value" : "複数のデバイス、アーカイブ、同期、オンラインでの友だち招待、アンビエント背景とカラーテーマ、追加のアプリアイコン、ロゴの非表示、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザ、ウィジェットが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Libera mais de um dispositivo, arquivar, Sincronizar, convidar um amigo online, o fundo Ambiente e temas de cores, outros ícones do app, Tradução ao vivo, Avanço rápido, fotos/vídeos, os truques de pontos e os widgets. O Premium ajuda a cobrir os custos de manter e operar este app, além de apoiar o seu desenvolvimento contínuo. É totalmente opcional, mas cada apoio ajuda. Obrigado!"
+            "value" : "Libera mais de um dispositivo, arquivar, Sincronizar, convidar um amigo online, o fundo Ambiente e temas de cores, outros ícones do app, ocultar o logotipo, Tradução ao vivo, Avanço rápido, fotos/vídeos, os truques de pontos e os widgets. O Premium ajuda a cobrir os custos de manter e operar este app, além de apoiar o seu desenvolvimento contínuo. É totalmente opcional, mas cada apoio ajuda. Obrigado!"
           }
         }
       }
@@ -38520,6 +39460,47 @@
         }
       }
     },
+    "Within 30 seconds, the other chooses the left half, VISIT or GIVE, and presses B. The bump happens by itself." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innerhalb von 30 Sekunden wählt der andere die linke Hälfte, VISIT oder GIVE, und drückt B. Das Aneinanderstoßen passiert von selbst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de 30 segundos, el otro elige la mitad izquierda, VISIT o GIVE, y presiona B. El toque se hace solo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans les 30 secondes, l'autre choisit la moitié gauche, VISIT ou GIVE, et appuie sur B. Le contact se fait tout seul."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entro 30 secondi l'altro sceglie la metà sinistra, VISIT o GIVE, e preme B. Il contatto avviene da solo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30秒以内に、もう一人が左半分、VISIT、またはGIVEを選んでBを押します。タッチは自動で行われます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em até 30 segundos, o outro escolhe a metade esquerda, VISIT ou GIVE, e aperta B. O toque acontece sozinho."
+          }
+        }
+      }
+    },
     "Yellow" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -38802,6 +39783,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O seu %1$@ está chamando"
+          }
+        }
+      }
+    },
+    "Your %@ is growing up!" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein %1$@ wird groß!"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¡Tu %1$@ está creciendo!"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton %1$@ grandit !"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo %1$@ sta crescendo!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@が成長しました！"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O seu %1$@ está crescendo!"
           }
         }
       }

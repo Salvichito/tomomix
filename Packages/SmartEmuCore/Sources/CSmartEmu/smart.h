@@ -17,6 +17,7 @@ void sm_set_wall(int64_t local_epoch);
 /* Tomomix: sets the toy's clock (local time, seconds since 1970) */
 void sm_set_clock(int64_t local_epoch);
 void sm_set_rtc_mult(uint32_t mult); /* Tomomix: clock chip pace vs the CPU, 1 = real time */
+void sm_hold_rtc(int on); /* Tomomix: the clock chip stands still for the frames in between */
 
 /* touch: bit0 upper left, bit1 upper right, bit2 lower left, bit3 lower right;
  * home: the one real button */

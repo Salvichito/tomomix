@@ -56,3 +56,6 @@ process.
 TamaSma Cards (Dec 2026): smart.c models the card slot (a flash chip on SPI0, detect, supply
 and select on port C), worked out by tracing the Raw EN firmware with keroism's MAME
 card device (BSD-3-Clause) as a reference; no code was copied. No card content is included.
+
+No black screen (Dec 2026): when the toy fades out and starts over by itself, ios_smart_compat.c
+keeps the last picture and hurries through it; `sm_hold_rtc` in smart.c holds the clock chip meanwhile.

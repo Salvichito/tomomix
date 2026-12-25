@@ -24,7 +24,10 @@
 
 static bool s_lcd[IOS_HAL_LCD_HEIGHT][IOS_HAL_LCD_WIDTH];
 static bool s_icons[IOS_HAL_ICON_COUNT];
+static bool s_skull_seen;       /* Tamaotch: s_tamaotch_sick() */
+static uint32_t s_skull_us;
 static int s_model;
+static bool s_is_morino = false;
 static bool s_tone_on;
 static uint32_t s_tone_freq_dhz;
 
@@ -112,7 +115,10 @@ static void s_sleep_until(timestamp_t ts)
 {
 	os_unfair_lock_lock(&s_clock_lock);
 	bool ff = s_fast_forward;
-	if (ff) {
+	/* Never back: the first deadline after a load can lie just before the
+	 * time read since, and callers measure what they played unsigned, so a
+	 * step back counted as 71 minutes the pet never lived (Dec 2026). */
+	if (ff && (int32_t)(ts - s_ff_now) > 0) {
 		s_ff_now = ts;
 	}
 	bool batched = !ff && s_batched;
@@ -862,6 +868,12 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model)
 	/* Per-model wiring (see hw.c / cpu.c). Set before tamalib_init() so the
 	 * very first LCD writes already use it. */
 	s_model = model;
+	/* The Morino shares the P1's model; told apart by its own code that
+	 * counts how often the pet went hungry (see ios_hal_fill_hearts), which
+	 * is the same in the English ROM. */
+	s_is_morino = model == IOS_HAL_MODEL_P1 && program_words > 0xFB6
+	              && program[0x73D] == 0xB1F && program[0xFB4] == 0xB1F
+	              && program[0xFB5] == 0xC21 && program[0xFB6] == 0x83D;
 	hw_set_model((model == IOS_HAL_MODEL_ICON_PER_SEGMENT || model == IOS_HAL_MODEL_MOTHRA
 	              || model == IOS_HAL_MODEL_TAMAOTCH || model == IOS_HAL_MODEL_GENJINTCH)
 	               ? HW_MODEL_ICON_PER_SEGMENT
@@ -1158,20 +1170,101 @@ bool ios_hal_fill_hearts(void)
 		if (!(calls & 0x1)) s_ram_put(0x006, s_ram_get(0x006) & 0x6);
 		return true;
 	}
-	if (!calling) return true;
-	/* End the call for empty hearts, as feeding does. P1 family: the game
-	 * then puts the attention icon out itself. Umino: the icon is only drawn
-	 * once, so put it out here. The other toys' calls aren't mapped;
-	 * theirs end the game's own way. */
-	if (s_model == IOS_HAL_MODEL_P1) {
-		s_ram_put(0x208, 0);
-	} else if (s_model == IOS_HAL_MODEL_ICON_PER_SEGMENT) {
-		MEM_BUFFER_TYPE *mem = cpu_get_state()->memory;
-		SET_DISP2_MEMORY(mem, 0xEB8, 0);
-		SET_DISP2_MEMORY(mem, 0xEB9, 0);
-		cpu_refresh_hw();
+	if (s_model == IOS_HAL_MODEL_ICON_PER_SEGMENT) {
+		/* Umino, as eating (ROM 0xA06) and playing (0xA23) do: stop the time
+		 * to answer both calls (0x152, 0x154), drop the calls (0x1EF bits 0
+		 * and 1) and stop the hungry countdown (0x15C, ~19 waking hours). At
+		 * 0 the pet leaves, and only a meal stops it, so it used to leave
+		 * with full hearts. Done even when nothing is empty now, to save
+		 * pets filled before this was known (2026-12-24). */
+		for (u12_t i = 0; i < 4; i++) s_ram_put(0x152 + i, 0);
+		s_ram_put(0x15C, 0);
+		s_ram_put(0x15D, 0);
+		u4_t calls = s_ram_get(0x1EF) & 0xC;
+		s_ram_put(0x1EF, calls);
+		if (calling && !calls) {
+			/* The icon is only drawn once, so put it out here. */
+			MEM_BUFFER_TYPE *mem = cpu_get_state()->memory;
+			SET_DISP2_MEMORY(mem, 0xEB8, 0);
+			SET_DISP2_MEMORY(mem, 0xEB9, 0);
+			cpu_refresh_hw();
+		}
+		return true;
 	}
+	/* Morino: a meal clears how many times it went hungry (0x01F, ROM
+	 * 0x73D). At 3 the pet dies, so filling hearts instead of feeding used to
+	 * kill it the third time (2026-12-24). */
+	if (s_is_morino) s_ram_put(0x01F, 0);
+	/* P1 family: end the call for empty hearts, as feeding does; the game
+	 * then puts the attention icon out itself. The Yasashii and
+	 * Tamaotch need nothing: they notice full hearts by themselves (the
+	 * Tamaotch only once it has had a lesson too, as on the toy). */
+	if (calling && s_model == IOS_HAL_MODEL_P1) s_ram_put(0x208, 0);
 	return true;
+}
+
+/* The Tamaotch shows its skull on and off while the pet is sick, and no
+ * lasting flag for it was found in its memory: this looks for the skull. */
+static bool s_skull_showing(void)
+{
+	static const char *const skull[4] = { ".#####.", "#######", "#..#..#", "#######" };
+	for (int y = 0; y + 4 <= IOS_HAL_LCD_HEIGHT; y++) {
+		for (int x = 0; x + 7 <= IOS_HAL_LCD_WIDTH; x++) {
+			int same = 0;
+			while (same < 28 && s_lcd[y + same / 7][x + same % 7] == (skull[same / 7][same % 7] == '#')) same++;
+			if (same == 28) return true;
+		}
+	}
+	return false;
+}
+
+/* Hidden for up to 15 minutes at a time, so it stays sick for 40 after each
+ * look, also over the restarts of a long catch-up. */
+static bool s_tamaotch_sick(void)
+{
+	uint32_t now = ios_hal_elapsed_us();
+	if (s_skull_showing()) {
+		s_skull_seen = true;
+		s_skull_us = now;
+	} else if (now - s_skull_us > 2400000000u) {
+		s_skull_seen = false;
+	}
+	return s_skull_seen;
+}
+
+/* Found headless on 2026-12-24 by leaving pets alone until the skull came:
+ * these turn on with it and off with the cure, and stay on while it's asleep
+ * and the skull is hidden. The Morino has the P1's code for it, but its pet
+ * was never seen sick. */
+bool ios_hal_is_sick(void)
+{
+	switch (s_model) {
+	case IOS_HAL_MODEL_P1:               return s_ram_get(0x048) != 0;
+	case IOS_HAL_MODEL_GENJINTCH:
+	case IOS_HAL_MODEL_MOTHRA:
+	case IOS_HAL_MODEL_DIGIMON:          return (s_ram_get(0x005) & 0x1) != 0;
+	case IOS_HAL_MODEL_ICON_PER_SEGMENT: return (s_ram_get(0x070) & 0x4) != 0;
+	case IOS_HAL_MODEL_TAMAOTCH:         return s_tamaotch_sick();
+	default:                             return false;
+	}
+}
+
+/* Which character it is, not a real age group, but they are numbered in the
+ * order they grow. Followed headless for a week each on 2026-12-24, hearts
+ * kept full: every change here was a new character on screen. */
+int ios_hal_stage(void)
+{
+	int who;
+	switch (s_model) {
+	case IOS_HAL_MODEL_P1:               return s_ram_get(0x05D);   /* 0 once it's gone */
+	case IOS_HAL_MODEL_GENJINTCH:
+	case IOS_HAL_MODEL_MOTHRA:
+	case IOS_HAL_MODEL_YASASHII:
+	case IOS_HAL_MODEL_DIGIMON:          who = s_ram_get(0x00B); return who == 15 ? 0 : who;   /* 15: gone */
+	case IOS_HAL_MODEL_ICON_PER_SEGMENT: return s_ram_get(0x0C6) + 1;   /* 0 for the baby */
+	case IOS_HAL_MODEL_TAMAOTCH:         return s_ram_get(0x1EA);
+	default:                             return 0;
+	}
 }
 
 bool ios_hal_set_clock(int hour, int minute, int second)

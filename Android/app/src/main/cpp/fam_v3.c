@@ -16,6 +16,7 @@ typedef struct {
     uint8_t last_mask;
     uint32_t last_seq;
     bool att_known, att;
+    bool sick; /* like att */
     int sound_fast;
     bool capturing;
     icon_nav_t nav;
@@ -67,9 +68,11 @@ static double f3_catchup(Eng *e, double secs, double budget, bool *called) {
     while (done < steps) {
         ios_v3_run_us(500000);
         done++;
-        bool a = ios_v3_attention();
-        if (v->att_known && a && !v->att) *called = true;
-        v->att = a; v->att_known = true;
+        bool a = ios_v3_attention(), sick = ios_v3_is_sick();
+        if (v->att_known && ((a && !v->att) || (sick && !v->sick))) *called = true;
+        if (ios_v3_take_hatched()) *called = true;
+        v->att = a; v->sick = sick; v->att_known = true;
+        if (catch_up_look(e, ios_v3_stage(), done / 2.0, *called)) break;
         if (done % 32 == 0 && (now_secs() >= deadline || e->stop)) break;
     }
     return done / 2.0;
@@ -115,7 +118,10 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
             pthread_mutex_unlock(&e->link_lock);
         }
     }
-    int speed = whole_device_speed(e);
+    /* Never while linked: the two toys step one frame for one frame, and any
+     * extra frames made the connection fail. */
+    if (e->link_on) fast = false;
+    int speed = e->link_on ? 1 : whole_device_speed(e);
     if (speed > 1) {
         /* Settings → Speed: the extra frames, stopping once ~10 ms of this
          * 16.7 ms frame is used, so a slower phone runs it a bit slower
@@ -141,7 +147,7 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (v->frames % 60 == 0) {
         bool a = ios_v3_attention();
         if (v->att_known && a && !v->att) *called = true;
-        v->att = a; v->att_known = true;
+        v->att = a; v->sick = ios_v3_is_sick(); v->att_known = true;
         /* Set the toy's clock for the player the moment its own setup has
          * started it, like the iOS engine. */
         if (v->clock_when_starts) {

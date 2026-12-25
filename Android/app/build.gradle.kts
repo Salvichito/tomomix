@@ -95,7 +95,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     // Half-open foldables: where the fold is (ui/Fold.kt).
     implementation("androidx.window:window:1.5.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
@@ -105,8 +105,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")
-    implementation("androidx.media3:media3-transformer:1.11.1")
-    implementation("androidx.media3:media3-common:1.11.1")
+    implementation("androidx.media3:media3-transformer:1.11.2")
+    implementation("androidx.media3:media3-common:1.11.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     implementation("com.google.android.gms:play-services-nearby:19.5.1")
@@ -114,4 +114,10 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:9.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     testImplementation("junit:junit:4.13.2")
+
+    // The app has no fragments itself: Google Play services (nearby, billing) asks for the 2019
+    // version, which Google Play reports as outdated. This only raises the version they get.
+    constraints {
+        implementation("androidx.fragment:fragment:1.9.2")
+    }
 }

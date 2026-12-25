@@ -621,6 +621,16 @@ struct TomoBrain: Codable, Sendable {
 
     enum FoodResult: Equatable, Sendable { case ate, refused }
 
+    /// Devices drawer → "Fill Every Heart": like Fill Hearts on the other
+    /// toys, asleep or not. False for a star, or a tomomix that's leaving.
+    mutating func fillHearts() -> Bool {
+        guard canCare else { return false }
+        hunger = TomoRules.maxLevel
+        happiness = TomoRules.maxLevel
+        careAnswered()
+        return true
+    }
+
     /// §5. Refuses when full, sick, asleep or misbehaving.
     mutating func feedMeal() -> FoodResult {
         guard canCare, !asleep, !sick, !misbehaving, hunger < TomoRules.maxLevel else { return .refused }

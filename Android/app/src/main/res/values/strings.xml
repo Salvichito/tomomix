@@ -133,6 +133,15 @@
     <string name="choose_play_the_first_option_with_b">Choose あそぶ (Play), the first option, with B.</string>
     <string name="choose_tama_go_with_b_then_game_or_visit">Choose TAMA-GO with B, then GAME or VISIT (press A to move to VISIT) with B. Both of you pick the same one.</string>
     <string name="choose_tamagotchi_with_b_then_playdate_g">Choose TAMAGOTCHI with B, then PLAYDATE, GIFT or MARRY (A moves down) with B. Both of you pick the same one.</string>
+    <string name="close_this_sheet_on_both_friends_press_a">Close this sheet. On both devices, press A until the connection icon (the fifth one) is lit, then press B. Both Tamas need to be awake.</string>
+    <string name="choose_bff_bump_visit_bump_or_exchange">Choose BFF BUMP, VISIT BUMP, or EXCHANGE for a gift (A moves down) with B. Both of you pick the same one.</string>
+    <string name="close_this_sheet_only_one_uses_the_menu_4u">Close this sheet and leave both devices on their home screen. Only one of you uses the menu: if both do, the connection fails.</string>
+    <string name="choose_greeting_or_tamagotchi_4u">On that device, press A until the connection icon (the second one) is lit, then press B. Choose あいさツーしん (Send Greeting) to swap profiles, or たまごっち4U for games (ツーしんゲーム), gifts (アイテムこうかん) and photos (きねんしゃしん).</string>
+    <string name="the_other_device_joins_by_itself_4u">Keep choosing with B until the touch screen appears. The other device joins by itself. Gifts and photos can take about a minute.</string>
+    <string name="to_propose_4u">To propose, one of you chooses プロポーズ (Propose), then する (Yes). After that, the other chooses プロポーズ, then うける (Accept).</string>
+    <string name="one_of_you_takes_the_right_half_of_the_heart">One of you chooses the right half of the heart, HOST or RECEIVE, and presses B until the screen shows CONNECT.</string>
+    <string name="within_30_seconds_the_other_takes_the_left_half">Within 30 seconds, the other chooses the left half, VISIT or GIVE, and presses B. The bump happens by itself.</string>
+    <string name="choose_uratama_the_first_option_with_b">Choose ウラたま (Uratama), the first option, with B. Then choose ゲーム (Game), and the same game on both. For a gift, the one giving it chooses あげる (Give) and the other もらう (Get).</string>
     <string name="choose_v3_to_v3_the_first_option_with_b">Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one.</string>
     <string name="classic">Classic</string>
     <string name="clean">Clean</string>
@@ -568,7 +577,7 @@
     <string name="type_the_6_letter_code_from_your_friend">Type the 6-letter code from your friend\'s invite.</string>
     <string name="unlock_premium">Unlock Premium…</string>
     <string name="unlocks">Unlocks</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It\'s completely optional, but every bit of support helps. Thank you!</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, hiding the logo, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It\'s completely optional, but every bit of support helps. Thank you!</string>
     <string name="unnamed_download">Unnamed download</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">Up to 4 digits (max 9999). This replaces the current total.</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">Up to 5 digits (max 99999). This replaces the current total.</string>
@@ -676,6 +685,8 @@
     <string name="your_tomomix_2">your tomomix</string>
     <string name="your_tomomix_and_its_progress_will_be_go">Your tomomix and its progress will be gone. You can add a new one later from the ⋯ menu.</string>
     <string name="your_turn_tap_left_or_right_a_b">Your turn! Tap left or right (A / B)</string>
+    <string name="your_x_is_growing_up">Your %1$s is growing up!</string>
+    <string name="come_see_who_they_became">Come see who they became.</string>
     <string name="your_x_is_calling">Your %1$s is calling</string>
     <string name="your_x_is_home">Your %1$s is home</string>
     <string name="your_x_is_on_its_way_home_with_good_news">Your %1$s is on its way home with good news.</string>
@@ -978,4 +989,18 @@
     <string name="import_your_own_dumps_of_tamasma_cards">Import your own dumps of TamaSma Cards (.bin files) and tap one to put it in the slot.</string>
     <string name="then_on_the_smart_s_screen_hold">Then, on the Smart\'s screen, open the menu, swipe up, hold the connection icon (bottom right), hold TAMASMA CARD and hold DOWNLOAD.</string>
     <string name="what_you_download_stays_after">What you download stays after you take the card out. Downloading another card replaces it.</string>
+    <string name="no_logo">No Logo</string>
+    <string name="hide_the_logo">Hide the Logo</string>
+    <string name="premium_sub_no_logo">Clear the Tomomix logo off the play screen.</string>
+    <string name="no_logo_hint">No Logo is part of Premium. Pictures and videos saved With Tomomix Frame keep a small logo.</string>
+    <string name="fill_every_heart">Fill Every Heart</string>
+    <string name="fill_every_heart_premium">Fill Every Heart (Premium)</string>
+    <string name="filling_hearts">Filling Hearts…</string>
+    <string name="dont_be_lazy">Don\'t be lazy!</string>
+    <string name="fill_every_heart_msg">This fills hunger and happiness on every device that isn\'t archived. But your pets would much rather be looked after by you.</string>
+    <string name="fill_hearts_myself">I\'ll Do It Myself</string>
+    <string name="fill_them_anyway">Fill Them Anyway</string>
+    <string name="hearts_filled_count">Pets with full hearts: %1$d</string>
+    <string name="hearts_skipped_count">Skipped: %1$d. Eggs, pets that have left and pets on another device don\'t get hearts.</string>
+    <string name="hearts_waiting_count">Still catching up: %1$d. They get their hearts as soon as they\'re done.</string>
 </resources>

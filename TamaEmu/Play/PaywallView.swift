@@ -2,7 +2,7 @@ import StoreKit
 import SwiftUI
 
 /// Shown whenever a free user taps a premium-gated control (a second Tama,
-/// archiving, Sync, an online invite, a color theme or app icon, live translation,
+/// archiving, Sync, an online invite, a color theme or app icon, No Logo, live translation,
 /// fast-forward, photo/video capture, a points hack or a widget). Keep
 /// this list, Settings' Premium footer and the Android PremiumDialog the
 /// same: everything Premium unlocks. One flat unlock, no tiers — so this is just
@@ -56,6 +56,11 @@ struct PaywallView: View {
                         "App Icons",
                         subtitle: "Choose another color for the app icon.",
                         systemImage: "app.badge.fill"
+                    )
+                    featureRow(
+                        "Hide the Logo",
+                        subtitle: "Clear the Tomomix logo off the play screen.",
+                        systemImage: "eye.slash.fill"
                     )
                     featureRow(
                         "Live Translation",

@@ -85,10 +85,12 @@ final class MixPlayViewModel: SaveBackupHost {
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        // Still catching up: see PlayViewModel.togglePause().
+        if isLoading, loadCancel != nil, engine == nil { return }
         if isPaused {
             stopEngine()
         } else {
-            startEngine(discardingGap: true)
+            startEngine(skippingPause: true)
         }
     }
 
@@ -309,8 +311,9 @@ final class MixPlayViewModel: SaveBackupHost {
         engine?.input.release(button)
     }
 
-    /// `discardingGap` is for unpausing: the time spent paused is not owed.
-    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
+    /// `skippingPause`: unpausing, the time spent paused is not owed.
+    /// `discardingGap`: no time away is owed at all.
+    private func startEngine(discardingGap: Bool = false, skippingPause: Bool = false, syncClock: Bool = false) {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
@@ -330,7 +333,7 @@ final class MixPlayViewModel: SaveBackupHost {
             @Sendable func releaseGate() { if holdsGate { gate.release() } }
             guard !cancel.isCancelled else { releaseGate(); return }
 
-            if discardingGap { paths.markSyncedNow() }
+            if discardingGap { paths.markSyncedNow() } else if skippingPause { paths.skipPause() }
 
             var state = try? Data(contentsOf: paths.mixStatePath)
             var game = try? Data(contentsOf: paths.mixGamePath)
@@ -387,6 +390,16 @@ final class MixPlayViewModel: SaveBackupHost {
             let didCatchUp = madeProgress
             await MainActor.run {
                 guard self.startGeneration == generation else { releaseGate(); return }
+                // Paused while it caught up: it goes no further, and shows
+                // the screen it got to.
+                guard !self.isPaused else {
+                    releaseGate()
+                    self.errorMessage = nil
+                    self.isLoading = false
+                    self.hasShownFrame = false
+                    self.showSavedScreenIfNeeded()
+                    return
+                }
                 let newEngine = MixEmulatorEngine(onFrame: { [weak self] state in
                     self?.show(state)
                     self?.publishWidgetFrameIfDue()

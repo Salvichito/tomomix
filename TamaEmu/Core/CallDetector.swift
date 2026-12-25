@@ -39,10 +39,11 @@ final class CallDetector {
 
         case .waitingForSecondNote(let since):
             if emuSecs - since >= secondNoteWindow {
-                // Timed out — matches the Android reference exactly: this
-                // resets to waiting for a first note, it does not try to
-                // treat the current (timed-out) edge as a fresh first note.
-                step = .waitingForFirstNote
+                // Timed out: this note may be the next call's first. The
+                // melody goes back to its first note after the second, so
+                // one is always left waiting here, and dropping the note
+                // that ends the wait missed every call after the first.
+                step = firstNoteRange.contains(toneFreq) ? .waitingForSecondNote(since: emuSecs) : .waitingForFirstNote
                 return false
             }
             guard secondNoteRange.contains(toneFreq) else {

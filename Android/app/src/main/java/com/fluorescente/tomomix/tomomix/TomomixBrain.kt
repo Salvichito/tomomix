@@ -490,6 +490,16 @@ class TomoBrain(
 
     enum class FoodResult { ate, refused }
 
+    /** Devices drawer → "Fill Every Heart": like Fill Hearts on the other toys, asleep or not.
+     *  False for a star, or a tomomix that's leaving. */
+    fun fillHearts(): Boolean {
+        if (!canCare) return false
+        hunger = TomoRules.maxLevel
+        happiness = TomoRules.maxLevel
+        careAnswered()
+        return true
+    }
+
     fun feedMeal(): FoodResult {
         if (!canCare || asleep || sick || misbehaving || hunger >= TomoRules.maxLevel) return FoodResult.refused
         hunger += 1

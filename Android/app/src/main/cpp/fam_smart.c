@@ -62,9 +62,14 @@ static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
     ios_smart_catch_up((int64_t)secs);
     while (ios_smart_catching_up()) {
         ios_smart_run_frames(60, 0);
-        if (ios_smart_take_call()) *called = true;
+        int news = ios_smart_take_news();
+        if (news == 2) *called = true;
+        else if (news) e->catchup_again = 1;
+        if (catch_up_look(e, ios_smart_stage(), secs - (double)ios_smart_owed_seconds(), *called)) break;
         if (now_secs() >= deadline || e->stop) break;
     }
+    /* Looking ahead, on a copy that's thrown away: how far it really got. */
+    if (e->ahead) return secs - (double)ios_smart_owed_seconds();
     /* What's left stays owed inside the session and is replayed live, in
      * fast motion under "Catching up" (TamaController.followLiveCatchUp). */
     return (double)(int64_t)secs;

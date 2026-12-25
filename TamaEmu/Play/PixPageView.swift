@@ -163,7 +163,10 @@ private struct PixButtons: View {
         ButtonPad(onPress: { viewModel.pressButton($0) }, onRelease: { viewModel.releaseButton($0) })
             .allowsHitTesting(false)
             .overlay {
-                PixPadLayer(contact: $contact, send: viewModel.gesture)
+                PixPadLayer(contact: $contact, send: viewModel.gesture) { pad, down in
+                    guard let button = InputController.Button(rawValue: pad) else { return }
+                    if down { viewModel.pressButton(button) } else { viewModel.releaseButton(button) }
+                }
                     .padding(.vertical, -PixPadSurface.reach)
                     .allowsHitTesting(enabled)
                     .accessibilityHidden(true)
@@ -185,15 +188,20 @@ private struct PixButtons: View {
 private struct PixPadLayer: UIViewRepresentable {
     @Binding var contact: Int?
     let send: (Int) -> Void
+    let hold: (Int, Bool) -> Void
     func makeUIView(context: Context) -> PixPadSurface { PixPadSurface() }
     func updateUIView(_ view: PixPadSurface, context: Context) {
         view.contact = { contact = $0 }
         view.send = send
+        view.hold = hold
     }
+    static func dismantleUIView(_ view: PixPadSurface, coordinator: ()) { view.endHold() }
 }
 
 /// Capture only drags starting on the pads, so the pager still works elsewhere.
 /// Crossing half the row sends one complete slide. Reversing can send another.
+/// A finger resting on a pad holds that button until it lifts (holding C
+/// leaves the petting close-up).
 /// Three fingers down press all three buttons at once, which the Pix asks for
 /// to end a playdate.
 final class PixPadSurface: UIView {
@@ -202,7 +210,14 @@ final class PixPadSurface: UIView {
     static let reach: CGFloat = 28
     var contact: ((Int?) -> Void)?
     var send: ((Int) -> Void)?
+    /// A pad (0-2) held down, or let go.
+    var hold: ((Int, Bool) -> Void)?
+    /// How long a finger rests before it counts as holding, not tapping.
+    private static let holdDelay: TimeInterval = 0.3
+    private var holdTimer: Timer?
+    private var heldPad: Int?
     private var origin: CGFloat = 0
+    private var latest: CGFloat = 0
     private var slid = false
     /// Three fingers came down: the first one's tap or slide no longer counts.
     private var allThree = false
@@ -214,6 +229,7 @@ final class PixPadSurface: UIView {
         fingers.onFirst = { [weak self] in self?.allThree = false }
         fingers.onThird = { [weak self] in
             self?.allThree = true
+            self?.endHold()
             self?.send?(7)
         }
         addGestureRecognizer(fingers)
@@ -225,31 +241,60 @@ final class PixPadSurface: UIView {
         addGestureRecognizer(gesture)
     }
     required init?(coder: NSCoder) { nil }
+
+    private func waitForHold(_ pad: Int) {
+        endHold()
+        let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.beginHold(pad) }
+        }
+        holdTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+    private func beginHold(_ pad: Int) {
+        holdTimer = nil
+        guard !slid, !allThree, abs(latest - origin) < bounds.width * 0.20 else { return }
+        heldPad = pad
+        hold?(pad, true)
+    }
+    /// Lets go of a held pad, or stops waiting for one.
+    func endHold() {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        if let pad = heldPad { hold?(pad, false) }
+        heldPad = nil
+    }
+
     @objc private func track(_ gesture: UILongPressGestureRecognizer) {
         let point = gesture.location(in: self)
         let width = max(1, bounds.width)
         let pad = { (x: CGFloat) in min(2, max(0, Int(x * 3 / width))) }
+        latest = point.x
         switch gesture.state {
         case .began:
             slid = false
             origin = point.x
             contact?(pad(origin))
+            waitForHold(pad(origin))
         case .changed, .ended:
             let dx = point.x - origin
             if !allThree && abs(dx) >= width * 0.42 {
+                endHold()
                 send?(dx > 0 ? 5 : 6)
                 origin = point.x
                 slid = true
             }
             if gesture.state == .ended {
-                if !allThree && !slid && abs(dx) < width * 0.20 && bounds.insetBy(dx: -12, dy: Self.reach - 20).contains(point) {
+                if !allThree && !slid && heldPad == nil && abs(dx) < width * 0.20 && bounds.insetBy(dx: -12, dy: Self.reach - 20).contains(point) {
                     send?(1 << pad(origin))
                 }
+                endHold()
                 contact?(nil)
             } else {
                 contact?(pad(point.x))
             }
-        default: contact?(nil)
+        default:
+            endHold()
+            contact?(nil)
         }
     }
 }

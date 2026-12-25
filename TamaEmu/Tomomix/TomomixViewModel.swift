@@ -1530,6 +1530,16 @@ extension TomomixViewModel: SaveBackupHost {
         publishWidgetFrame()
     }
 
+    /// Devices drawer → "Fill Every Heart". Caught up first, then saved
+    /// (which also reschedules its calls) and drawn, on screen or not.
+    func fillHearts() -> Bool {
+        if !isRunning { tick(publishIfDue: false) }
+        guard !waitingForStar, brain.fillHearts() else { return false }
+        if isRunning { save() } else { finishSession() }
+        publishWidgetFrame()
+        return true
+    }
+
     func publishWidgetFrame() {
         PetCalls.set(!waitingForStar && brain.attention, DeviceCatalog.tomomix)
         guard let images = widgetImages(),

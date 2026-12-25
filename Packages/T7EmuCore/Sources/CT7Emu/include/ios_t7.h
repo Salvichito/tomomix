@@ -73,6 +73,11 @@ bool ios_t7_sound_busy(void);
  * bottom right, lit until answered or 15 minutes pass (a care miss).
  * Not yet seen lit in this port's own testing. */
 bool ios_t7_attention_on(void);
+/* The pet is sick, also while it sleeps and the skull is hidden. */
+bool ios_t7_is_sick(void);
+/* The pet's age group, 0 for an egg or when it can't be read. Only good for
+ * telling that it grew up: the number goes up each time. */
+int ios_t7_stage(void);
 /* Jumps the Tama's own clock to this time (24-hour). Only safe while the
  * core isn't being stepped. Returns false, changing nothing, if the
  * values are out of range or the Tama's clock hasn't been set yet. */
@@ -107,7 +112,7 @@ bool ios_t7_load_state(const uint8_t *data, uint32_t len);
 bool ios_t7_figure_insert(const uint8_t *data, uint32_t len);
 void ios_t7_figure_remove(void);
 
-/* Infrared link (Tama-Go only; Friends has no infrared). Packets are 32
+/* Tama-Go's infrared, or Friends' radio bump. Packets are 32
  * bytes, whole, as the game sends them. take: true if the game sent one
  * during the last step (copied to out32). give: hand the other Tama's
  * packet to this one; the game picks it up the next time it listens.

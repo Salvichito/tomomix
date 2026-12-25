@@ -126,6 +126,8 @@ int t18_hle_fast2(arm7_t *c);   /* 1.7.4: the firmware's picture fill natively (
 int t18_hle_find(void);
 extern volatile uint32_t t18_hle_done;
 int t18_hle_busy(void);
+#define T18_HLE_COPY 64
+void t18_hle_copy(uint8_t *b, int back);   /* iOS port: where it found the routine and stopped in it, for ios_t18_copy_save / _load */
 #endif
 #ifdef T18_RAW_LABEL
 /* 1.6.13 test4: the firmware's label routine (Thumb "strh r0,[r5]" after a call of its per-pixel routine) writes

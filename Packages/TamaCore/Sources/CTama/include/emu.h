@@ -286,7 +286,7 @@ typedef struct Link {
     uint64_t  nfc_frames_tx, nfc_frames_rx, nfc_frames_dropped;
 } Link;
 
-/* NFC frame relay over the socket transport (net mode only). */
+/* NFC frame relay: socket records, or length-prefixed bytes in the plain queue. */
 void link_nfc_tx(Link *l, const uint8_t *frame, int len);
 int  link_nfc_rx(Link *l, uint8_t *out, int max);   /* 0 = nothing waiting */
 
@@ -424,6 +424,7 @@ typedef struct Emu {
     uint64_t ir_overruns;      /* bytes lost because the fw stopped draining */
     /* GPIO IR carries four-byte {gap_us, mark_us} envelope events. */
     uint8_t  irg_port_latch;   /* last value the fw wrote to the port data reg */
+    uint16_t adc_wait;         /* cycles left in a battery reading (sits in padding: save size unchanged) */
     int      irg_tx_burst;     /* nonzero while the fw is toggling the TX bit */
     uint64_t irg_tx_start;     /* cycle the current burst's first edge landed */
     uint64_t irg_tx_last_edge; /* cycle of the burst's most recent edge */
@@ -507,6 +508,15 @@ uint32_t mem_read32(Emu *e, uint32_t a);
 void mem_write8 (Emu *e, uint32_t a, uint8_t v);
 void mem_write16(Emu *e, uint32_t a, uint16_t v);
 void mem_write32(Emu *e, uint32_t a, uint32_t v);
+
+/* Tomomix, for a quick connection (link_swap.h), at the end of mem.c: a copy
+ * of the running toy and its link, in emu_copy_size() bytes, made before
+ * `frame`; and going back to it. No copy from before `settled` will be gone
+ * back to. emu_copy_end: none will. */
+uint32_t emu_copy_size(void);
+void emu_copy_save(Emu *e, uint8_t *to, uint32_t frame, uint32_t settled);
+void emu_copy_load(Emu *e, const uint8_t *from, uint32_t frame);
+void emu_copy_end(void);
 
 /* cpu.c */
 void cpu_reset(Emu *e);

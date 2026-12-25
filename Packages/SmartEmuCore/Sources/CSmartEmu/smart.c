@@ -299,11 +299,15 @@ static int64_t host_shift(void) { static int64_t v = -1; if (v < 0) v = getenv("
 /* Tomomix: the clock chip can run rtc_mult times faster than the CPU, to
    replay time away (see sm_set_rtc_mult). Host setting, not machine state. */
 static uint32_t rtc_mult = 1;
-static int64_t host_secs(void) { return M.wall_base + host_shift() + (int64_t)((M.cpu.cycles - M.wall_cyc) * rtc_mult / CLK); }
+/* Tomomix: see sm_hold_rtc. Never set between two calls from the host. */
+static int rtc_held;
+static uint64_t rtc_held_at;
+static uint64_t rtc_cycles(void) { return (rtc_held ? rtc_held_at : M.cpu.cycles) - M.wall_cyc; }
+static int64_t host_secs(void) { return M.wall_base + host_shift() + (int64_t)(rtc_cycles() * rtc_mult / CLK); }
 
 static uint64_t rtc_count(void)
 {
-  uint64_t sub = ((M.cpu.cycles - M.wall_cyc) * rtc_mult % CLK) * 32768 / CLK;
+  uint64_t sub = (rtc_cycles() * rtc_mult % CLK) * 32768 / CLK;
   return (uint64_t)(host_secs() * 32768 + S.rtc_off) + sub;
 }
 
@@ -334,7 +338,7 @@ static void rtc_w(uint8_t r, uint8_t v)
   if (r >= 0x90) M.save_dirty = 1;
 }
 
-static uint64_t rtc_next(void) { return M.wall_cyc + ((S.rtc_half + 1) * (CLK / 2) + rtc_mult - 1) / rtc_mult; }
+static uint64_t rtc_next(void) { return rtc_held ? UINT64_MAX : M.wall_cyc + ((S.rtc_half + 1) * (CLK / 2) + rtc_mult - 1) / rtc_mult; }
 
 static void rtc_run(void)
 {
@@ -357,6 +361,16 @@ void sm_set_rtc_mult(uint32_t mult)
   M.wall_cyc = M.cpu.cycles;
   S.rtc_half = 0;
   rtc_mult = mult;
+}
+
+/* Tomomix: the toy can run frames that don't count as time (the app hurries it
+   through its screen going off and on), so its clock doesn't get ahead. */
+void sm_hold_rtc(int on)
+{
+  if (!on == !rtc_held) return;
+  if (on) rtc_held_at = M.cpu.cycles;
+  else M.wall_cyc += M.cpu.cycles - rtc_held_at;
+  rtc_held = on != 0;
 }
 
 /* Tomomix: Set clock. The game counts seconds since 2010 on the chip and keeps
@@ -1428,6 +1442,19 @@ static void vblank(void)
 
 static void power_on(void);
 
+/* Tomomix: how fast the CPU runs, in percent. The sound link counts passes of
+   its main loop to decide how long to wait for a word, so its luck depends on
+   this. Measured with two toys on two phones: at 84 (the pace for everything
+   else) one visit in four failed. A toy still waiting for its first call hears
+   it best at 77, and the messages that follow get through best at 87. */
+#define LINK_QUIET (20ull * CLK) /* silent for this long: the next visit is a new one */
+static int host_pace(void)
+{
+  if (!sm_hosted || !(S.tctl[5] & 0x2000)) return 84;
+  if (!M.tone_n || link_now() - M.tone[(M.tone_n - 1) & 1023].t > LINK_QUIET) return 77;
+  return 87;
+}
+
 void sm_run_frame(void)
 {
   uint64_t end;
@@ -1448,11 +1475,9 @@ void sm_run_frame(void)
     return;
   }
   /* MAME's u'nSP timings run this firmware a little fast (the toy fetches
-     its code through a flash cache).  The sound link needs it at about the
-     toy's pace: the listener's patience between words is counted in passes
-     of its main loop, and links reliably between 80% and 88%. */
-  unsp_set_speed(84);
-  unsp_set_loop_boost(4); /* Tomomix: see unsp.c */
+     its code through a flash cache). */
+  unsp_set_speed(host_pace());
+  unsp_set_loop_boost(sm_hosted ? 1 : 4); /* Tomomix: see unsp.c; the link's loops count time */
   /* Tomomix: 0x9000-0x1FFFFF is the start of the flash, see rd */
   unsp_set_memory(S.ram, RAMW, M.flash, 0x9000, M.flen >= (0x200000 - 0x9000) * 2 ? 0x200000 - 0x9000 : 0);
   acc_tick(); /* Tomomix: motion sensor */

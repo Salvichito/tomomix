@@ -102,6 +102,24 @@ static void close_gap(TonePcm *t, double lag)
     if (to > t->played) t->played = to;
 }
 
+/* How much an edge of the square bends the sample `t` (in turns) after or
+ * before it: a PolyBLEP. Plain samples of a square can only change on a sample,
+ * so the edges jitter, heard as a faint rough sound under the note that isn't in
+ * tune with it. The same as in ios_t18_compat.c and ios_v3_compat.c. */
+static double edge(double t, double turn)
+{
+    if (t < turn) { t /= turn; return t + t - t * t - 1; }
+    if (t > 1 - turn) { t = (t - 1) / turn; return t * t + t + t + 1; }
+    return 0;
+}
+
+static int16_t square(double phase, double turn)
+{
+    double level = phase < 0.5 ? 1 : -1;
+    if (turn < 0.25) level += edge(phase, turn) - edge(phase < 0.5 ? phase + 0.5 : phase - 0.5, turn);
+    return (int16_t)(level * 32767);
+}
+
 void tone_pcm_pull(TonePcm *t, int16_t *out, uint32_t n, double rate, bool restarted)
 {
     pthread_mutex_lock(&t->lock);
@@ -124,7 +142,7 @@ void tone_pcm_pull(TonePcm *t, int16_t *out, uint32_t n, double rate, bool resta
         bool sounding = t->on && t->hz >= 20 && t->hz <= 20000;
         double turn = sounding ? t->hz * step : 0;
         do {
-            out[i++] = sounding ? (t->phase < 0.5 ? 32767 : -32767) : 0;
+            out[i++] = sounding ? square(t->phase, turn) : 0;
             t->phase += turn;
             if (t->phase >= 1.0) t->phase -= 1.0;
             t->played += step;

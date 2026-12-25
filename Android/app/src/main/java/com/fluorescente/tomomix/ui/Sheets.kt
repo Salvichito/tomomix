@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Tag
@@ -72,8 +73,7 @@ fun LinkSheet(c: PageController, onPremium: () -> Unit, onDismiss: () -> Unit) {
                 }
                 else -> when (val p = phase) {
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected -> {
-                        Text(tr(R.string.connected_to_x, p.name), style = MaterialTheme.typography.titleMedium)
-                        Text(c.device.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LinkStatusCard(tr(R.string.connected_to_x, p.name), c.device.title, connected = true) { link.stop(); onDismiss() }
                         Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 8.dp))
@@ -86,15 +86,13 @@ fun LinkSheet(c: PageController, onPremium: () -> Unit, onDismiss: () -> Unit) {
                                 Text(step, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
-                        androidx.compose.material3.OutlinedButton({ link.stop(); onDismiss() }, Modifier.padding(top = 12.dp)) {
-                            Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
-                        }
                     }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Connecting -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Text(tr(R.string.connecting_to_x, p.name), modifier = Modifier.padding(start = 12.dp))
                     }
-                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting -> Reconnecting(p.name) { link.stop(); onDismiss() }
+                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting ->
+                        LinkStatusCard(tr(R.string.reconnecting_to_x, p.name), c.device.title, connected = false) { link.stop(); onDismiss() }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Failed -> {
                         Text(p.message, color = MaterialTheme.colorScheme.error)
                         FarAway(tc, onPremium)
@@ -183,15 +181,23 @@ private fun FarAway(tc: com.fluorescente.tomomix.core.TamaController, onPremium:
     }
 }
 
-/** One of the two phones dropped out: it is waited for, or let go. */
+/** Who this Tama is connected to (or waiting to get back), with Disconnect in the same card. */
 @Composable
-private fun Reconnecting(name: String, onDisconnect: () -> Unit) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Text(tr(R.string.reconnecting_to_x, name), modifier = Modifier.padding(start = 12.dp))
-    }
-    androidx.compose.material3.OutlinedButton(onDisconnect, Modifier.padding(top = 12.dp)) {
-        Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
+private fun LinkStatusCard(status: String, deviceTitle: String, connected: Boolean, onDisconnect: () -> Unit) {
+    androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            if (connected) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CheckCircle, null,
+                Modifier.size(24.dp), tint = androidx.compose.ui.graphics.Color(0xFF34C759))
+            else androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            Column(Modifier.padding(start = 16.dp)) {
+                Text(status, style = MaterialTheme.typography.titleMedium)
+                Text(deviceTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        androidx.compose.material3.TextButton(onDisconnect, Modifier.fillMaxWidth()) {
+            Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
@@ -228,8 +234,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
             }
         }
         is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected -> {
-            Text(tr(R.string.connected_to_x, p.name), style = MaterialTheme.typography.titleMedium)
-            Text(tc.device.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LinkStatusCard(tr(R.string.connected_to_x, p.name), tc.device.title, connected = true) { online.stop(); onDismiss() }
             Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp))
@@ -242,11 +247,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
                     Text(step, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            androidx.compose.material3.OutlinedButton({ online.stop(); onDismiss() }, Modifier.padding(top = 12.dp)) {
-                Text(tr(R.string.disconnect), color = MaterialTheme.colorScheme.error)
-            }
         }
-        is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting -> Reconnecting(p.name) { online.stop(); onDismiss() }
+        is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting ->
+            LinkStatusCard(tr(R.string.reconnecting_to_x, p.name), tc.device.title, connected = false) { online.stop(); onDismiss() }
         else -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             Text(if (p == com.fluorescente.tomomix.core.OnlineLink.Phase.Opening) tr(R.string.making_an_invite) else tr(R.string.connecting_over_the_internet),
@@ -271,10 +274,25 @@ private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
             tr(R.string.choose_tama_go_with_b_then_game_or_visit),
             tr(R.string.when_both_screens_show_stand_by_one_of_y),
         )
+        deviceId == "tamagotchi-friends" -> listOf(
+            tr(R.string.close_this_sheet_on_both_friends_press_a),
+            tr(R.string.choose_bff_bump_visit_bump_or_exchange),
+            tr(R.string.one_of_you_takes_the_right_half_of_the_heart),
+            tr(R.string.within_30_seconds_the_other_takes_the_left_half),
+        )
+        deviceId == "4u" || deviceId == "4u-plain" -> listOf(
+            tr(R.string.close_this_sheet_only_one_uses_the_menu_4u),
+            tr(R.string.choose_greeting_or_tamagotchi_4u),
+            tr(R.string.the_other_device_joins_by_itself_4u),
+            tr(R.string.to_propose_4u),
+        )
         deviceId == "connection-v3" -> listOf(
             tr(R.string.close_this_sheet_on_both_devices_press_a_3),
             tr(R.string.choose_v3_to_v3_the_first_option_with_b),
             tr(R.string.when_both_screens_show_standby_one_of_yo),
+        )
+        deviceId == "uratama" -> listOf(
+            tr(R.string.close_this_sheet_on_both_devices_press_a_3), tr(R.string.choose_uratama_the_first_option_with_b), start,
         )
         deviceId.startsWith("digimon-") -> listOf(
             tr(R.string.close_this_sheet_on_both_devices_press_a_2),

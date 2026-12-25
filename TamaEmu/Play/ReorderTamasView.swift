@@ -140,7 +140,13 @@ struct DeviceSwitcherView: View {
     /// opens their list.
     var archivedCount = 0
     var onShowArchived: () -> Void = {}
+    /// "Fill Every Heart", at the very end: Premium, and asked twice.
+    var isPremium = true
+    var onFillHearts: () -> Void = {}
+    var onPremium: () -> Void = {}
 
+    @State private var confirmingHearts = false
+    private let hearts = HeartsFillStatus.shared
     @State private var frames: [TamaDevice.ID: UIImage] = [:]
     private let refresh = DeviceRefresh.shared
 
@@ -175,19 +181,34 @@ struct DeviceSwitcherView: View {
                     }
                     .padding(.vertical, 16)
                     .padding(.horizontal, side)
-                    if archivedCount > 0 {
-                        Button(action: onShowArchived) {
-                            Label(String(localized: "Archived (\(archivedCount))"), systemImage: "archivebox.fill")
-                        }
-                        .buttonStyle(.bordered)
-                        .padding(.bottom, 20)
+                    // Side by side where both fit on one line.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { bottomButtons }
+                        VStack(spacing: 12) { bottomButtons }
                     }
+                    .buttonStyle(.bordered)
+                    .padding(.horizontal, side)
+                    .padding(.bottom, 20)
                 }
             }
             .ignoresSafeArea(.container, edges: .horizontal)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .alert("Don't be lazy!", isPresented: $confirmingHearts) {
+            Button("I'll Do It Myself", role: .cancel) {}
+            Button("Fill Them Anyway", action: onFillHearts)
+        } message: {
+            Text("This fills hunger and happiness on every device that isn't archived. But your pets would much rather be looked after by you.")
+        }
+        .alert(String(localized: "Pets with full hearts: \(hearts.result?.filled ?? 0)"), isPresented: Binding(
+            get: { hearts.result != nil },
+            set: { if !$0 { hearts.result = nil } }), presenting: hearts.result) { _ in
+            Button("OK") {}
+        } message: { result in
+            Text(leftOut(result))
+        }
+        .onDisappear { hearts.result = nil }
         .task {
             // Once the drawer is up, so its animation stays smooth.
             try? await Task.sleep(for: .milliseconds(450))
@@ -211,6 +232,40 @@ struct DeviceSwitcherView: View {
             }.value
             if !Task.isCancelled { frames = loaded }
         }
+    }
+
+    @ViewBuilder private var bottomButtons: some View {
+        if archivedCount > 0 {
+            Button(action: onShowArchived) {
+                Label(String(localized: "Archived (\(archivedCount))"), systemImage: "archivebox.fill")
+            }
+        }
+        Button {
+            if isPremium { confirmingHearts = true } else { onPremium() }
+        } label: {
+            if hearts.isRunning {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Filling Hearts…")
+                }
+            } else {
+                Label(isPremium ? String(localized: "Fill Every Heart") : String(localized: "Fill Every Heart (Premium)"),
+                      systemImage: isPremium ? "heart.fill" : "star.fill")
+            }
+        }
+        .disabled(hearts.isRunning)
+    }
+
+    /// Who didn't get their hearts, and why.
+    private func leftOut(_ result: HeartsFillStatus.Result) -> String {
+        var lines: [String] = []
+        if result.skipped > 0 {
+            lines.append(String(localized: "Skipped: \(result.skipped). Eggs, pets that have left and pets on another device don't get hearts."))
+        }
+        if result.waiting > 0 {
+            lines.append(String(localized: "Still catching up: \(result.waiting). They get their hearts as soon as they're done."))
+        }
+        return lines.joined(separator: "\n\n")
     }
 
     private func isCalling(_ device: TamaDevice) -> Bool {
@@ -419,6 +474,8 @@ extension EnvironmentValues {
 /// is partly open), so flat or closed the page is laid out as above.
 struct PlayPageStack<Screen: View, Controls: View>: View {
     @Environment(\.playLayout) private var info
+    @Environment(PurchaseManager.self) private var purchases
+    @AppStorage(LogoStyle.key) private var logoStyleRaw = LogoStyle.default.rawValue
     @ViewBuilder let screen: Screen
     @ViewBuilder let controls: Controls
     /// The framed screen's own size, before any scaling.
@@ -463,7 +520,9 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // The right column: logo, name, three buttons (~250 pt wide).
         let column: CGFloat = 250
         // The column is ~240 pt tall with the logo; below this it hides.
-        let showLogo = split.map { $0.second.height >= 280 } ?? (area.height >= 280)
+        // No Logo (Settings > Display > Logo): the rest centers without it.
+        let logoHidden = LogoStyle.effective(logoStyleRaw, isPremium: purchases.isPremium) == .hidden
+        let showLogo = !logoHidden && (split.map { $0.second.height >= 280 } ?? (area.height >= 280))
         // Compact: the buttons row (and anything else under the screen)
         // keeps its size; the screen takes what is left.
         let compactGap: CGFloat = 12
@@ -493,7 +552,7 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         layout {
             if !wide && !compact {
                 Spacer(minLength: 0)
-                ShellLogo()
+                if !logoHidden { ShellLogo() }
             }
             screen
                 .transformEnvironment(\.playLayout) { $0.logoPlacedByPage = true }

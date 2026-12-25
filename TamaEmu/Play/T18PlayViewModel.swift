@@ -88,12 +88,14 @@ final class T18PlayViewModel: SaveBackupHost {
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        // Still catching up: see PlayViewModel.togglePause().
+        if isLoading, loadCancel != nil, engine == nil { return }
         if isPaused {
             stopEngine()
         } else {
             // Nothing is owed for the time paused, and the clock stays
             // where it was (Sync Clock to Now is the manual catch-up).
-            startEngine(discardingGap: true)
+            startEngine(skippingPause: true)
         }
     }
 
@@ -371,7 +373,7 @@ final class T18PlayViewModel: SaveBackupHost {
         engine?.input.release(button)
     }
 
-    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
+    private func startEngine(discardingGap: Bool = false, skippingPause: Bool = false, syncClock: Bool = false) {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
@@ -391,7 +393,7 @@ final class T18PlayViewModel: SaveBackupHost {
             @Sendable func releaseGate() { if holdsGate { gate.release() } }
             guard !cancel.isCancelled else { releaseGate(); return }
 
-            if discardingGap { paths.markSyncedNow() }
+            if discardingGap { paths.markSyncedNow() } else if skippingPause { paths.skipPause() }
 
             var state = try? Data(contentsOf: paths.t18StatePath)
             var flash = try? Data(contentsOf: paths.t18FlashPath)
@@ -445,6 +447,16 @@ final class T18PlayViewModel: SaveBackupHost {
             let didCatchUp = madeProgress
             await MainActor.run {
                 guard self.startGeneration == generation else { releaseGate(); return }
+                // Paused while it caught up: it goes no further, and shows
+                // the screen it got to.
+                guard !self.isPaused else {
+                    releaseGate()
+                    self.errorMessage = nil
+                    self.isLoading = false
+                    self.hasShownFrame = false
+                    self.showSavedScreenIfNeeded()
+                    return
+                }
                 let newEngine = T18EmulatorEngine(onFrame: { [weak self] state in
                     self?.show(state)
                     self?.publishWidgetFrameIfDue()

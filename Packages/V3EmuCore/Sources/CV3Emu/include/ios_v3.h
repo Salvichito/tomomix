@@ -56,6 +56,14 @@ bool ios_v3_sound_busy(void);
 void ios_v3_sound_skip_to(uint32_t keep);
 /* The attention icon (icon 9) is lit: the Tama is calling. */
 bool ios_v3_attention(void);
+/* The pet is sick, also while it sleeps and the skull is hidden. */
+bool ios_v3_is_sick(void);
+/* The pet's age group, 0 for an egg or when it can't be read. Only good for
+ * telling that it grew up: the number goes up each time. */
+int ios_v3_stage(void);
+/* The egg hatched since the last time this was asked (from the first time on
+ * after a start). The toy then waits, silent, for a name. */
+bool ios_v3_take_hatched(void);
 
 /* The toy's clock: written only once it runs (the game sets it at setup;
  * hour 0 means never set), as upstream's Paradise program does. True if

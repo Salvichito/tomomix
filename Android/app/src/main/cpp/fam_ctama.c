@@ -15,6 +15,7 @@ typedef struct {
     Emu *emu;
     double target_secs;       /* live loop's accumulated target */
     CallDetect calls;
+    CallNews news;            /* in a catch-up */
     uint32_t last[PANEL_W * PANEL_H];
     Link *link;
     int wake_hold, wake_rest; /* see fc_frame */
@@ -80,16 +81,26 @@ static void check_call(Eng *e, bool *called) {
     if (call_detect_edge(&CT(e)->calls, m->tone_on != 0, m->tone_freq, m->emu_secs)) *called = true;
 }
 
+/* Time away: only what it wasn't calling for yet is a call (care.c). */
+static void check_news(Eng *e, bool *called) {
+    bool rang = false;
+    check_call(e, &rang);
+    int n = care_call_news(CT(e)->emu, &CT(e)->news, rang);
+    if (n == CALL_NEW) *called = true;
+    else if (n == CALL_AGAIN) e->catchup_again = 1;
+}
+
 static double fc_catchup(Eng *e, double secs, double budget, bool *called) {
     Emu *m = CT(e)->emu;
     double start = m->emu_secs, target = start + secs;
     double deadline = now_secs() + budget;
     /* Time away is aged at real time, whatever Settings -> Speed says:
      * rtc_mult is 1 outside fc_frame. */
-    check_call(e, called);
+    check_news(e, called);
     while (m->emu_secs < target && !m->stopped) {
         cpu_run_catchup(m, target, 4096, 4096);
-        check_call(e, called);
+        check_news(e, called);
+        if (catch_up_look(e, care_stage(m), m->emu_secs - start, *called)) break;
         if (now_secs() >= deadline || e->stop) break;
     }
     CT(e)->tones = m->tone_ev_w;
@@ -148,7 +159,7 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
         else cpu_run_frame(m, c->target_secs, ceiling);
         if (m->tone_ev_w != c->tones) {
             c->tones = m->tone_ev_w;
-            tone_pcm_change(c->sound, (m->emu_secs - before) / mult * 60.0, m->tone_on != 0, m->tone_freq);
+            tone_pcm_change(c->sound, (m->emu_secs - before) / mult * 60.0, m->tone_on != 0 && !e->hush, m->tone_freq);
         }
         check_call(e, called);
     }
@@ -261,6 +272,35 @@ static void fc_release(Eng *e) {
     e->priv = NULL;
 }
 
+/* Quick connections (link_quick.c). */
+typedef struct {
+    double target_secs;
+    CallDetect calls;
+    int wake_hold, wake_rest;
+    unsigned tones;
+} CtCopy;
+
+static size_t fc_copy_size(Eng *e) { (void)e; return sizeof(CtCopy) + emu_copy_size(); }
+
+static void fc_copy_save(Eng *e, uint8_t *to, uint32_t frame, uint32_t settled) {
+    Ct *c = CT(e);
+    fc_link_sync(e);
+    CtCopy k = {c->target_secs, c->calls, c->wake_hold, c->wake_rest, c->tones};
+    memcpy(to, &k, sizeof k);
+    emu_copy_save(c->emu, to + sizeof k, frame, settled);
+}
+
+static void fc_copy_load(Eng *e, const uint8_t *from, uint32_t frame) {
+    Ct *c = CT(e);
+    CtCopy k;
+    memcpy(&k, from, sizeof k);
+    c->target_secs = k.target_secs; c->calls = k.calls;
+    c->wake_hold = k.wake_hold; c->wake_rest = k.wake_rest; c->tones = k.tones;
+    emu_copy_load(c->emu, from + sizeof k, frame);
+}
+
+static void fc_copy_end(Eng *e) { (void)e; emu_copy_end(); }
+
 /* Sound: every note at its exact moment (tone_pcm.h). */
 static uint32_t fc_pcm(Eng *e, int16_t *out, uint32_t n, bool restarted) {
     Ct *c = CT(e);
@@ -334,6 +374,7 @@ const FamOps fam_ctama_ops = {
     .boot = fc_boot, .catchup = fc_catchup, .frame = fc_frame, .render = fc_render,
     .save = fc_save, .release = fc_release, .pcm = fc_pcm, .sound_live = fc_sound_live, .sound_busy = fc_sound_busy, .set_clock = fc_set_clock,
     .set_points = fc_set_points, .fill_hearts = fc_fill_hearts, .set_name = fc_set_name, .apply_settings = fc_apply,
+    .copy_size = fc_copy_size, .copy_save = fc_copy_save, .copy_load = fc_copy_load, .copy_end = fc_copy_end,
 };
 
 /* The booted core's emulator, for the download installer (dlc_jni.c). */

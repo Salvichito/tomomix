@@ -117,7 +117,8 @@ static int32_t  s_lp = 0;                // sanfter Tiefpass (kleiner Lautsprech
 #define RING T7_SND_RING
 static int16_t  s_ring[RING];
 static volatile uint32_t s_w = 0, s_r = 0;
-static uint32_t s_rfrac = 0;             // Nachkomma-Leseposition beim Abholen (16.16)
+static uint8_t  s_filling = 1;           // iOS port: the reader waits for enough samples
+static uint32_t s_silent = 0;            // iOS port: silent samples in a row, as played
 static int32_t  s_last = 0;              // zuletzt ausgegebener Wert
 static uint32_t s_under = 0;             // Zaehler Unterdeckungen (Diagnose)
 
@@ -419,53 +420,50 @@ void t7_snd_capture(int on)
   s_cap = on ? 1 : 0;
 }
 void t7_snd_volume(int pct) { if (pct < 0) pct = 0; if (pct > 100) pct = 100; s_vol = pct; }
-void t7_snd_reset(void)     { s_r = s_w; s_hp_x = s_hp_y = 0; s_lp = 0; s_rfrac = 0; s_last = 0; }
+void t7_snd_reset(void)     { s_r = s_w; s_hp_x = s_hp_y = 0; s_lp = 0; s_last = 0; s_filling = 1; s_silent = 0; }
 uint32_t t7_snd_avail(void) { return s_w - s_r; }
 
 /*
- * Tonstrom abholen, geregelt (wie bei TamaParadise, dort 0 Knackstellen):
- * Der Emulator liefert in Schueben (66 ms), die Ausgabe holt in kleinen
- * Bloecken. Statt bei leerem Vorrat mit Stille aufzufuellen (eine Stufe mitten
- * in der Rechteckflanke = Knacks), wird die Lesegeschwindigkeit um ein paar
- * Prozent gedehnt oder gestaucht, bis der Vorrat wieder bei `target` liegt.
- * Reicht es trotzdem nicht, klingt der letzte Wert weich aus, statt auf Null
- * zu springen. target = 0: ungeregelt (Stille auffuellen).
- * Rueckgabe: Anzahl echt gelesener Ausgabe-Samples.
+ * iOS port: hands the samples over as they are. `target` is how many to keep
+ * waiting between the emulator and the speaker. Upstream makes up for a short
+ * ring by playing 4-8% slower, which bends the pitch of a note. Here the wait is
+ * only put right while the toy is silent, so a tune always keeps its pitch (the
+ * same as ios_mix_sound_pull). If the ring runs dry all the same, the last value
+ * fades out instead of jumping to zero. target = 0: no waiting.
+ * Returns the number of samples really read.
  */
-
 uint32_t t7_snd_pull(int16_t *out, uint32_t n, uint32_t target)
 {
-  uint32_t have = s_w - s_r;
-  uint32_t step = 65536;
+  uint32_t w = s_w, have = w - s_r, frame = s_rate / 60;
   if (target) {
-    // Zu viel Vorrat kommt vor allem von Widget-Tipps (0,7 s Ton auf einmal); danach
-    // pausiert die Emulation genauso lange, der Vorrat baut sich also selbst ab.
-    // Deshalb nur ganz sanft schneller (1,02) und erst ab 1 s hart schneiden.
     uint32_t hard = RING * 3 / 4;
     if (hard > 48000u) hard = 48000u;
-    if (have > hard) { s_r = s_w - target; have = target; s_rfrac = 0; }
-    if      (have < target / 2)     step = 60293;   // 0,92
-    else if (have < target * 3 / 4) step = 62915;   // 0,96
-    else if (have > target * 3)     step = 66847;   // 1,02
+    if (target < n + 2 * frame) target = n + 2 * frame;  // or a big chunk runs dry every time
+    if (target > hard / 2) target = hard / 2;
+    if (have > hard) { s_r = w - target; have = target; }
+    if (s_silent > s_rate / 10) {
+      // too far behind: skip silence, never into the next note
+      while (have > target + frame && s_ring[s_r & (RING - 1)] == 0) { s_r++; have--; }
+      if (have < target / 2) s_filling = 1;
+    }
+    if (s_filling && have >= target) s_filling = 0;
+  } else {
+    s_filling = 0;
   }
   uint32_t real = 0;
   int under = 0;
   for (uint32_t i = 0; i < n; i++) {
-    have = s_w - s_r;
-    if (have >= 2) {
-      int32_t a = s_ring[s_r & (RING - 1)];
-      int32_t b = s_ring[(s_r + 1) & (RING - 1)];
-      int32_t v = a + (int32_t)(((int64_t)(b - a) * s_rfrac) >> 16);
-      out[i] = (int16_t)v; s_last = v;
-      s_rfrac += step;
-      s_r += s_rfrac >> 16;
-      s_rfrac &= 0xFFFF;
+    if (!s_filling && have) {
+      s_last = s_ring[s_r & (RING - 1)];
+      s_r++; have--;
       real++;
     } else {
+      s_filling = 1;
       s_last = (s_last * 255) / 256;               // weich ausklingen (~5 ms)
-      out[i] = (int16_t)s_last;
       under = 1;
     }
+    out[i] = (int16_t)s_last;
+    s_silent = s_last ? 0 : s_silent + 1;
   }
   if (under) s_under++;
   return real;
@@ -573,5 +571,5 @@ void t7_snd_set_timers(const uint8_t run[2], const int64_t remain[2])
 void t7_snd_skip_to(uint32_t keep)
 {
   uint32_t have = s_w - s_r;
-  if (have > keep) { s_r = s_w - keep; s_rfrac = 0; }
+  if (have > keep) s_r = s_w - keep;
 }

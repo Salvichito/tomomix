@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "link_swap.h"
 
 #define LP_QUEUE 256
 /* Bytes of IR events in one frame. iOS sends a frame's events whole, and a
@@ -48,14 +49,19 @@ typedef struct {
      * the follower still hears every answer at exactly the moment of its
      * own time it was sent. */
     bool turns, leader, prev_tx, prev_played_ev;
+    bool peer_holds;             /* the other waits too, and has played all we sent (see lp_next_step) */
     uint32_t align_min;          /* follower: skip quiet peer frames sent before the peer saw this many of ours */
+    /* Quick connection (window LP_SWAP, iOS LinkPort.swap): link_swap.h does
+     * all of it, and none of the above is used. */
+    LinkSwap *swap;
     uint32_t qp[LP_QUEUE];       /* per queued frame: how many of our frames the peer had played */
 } LinkPort;
 
 /* Outgoing message buffer (filled by the calls below, sent by the caller). */
 typedef struct { uint8_t b[LP_MAXEV + 8]; int n; } LpMsg;
 
-/* window 0 = burst mode (see LinkPort.bursts), < 0 = turn mode (LinkPort.turns). */
+#define LP_SWAP (-2)
+/* window LP_SWAP = quick connection (link_quick.c runs it), 0 = burst mode (see LinkPort.bursts), -1 = turn mode (LinkPort.turns). */
 void lp_init(LinkPort *p, int window);
 /* One port per connection, not per engine: frame counts in messages are
  * absolute, so the port must start with the connection (a new partner

@@ -71,7 +71,11 @@ object NearbyLink {
     private val ask = Runnable { askAgain() }
 
     private val pairs = listOf(
-        setOf("tamago"), setOf("connection-v3"), setOf("plus-color"), setOf("id"), setOf("idl"), setOf("ps"),
+        // By radio bump (iOS NearbyLinkSession, 2026-12-25)
+        setOf("tamagotchi-friends"),
+        // 4U and 4U+ by NFC touch (iOS NearbyLinkSession, 2026-12-25)
+        setOf("4u"),
+        setOf("tamago"), setOf("connection-v3"), setOf("uratama"), setOf("plus-color"), setOf("id"), setOf("idl"), setOf("ps"),
         setOf("id", "idl"), setOf("idl", "ps"), setOf("id-melody"), setOf("id-melody", "id"), setOf("id-melody", "idl"),
         // Meets / On, any edition with any (iOS NearbyLinkSession, measured 2026-11-30)
         setOf("meets-on"),
@@ -86,6 +90,7 @@ object NearbyLink {
         id.startsWith("digimon-") -> "digimon"
         id.startsWith("pix-") -> "pix"
         id == "plus-color-hexa" -> "plus-color"
+        id == "4u-plain" -> "4u"
         else -> id
     }
     fun supports(d: TamaDevice) = pairs.any { fam(d.modelID) in it }
@@ -93,14 +98,22 @@ object NearbyLink {
     /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3).
      *  0 = burst mode, no lockstep (link_port.h, iOS LinkPort.burstsOnly): the Digimon waits over a second for an answer,
      *  and the Pix only passes a picture of its code across.
-     *  -1 = turn mode (link_port.h, iOS LinkPort.takesTurns): the m!x and the Smart always (iOS LinkPort.alwaysTakesTurns),
-     *  others only when [OnlineLink] found both apps can (P's with P's). */
-    fun window(id: String, turns: Boolean) = when {
+     *  -1 = turn mode (link_port.h, iOS LinkPort.takesTurns): the m!x, the Smart, the Friends and the 4U always (iOS LinkPort.alwaysTakesTurns),
+     *  others only when [OnlineLink] found both apps can (P's with P's).
+     *  -2 = quick (link_swap.h, iOS LinkPort.isQuick): only when [OnlineLink] found both apps can, see [quick]. */
+    fun window(id: String, turns: Boolean, quick: Boolean) = when {
+        quick -> -2
         id.startsWith("digimon-") || id.startsWith("pix") -> 0
-        turns || id == "mix" || id == "smart" -> -1
-        id == "connection-v3" -> 2
+        turns || id == "mix" || id == "smart" || id == "tamagotchi-friends" || id == "4u" || id == "4u-plain" -> -1
+        id == "connection-v3" || id == "uratama" -> 2
         else -> 3
     }
+
+    /** Pairs that connect the quick way over the internet (iOS LinkPort.isQuick, which has the measurements). */
+    fun quick(a: String, b: String) = listOf(a, b).let { ab ->
+        ab.all { it in quickColour } || ab.all { it in meetsOn }
+    }
+    private val quickColour = setOf("plus-color", "plus-color-hexa", "id", "id-melody", "idl", "ps")
 
     fun permissions(): Array<String> = when {
         Build.VERSION.SDK_INT >= 37 -> arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,

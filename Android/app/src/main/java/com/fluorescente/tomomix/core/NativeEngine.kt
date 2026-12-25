@@ -19,6 +19,10 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun boot(): Boolean = nBoot(handle)
     fun catchUp(seconds: Double, budgetSeconds: Double): Double = nCatchUp(handle, seconds, budgetSeconds)
     fun takeCatchUpCall(): Boolean = nTakeCatchUpCall(handle)
+    /** It went on calling for what it already called for before the catch-up: the player knows. */
+    fun takeCatchUpAgain(): Boolean = nTakeCatchUpAgain(handle)
+    /** It grew up (baby to child...) during catch-up. */
+    fun takeCatchUpGrew(): Boolean = nTakeCatchUpGrew(handle)
     fun start(): Boolean = nStart(handle)
     fun stop() = nStop(handle)
     fun save(): Boolean = nSave(handle)
@@ -26,9 +30,10 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     /** Ends a catch-up running on another thread soon (ForegroundCatchUp). */
     fun abortCatchUp() = nAbortCatchUp(handle)
     fun destroy() = nDestroy(handle)
-    /** Meets/On, booted; never save it afterwards: seconds until its next call after [from] (-1: none)
-     *  and seconds looked, or null if [abortCatchUp] stopped it. */
-    fun t18NextCall(from: Double, max: Double, budgetSeconds: Double): DoubleArray? = nT18NextCall(handle, from, max, budgetSeconds)
+    /** Booted; never save it afterwards: seconds until its next call after [from] (-1: none), seconds looked,
+     *  and seconds until it next grows up (-1: not seen; once a call is found it's only looked for up to
+     *  [enough] seconds after [from]), or null if [abortCatchUp] stopped it. A phone game counts from now, the others from their save. */
+    fun nextCall(from: Double, max: Double, enough: Double, budgetSeconds: Double): DoubleArray? = nNextCall(handle, from, max, enough, budgetSeconds)
 
     fun smartTouch(quarter: Int) = nSmartTouch(handle, quarter)
     fun button(index: Int, down: Boolean) = nButton(handle, index, down)
@@ -38,6 +43,9 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun setClock(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) = nSetClock(handle, y, mo, d, h, mi, s)
     fun setPoints(v: Int) = nSetPoints(handle, v)
     fun fillHearts() = nFillHearts(handle)
+    /** Fills a booted core that isn't started, at once ([HeartsFill]); [save] it after. Seconds it
+     *  ran for that, -1 if nothing was filled (don't save), -2 if it's still behind on time away. */
+    fun fillHeartsClosed(): Double = nFillHeartsClosed(handle)
     /** Global Clock's shift, for the clocks the core sets on its own. */
     fun setClockShift(seconds: Long) = nSetClockShift(handle, seconds)
     fun setName(bytes: ByteArray, kind: Int) = nSetName(handle, bytes, kind)
@@ -81,8 +89,10 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nBoot(h: Long): Boolean
     private external fun nCatchUp(h: Long, secs: Double, budget: Double): Double
     private external fun nAbortCatchUp(h: Long)
-    private external fun nT18NextCall(h: Long, from: Double, max: Double, budget: Double): DoubleArray?
+    private external fun nNextCall(h: Long, from: Double, max: Double, enough: Double, budget: Double): DoubleArray?
     private external fun nTakeCatchUpCall(h: Long): Boolean
+    private external fun nTakeCatchUpAgain(h: Long): Boolean
+    private external fun nTakeCatchUpGrew(h: Long): Boolean
     private external fun nStart(h: Long): Boolean
     private external fun nStop(h: Long)
     private external fun nSave(h: Long): Boolean
@@ -97,6 +107,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSetClock(h: Long, y: Int, mo: Int, d: Int, hh: Int, mi: Int, s: Int): Boolean
     private external fun nSetPoints(h: Long, v: Int): Boolean
     private external fun nFillHearts(h: Long): Boolean
+    private external fun nFillHeartsClosed(h: Long): Double
     private external fun nSetClockShift(h: Long, secs: Long)
     private external fun nSetName(h: Long, bytes: ByteArray, kind: Int): Boolean
     private external fun nGetPoints(h: Long): Int

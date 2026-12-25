@@ -133,6 +133,15 @@
     <string name="choose_play_the_first_option_with_b">Bで、いちばん上の あそぶ を選びます。</string>
     <string name="choose_tama_go_with_b_then_game_or_visit">BでTAMA-GOを選び、次にBでGAMEかVISIT（AでVISITへ移動）を選びます。ふたりとも同じものを選んでください。</string>
     <string name="choose_tamagotchi_with_b_then_playdate_g">BでTAMAGOTCHIを選び、次にBでPLAYDATE、GIFT、MARRY（Aで下へ移動）のどれかを選びます。ふたりとも同じものを選んでください。</string>
+    <string name="close_this_sheet_on_both_friends_press_a">この画面を閉じます。両方のデバイスで通信アイコン（5つ目）が光るまでAを押し、Bを押します。どちらのたまごっちも起きている必要があります。</string>
+    <string name="choose_bff_bump_visit_bump_or_exchange">BFF BUMP、VISIT BUMP、プレゼントならEXCHANGEをBで選びます（Aで下に移動）。ふたりとも同じものを選びます。</string>
+    <string name="close_this_sheet_only_one_uses_the_menu_4u">この画面を閉じ、両方のデバイスをホーム画面のままにします。メニューを使うのはどちらか1人だけです。2人とも使うと通信に失敗します。</string>
+    <string name="choose_greeting_or_tamagotchi_4u">使うほうのデバイスで通信アイコン（2つ目）が光るまでAを押し、Bを押します。プロフィール交換は「あいさツーしん」、ゲーム（ツーしんゲーム）、プレゼント（アイテムこうかん）、写真（きねんしゃしん）は「たまごっち4U」を選びます。</string>
+    <string name="the_other_device_joins_by_itself_4u">タッチの画面が出るまでBで選びます。もう1台は自動でつながります。プレゼントと写真は1分ほどかかることがあります。</string>
+    <string name="to_propose_4u">プロポーズは、まず1人が「プロポーズ」から「する」を選びます。そのあと、もう1人が「プロポーズ」から「うける」を選びます。</string>
+    <string name="one_of_you_takes_the_right_half_of_the_heart">一人がハートの右半分、HOST、またはRECEIVEを選び、CONNECTと表示されるまでBを押します。</string>
+    <string name="within_30_seconds_the_other_takes_the_left_half">30秒以内に、もう一人が左半分、VISIT、またはGIVEを選んでBを押します。タッチは自動で行われます。</string>
+    <string name="choose_uratama_the_first_option_with_b">Bでいちばん上のウラたまを選びます。次にゲームを選び、ふたりとも同じゲームを選びます。プレゼントのときは、あげる人が「あげる」、もう一人が「もらう」を選びます。</string>
     <string name="choose_v3_to_v3_the_first_option_with_b">Bでいちばん上のV3 TO V3を選びます。次にBでGAME、VISIT、PRESENT（Aで下へ移動）のどれかを選びます。ふたりとも同じものを選んでください。</string>
     <string name="classic">クラシック</string>
     <string name="clean">そうじ</string>
@@ -568,7 +577,7 @@
     <string name="type_the_6_letter_code_from_your_friend">友だちの招待にある6文字のコードを入力してください。</string>
     <string name="unlock_premium">Premiumを購入…</string>
     <string name="unlocks">使える機能</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">複数のデバイス、アーカイブ、同期、オンラインでの友だち招待、アンビエント背景とカラーテーマ、追加のアプリアイコン、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザ、ウィジェットが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">複数のデバイス、アーカイブ、同期、オンラインでの友だち招待、アンビエント背景とカラーテーマ、追加のアプリアイコン、ロゴの非表示、ライブ翻訳、早送り、写真・ビデオの撮影、ポイントのワザ、ウィジェットが使えるようになります。Premiumは、このアプリの運営・保守にかかる費用をまかない、今後の開発を支えるためのものです。まったく任意ですが、どんなサポートも助けになります。ありがとうございます！</string>
     <string name="unnamed_download">名前のないダウンロード</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">4けたまで（最大9999）。今の合計と置き換わります。</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">5けたまで（最大99999）。今の合計と置き換わります。</string>
@@ -676,6 +685,8 @@
     <string name="your_tomomix_2">tomomix</string>
     <string name="your_tomomix_and_its_progress_will_be_go">tomomixと、その進行状況が消えます。あとで⋯メニューから新しく追加できます。</string>
     <string name="your_turn_tap_left_or_right_a_b">あなたの番！左か右をタップ（A / B）</string>
+    <string name="your_x_is_growing_up">%1$sが成長しました！</string>
+    <string name="come_see_who_they_became">だれになったか見てみよう。</string>
     <string name="your_x_is_calling">%1$sがよんでいます</string>
     <string name="your_x_is_home">%1$sが帰ってきました</string>
     <string name="your_x_is_on_its_way_home_with_good_news">%1$sがいい知らせを持って帰ってきます。</string>
@@ -978,4 +989,18 @@
     <string name="import_your_own_dumps_of_tamasma_cards">自分でダンプしたたまスマカード（.binファイル）を読み込み、タップするとスロットに入ります。</string>
     <string name="then_on_the_smart_s_screen_hold">次に、Smartの画面でメニューを開き、上にスワイプして、つうしんアイコン（右下）、TAMASMA CARD、DOWNLOADの順に長押しします。</string>
     <string name="what_you_download_stays_after">ダウンロードした内容は、カードを抜いても残ります。別のカードをダウンロードすると入れ替わります。</string>
+    <string name="no_logo">ロゴなし</string>
+    <string name="hide_the_logo">ロゴを非表示</string>
+    <string name="premium_sub_no_logo">プレイ画面からTomomixのロゴを消せます。</string>
+    <string name="no_logo_hint">「ロゴなし」はPremiumの機能です。「Tomomixフレーム付き」で保存した写真とビデオには小さなロゴが残ります。</string>
+    <string name="fill_every_heart">みんなのハートを満タンに</string>
+    <string name="fill_every_heart_premium">みんなのハートを満タンに（Premium）</string>
+    <string name="filling_hearts">ハートを満タンにしています…</string>
+    <string name="dont_be_lazy">なまけちゃダメ！</string>
+    <string name="fill_every_heart_msg">アーカイブしていないすべてのデバイスで、おなかとごきげんが満タンになります。でもペットたちは、あなたにお世話してもらうほうがずっとうれしいはずです。</string>
+    <string name="fill_hearts_myself">自分でお世話する</string>
+    <string name="fill_them_anyway">それでも満タンにする</string>
+    <string name="hearts_filled_count">ハートが満タンのペット：%1$d</string>
+    <string name="hearts_skipped_count">スキップ：%1$d。たまご、旅立ったペット、別のデバイスにいるペットは対象外です。</string>
+    <string name="hearts_waiting_count">まだ進行中：%1$d。終わりしだいハートが満タンになります。</string>
 </resources>

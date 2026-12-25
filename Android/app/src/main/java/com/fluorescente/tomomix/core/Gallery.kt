@@ -4,6 +4,7 @@ import com.fluorescente.tomomix.data.Paths
 import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.tomomix.TomomixController
 import com.fluorescente.tomomix.tomomix.TomomixStore
+import com.fluorescente.tomomix.ui.supportsHearts
 import com.fluorescente.tomomix.widget.TamaWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -142,6 +143,63 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
         }
     }
 
+    /**
+     * The drawer's "Fill Every Heart" (Premium), once confirmed: see [HeartsFill]. Archived pets
+     * are left alone. Main thread. iOS: GalleryViewModel.fillEveryHeart.
+     */
+    fun fillEveryHeart(mayStopPage: Boolean) {
+        if (HeartsFillStatus.running.value) return
+        HeartsFillStatus.begin(0, 0, emptyList())
+        scope.launch {
+            refreshJob?.join()
+            val job = launch { startFilling(mayStopPage) }
+            refreshJob = job
+            job.join()
+            ForegroundCatchUp.join()
+            HeartsFillStatus.end(tell = isForeground)
+        }
+    }
+
+    private suspend fun startFilling(mayStopPage: Boolean) {
+        ForegroundCatchUp.stopAndWait()
+        var filled = 0
+        var skipped = 0
+        val waiting = mutableListOf<TamaDevice>()
+        // The page on screen, if it plays or is about to: it fills its own.
+        var playing: TamaController? = null
+        for (d in _owned.value) {
+            if (d.family == Family.TOMOMIX) {
+                val done = Sync.mayRunInBackground(d.id) && (controller(d) as? TomomixController)?.fillHearts() == true
+                if (done) filled++ else skipped++
+                continue
+            }
+            if (!supportsHearts(d)) continue
+            val c = controllers[d.id] as? TamaController
+            if (d.id == _selected.value && c != null && (lent == d.id || c.isRunning() || c.isStarting)) {
+                playing = c
+                filled++
+            } else if (HeartsFill.canFill(d)) waiting += d else skipped++
+        }
+        for (d in waiting) HeartsFill.set(d.id, true)
+        HeartsFillStatus.begin(filled, skipped, waiting.map { it.id })
+
+        // Pets sharing the page's core need it for a moment.
+        var familyFree = false
+        if (playing != null) {
+            val id = playing.device.id
+            val needed = ForegroundCatchUp.anyoneDue(playing.device, 60.0)
+            if (lent == null && needed && mayStopPage && playing.isRunning() && playing.canStepAside) {
+                lent = id
+                playing.stopForReplace() // saves its picture too
+            }
+            if (lent == id) {
+                HeartsFill.set(id, true) // when it plays on
+                if (needed) familyFree = true else returnLentPage()
+            } else playing.fillHearts()
+        }
+        ForegroundCatchUp.start(playing?.device, familyFree, phoneGames = true) { returnLentPage() }
+    }
+
     /** The pets sharing its core are done, or the drawer closed: the page that stepped aside plays
      *  on, if it's still the one on screen (starting it stops a catch-up still going). */
     fun returnLentPage() {
@@ -165,7 +223,10 @@ object AndroidGalleryHost : GalleryHost {
         Settings.setOwnedOrder(owned.map { it.id })
         TamaWidget.refresh()
     }
-    override fun persistArchived(ids: List<String>) = Settings.setArchivedIds(ids)
+    override fun persistArchived(ids: List<String>) {
+        Settings.setArchivedIds(ids)
+        for (id in ids) HeartsFill.set(id, false)
+    }
     override fun soundForeground(on: Boolean) = SoundPolicy.foreground(on)
     override suspend fun moveFiles(from: String, to: String) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Paths.move(from, to) }

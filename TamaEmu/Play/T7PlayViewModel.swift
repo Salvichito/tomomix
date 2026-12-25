@@ -122,13 +122,15 @@ final class T7PlayViewModel: SaveBackupHost {
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        // Still catching up: see PlayViewModel.togglePause().
+        if isLoading, loadCancel != nil, engine == nil { return }
         if isPaused {
             stopEngine()
         } else {
             // Nothing is owed for the time spent paused, and the clock is
             // left where it was: players keep some Tamas on a deliberate
             // offset. "Sync Clock to Now" (⋯) is the manual catch-up.
-            startEngine(discardingGap: true)
+            startEngine(skippingPause: true)
         }
     }
 
@@ -399,9 +401,8 @@ final class T7PlayViewModel: SaveBackupHost {
         engine?.input.release(button)
     }
 
-    /// `discardingGap` is for unpausing: the time spent paused is not
-    /// owed (see V1PlayViewModel.startEngine(discardingGap:)).
-    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
+    /// `skippingPause`, `discardingGap`: see V1PlayViewModel.startEngine().
+    private func startEngine(discardingGap: Bool = false, skippingPause: Bool = false, syncClock: Bool = false) {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
@@ -425,7 +426,7 @@ final class T7PlayViewModel: SaveBackupHost {
             guard !cancel.isCancelled else { releaseGate(); return }
 
             // Inside the gate, same reason as V1PlayViewModel's.
-            if discardingGap { paths.markSyncedNow() }
+            if discardingGap { paths.markSyncedNow() } else if skippingPause { paths.skipPause() }
 
             var state = try? Data(contentsOf: paths.t7StatePath)
             var eeprom = try? Data(contentsOf: paths.t7EepromPath)
@@ -481,6 +482,16 @@ final class T7PlayViewModel: SaveBackupHost {
             let didCatchUp = madeProgress
             await MainActor.run {
                 guard self.startGeneration == generation else { releaseGate(); return }
+                // Paused while it caught up: it goes no further, and shows
+                // the screen it got to.
+                guard !self.isPaused else {
+                    releaseGate()
+                    self.errorMessage = nil
+                    self.isLoading = false
+                    self.hasShownFrame = false
+                    self.showSavedScreenIfNeeded()
+                    return
+                }
                 let newEngine = T7EmulatorEngine(onFrame: { [weak self] state in
                     self?.screenState = state
                     self?.hasShownFrame = true

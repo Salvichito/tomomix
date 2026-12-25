@@ -87,6 +87,7 @@ final class NearbyLinkSession: NSObject {
         if isMeetsOn(deviceID) { return "meets-on" }
         if deviceID.hasPrefix("digimon-") { return "digimon" }
         if deviceID.hasPrefix("pix-") { return "pix" }
+        if deviceID == "4u-plain" { return "4u" }
         return deviceID == "plus-color-hexa" ? "plus-color" : deviceID
     }
 
@@ -105,18 +106,28 @@ final class NearbyLinkSession: NSObject {
     ///   one falls back to the Plus Color's older kind of signal for it,
     ///   and the core does not emulate that on the iD side: the iD neither
     ///   hears the Plus Color nor sends anything.
-    /// - 4U and 4U+: they connect by NFC touch, not infrared. Two emulated
-    ///   4Us start the handshake but neither takes the answering role.
-    /// - Tamagotchi Friends: its "bump" is a 125 kHz radio tag, not
-    ///   infrared, and nothing in the core emulates it.
     ///
     /// Tama-Go: GAME and VISIT complete between two emulated Tama-Gos
     /// (headless, 2026-11-26); "OTHERS" (other toys) is not tried.
     private static let linkablePairs: [Set<String>] = [
         ["tamago"],
+        // Tamagotchi Friends (2026-12-25, headless, through LinkPort's turn
+        // mode with a simulated network): BFF BUMP, VISIT BUMP and a gift.
+        // The bump is a short 125 kHz radio message each way (t7.c).
+        ["tamagotchi-friends"],
+        // 4U and 4U+, any with any, by NFC touch (2026-12-25, headless,
+        // through LinkPort's turn mode with a simulated network): greeting,
+        // a linked game, a gift, a photo. Only one of the two uses the menu;
+        // the other answers from its home screen.
+        ["4u"],
         // Connection V3 (2026-11-28, headless): a shared GAME runs to its
         // WIN/LOSE screen with up to 3 frames of delay.
         ["connection-v3"],
+        // Uratama with Uratama (2026-12-24, headless, Japanese and English
+        // ROMs, with a simulated network): both games and a gift. The real
+        // one also met the Entama, Dekatama and Keitama, which we don't
+        // have. Not the V3: each hears the other and both answer FAIL.
+        ["uratama"],
         ["plus-color"],
         ["id"],
         ["idl"],

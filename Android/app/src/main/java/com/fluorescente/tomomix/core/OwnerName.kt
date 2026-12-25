@@ -240,12 +240,14 @@ object RomLayout {
     /** Uratama with the English patch: same memory and other letters, like the Plus Color's. */
     const val URATAMA_ENGLISH = "uratama-en"
     private const val URATAMA_MARK_AT = 0x7FFE0
-    private val URATAMA_MARK = "TOMOMIX URATAMA EN".toByteArray(Charsets.US_ASCII)
+    private const val URATAMA_MARK_SIZE = 18
+    /** The second one is from the first patches (until Patch 2). */
+    private val URATAMA_MARKS = listOf("URATAMA EN VERSION", "TOMOMIX URATAMA EN").map { it.toByteArray(Charsets.US_ASCII) }
     private const val IDL_ENGLISH_RESET_VECTOR = 0x024CAA72L
 
     /**
      * [layoutID], or a more specific ID where a patch changed the letters (for
-     * [OwnerName]). The Plus Color patch is known by the W-Z it draws over four
+     * [OwnerName]). The Plus Color patches are known by the W-Z they draw over four
      * kana, by hash; any other patch counts as unpatched. The Uratama patch
      * carries a mark. Same as iOS.
      */
@@ -254,10 +256,10 @@ object RomLayout {
         if (id == "uratama") {
             val mark = runCatching {
                 java.io.RandomAccessFile(com.fluorescente.tomomix.data.Paths.rom(device.id), "r").use { f ->
-                    f.seek(URATAMA_MARK_AT.toLong()); ByteArray(URATAMA_MARK.size).also { f.readFully(it) }
+                    f.seek(URATAMA_MARK_AT.toLong()); ByteArray(URATAMA_MARK_SIZE).also { f.readFully(it) }
                 }
             }.getOrNull()
-            return if (mark != null && mark.contentEquals(URATAMA_MARK)) URATAMA_ENGLISH else id
+            return if (mark != null && URATAMA_MARKS.any { mark.contentEquals(it) }) URATAMA_ENGLISH else id
         }
         if (id != "plus-color") return id
         val glyphs = runCatching {
@@ -267,12 +269,13 @@ object RomLayout {
         }.getOrNull() ?: return id
         var hash = 0L
         for (b in glyphs) hash = hash * 0x100000001B3L + (b.toLong() and 0xFF) + 1
-        return if (hash == 0x36F67E83FA2FE142L) PLUS_COLOR_ENGLISH else id
+        // EN Final and our patches up to 4; our Patch 5 on
+        return if (hash == 0x36F67E83FA2FE142L || hash == 0xE85499BEA63A4378uL.toLong()) PLUS_COLOR_ENGLISH else id
     }
 
     /** Whether [rom] is an Uratama with the English patch, by the mark in its unused end. */
     fun isUratamaEnglish(rom: ByteArray): Boolean =
-        rom.size == 0x80000 && URATAMA_MARK.indices.all { rom[URATAMA_MARK_AT + it] == URATAMA_MARK[it] }
+        rom.size == 0x80000 && URATAMA_MARKS.any { mark -> mark.indices.all { rom[URATAMA_MARK_AT + it] == mark[it] } }
 
     fun layoutID(device: TamaDevice): String {
         if (device.modelID != "idl") return device.modelID

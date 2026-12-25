@@ -18,6 +18,13 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms);
 void ios_smart_set_speed(uint32_t k);
 /* The pet started calling since the last time this was asked (live or catch-up). */
 bool ios_smart_take_call(void);
+/* The same during a catch-up, by what it calls for: 2 = something new since
+ * the session was loaded (hatching too), 1 = only what it already called for,
+ * 0 = nothing. */
+int ios_smart_take_news(void);
+/* The pet's age group, 0 for an egg or when it can't be read. Only good for
+ * telling that it grew up: the number goes up each time. */
+int ios_smart_stage(void);
 /* Setting: hide the game's fade to black between scenes (see ios_smart_compat.c). */
 void ios_smart_skip_fades(bool on);
 uint32_t ios_smart_get_frame_rgba(uint8_t *out);

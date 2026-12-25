@@ -339,6 +339,8 @@ static uint8_t io_read_porta(uint8_t reg)
   uint8_t spi_power = mask & value & 0x10;
   uint8_t inserted_figure = g_figure_id;
   uint8_t input = g_keys | ((spi_power ? 0 : inserted_figure) << 5);
+  /* iOS port: Friends' radio receiver, 0 while it hears a carrier. Left at 0, the game heard nothing but noise. */
+  if (g_t7_static_off && g_wram[0x164]) input |= 0x80;
   return (mask & value) | (~mask & input);
 }
 

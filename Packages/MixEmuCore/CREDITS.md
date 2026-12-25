@@ -38,6 +38,10 @@ and the firmware stopped for good. Ninth, `co_tone_hz()` reports the note soundi
 alerts (call_melody.h). Tenth, `co_set_clock()` sets the clock chip (Set clock). The other upstream
 files are unchanged, so later upstream fixes can be copied in as they are.
 
+Sound (Dec 2026): colour.c makes the samples at the phone's own rate and at exact times
+(`co_audio_rate`, `co_audio_take`), and smooths the edges of the piezo's square wave (PolyBLEP,
+`snd_edge`); before, plain 44100 Hz samples added a faint rough sound under the melodies.
+
 Fill Hearts, Gotchi Points and Your Name (Dec 2026): ios_mix_compat.c finds the pet's data in
 the firmware by its own code and writes it as the game does; colour.c isn't changed for this.
 

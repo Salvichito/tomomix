@@ -75,9 +75,14 @@ struct CaptureFrame {
         // the page's own (the logo hangs 26 pt above the rim there).
         let logoGap: CGFloat = 26, nameGap: CGFloat = 22, buttonGap: CGFloat = 18
         let nameHeight: CGFloat = 24
-        let total = ShellLogo.height + logoGap + screen.height + 2 * bezel + nameGap + nameHeight + buttonGap + ButtonPad.buttonSide
+        // No Logo hides it on the play screen only; the shared card keeps a
+        // small plain one.
+        let smallLogo = LogoStyle.effective(UserDefaults.standard.string(forKey: LogoStyle.key), isPremium: isPremium) == .hidden
+        let logoScale: CGFloat = smallLogo ? 0.5 : 1
+        let logoHeight = ShellLogo.height * logoScale
+        let total = logoHeight + logoGap + screen.height + 2 * bezel + nameGap + nameHeight + buttonGap + ButtonPad.buttonSide
         let top = ((Self.canvas.height - total) / 2).rounded()
-        let rimTop = top + ShellLogo.height + logoGap
+        let rimTop = top + logoHeight + logoGap
         let screenOrigin = CGPoint(x: ((Self.canvas.width - screen.width) / 2).rounded(), y: rimTop + bezel)
 
         // Tomomix's page shows its own sky (TomoAmbientSky), frozen here
@@ -97,6 +102,7 @@ struct CaptureFrame {
             screen: CGRect(origin: screenOrigin, size: screen),
             corner: corner,
             logoTop: top,
+            logoScale: logoScale,
             nameTop: rimTop + screen.height + 2 * bezel + nameGap,
             nameHeight: nameHeight,
             buttonsTop: rimTop + screen.height + 2 * bezel + nameGap + nameHeight + buttonGap
@@ -205,6 +211,8 @@ private struct CaptureFrameLayout {
     let screen: CGRect
     let corner: CGFloat
     let logoTop: CGFloat
+    /// 1, or smaller when No Logo is picked (then in plain silver).
+    let logoScale: CGFloat
     let nameTop: CGFloat
     let nameHeight: CGFloat
     let buttonsTop: CGFloat
@@ -216,8 +224,9 @@ private struct CaptureFrameLayout {
     var backdrop: some View {
         ZStack(alignment: .topLeading) {
             background
-            ShellLogo()
-                .position(x: canvas.width / 2, y: logoTop + ShellLogo.height / 2)
+            ShellLogo(styleOverride: logoScale < 1 ? .silver : nil)
+                .scaleEffect(logoScale)
+                .position(x: canvas.width / 2, y: logoTop + ShellLogo.height * logoScale / 2)
             FrostedShape(shape: RoundedRectangle(cornerRadius: corner + bezel, style: .continuous))
                 .frame(width: rim.width, height: rim.height)
                 .position(x: rim.midX, y: rim.midY)

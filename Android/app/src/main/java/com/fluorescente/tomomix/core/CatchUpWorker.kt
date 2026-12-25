@@ -9,7 +9,6 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.fluorescente.tomomix.data.CatchUpLimit
 import com.fluorescente.tomomix.data.Paths
 import com.fluorescente.tomomix.data.Settings
 import com.fluorescente.tomomix.tomomix.TomomixStore
@@ -36,29 +35,8 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             val d = Catalog.find(id) ?: continue
             if (d.family == Family.TOMOMIX || Settings.isPaused(id) || !Paths.rom(id).exists()) continue
             if (!Sync.mayRunInBackground(id)) continue
-            if (d.family == Family.J2ME) { checkPhoneGame(d); continue }
-            if (d.family == Family.T18) { NextCallAlerts.backgroundPass(d); continue }
-            val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
-            try {
-                e.setOptions(Settings.speed(d), d.family == Family.T18 || Settings.stayAwake(d))
-                Figures.pluggedData(d)?.let { e.setFigure(it) }
-                SmartCards.insertedData(d)?.let { e.setFigure(it) }
-                if (!e.boot()) continue
-                val now = System.currentTimeMillis()
-                val caughtUpTo = CatchUpLimit.start(Settings.caughtUpTo(id) ?: now, d, now)
-                val owed = (now - caughtUpTo) / 1000.0
-                if (owed > 1) {
-                    val adv = e.catchUp(owed, 20.0)
-                    if (adv > 0 && e.save()) Settings.setCaughtUpTo(id, caughtUpTo + (adv * 1000).toLong())
-                    if (e.takeCatchUpCall()) {
-                        if (PetCalls.isHeard(d)) PetCalls.set(id, true)
-                        Notifier.calling(d)
-                    }
-                }
-                e.releaseCore()
-            } finally {
-                e.destroy()
-            }
+            if (d.family == Family.J2ME) { checkPhoneGame(d); NextCallAlerts.renewPhoneGame(d); continue }
+            NextCallAlerts.backgroundPass(d)
         }
         // The player's other devices get the caught-up copies.
         withContext(Dispatchers.Main) { Sync.uploadAfterBackgroundPass() }
@@ -74,6 +52,7 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
      */
     private fun checkPhoneGame(d: TamaDevice) {
         if (d.modelID != "tamagotchi-monster" || !java.io.File(Paths.saves, d.id + ".j2me").exists()) return
+        val announced = NextCallAlerts.hasAnnounced(d)
         val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
         try {
             if (!e.boot()) return
@@ -82,7 +61,7 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             PetCalls.set(d.id, calling)
             if (calling) {
                 if (!PhoneGameAlerts.alerted(d.id)) {
-                    Notifier.calling(d)
+                    if (!announced) Notifier.calling(d)
                     PhoneGameAlerts.set(d.id, true)
                 }
             } else {

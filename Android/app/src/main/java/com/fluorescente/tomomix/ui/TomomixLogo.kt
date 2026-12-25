@@ -83,7 +83,9 @@ fun ShellLogo(
     val width = LogoArt.width(rowWidth.value).dp
     val height = LogoArt.height(rowWidth.value).dp
     val dark = forceDark || isAppDark()
-    val style = styleOverride ?: LogoStyle.current
+    // Whoever places the logo leaves it out for No Logo; where it always
+    // shows (Welcome), No Logo falls back to the default finish.
+    val style = (styleOverride ?: LogoStyle.current).let { if (it == LogoStyle.HIDDEN) LogoStyle.HOLO_SPARKLY else it }
     val art = painterResource(R.drawable.tomomix_logo)
     Box(
         modifier
@@ -345,8 +347,8 @@ private object LogoTilt : SensorEventListener {
  */
 /**
  * The logo's finish, Settings > Display > Logo (iOS LogoStyle, same
- * words). Free for everyone; Holo is the default and Classic is the
- * cheapest (no shader, no motion sensor).
+ * words). The finishes are free for everyone, No Logo is Premium; Holo is
+ * the default and Classic is the cheapest (no shader, no motion sensor).
  */
 object LogoStyle {
     const val HOLO_SPARKLY = "holoSparkly"
@@ -354,12 +356,16 @@ object LogoStyle {
     const val SILVER_SPARKLY = "silverSparkly"
     const val SILVER = "silver"
     const val CLASSIC = "classic"
-    val ids = listOf(HOLO_SPARKLY, HOLO, SILVER_SPARKLY, SILVER, CLASSIC)
-    val labels = listOf(tr(R.string.holo_sparkly), tr(R.string.holo), tr(R.string.silver_sparkly), tr(R.string.silver), tr(R.string.classic))
+    /** No logo on the play screens (Premium). Framed pictures and videos keep a small one (CaptureFrame). */
+    const val HIDDEN = "hidden"
+    val ids = listOf(HOLO_SPARKLY, HOLO, SILVER_SPARKLY, SILVER, CLASSIC, HIDDEN)
+    val labels = listOf(tr(R.string.holo_sparkly), tr(R.string.holo), tr(R.string.silver_sparkly), tr(R.string.silver), tr(R.string.classic), tr(R.string.no_logo))
     fun label(id: String) = labels[ids.indexOf(id).coerceAtLeast(0)]
 
+    /** What actually shows: No Logo without Premium is the default finish (the pick stays stored, like a locked theme). */
     var current: String
-        get() = com.fluorescente.tomomix.data.Settings.logoStyle.takeIf { it in ids } ?: HOLO_SPARKLY
+        get() = com.fluorescente.tomomix.data.Settings.logoStyle
+            .takeIf { it in ids && (it != HIDDEN || Premium.isPremium) } ?: HOLO_SPARKLY
         set(v) { com.fluorescente.tomomix.data.Settings.logoStyle = v }
 
     /** Shader switches (FINISH_AGSL). */

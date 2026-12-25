@@ -76,7 +76,7 @@ static void rec_push(Audio *a, const float *s, int n) {
 static aaudio_data_callback_result_t on_data(AAudioStream *s, void *user, void *data, int32_t n) {
     Audio *a = user;
     float *out = data;
-    float amp = a->e->muted ? 0 : atomic_load(&g_amp) * core_trim(a->e->family);
+    float amp = a->e->muted || a->e->hush ? 0 : atomic_load(&g_amp) * core_trim(a->e->family);
     const FamOps *ops = fam_ops(a->e->family);
     if (a->e->sound_pcm && ops->pcm) {
         bool restarted = atomic_exchange(&a->restarted, false);

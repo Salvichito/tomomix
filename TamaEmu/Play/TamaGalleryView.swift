@@ -44,6 +44,7 @@ struct TamaGalleryView: View {
     @State private var showingArchived = false
     @State private var showingArchiveConfirm = false
     @State private var archivedAfterSwitcher = false
+    @State private var paywallAfterSwitcher = false
     /// The pager's usable size, for the side-by-side layout (PlayPageStack).
     @State private var pageArea: CGSize = .zero
     /// Side by side or stacked. Kept here (never saved) so it can switch
@@ -193,6 +194,7 @@ struct TamaGalleryView: View {
         .onAppear {
             showNotifiedDevice()
             // A cold launch is already active (no scenePhase change below).
+            NextCallAlerts.appOpened()
             ForegroundCatchUp.start(except: gallery.selectedPage.flatMap { gallery.device(withID: $0) })
         }
         // A friend's invite link was opened: open Connect on a Tama that
@@ -916,6 +918,12 @@ struct TamaGalleryView: View {
         }
     }
 
+    /// The Devices drawer may stop the page for a moment (its core is shared):
+    /// not while a recording or a connection keeps it running.
+    private var mayStopPage: Bool {
+        !isRecording && !showingMixingMeets && nearbyLink.device == nil && onlineLink.device == nil
+    }
+
     /// ⋯ "Fill Hearts" (Premium): hunger and happiness to full. Only on
     /// the toys whose memory is mapped.
     private func fillHeartsButton(_ fill: @escaping () -> Void) -> some View {
@@ -1152,6 +1160,10 @@ struct TamaGalleryView: View {
                         archivedAfterSwitcher = false
                         showingArchived = true
                     }
+                    if paywallAfterSwitcher {
+                        paywallAfterSwitcher = false
+                        showingPaywall = true
+                    }
                 }) {
                     DeviceSwitcherView(
                         devices: gallery.ownedDevices,
@@ -1170,13 +1182,17 @@ struct TamaGalleryView: View {
                             showingSwitcher = false
                         },
                         onRefresh: { reason in
-                            // A recording or a connection keeps its page running.
-                            gallery.refreshDevices(reason, mayStopPage: !isRecording && !showingMixingMeets
-                                && nearbyLink.device == nil && onlineLink.device == nil)
+                            gallery.refreshDevices(reason, mayStopPage: mayStopPage)
                         },
                         archivedCount: gallery.archivedDevices.count,
                         onShowArchived: {
                             archivedAfterSwitcher = true
+                            showingSwitcher = false
+                        },
+                        isPremium: purchases.isPremium,
+                        onFillHearts: { gallery.fillEveryHeart(mayStopPage: mayStopPage) },
+                        onPremium: {
+                            paywallAfterSwitcher = true
                             showingSwitcher = false
                         }
                     )

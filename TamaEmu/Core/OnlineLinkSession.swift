@@ -390,7 +390,9 @@ final class OnlineLinkSession: NSObject {
         sentHello = true
         // "lk":"t1" = this app can take turns (LinkPort.takesTurns). A string:
         // older apps read the hello as [String: String].
-        let hello = ["dev": device.modelID, "title": device.title, "lk": "t1"]
+        // "sw":"1" = it can connect the quick way (LinkPort.isQuick). Raise it
+        // if the messages of link_swap.c ever change.
+        let hello = ["dev": device.modelID, "title": device.title, "lk": "t1", "sw": "1"]
         guard let body = try? JSONSerialization.data(withJSONObject: hello) else { return }
         var message = Data([Self.helloMessage])
         message.append(body)
@@ -415,7 +417,8 @@ final class OnlineLinkSession: NSObject {
             || (info["lk"] == "t1" && LinkPort.takesTurns(for: device.modelID, with: theirDevice))
         let port = LinkPort(window: LinkPort.window(for: device.modelID),
                             bursts: LinkPort.burstsOnly(for: device.modelID),
-                            turns: turns)
+                            turns: turns,
+                            quick: info["sw"] == "1" && LinkPort.isQuick(for: device.modelID, with: theirDevice))
         let tag = Self.infraredMessage
         port.setSendHandler { [socket] data in
             var message = Data([tag])

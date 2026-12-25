@@ -637,7 +637,7 @@ struct SettingsView: View {
             allDevicesHeader
         } footer: {
             if !purchases.isPremium {
-                Text("Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
+                Text("Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, hiding the logo, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
             }
         }
     }
@@ -1117,7 +1117,7 @@ struct SettingsView: View {
                 LogoStylePickerView(theme: AppTheme.stored(themeRaw, for: device)
                     .effective(isPremium: purchases.isPremium, device: device), deviceID: device.id)
             } label: {
-                LabeledContent("Logo", value: (LogoStyle(rawValue: logoStyleRaw) ?? .default).label)
+                LabeledContent("Logo", value: LogoStyle.effective(logoStyleRaw, isPremium: purchases.isPremium).label)
             }
             Toggle("Camera & Video Buttons", isOn: $showCaptureButtons)
             if #available(iOS 27.0, *), RomLanguage.shared.mayBeJapanese(device) {

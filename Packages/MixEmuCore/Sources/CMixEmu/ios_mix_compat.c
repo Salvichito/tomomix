@@ -2,6 +2,7 @@
 #include "ios_mix.h"
 #include "colour.h"
 #include "call_melody.h"
+#include "call_news.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -14,71 +15,78 @@ static uint32_t g_seq;
 
 #define FRAME_CYCLES (CO_FCLK / 60u)
 #define CORE_RATE 44100u
-#define FRAME_SAMPLES (CORE_RATE / 60u)
 
 /* ---- sound ---- */
 #define RING 16384u
 static int16_t s_ring[RING];
-static uint32_t s_w, s_r, s_rfrac;
+static uint32_t s_w, s_r;
 static int32_t s_last;
+/* Audio thread: whether it waits for enough samples, and for how many samples
+ * in a row the toy has been silent. */
+static bool s_filling = true;
+static uint32_t s_silent;
 static bool s_live, s_capture;
 static uint32_t s_rate = 48000, s_speed = 1, s_frame_no, s_quiet_ms = 100000;
 
 static void push_frame_sound(void) {
-    int16_t buf[FRAME_SAMPLES];
-    co_audio(buf, FRAME_SAMPLES, CORE_RATE);
+    int16_t buf[4096];
+    uint32_t n = (uint32_t)co_audio_take(buf, sizeof buf / sizeof *buf); /* s_rate / 60, give or take one */
     bool loud = false;
-    for (uint32_t i = 0; i < FRAME_SAMPLES; i++) if (buf[i] > 64 || buf[i] < -64) { loud = true; break; }
+    for (uint32_t i = 0; i < n; i++) if (buf[i] > 64 || buf[i] < -64) { loud = true; break; }
     /* Level (Dec 2026): colour.c draws the m!x piezo square at +-0x1800,
      * 12.5 dB under the V3 core's 26000; x4 (+-0x6000) brings it level with
      * the other colour devices. Both apps share this. */
-    for (uint32_t i = 0; i < FRAME_SAMPLES; i++) buf[i] = (int16_t)(buf[i] * 4);
+    for (uint32_t i = 0; i < n; i++) buf[i] = (int16_t)(buf[i] * 4);
     if (loud) s_quiet_ms = 0; else if (s_quiet_ms < 100000) s_quiet_ms += 17;
     if (!s_capture) return;
     if (s_speed > 1 && (s_frame_no++ % s_speed) != 0) return;
     uint32_t w = s_w;
-    for (uint32_t i = 0; i < FRAME_SAMPLES; i++) { s_ring[w & (RING - 1)] = buf[i]; w++; }
+    for (uint32_t i = 0; i < n; i++) { s_ring[w & (RING - 1)] = buf[i]; w++; }
     __atomic_store_n(&s_w, w, __ATOMIC_RELEASE);
 }
 
 void ios_mix_sound_live(bool on, uint32_t sample_rate) {
     s_live = on; s_capture = on;
     if (sample_rate) s_rate = sample_rate;
-    s_r = s_w = s_rfrac = 0; s_last = 0; s_quiet_ms = 100000;
+    co_audio_rate(s_rate);
+    s_r = s_w = 0; s_last = 0; s_quiet_ms = 100000;
+    s_filling = true; s_silent = 0;
 }
 void ios_mix_sound_capture(bool on) { s_capture = on && s_live; }
 void ios_mix_sound_speed(uint32_t k) { s_speed = k < 1 ? 1 : (k > 8 ? 8 : k); }
 bool ios_mix_sound_busy(void) { return s_live && s_quiet_ms < 200; }
 void ios_mix_sound_skip_to(uint32_t keep) {
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE);
-    if (w - s_r > keep) { s_r = w - keep; s_rfrac = 0; }
+    if (w - s_r > keep) s_r = w - keep;
 }
 
-/* target is in output samples; the ring holds CORE_RATE samples. */
+/* The ring holds samples at the phone's own rate, handed over as they are.
+ * `target` is how many to keep waiting between the emulator and the speaker.
+ * Until Dec 2026 a short ring was made up for by playing 4-8% slower, which
+ * bent the pitch of the notes, on and off within one note. Now the wait is only
+ * put right while the toy is silent, so a tune always keeps its pitch. */
 uint32_t ios_mix_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
-    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r;
-    uint32_t base = (uint32_t)(((uint64_t)CORE_RATE << 16) / (s_rate ? s_rate : 48000)), step = base;
-    uint32_t t = (uint32_t)((uint64_t)target * CORE_RATE / (s_rate ? s_rate : 48000));
-    if (t) {
-        uint32_t hard = RING * 3 / 4;
-        if (have > hard) { s_r = w - t; have = t; s_rfrac = 0; }
-        if      (have < t / 2)     step = (uint32_t)((uint64_t)base * 60293 >> 16);
-        else if (have < t * 3 / 4) step = (uint32_t)((uint64_t)base * 62915 >> 16);
-        else if (have > t * 3)     step = (uint32_t)((uint64_t)base * 66847 >> 16);
+    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, frame = s_rate / 60;
+    if (target < n + 2 * frame) target = n + 2 * frame; /* or a big chunk runs dry every time */
+    if (target > RING / 2) target = RING / 2;
+    if (have > RING * 3 / 4) { s_r = w - target; have = target; }
+    if (s_silent > s_rate / 10) {
+        /* too far behind: skip silence, never into the next note */
+        while (have > target + frame && s_ring[s_r & (RING - 1)] == 0) { s_r++; have--; }
+        if (have < target / 2) s_filling = true;
     }
+    if (s_filling && have >= target) s_filling = false;
     uint32_t real = 0;
     for (uint32_t i = 0; i < n; i++) {
-        have = w - s_r;
-        if (have >= 2) {
-            int32_t a = s_ring[s_r & (RING - 1)], b = s_ring[(s_r + 1) & (RING - 1)];
-            int32_t v = a + (int32_t)(((int64_t)(b - a) * s_rfrac) >> 16);
-            out[i] = (int16_t)v; s_last = v;
-            s_rfrac += step; s_r += s_rfrac >> 16; s_rfrac &= 0xFFFF;
-            real++;
+        if (!s_filling && have) {
+            s_last = s_ring[s_r++ & (RING - 1)];
+            have--; real++;
         } else {
+            s_filling = true;
             s_last = (s_last * 255) / 256;
-            out[i] = (int16_t)s_last;
         }
+        out[i] = (int16_t)s_last;
+        s_silent = s_last ? 0 : s_silent + 1;
     }
     return real;
 }
@@ -112,6 +120,10 @@ static int g_dark; /* live frames with the panel off, after one with it on */
 static CallMelody g_melody;
 static bool g_called;
 bool ios_mix_take_call(void) { bool c = g_called; g_called = false; return c; }
+static CallNews g_news;
+static int g_newest;
+static double g_news_secs;
+int ios_mix_take_news(void) { int n = g_newest; g_newest = CALL_NONE; g_called = false; return n; }
 
 /* Speed (a setting): only the toy's clock runs faster. The m!x lives by its
  * clock chip's one-second interrupt, so each live frame owes it the extra
@@ -161,10 +173,10 @@ static uint32_t find_param(void) {
 #define PET_HUNGER 0x05       /* 0-6 */
 #define PET_HUNGER_TIME 0x06  /* 2 bytes: minutes since it last went down */
 #define PET_HUNGRY_LEFT 0x09  /* minutes left to answer the call for food */
-#define PET_CALLS 0x0C        /* 1 hungry, 2 unhappy, 8 ill */
+#define PET_CALLS 0x0C        /* 1 hungry, 2 unhappy, 8 another one */
 #define PET_LOVE 0x11         /* 0-100, up to 30 before it is a teen */
 #define PET_UNHAPPY_LEFT 0x13
-#define PET_FLAGS 0x16        /* 0x10 = gone */
+#define PET_FLAGS 0x16        /* 1 = sick (it doesn't ring for that), 0x10 = gone */
 #define PET_POINTS 0x20       /* 4 bytes */
 #define PET_STAGE 0x52        /* 0 egg, 4 teen */
 #define PET_OWNER 0x7A        /* 18 bytes */
@@ -202,6 +214,23 @@ bool ios_mix_set_owner_name(const uint8_t *pairs, uint32_t len) {
     return true;
 }
 
+int ios_mix_stage(void) {
+    if (!g_rom || !g_param || (pet(PET_FLAGS) & 0x10)) return 0;
+    int stage = pet(PET_STAGE);
+    return stage <= 8 ? stage : 0;
+}
+
+/* After every frame of a catch-up. */
+static void look_for_news(bool rang) {
+    int open = -1;
+    unsigned stage = g_param ? pet(PET_STAGE) : 0xFF;
+    if (stage <= 8) open = (pet(PET_CALLS) & 0x0B) | (stage ? CALL_HATCHED : 0) | ((pet(PET_FLAGS) & 1) ? CALL_SICK : 0);
+    int n = call_news(&g_news, open, rang, g_news_secs += 1 / 60.0);
+    if (n > g_newest) g_newest = n;
+}
+
+static bool g_owed_counted; /* see ios_mix_catch_up */
+
 bool ios_mix_start(const uint8_t *rom, uint32_t len) {
     ios_mix_stop();
     if (!ios_mix_is_firmware(rom, len)) return false;
@@ -214,9 +243,12 @@ bool ios_mix_start(const uint8_t *rom, uint32_t len) {
     co_set_wall((time_t)time(NULL));
     memset(g_last, 0, sizeof g_last);
     g_host_mask = 0; g_wake_hold = g_wake_rest = 0;
+    g_owed_counted = true;
     g_dark = 1000;
     memset(&g_melody, 0, sizeof g_melody);
     g_called = false;
+    memset(&g_news, 0, sizeof g_news);
+    g_newest = CALL_NONE;
     g_speed_acc = 0;
     g_seq++;
     return true;
@@ -301,7 +333,9 @@ uint32_t ios_mix_run_frames(uint32_t frames, uint32_t max_ms) {
     while (done < frames) {
         if (max_ms) { wake_before_frame(); speed_before_frame(); }
         co_run(FRAME_CYCLES);
-        if (call_melody(&g_melody, (float)co_tone_hz())) g_called = true;
+        bool rang = call_melody(&g_melody, (float)co_tone_hz());
+        if (rang) g_called = true;
+        if (!max_ms) look_for_news(rang);
         if (max_ms) wake_after_frame();
         done++;
         if (s_live) push_frame_sound();
@@ -355,22 +389,58 @@ bool ios_mix_draw_for_peek(void) {
     return false;
 }
 
-void ios_mix_catch_up(int64_t seconds) { if (g_rom && seconds > 0) co_catch_up(seconds); }
+/* Time the app already counts as lived can still be owed inside the session
+ * (ios_mix_catch_up_end), so new time away is added to it. Saves from before
+ * Dec 2026 don't tell that apart from time the app still counts itself:
+ * theirs is replaced, as it was then. */
+#define OWED_TAG 0x4445574Fu /* "OWED", the last 4 bytes of a save */
+#define OWED_MAX (7 * 86400) /* co_catch_up's cap */
+static int64_t g_away, g_owed_before;
+
+void ios_mix_catch_up(int64_t seconds) {
+    if (!g_rom || seconds <= 0) return;
+    g_owed_before = g_owed_counted ? (int64_t)co_owed() : 0;
+    g_away = seconds;
+    g_owed_counted = true;
+    co_catch_up(g_owed_before + seconds);
+}
+
+int64_t ios_mix_catch_up_end(bool looking_ahead) {
+    int64_t left = ios_mix_owed_seconds();
+    if (!left) return g_away; /* past the cap, the rest is skipped */
+    int64_t total = g_owed_before + g_away, away = g_away < OWED_MAX ? g_away : OWED_MAX;
+    if (total > OWED_MAX) total = OWED_MAX;
+    int64_t before = total - away, replayed = total - left, done;
+    if (looking_ahead) done = replayed > before ? replayed - before : 0;
+    else if (replayed > 0) done = replayed < away ? replayed : away;
+    else done = away;
+    /* What the app goes on counting isn't owed here too. */
+    co_catch_up(left - (away - done));
+    return done;
+}
+
 bool ios_mix_catching_up(void) { return g_rom && co_catching_up(); }
 int64_t ios_mix_owed_seconds(void) { return g_rom ? (int64_t)co_owed() : 0; }
 
 uint32_t ios_mix_save_state(uint8_t *buf, uint32_t len) {
     if (!g_rom) return 0;
     size_t n = co_state_size();
-    if (!buf) return (uint32_t)n;
-    if (len < n) return 0;
+    if (!buf) return (uint32_t)n + 4;
+    if (len < n + 4) return 0;
     co_state_save(buf);
-    return (uint32_t)n;
+    uint32_t tag = g_owed_counted ? OWED_TAG : 0;
+    memcpy(buf + n, &tag, 4);
+    return (uint32_t)n + 4;
 }
 
 bool ios_mix_load_state(const uint8_t *buf, uint32_t len) {
     if (!g_rom || !buf || !len) return false;
     if (!co_state_load(buf, len)) return false;
+    uint32_t tag = 0;
+    if (len >= 4) memcpy(&tag, buf + len - 4, 4);
+    g_owed_counted = tag == OWED_TAG;
+    memset(&g_news, 0, sizeof g_news);
+    look_for_news(false);
     g_dark = 1000;
     g_seq++;
     return true;

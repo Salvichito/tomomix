@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         showPremium = savedInstanceState?.getBoolean(STATE_SHOW_PREMIUM) == true
+        Premium.loadSavedPurchase()
         Gallery.load()
         GamepadInput.init(this)
         // Not after a rotation: the tap was already handled.

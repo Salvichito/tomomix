@@ -22,6 +22,7 @@ void t18_flash_prog(uint32_t a, uint8_t b);      /* program: bits only go from 1
 void t18_flash_erase(uint32_t a, uint32_t size); /* a aligned to size (4, 32 or 64 KB) */
 
 uint32_t tg18_struct_size(void);
+void tg18_copied_back(void);   /* iOS port: the struct was replaced by an earlier copy of itself (ios_t18_copy_load) */
 void tg18_init(tg18_t *t, const uint8_t *rom, uint32_t len);
 void tg18_reset(tg18_t *t);
 void tg18_run_cycles(tg18_t *t, uint64_t target);

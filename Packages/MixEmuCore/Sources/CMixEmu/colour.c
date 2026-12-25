@@ -1302,7 +1302,17 @@ static void bind_cpu(void)
 /* sound                                                                     */
 /* ------------------------------------------------------------------------- */
 
-#define SND_RATE 44100u
+/* Tomomix: samples are made at the phone's own rate (co_audio_rate) and at
+ * exact times. With a fixed 44100 and a whole number of cycles per sample there
+ * were 17 too many a second, dropped in one piece every 40 s or so, and the
+ * apps had to convert them to the phone's 48000. */
+static unsigned snd_rate = 44100u, snd_rem;
+void co_audio_rate(unsigned rate)
+{
+  if (!rate || rate > 192000u) rate = 44100u;
+  snd_rate = rate;
+  snd_rem = 0;
+}
 #define SND_BUF 8192u
 static int16_t snd_buf_[2][SND_BUF];
 static unsigned snd_w_[2], snd_r_[2];
@@ -1315,6 +1325,37 @@ static unsigned snd_w_[2], snd_r_[2];
  * keeps the pin still (a rest). */
 static int t16a_running(unsigned n);
 static unsigned t16a_shift(unsigned n);
+
+/* Tomomix: how much an edge of the square, `d` after it (or before, as a wrap
+ * to the top), bends the sample: a PolyBLEP. Plain samples of a square can only
+ * change on a sample, so the edges of a 1-2 kHz note jitter, heard as a rough
+ * sound under it that isn't in tune with it. Result in 1/0x1800 of the level. */
+static int32_t snd_edge(uint32_t d, uint32_t inc)
+{
+  float x;
+  if (d < inc) {
+    x = (float)d / (float)inc;
+    return (int32_t)(0x1800 * (x + x - x * x - 1.0f));
+  }
+  d = 0u - d;
+  if (d < inc) {
+    x = 1.0f - (float)d / (float)inc;
+    return (int32_t)(0x1800 * x * x);
+  }
+  return 0;
+}
+static int16_t snd_square(uint32_t clk, uint32_t period, uint32_t high)
+{
+  uint32_t inc = (uint32_t)(((uint64_t)clk << 32) / ((uint64_t)period * snd_rate));
+  uint32_t duty = (uint32_t)(((uint64_t)high << 32) / period);
+  int32_t v;
+  s.snd_phase += inc;
+  v = s.snd_phase < duty ? 0x1800 : -0x1800;
+  if (inc < 0x40000000u) /* above a quarter of the rate, edges overlap */
+    v += snd_edge(s.snd_phase, inc) - snd_edge(s.snd_phase - duty, inc);
+  return (int16_t)(v > 0x1800 ? 0x1800 : v < -0x1800 ? -0x1800 : v);
+}
+
 static void snd_sample(void)
 {
   int16_t v = 0;
@@ -1322,23 +1363,13 @@ static void snd_sample(void)
     /* m!x: the piezo hangs off T16A6 Ch.2 (compare B = period, A = duty) */
     if (t16a_running(2)) {
       uint32_t ccb = ioh(0x1188), cca = ioh(0x1186);
-      if (ccb >= 8 && cca > 0 && cca <= ccb) {
-        uint32_t clk = CO_FCLK >> t16a_shift(2);
-        uint32_t inc = (uint32_t)(((uint64_t)clk << 32) / ((uint64_t)(ccb + 1) * SND_RATE));
-        uint32_t duty = (uint32_t)(((uint64_t)cca << 32) / (ccb + 1));
-        s.snd_phase += inc;
-        v = s.snd_phase < duty ? 0x1800 : -0x1800;
-      }
+      if (ccb >= 8 && cca > 0 && cca <= ccb)
+        v = snd_square(CO_FCLK >> t16a_shift(2), ccb + 1, cca);
     }
   } else if (t16_running(0)) {
     uint32_t crb = ioh(0x782), cra = ioh(0x780);
-    if (crb >= 8 && cra > 0 && cra <= crb) {
-      uint32_t clk = CO_FCLK >> t16_shift(0);
-      uint32_t inc = (uint32_t)(((uint64_t)clk << 32) / ((uint64_t)(crb + 1) * SND_RATE));
-      uint32_t duty = (uint32_t)(((uint64_t)cra << 32) / (crb + 1));
-      s.snd_phase += inc;
-      v = s.snd_phase < duty ? 0x1800 : -0x1800;
-    }
+    if (crb >= 8 && cra > 0 && cra <= crb)
+      v = snd_square(CO_FCLK >> t16_shift(0), crb + 1, cra);
   }
   if (((snd_w + 1) & (SND_BUF - 1)) != snd_r) {
     snd_buf[snd_w] = v;
@@ -1350,7 +1381,9 @@ static void snd_advance(void)
 {
   while (s.now >= s.snd_next) {
     snd_sample();
-    s.snd_next += CO_FCLK / SND_RATE;
+    s.snd_next += CO_FCLK / snd_rate;
+    snd_rem += CO_FCLK % snd_rate;
+    if (snd_rem >= snd_rate) { snd_rem -= snd_rate; s.snd_next++; }
   }
 }
 
@@ -1788,7 +1821,7 @@ const uint16_t *co_frame(void)
 size_t co_audio(int16_t *out, size_t max, unsigned rate)
 {
   size_t n = 0;
-  (void)rate; /* produced at SND_RATE, which the core also uses */
+  (void)rate; /* produced at co_audio_rate's */
   while (n < max && snd_r != snd_w) {
     out[n++] = snd_buf[snd_r];
     snd_r = (snd_r + 1) & (SND_BUF - 1);
@@ -1799,6 +1832,17 @@ size_t co_audio(int16_t *out, size_t max, unsigned rate)
   if (((snd_w - snd_r) & (SND_BUF - 1)) > max * 2)
     snd_r = (snd_w - (unsigned)max) & (SND_BUF - 1);
   return max;
+}
+
+/* Tomomix: only what there is, all of it (up to `max`), without padding. */
+size_t co_audio_take(int16_t *out, size_t max)
+{
+  size_t n = 0;
+  while (n < max && snd_r != snd_w) {
+    out[n++] = snd_buf[snd_r];
+    snd_r = (snd_r + 1) & (SND_BUF - 1);
+  }
+  return n;
 }
 
 /* Save file: "COLSAV1\0", rtc offset (8), then for each rewritten 8 KB block:
@@ -1860,7 +1904,7 @@ void co_catch_up(int64_t seconds)
   /* Only the m!x needs this: it keeps its own clock by counting RTC
    * interrupts, so the time away is replayed as extra interrupts. The other
    * models read the RTC, which follows the wall clock. */
-  if (l27 && seconds > 0)
+  if (l27 && seconds >= 0)
     s.l27_owed = (uint32_t)(seconds > 7 * 86400 ? 7 * 86400 : seconds);
 }
 

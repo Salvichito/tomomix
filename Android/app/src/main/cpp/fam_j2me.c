@@ -78,7 +78,8 @@ static bool fj_boot(Eng *e) {
     int lay[6] = {JW, JH, 60, 91, 123, 124};
     bool monster = j2me_tm_layout(jar, n, lay);
     int64_t offset = 0, floor_ms = read_clock_floor(e, &offset);
-    int64_t now = wall_ms() + offset;
+    int64_t look = (int64_t)(e->boot_ahead_secs * 1000);
+    int64_t now = wall_ms() + offset + look;
     int64_t ahead = floor_ms > now ? floor_ms - now : 0;
     int64_t start = now + ahead - (monster ? INTRO_HEAD_START_MS : 0);
     bool ok = j2me_start(jar, n, lay[0], lay[1], save, sn, start);
@@ -93,7 +94,7 @@ static bool fj_boot(Eng *e) {
     memcpy(j->lcd, lay + 2, sizeof j->lcd);
     /* The small build is English only, with no language menu. */
     int lang = lay[0] == JW ? e->game_lang : -1;
-    j->reached = monster ? j2me_tm_skip_intro(wall_ms() + offset + ahead, lang) : true;
+    j->reached = monster ? j2me_tm_skip_intro(wall_ms() + offset + look + ahead, lang) : true;
     j->last_tick = wall_ms();
     e->priv = j;
     input_set_timing(&e->input, 80, 40);
@@ -112,6 +113,47 @@ static double fj_catchup(Eng *e, double secs, double budget, bool *called) {
  * own Help: change selection, confirm, cancel). Input bits 3 and 4 are the
  * phone's left and right soft keys (tapped on screen). */
 static uint8_t last_mask;
+
+/* -1: the game couldn't get to the pet. */
+static int calling_after(Eng *e, double secs) {
+    if (e->priv) fam_j2me_ops.release(e);
+    e->priv = NULL;
+    e->boot_ahead_secs = secs;
+    bool ok = fj_boot(e) && JP(e)->reached;
+    e->boot_ahead_secs = 0;
+    return ok ? j2me_tm_attention() : -1;
+}
+
+/* When its attention icon next comes on: r = { seconds from now or -1, seconds
+ * looked }. A check takes a few hundredths of a second whatever the date, so
+ * it's asked every five minutes, then narrowed down; an unanswered call stays
+ * lit for longer than that. False if stopped or it couldn't be read. Never
+ * save the core afterwards. iOS: J2MEEngine.nextCall. */
+bool fj_next_call(Eng *e, double from, double max, double budget, double r[2]) {
+    double deadline = now_secs() + budget, looked = from;
+    int was = calling_after(e, from);
+    if (was < 0) return false;
+    r[0] = -1;
+    while (looked < max && now_secs() < deadline) {
+        if (e->stop) return false;
+        double next = looked + 300;
+        int on = calling_after(e, next);
+        if (on < 0) break;
+        if (on && !was) {
+            double before = looked;
+            while (next - before > 20) {
+                double middle = (before + next) / 2;
+                if (calling_after(e, middle) == 1) next = middle; else before = middle;
+            }
+            r[0] = r[1] = next;
+            return true;
+        }
+        was = on;
+        looked = next;
+    }
+    r[1] = looked;
+    return true;
+}
 static void fj_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_set) {
     static const int codes[5] = {J2ME_KEY_NUM(1), J2ME_KEY_NUM(2), J2ME_KEY_NUM(3), J2ME_KEY_SOFT_L, J2ME_KEY_SOFT_R};
     uint8_t changed = mask ^ last_mask;

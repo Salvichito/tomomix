@@ -16,6 +16,7 @@ typedef struct {
     bool last_tone;
     uint8_t last_mask;
     bool last_attention_known, last_attention;
+    bool sick_known, sick;
     bool lamp_lit_known;
     uint32_t lamp_last_lit_us;
     icon_nav_t nav;
@@ -132,6 +133,14 @@ static void check_attention(V1 *v, bool *called) {
     v->last_attention_known = true;
 }
 
+/* Getting sick is news too, though most of these toys don't call for it. */
+static bool got_sick(V1 *v) {
+    bool sick = ios_hal_is_sick(), news = v->sick_known && sick && !v->sick;
+    v->sick = sick;
+    v->sick_known = true;
+    return news;
+}
+
 static double f1_catchup(Eng *e, double secs, double budget, bool *called) {
     V1 *v = V1P(e);
     if (v->batched) unbatch(e, v);
@@ -153,6 +162,8 @@ static double f1_catchup(Eng *e, double secs, double budget, bool *called) {
             check_attention(v, called);
             if (++batches >= 64) {
                 batches = 0;
+                if (got_sick(v)) *called = true;
+                if (catch_up_look(e, ios_hal_stage(), (advanced_us + (ios_hal_elapsed_us() - start)) / 1e6, *called)) { out = true; break; }
                 if (now_secs() >= deadline || e->stop) { out = true; break; }
             }
         }
@@ -243,6 +254,7 @@ static void f1_frame(Eng *e, uint8_t mask_in, bool fast, bool *called, bool *clo
         e->muted = false;
         link_frame(e, v, mask_in);
         check_attention(v, called);
+        got_sick(v); /* seen: the player is here */
         return;
     }
     /* Settings → Speed, or 2x while fast-forward is held. Only the
@@ -275,6 +287,7 @@ static void f1_frame(Eng *e, uint8_t mask_in, bool fast, bool *called, bool *clo
     e->ff_extra_secs += lead - v->qr_lead;
     v->qr_lead = lead;
     check_attention(v, called);
+    got_sick(v); /* seen: the player is here */
 }
 
 static int f1_render(Eng *e, uint8_t *out, bool *changed) {

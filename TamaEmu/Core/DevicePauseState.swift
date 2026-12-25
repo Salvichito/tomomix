@@ -12,13 +12,27 @@ enum DevicePauseState {
 
     static func setPaused(_ paused: Bool, for device: TamaDevice) {
         UserDefaults.standard.set(paused, forKey: key(device))
+        if paused { UserDefaults.standard.set(Date(), forKey: momentKey(device)) }
+    }
+
+    /// When it was last paused, for unpausing to skip only the time since
+    /// (SavePaths.skipPause). Nil for a pet paused before Dec 2026, or whose
+    /// save was replaced: then unpausing owes nothing. Stays after unpausing.
+    static func pausedAt(_ device: TamaDevice) -> Date? {
+        UserDefaults.standard.object(forKey: momentKey(device)) as? Date
+    }
+
+    static func forgetMoment(_ device: TamaDevice) {
+        UserDefaults.standard.removeObject(forKey: momentKey(device))
     }
 
     static func clear(_ device: TamaDevice) {
         UserDefaults.standard.removeObject(forKey: key(device))
+        forgetMoment(device)
     }
 
     private static func key(_ device: TamaDevice) -> String { "paused.\(device.id)" }
+    private static func momentKey(_ device: TamaDevice) -> String { "pausedAt.\(device.id)" }
 }
 
 /// Devices the player archived (Premium): paused, and kept off the play

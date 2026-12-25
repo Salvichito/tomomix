@@ -69,6 +69,7 @@ static double f18_catchup(Eng *e, double secs, double budget, bool *called) {
     while (done < steps) {
         if (ios_t18_run_calls(500000)) *called = true;
         done++;
+        catch_up_look(e, ios_t18_stage(), done / 2.0, *called);
         if (done % 8 == 0 && (now_secs() >= deadline || e->stop)) break;
     }
     t->att = ios_t18_attention(); t->att_known = true;
@@ -102,25 +103,28 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
     if (want_boost != t->boosted) { ios_t18_set_cpu_boost(want_boost ? 4 : 1); t->boosted = want_boost; }
     if (mask != t->last_mask) { ios_t18_set_buttons(mask & 7); t->last_mask = mask; }
 
-    pthread_mutex_lock(&e->req_lock);
-    int points = e->req_points; e->req_points = -1;
-    if (e->req_hearts) { t->want_hearts = true; e->req_hearts = false; }
-    int nlen = e->req_name_len; uint8_t name[32]; memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
-    pthread_mutex_unlock(&e->req_lock);
-    if (points >= 0) ios_t18_set_points(points);
-    if (t->want_hearts && t->frames_on >= 30) { ios_t18_fill_hearts(); t->want_hearts = false; }
-    if (nlen) ios_t18_set_owner_name(name, (uint32_t)nlen);
-    /* a marriage asked for (marry_jni.c); its steps then run inside ios_t18_run_us */
-    pthread_mutex_lock(&e->req_lock);
-    int mm = e->req_mm; e->req_mm = 0;
-    ios_t18_mm_spec spec;
-    memset(&spec, 0, sizeof spec);
-    memcpy(spec.ids, e->req_mm_ids, sizeof spec.ids); memcpy(spec.palette, e->req_mm_pal, sizeof spec.palette);
-    spec.baby_sex = (uint8_t)e->req_mm_sex; spec.english = e->req_mm_english != 0; spec.dna_type = e->req_mm_dna;
-    uint32_t seed = (uint32_t)e->req_mm_seed;
-    pthread_mutex_unlock(&e->req_lock);
-    if (mm == -1) ios_t18_mm_cancel();
-    else if (mm > 0) { ios_t18_mm_seed(seed); ios_t18_mm_begin(&spec, mm - 1); }
+    /* In a quick connection this frame may be taken back, and what was asked for with it: later. */
+    if (!e->copies) {
+        pthread_mutex_lock(&e->req_lock);
+        int points = e->req_points; e->req_points = -1;
+        if (e->req_hearts) { t->want_hearts = true; e->req_hearts = false; }
+        int nlen = e->req_name_len; uint8_t name[32]; memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
+        pthread_mutex_unlock(&e->req_lock);
+        if (points >= 0) ios_t18_set_points(points);
+        if (t->want_hearts && t->frames_on >= 30) { ios_t18_fill_hearts(); t->want_hearts = false; }
+        if (nlen) ios_t18_set_owner_name(name, (uint32_t)nlen);
+        /* a marriage asked for (marry_jni.c); its steps then run inside ios_t18_run_us */
+        pthread_mutex_lock(&e->req_lock);
+        int mm = e->req_mm; e->req_mm = 0;
+        ios_t18_mm_spec spec;
+        memset(&spec, 0, sizeof spec);
+        memcpy(spec.ids, e->req_mm_ids, sizeof spec.ids); memcpy(spec.palette, e->req_mm_pal, sizeof spec.palette);
+        spec.baby_sex = (uint8_t)e->req_mm_sex; spec.english = e->req_mm_english != 0; spec.dna_type = e->req_mm_dna;
+        uint32_t seed = (uint32_t)e->req_mm_seed;
+        pthread_mutex_unlock(&e->req_lock);
+        if (mm == -1) ios_t18_mm_cancel();
+        else if (mm > 0) { ios_t18_mm_seed(seed); ios_t18_mm_begin(&spec, mm - 1); }
+    }
 
     /* Connect (as fam_v3.c): the other Tama's infrared in before the frame, this one's out after it. Fast-forward
      * runs no extra frame while linked: the two Tamas step one frame per frame together. */
@@ -154,7 +158,7 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
         e->ff_extra_secs += 1.0 / 60;
     }
     if (t->sound_fast != fast) { ios_t18_sound_speed(fast ? 2 : 1); t->sound_fast = fast; }
-    bool want = audio_wanted(e->audio);
+    bool want = audio_wanted(e->audio) && !e->hush;
     if (want != t->capturing) { ios_t18_sound_capture(want); t->capturing = want; }
     if (t->frames % 30 == 0) {
         bool a = ios_t18_attention();
@@ -162,6 +166,25 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
         t->att = a; t->att_known = true;
     }
 }
+
+/* Quick connections (link_quick.c). */
+static size_t f18_copy_size(Eng *e) { (void)e; return sizeof(T18) + ios_t18_copy_size(); }
+
+static void f18_copy_save(Eng *e, uint8_t *to, uint32_t frame, uint32_t settled) {
+    memcpy(to, T18P(e), sizeof(T18));
+    ios_t18_copy_save(to + sizeof(T18), frame, settled);
+}
+
+static void f18_copy_load(Eng *e, const uint8_t *from, uint32_t frame) {
+    T18 *t = T18P(e), now = *t;
+    memcpy(t, from, sizeof *t);
+    /* What the screen and the speaker last got isn't the toy's. */
+    t->last_seq = now.last_seq; t->last_backlight = now.last_backlight;
+    t->sound_fast = now.sound_fast; t->capturing = now.capturing;
+    ios_t18_copy_load(from + sizeof *t, frame);
+}
+
+static void f18_copy_end(Eng *e) { (void)e; ios_t18_copy_end(); }
 
 static int f18_render(Eng *e, uint8_t *out, bool *changed) {
     T18 *t = T18P(e);
@@ -226,4 +249,5 @@ const FamOps fam_t18_ops = {
     .save = f18_save, .release = f18_release, .pcm = f18_pcm, .sound_live = f18_sound_live,
     .sound_busy = f18_busy, .set_clock = f18_set_clock, .get_points = f18_get_points,
     .apply_settings = f18_apply,
+    .copy_size = f18_copy_size, .copy_save = f18_copy_save, .copy_load = f18_copy_load, .copy_end = f18_copy_end,
 };

@@ -1,8 +1,15 @@
 /* Engine lifecycle, the live 60 Hz loop and the JNI bridge. */
 #include "host.h"
+#include "link_quick.h"
 #include "audio.h"
+#include "ios_hal.h"
+#include "ios_mix.h"
 #include "ios_smart.h"
 #include "ios_pix.h"
+#include "ios_t18.h"
+#include "ios_t7.h"
+#include "ios_v3.h"
+#include "j2me.h"
 #include "emu.h"
 #include <jni.h>
 #include <android/log.h>
@@ -256,6 +263,34 @@ static void link_after(Eng *e, JNIEnv *env, jmethodID send) {
     send_link(e, env, send, &m);
 }
 
+typedef struct { Eng *e; JNIEnv *env; jmethodID mid; } SendTo;
+static void send_quick(void *to, const uint8_t *msg, int n) {
+    SendTo *t = to;
+    jbyteArray a = (*t->env)->NewByteArray(t->env, n);
+    (*t->env)->SetByteArrayRegion(t->env, a, 0, n, (const jbyte *)msg);
+    (*t->env)->CallVoidMethod(t->env, (jobject)t->e->jvm_obj, t->mid, a);
+    (*t->env)->DeleteLocalRef(t->env, a);
+}
+
+/* A screen frame's worth of a quick connection (link_quick.h), if this one
+ * is. False: it isn't. */
+static bool quick_frame(Eng *e, uint8_t mask, bool *called, bool *clock_set, JNIEnv *env, jmethodID send) {
+    pthread_mutex_lock(&e->link_lock);
+    LinkPort *p = e->link_on && e->port->swap ? e->port : NULL;
+    lp_retain(p);
+    pthread_mutex_unlock(&e->link_lock);
+    if (!p) { quick_end(e); return false; }
+    SendTo to = {e, env, send};
+    double started = now_secs();
+    while (!quick_tick(e, p, mask, called, clock_set, send_quick, &to) && !e->stop) {
+        if (now_secs() - started > LINK_MAX_WAIT) { quick_give_up(p, send_quick, &to); started = now_secs(); }
+        struct timespec ts = {0, 1000000};
+        nanosleep(&ts, NULL);
+    }
+    lp_release(p);
+    return true;
+}
+
 static void *run_loop(void *arg) {
     Eng *e = arg;
     JNIEnv *env = NULL;
@@ -280,13 +315,15 @@ static void *run_loop(void *arg) {
     while (!e->stop) {
         uint8_t mask = input_mask(&e->input);
         bool called = false, clock_set = false;
-        if (!link_before(e, env, send)) break;
-        ops->frame(e, mask, e->ff != 0, &called, &clock_set);
-        link_after(e, env, send);
+        if (!quick_frame(e, mask, &called, &clock_set, env, send)) {
+            if (!link_before(e, env, send)) break;
+            ops->frame(e, mask, e->ff != 0, &called, &clock_set);
+            link_after(e, env, send);
+        }
         audio_tick(e->audio, mask != 0);
 
         bool changed = false;
-        int len = ops->render(e, scratch, &changed);
+        int len = e->unsure ? 0 : ops->render(e, scratch, &changed);
         int events = 0;
         if (changed) {
             pthread_mutex_lock(&e->frame_lock);
@@ -314,6 +351,7 @@ static void *run_loop(void *arg) {
         }
     }
     free(scratch);
+    quick_end(e);
     (*g_vm)->DetachCurrentThread(g_vm);
     return NULL;
 }
@@ -362,6 +400,25 @@ JNIEXPORT jboolean JNICALL FN(nBoot)(JNIEnv *env, jobject self, jlong h) {
     return JNI_TRUE;
 }
 
+/* Every catch-up loop, a few times a second or so. `stage`: the pet's age
+ * group now (ios_*_stage), 0 if it's an egg or can't be read. `at`: seconds
+ * played. True: looking ahead has found what it was after. iOS: CatchUpWatch. */
+bool catch_up_look(Eng *e, int stage, double at, bool called) {
+    if (stage > 0) {
+        if (stage == e->stage_seen) { /* two looks agree */
+            if (e->stage > 0 && stage > e->stage) {
+                e->catchup_grew = 1;
+                if (e->grew_at == NOT_YET) e->grew_at = at;
+            }
+            e->stage = stage;
+        }
+        e->stage_seen = stage;
+    }
+    if (!e->ahead) return false;
+    if (called && e->call_at == NOT_YET) e->call_at = at;
+    return e->call_at != NOT_YET && (e->grew_at != NOT_YET || at >= e->ahead_enough);
+}
+
 JNIEXPORT jdouble JNICALL FN(nCatchUp)(JNIEnv *env, jobject self, jlong h, jdouble secs, jdouble budget) {
     Eng *e = H(h);
     if (!e->priv || e->running || secs <= 0) return 0;
@@ -381,6 +438,21 @@ JNIEXPORT jboolean JNICALL FN(nTakeCatchUpCall)(JNIEnv *env, jobject self, jlong
     Eng *e = H(h);
     bool c = e->catchup_called;
     e->catchup_called = 0;
+    return c;
+}
+
+/* During catch-up it went on calling for what the player already knew. */
+JNIEXPORT jboolean JNICALL FN(nTakeCatchUpGrew)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    bool c = e->catchup_grew;
+    e->catchup_grew = 0;
+    return c ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL FN(nTakeCatchUpAgain)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    bool c = e->catchup_again;
+    e->catchup_again = 0;
     return c;
 }
 
@@ -454,19 +526,49 @@ JNIEXPORT jboolean JNICALL FN(nT18Touched)(JNIEnv *env, jclass cls) {
     return ios_t18_touched();
 }
 
-/* Meets/On, booted and never saved afterwards: plays ahead to its next call
- * (NextCallAlerts). { seconds until it or -1, seconds looked }, or null if
- * nAbortCatchUp stopped it. */
+/* Booted and never saved afterwards: plays ahead to its next call after `from`
+ * seconds (NextCallAlerts). { seconds until it or -1, seconds looked }, or null
+ * if nAbortCatchUp stopped it. A phone game counts from now, the others from
+ * their save. */
 static bool next_call_stop(void *e) { return ((Eng *)e)->stop; }
-JNIEXPORT jdoubleArray JNICALL FN(nT18NextCall)(JNIEnv *env, jobject self, jlong h, jdouble from, jdouble max, jdouble budget) {
-    extern double ios_t18_next_call(double, double, double, bool (*)(void *), void *, double *);
+JNIEXPORT jdoubleArray JNICALL FN(nNextCall)(JNIEnv *env, jobject self, jlong h, jdouble from, jdouble max, jdouble enough, jdouble budget) {
+    extern double ios_t18_next_call(double, double, double, double, bool (*)(void *), void *, double *, double *);
     Eng *e = H(h);
-    if (!e->priv || e->running || e->family != FAM_T18) return NULL;
-    double r[2];
-    r[0] = ios_t18_next_call(from, max, budget, next_call_stop, e, &r[1]);
+    if (!e->priv || e->running) return NULL;
+    double r[3] = { -1, 0, -1 };
+    if (e->family == FAM_T18) {
+        r[0] = ios_t18_next_call(from, max, from + enough, budget, next_call_stop, e, &r[1], &r[2]);
+    } else if (e->family == FAM_J2ME) {
+        bool ok = fj_next_call(e, from, max, budget, r);
+        /* It boots the game again and again: if the last one failed there's no
+         * core left for nReleaseCore to give back, so give it back here. */
+        if (!e->priv) fam_gate_unlock(e->family);
+        if (!ok) return NULL;
+    } else {
+        const FamOps *ops = fam_ops(e->family);
+        double end = now_secs() + budget, at = 0;
+        bool called = false;
+        /* Up to when the app was left; a call within seconds of it is news. */
+        if (from > 30) {
+            at = ops->catchup(e, from, budget, &called);
+            if (e->stop || at < from - 30) return NULL;
+            called = false;
+        }
+        double left = end - now_secs(), before = at;
+        e->ahead = true;
+        e->call_at = e->grew_at = NOT_YET;
+        e->ahead_enough = enough;
+        if (left > 0) at += ops->catchup(e, max - at, left, &called);
+        e->ahead = false;
+        /* Below 0: the Smart still had time to replay from before the save,
+         * and called in that. It's calling now. */
+        if (e->call_at != NOT_YET) r[0] = before + e->call_at > 0 ? before + e->call_at : 0;
+        if (e->grew_at != NOT_YET) r[2] = before + e->grew_at > 0 ? before + e->grew_at : 0;
+        r[1] = at;
+    }
     if (e->stop) return NULL;
-    jdoubleArray a = (*env)->NewDoubleArray(env, 2);
-    if (a) (*env)->SetDoubleArrayRegion(env, a, 0, 2, r);
+    jdoubleArray a = (*env)->NewDoubleArray(env, 3);
+    if (a) (*env)->SetDoubleArrayRegion(env, a, 0, 3, r);
     return a;
 }
 
@@ -621,6 +723,30 @@ JNIEXPORT jboolean JNICALL FN(nFillHearts)(JNIEnv *env, jobject self, jlong h) {
     return JNI_TRUE;
 }
 
+/* "Fill Every Heart": fills a booted pet that isn't on screen, to be saved
+ * after. The seconds it had to run for that (the Meets/On and Pix are woken
+ * first), -1 if nothing was filled (an egg, or gone: don't save), or -2 if it
+ * still has time away to replay, which would empty them again. */
+JNIEXPORT jdouble JNICALL FN(nFillHeartsClosed)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    if (!e->priv || e->running) return -1;
+    switch (e->family) {
+    case FAM_CTAMA: return fam_ops(e->family)->fill_hearts(e) ? 0 : -1;
+    case FAM_V1: return ios_hal_fill_hearts() ? 0 : -1;
+    case FAM_T7: ios_t7_fill_hearts(); return 0;
+    case FAM_T18: return ios_t18_fill_hearts_closed();
+    case FAM_V3: return ios_v3_fill_hearts() ? 0 : -1;
+    case FAM_MIX: return ios_mix_owed_seconds() >= 60 ? -2 : ios_mix_fill_hearts() ? 0 : -1;
+    case FAM_SMART: return ios_smart_owed_seconds() >= 60 ? -2 : ios_smart_fill_hearts() ? 0 : -1;
+    case FAM_PIX: return ios_pix_fill_hearts_closed();
+    case FAM_J2ME:
+        if (!j2me_tm_fill_hearts()) return -1;
+        for (int i = 0; i < 60; i++) j2me_run(j2me_now() + 16); /* its icon follows */
+        return 1;
+    }
+    return -1;
+}
+
 JNIEXPORT jboolean JNICALL FN(nSetName)(JNIEnv *env, jobject self, jlong h, jbyteArray bytes, jint kind) {
     Eng *e = H(h);
     jsize n = (*env)->GetArrayLength(env, bytes);
@@ -716,12 +842,13 @@ JNIEXPORT void JNICALL FN(nLinkAttach)(JNIEnv *env, jobject self, jlong h, jlong
     e->link_in_len = 0;
     e->link_out_len = 0;
     e->link_on = p != NULL;
+    if (p && p->swap) ls_attach(p->swap);
     pthread_mutex_unlock(&e->link_lock);
     lp_release(old);
 }
 
 /* The port of one connection (LinkPort.kt). window = how many frames one
- * side may run ahead, 0 bursts, < 0 turns (link_port.h). */
+ * side may run ahead, 0 bursts, -1 turns, -2 quick (link_port.h). */
 #define PORT_FN(name) Java_com_fluorescente_tomomix_core_LinkPort_##name
 
 JNIEXPORT jlong JNICALL PORT_FN(nNew)(JNIEnv *env, jclass cls, jint window) {
@@ -738,7 +865,7 @@ JNIEXPORT void JNICALL PORT_FN(nRelease)(JNIEnv *env, jclass cls, jlong port) {
 /* What the other side sent. Returns a reply to send back, or null. */
 JNIEXPORT jbyteArray JNICALL PORT_FN(nReceive)(JNIEnv *env, jclass cls, jlong port, jbyteArray msg) {
     jsize n = (*env)->GetArrayLength(env, msg);
-    uint8_t buf[LP_MAXEV + 16];
+    uint8_t buf[LS_MAXMSG];
     if (n > (jsize)sizeof buf) n = sizeof buf;
     (*env)->GetByteArrayRegion(env, msg, 0, n, (jbyte *)buf);
     LpMsg reply;

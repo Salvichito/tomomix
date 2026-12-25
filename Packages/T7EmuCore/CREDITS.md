@@ -71,6 +71,12 @@ is listed here and marked with an `// iOS port:` comment at the change site:
   tick, comes at the same 33.6 Hz (`TAMAGO_VIDEO_CYCLES`). Its minigame clocks count 32 ticks per second too; LONG
   JUMPER showed a second every 0.60 s and now takes 1.07 s. To undo, set `TAMAGO_VIDEO_CYCLES` to `VIDEO_PERIOD_CYCLES`.
 
+- `t7.c`, `t7_memory.c` (2026-12-25): Tamagotchi Friends' bump. While a message goes out, IRQ 10 comes at timer 1's
+  own 8 kHz instead of 60 Hz; port A bit 7 (the radio receiver) reads 1 when no carrier is heard; `t7_bump_take()` /
+  `t7_bump_give()` carry whole messages between two toys, like the Tama-Go's infrared packets. The driver was read
+  from the ROM ($A4E2-$A939); the message format agrees with Natalie Silvanovich's, Mr Blinky's and Adam Laurie's
+  published captures of real toys.
+
 Build switches (Package.swift, not code changes): `T7_VIDEO_CYCLES`, `T7_FASTRUN`,
 `T7_IDLE`, the timing/speed subset of upstream's own Paradise build flags.
 

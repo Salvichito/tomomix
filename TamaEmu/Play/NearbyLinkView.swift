@@ -309,14 +309,21 @@ struct NearbyLinkView: View {
 
     /// One of the two phones dropped out: it is waited for, or let go.
     private func reconnecting(to name: String, disconnect: @escaping () -> Void) -> some View {
-        ContentUnavailableView {
-            ProgressView()
-                .controlSize(.large)
-                .padding(.bottom, 8)
-        } description: {
-            Text("Reconnecting to \(name)…")
-        } actions: {
-            Button("Disconnect", role: .destructive, action: disconnect)
+        List {
+            Section {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Reconnecting to \(name)…")
+                            .font(.headline)
+                        Text(linkedDevice.title)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    ProgressView()
+                }
+                Button("Disconnect", role: .destructive, action: disconnect)
+            }
         }
     }
 
@@ -335,6 +342,10 @@ struct NearbyLinkView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 }
+                Button("Disconnect", role: .destructive) {
+                    disconnect()
+                    dismiss()
+                }
             } footer: {
                 Text("Your devices can now see each other, as if you were holding them head to head. Keep both on screen while they connect.")
             }
@@ -343,13 +354,6 @@ struct NearbyLinkView: View {
                 let steps = Self.steps(for: linkedDevice.modelID, with: peerDeviceID)
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, text in
                     step(index + 1, text)
-                }
-            }
-
-            Section {
-                Button("Disconnect", role: .destructive) {
-                    disconnect()
-                    dismiss()
                 }
             }
         }
@@ -369,11 +373,31 @@ struct NearbyLinkView: View {
                 String(localized: "Choose TAMA-GO with B, then GAME or VISIT (press A to move to VISIT) with B. Both of you pick the same one."),
                 String(localized: "When both screens show STAND BY, one of you presses B. For a visit, that device is the one who goes."),
             ]
+        case "tamagotchi-friends":
+            return [
+                String(localized: "Close this sheet. On both devices, press A until the connection icon (the fifth one) is lit, then press B. Both Tamas need to be awake."),
+                String(localized: "Choose BFF BUMP, VISIT BUMP, or EXCHANGE for a gift (A moves down) with B. Both of you pick the same one."),
+                String(localized: "One of you chooses the right half of the heart, HOST or RECEIVE, and presses B until the screen shows CONNECT."),
+                String(localized: "Within 30 seconds, the other chooses the left half, VISIT or GIVE, and presses B. The bump happens by itself."),
+            ]
+        case "4u", "4u-plain":
+            return [
+                String(localized: "Close this sheet and leave both devices on their home screen. Only one of you uses the menu: if both do, the connection fails."),
+                String(localized: "On that device, press A until the connection icon (the second one) is lit, then press B. Choose あいさツーしん (Send Greeting) to swap profiles, or たまごっち4U for games (ツーしんゲーム), gifts (アイテムこうかん) and photos (きねんしゃしん)."),
+                String(localized: "Keep choosing with B until the touch screen appears. The other device joins by itself. Gifts and photos can take about a minute."),
+                String(localized: "To propose, one of you chooses プロポーズ (Propose), then する (Yes). After that, the other chooses プロポーズ, then うける (Accept)."),
+            ]
         case "connection-v3":
             return [
                 String(localized: "Close this sheet. On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B."),
                 String(localized: "Choose V3 TO V3, the first option, with B. Then GAME, VISIT or PRESENT (A moves down) with B. Both of you pick the same one."),
                 String(localized: "When both screens show STANDBY, one of you presses B."),
+            ]
+        case "uratama":
+            return [
+                String(localized: "Close this sheet. On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B."),
+                String(localized: "Choose ウラたま (Uratama), the first option, with B. Then choose ゲーム (Game), and the same game on both. For a gift, the one giving it chooses あげる (Give) and the other もらう (Get)."),
+                start,
             ]
         case "digimon-v1", "digimon-v2", "digimon-v3":
             return [

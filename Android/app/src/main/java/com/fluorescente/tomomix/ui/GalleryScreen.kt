@@ -255,6 +255,8 @@ fun GalleryScreen(
         onDismiss = { switcher = false },
         // Mixing Meets talks to the running Meets/On: its page keeps going.
         onRefresh = { reason -> Gallery.refreshDevices(reason, mayStopPage = mixingMeetsFor == null) },
+        onFillHearts = { Gallery.fillEveryHeart(mayStopPage = mixingMeetsFor == null) },
+        onPremium = { switcher = false; onPremium() },
         archivedCount = archived.size,
         onShowArchived = { switcher = false; showArchived = true },
         missing = missing,
@@ -727,7 +729,9 @@ private fun Page(
             .coerceAtLeast(if (browser) 80.dp else 120.dp)
         // Side by side in a short window the logo gives its room to the
         // name and buttons (and stays clear of the floating top bar).
-        val showLogo = if (half != null) half.secondHeight >= 356.dp else if (compactBrowser) false else !landscape || maxHeight >= 364.dp
+        // No Logo (Settings > Display > Logo): the rest centers without it.
+        val showLogo = if (LogoStyle.current == LogoStyle.HIDDEN) false
+            else if (half != null) half.secondHeight >= 356.dp else if (compactBrowser) false else !landscape || maxHeight >= 364.dp
         // Stacked: one gap between logo, screen, name and buttons, growing a
         // little on taller screens (16 dp up to ~640 dp, +6 per 100, at most
         // 28), with the group centered in the page (iOS PlayPageStack).
@@ -760,7 +764,7 @@ private fun Page(
                     is TamaController -> if (device.family == Family.PIX) {
                         PixPads(c, buttonSize, isCurrent && !state.loading && !state.paused)
                     } else if (device.family == Family.SMART) {
-                        ButtonPad(enabled = !state.loading,
+                        ButtonPad(enabled = !state.loading || state.paused,
                             onPress = { button -> when (button) {
                                 0 -> c.togglePause()
                                 1 -> c.press(1)
@@ -847,7 +851,7 @@ private fun Page(
                 Spacer(Modifier.height(12.dp))
                 controls()
             } else {
-                ShellLogo(buttonSize.width(), Modifier.padding(bottom = stackGap).then(shakeMod))
+                if (showLogo) ShellLogo(buttonSize.width(), Modifier.padding(bottom = stackGap).then(shakeMod))
                 screen()
                 Spacer(Modifier.height(stackGap))
                 controls()

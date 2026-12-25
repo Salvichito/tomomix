@@ -60,7 +60,11 @@ final class T18EmulatorEngine {
 
     private var fastForward = false
     private var fastForwardExtraFrames: UInt64 = 0
-    var fastForwardExtraSeconds: TimeInterval { Double(fastForwardExtraFrames) / 60 }
+    var fastForwardExtraSeconds: TimeInterval { startLead + Double(fastForwardExtraFrames) / 60 }
+    /// How far ahead of real time an earlier fast-forward had left the toy
+    /// when this run started: still to be taken off its next time away. At
+    /// most an hour, in case the phone's own clock was set back.
+    private var startLead: TimeInterval = 0
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
@@ -265,14 +269,18 @@ final class T18EmulatorEngine {
         linkLock.lock(); requestedLinkPort = port; linkLock.unlock()
     }
 
-    /// Before the frame's stepping. False if a stop came while waiting.
-    private func deliverLinkInput() -> Bool {
+    /// Plugs the core in or out, as last asked.
+    private func syncLink() {
         linkLock.lock(); let requested = requestedLinkPort; linkLock.unlock()
         attachedLinkPort = requested
         if (requested != nil) != linkEnabledInCore {
             linkEnabledInCore = requested != nil
             ios_t18_link_enable(linkEnabledInCore)
         }
+    }
+
+    /// Before the frame's stepping. False if a stop came while waiting.
+    private func deliverLinkInput() -> Bool {
         guard let port = attachedLinkPort else { return true }
         let started = DispatchTime.now().uptimeNanoseconds
         while true {
@@ -298,10 +306,14 @@ final class T18EmulatorEngine {
 
     /// After the frame's stepping: what the game sent, if anything.
     private func collectLinkOutput() {
+        let sent = takeLinkOutput()
+        attachedLinkPort?.finishFrame(sent)
+    }
+
+    private func takeLinkOutput() -> Data {
         var bytes = [UInt8](repeating: 0, count: 512)
         let n = Int(ios_t18_link_take(&bytes, 512))
-        guard let port = attachedLinkPort else { return }
-        port.finishFrame(n > 0 ? Data(bytes[0..<n]) : Data())
+        return n > 0 ? Data(bytes[0..<n]) : Data()
     }
 
     private let pointsLock = NSLock()
@@ -382,6 +394,7 @@ final class T18EmulatorEngine {
 
         liveFramesStepped = 0
         fastForwardExtraFrames = 0
+        if clockTime != nil { startLead = 0 }
         stopLock.lock(); shouldStop = false; fastForward = false; stopLock.unlock()
         let t = Thread { [weak self] in
             self?.runLoop()
@@ -425,6 +438,16 @@ final class T18EmulatorEngine {
             Int32(c.year ?? 2026), Int32(c.month ?? 1), Int32(c.day ?? 1),
             Int32(c.hour ?? 0), Int32(c.minute ?? 0), Int32(c.second ?? 0)
         )
+    }
+
+    /// "Fill Every Heart" (HeartsFill): a saved pet's hearts to full, without
+    /// playing it. Nil if nothing was filled (an egg, or gone). Caller holds the gate.
+    static func fillHeartsClosed(romData: Data, flashData: Data?, state: Data) -> (state: Data, flash: Data?, seconds: TimeInterval)? {
+        guard boot(romData: romData, flashData: flashData, stateData: state) else { return nil }
+        defer { ios_t18_stop() }
+        let seconds = ios_t18_fill_hearts_closed()
+        guard seconds >= 0, let state = saveStateNow() else { return nil }
+        return (state, saveFlashNow() ?? flashData, seconds)
     }
 
     /// What a saved Tama's screen was showing, without running it (a
@@ -486,7 +509,9 @@ final class T18EmulatorEngine {
 
     /// Where the once-a-minute save goes (AutoSave), and up to when the
     /// state this run starts from had been lived. Set before start().
-    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)? {
+        didSet { startLead = min(3600, max(0, autoSaveTo?.livedUpTo.timeIntervalSinceNow ?? 0)) }
+    }
 
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
@@ -519,11 +544,33 @@ final class T18EmulatorEngine {
         var boostUntil: UInt64 = 0
         var boosted = false
 
-        while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; stopLock.unlock()
-            if stop { break }
+        // Quick connections (QuickRun): these go back with the toy.
+        struct Pace {
+            var lastMask: UInt8, wakeTapUntil: UInt64, nextWakeAllowed: UInt64, offSince: UInt64?
+            var framesOn: Int, boostUntil: UInt64, boosted: Bool, stepped: UInt64, lastAttention: Bool?
+        }
+        var paces = [Pace?](repeating: nil, count: QuickRun.slots)
+        let quick = QuickRun(.init(
+            size: Int(ios_t18_copy_size()),
+            save: { [unowned self] slot, to, frame, settled in
+                paces[slot] = Pace(lastMask: lastMask, wakeTapUntil: wakeTapUntil, nextWakeAllowed: nextWakeAllowed, offSince: offSince,
+                                   framesOn: framesOn, boostUntil: boostUntil, boosted: boosted, stepped: liveFramesStepped, lastAttention: lastAttention)
+                ios_t18_copy_save(to, frame, settled)
+            },
+            load: { [unowned self] slot, from, frame in
+                if let pace = paces[slot] {
+                    lastMask = pace.lastMask; wakeTapUntil = pace.wakeTapUntil; nextWakeAllowed = pace.nextWakeAllowed; offSince = pace.offSince
+                    framesOn = pace.framesOn; boostUntil = pace.boostUntil; boosted = pace.boosted
+                    liveFramesStepped = pace.stepped; lastAttention = pace.lastAttention
+                }
+                ios_t18_copy_load(from, frame)
+            },
+            end: { ios_t18_copy_end() }
+        ))
 
-            var mask = input.currentMask()
+        /// Before 1/60 s of the toy's time: the buttons, and what was asked for.
+        func prepareFrame(_ held: UInt8) {
+            var mask = held
             if mask == 0, liveFramesStepped >= nextWakeAllowed, !ios_t18_power() {
                 if let since = offSince, liveFramesStepped - since >= 30 || liveFramesStepped < 60 {
                     wakeTapUntil = liveFramesStepped + 6 // 0.1 s press
@@ -551,6 +598,9 @@ final class T18EmulatorEngine {
                 ios_t18_set_buttons(Int32(mask))
                 lastMask = mask
             }
+            // In a quick connection this frame may be taken back, and what
+            // was asked for with it: later.
+            if quick.isTalking { return }
             pointsLock.lock()
             let points = pendingPoints; pendingPoints = nil
             if pendingHearts { wantsHearts = true; pendingHearts = false }
@@ -564,50 +614,81 @@ final class T18EmulatorEngine {
                 wantsHearts = false
             }
             if let name { _ = name.withUnsafeBufferPointer { ios_t18_set_owner_name($0.baseAddress, UInt32($0.count)) } }
+        }
 
+        /// After it: a call. Twice a second is plenty (it stays on for minutes).
+        func checkAttention() {
+            guard liveFramesStepped % 30 == 0 else { return }
+            let attention = ios_t18_attention()
+            if let last = lastAttention, attention, !last { onCallDetected?() }
+            lastAttention = attention
+        }
+
+        func isStopping() -> Bool {
+            stopLock.lock(); defer { stopLock.unlock() }
+            return shouldStop
+        }
+
+        while !isStopping() {
+            stopLock.lock(); let fast = fastForward; stopLock.unlock()
+            let held = input.currentMask()
+            var quiet = false
             runJobs()
-            if !deliverLinkInput() { break }
-            if webOn {
-                deliverOneWebWrite()
-                ios_t18_run_us(8_333)
-                deliverOneWebWrite()
-                ios_t18_run_us(8_334)
+            syncLink()
+            if let port = attachedLinkPort, port.isQuick {
+                let before = liveFramesStepped
+                let went = quick.step(port, buttons: held, stop: isStopping) { buttons, heard, isQuiet, _ in
+                    quiet = isQuiet
+                    prepareFrame(buttons)
+                    if !heard.isEmpty { ios_t18_link_give(heard.baseAddress, UInt32(heard.count)) }
+                    ios_t18_run_us(16_667)
+                    liveFramesStepped += 1
+                    checkAttention()
+                    return takeLinkOutput()
+                }
+                if !went { break }
+                // Lived ahead of the clock: not to be caught up on later.
+                if liveFramesStepped > before + 1 { fastForwardExtraFrames += liveFramesStepped - before - 1 }
             } else {
-                ios_t18_run_us(16_667)
-            }
-            liveFramesStepped += 1
-            if fast && attachedLinkPort == nil {
-                ios_t18_run_us(16_667)
+                quick.end()
+                prepareFrame(held)
+                if !deliverLinkInput() { break }
+                if webOn {
+                    deliverOneWebWrite()
+                    ios_t18_run_us(8_333)
+                    deliverOneWebWrite()
+                    ios_t18_run_us(8_334)
+                } else {
+                    ios_t18_run_us(16_667)
+                }
                 liveFramesStepped += 1
-                fastForwardExtraFrames += 1
+                if fast && attachedLinkPort == nil {
+                    ios_t18_run_us(16_667)
+                    liveFramesStepped += 1
+                    fastForwardExtraFrames += 1
+                }
+                collectLinkOutput()
+                checkAttention()
             }
-            collectLinkOutput()
             serviceWebBLE()
             reportMarriage()
-            audioOutput.tick(buttonsDown: mask != 0)
+            audioOutput.tick(buttonsDown: lastMask != 0)
             // Fast-forward keeps its sound: two frames of game per frame
             // of real time, so notes play twice as quick at their pitch.
             if fast != soundFast {
                 ios_t18_sound_speed(fast ? 2 : 1)
                 soundFast = fast
             }
-            let wantAudio = audioOutput.isEngineWanted
+            let wantAudio = audioOutput.isEngineWanted && !quiet
             if wantAudio != audioCapturing {
                 ios_t18_sound_capture(wantAudio)
                 audioCapturing = wantAudio
             }
 
-            // A call: twice a second is plenty (it stays on for minutes).
-            if liveFramesStepped % 30 == 0 {
-                let attention = ios_t18_attention()
-                if let last = lastAttention, attention, !last { onCallDetected?() }
-                lastAttention = attention
-            }
-
             // Only hand the UI a new picture, or a change of light.
             let seq = ios_t18_get_frame(nil)
             let backlight = Int(ios_t18_backlight())
-            if seq != lastSeq || backlight != lastBacklight {
+            if !quick.isUnsure, seq != lastSeq || backlight != lastBacklight {
                 lastSeq = seq
                 lastBacklight = backlight
                 _ = rgba.withUnsafeMutableBufferPointer { ios_t18_get_frame_rgba($0.baseAddress) }
@@ -632,6 +713,7 @@ final class T18EmulatorEngine {
                 nextDeadlineNanos = nowNanos + frameNanos
             }
         }
+        quick.end()
     }
 }
 
@@ -669,6 +751,7 @@ extension T18EmulatorEngine {
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
         shouldAbort: (() -> Bool)? = nil,
+        watch: CatchUpWatch? = nil,
         onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, flash: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 0.1 else { return (stateData, flashData, 0) }
@@ -683,6 +766,7 @@ extension T18EmulatorEngine {
         while done < steps {
             if ios_t18_run_calls(stepMicros) { onCallDetected?() }
             done += 1
+            if watch?.look(stage: ios_t18_stage(), at: Double(done) / 2) == true { break }
             if done % 8 == 0, DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
                 break
             }
@@ -694,13 +778,14 @@ extension T18EmulatorEngine {
     /// Plays a throwaway copy of a save ahead, untouched, to the first call
     /// at least `from` seconds after it (NextCallAlerts). `call` is nil if
     /// none came within `maxSeconds` or before the budget ran out; `looked`
-    /// says how far it got. Nil if stopped early or the save didn't load.
+    /// says how far it got. `grew`: when it first grows up, looked for up to
+    /// `enough` seconds after `from` once a call is found. Nil if stopped early or the save didn't load.
     /// Caller holds the gate.
     static func nextCall(
         romData: Data, flashData: Data?, stateData: Data,
-        from: TimeInterval, maxSeconds: TimeInterval, wallClockBudget: TimeInterval,
+        from: TimeInterval, maxSeconds: TimeInterval, enough: TimeInterval, wallClockBudget: TimeInterval,
         shouldAbort: @escaping () -> Bool
-    ) -> (call: TimeInterval?, looked: TimeInterval)? {
+    ) -> (call: TimeInterval?, looked: TimeInterval, grew: TimeInterval?)? {
         guard boot(romData: romData, flashData: flashData, stateData: stateData) else { return nil }
         defer { ios_t18_stop() }
         final class Stop {
@@ -710,14 +795,15 @@ extension T18EmulatorEngine {
         }
         let stop = Stop(shouldAbort)
         var looked = 0.0
+        var grew = -1.0
         let call = withExtendedLifetime(stop) {
-            ios_t18_next_call(from, maxSeconds, wallClockBudget, { context in
+            ios_t18_next_call(from, maxSeconds, from + enough, wallClockBudget, { context in
                 guard let context else { return false }
                 let stop = Unmanaged<Stop>.fromOpaque(context).takeUnretainedValue()
                 stop.stopped = stop.asked()
                 return stop.stopped
-            }, Unmanaged.passUnretained(stop).toOpaque(), &looked)
+            }, Unmanaged.passUnretained(stop).toOpaque(), &looked, &grew)
         }
-        return stop.stopped ? nil : (call >= 0 ? call : nil, looked)
+        return stop.stopped ? nil : (call >= 0 ? call : nil, looked, grew >= 0 ? grew : nil)
     }
 }

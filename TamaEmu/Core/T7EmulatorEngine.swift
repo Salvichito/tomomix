@@ -64,7 +64,11 @@ final class T7EmulatorEngine {
     /// clock is ahead of real time by this much. Same role as
     /// V1EmulatorEngine.fastForwardExtraSeconds. Only meaningful after stop().
     private var fastForwardExtraFrames: UInt64 = 0
-    var fastForwardExtraSeconds: TimeInterval { Double(fastForwardExtraFrames) / 60 }
+    var fastForwardExtraSeconds: TimeInterval { startLead + Double(fastForwardExtraFrames) / 60 }
+    /// How far ahead of real time an earlier fast-forward had left the toy
+    /// when this run started: still to be taken off its next time away. At
+    /// most an hour, in case the phone's own clock was set back.
+    private var startLead: TimeInterval = 0
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
@@ -178,7 +182,7 @@ final class T7EmulatorEngine {
         }
     }
 
-    // MARK: - Connecting to another Tama-Go
+    // MARK: - Connecting to another Tama-Go or Friends
 
     /// Set from the main thread (T7PlayViewModel), read once per frame by
     /// the stepping thread -- same pattern as EmulatorEngine's.
@@ -196,7 +200,7 @@ final class T7EmulatorEngine {
     private static let linkListenFrames: UInt64 = 90
     private static let linkWaitLimitNanos = LinkPort.maxWaitNanos
 
-    /// Wires this Tama-Go's infrared to `port` (nil unplugs it). Takes
+    /// Wires this Tama-Go's infrared (or Friends' bump) to `port` (nil unplugs it). Takes
     /// effect at the next frame. Safe from any thread, also before start().
     ///
     /// Unlike the color Tamas, nothing here is about light timing: the
@@ -300,6 +304,7 @@ final class T7EmulatorEngine {
         nav = icon_nav_t()
         navLock.lock(); pendingNav = nil; navLock.unlock()
         fastForwardExtraFrames = 0
+        if clockTime != nil { startLead = 0 }
         speedExtraFrames = 0
         audioOutput.isMuted = false
         stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
@@ -318,6 +323,29 @@ final class T7EmulatorEngine {
         audioOutput.start()
         t.start()
         return true
+    }
+
+    /// "Fill Every Heart" (HeartsFill): a saved pet's hearts to full, without
+    /// playing it. Nil if nothing was filled. Caller holds the gate.
+    static func fillHeartsClosed(romData: Data, eepromData: Data?, state: Data) -> Data? {
+        let started = romData.withUnsafeBytes { raw in
+            ios_t7_start(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(romData.count))
+        }
+        guard started else { return nil }
+        defer { ios_t7_stop() }
+        if let eepromData {
+            _ = eepromData.withUnsafeBytes { raw in
+                ios_t7_eeprom_load(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(eepromData.count))
+            }
+        }
+        let loaded = state.withUnsafeBytes { raw in
+            ios_t7_load_state(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(state.count))
+        }
+        guard loaded else { return nil }
+        ios_t7_fill_hearts()
+        var buffer = [UInt8](repeating: 0, count: Int(ios_t7_save_state(nil, 0)))
+        let written = buffer.withUnsafeMutableBufferPointer { ios_t7_save_state($0.baseAddress, UInt32($0.count)) }
+        return written > 0 ? Data(buffer[0..<Int(written)]) : nil
     }
 
     /// What a saved Tama's screen was showing, without running it -- for a
@@ -393,7 +421,9 @@ final class T7EmulatorEngine {
 
     /// Where the once-a-minute save goes (AutoSave), and up to when the
     /// state this run starts from had been lived. Set before start().
-    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)? {
+        didSet { startLead = min(3600, max(0, autoSaveTo?.livedUpTo.timeIntervalSinceNow ?? 0)) }
+    }
 
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
@@ -409,7 +439,10 @@ final class T7EmulatorEngine {
         var soundFast = false
 
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
+            // Never while linked: the two toys step one frame for one frame,
+            // and any extra frames made the connection fail.
+            let linked = attachedLinkPort != nil
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward && !linked; let speed = linked ? 1 : self.speed; stopLock.unlock()
             let tickStart = DispatchTime.now().uptimeNanoseconds
             if stop { break }
 
@@ -578,6 +611,7 @@ extension T7EmulatorEngine {
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
         shouldAbort: (() -> Bool)? = nil,
+        watch: CatchUpWatch? = nil,
         onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, eeprom: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 1.0 / 60 else { return (stateData, eepromData, 0) }
@@ -606,17 +640,21 @@ extension T7EmulatorEngine {
         let targetFrames = Int(backlogSeconds * 60)
         var frame = 0
         var lastAttentionOn: Bool?
+        var lastSick: Bool?
         while frame < targetFrames {
             _ = ios_t7_step_frame()
             frame += 1
             // A call stays lit for minutes, so twice a second can't miss one.
             if onCallDetected != nil, frame % 30 == 0 {
                 let attentionOn = ios_t7_attention_on()
-                if let last = lastAttentionOn, attentionOn, !last {
+                let sick = ios_t7_is_sick()
+                if let last = lastAttentionOn, let lastSick, (attentionOn && !last) || (sick && !lastSick) {
                     onCallDetected?()
                 }
                 lastAttentionOn = attentionOn
+                lastSick = sick
             }
+            if frame % 30 == 0, watch?.look(stage: ios_t7_stage(), at: Double(frame) / 60) == true { break }
             if frame % 16 == 0,
                DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
                 break

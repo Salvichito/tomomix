@@ -77,6 +77,9 @@ class TamaController(device: TamaDevice) : PageController {
 
     private var engine: NativeEngine? = null
     private var liveStartCaughtUpTo = 0L
+    /** How far ahead of real time (ms) an earlier fast-forward had left the toy when this run started:
+     *  still to be taken off its next time away. At most an hour, in case the phone's clock was set back. */
+    private var liveStartLead = 0L
     /** Meets/On: the saved moment this run went on from without a gap, 0 if it didn't ([NextCallAlerts]). */
     private var liveStartSavedAt = 0L
     private var startJob: Job? = null
@@ -127,7 +130,18 @@ class TamaController(device: TamaDevice) : PageController {
         val paused = !_state.value.paused
         Settings.setPaused(device.id, paused)
         _state.update { it.copy(paused = paused, fastForward = false) }
-        if (paused) scope.launch(worker) { stopAndSave() } else start(discardingGap = true)
+        val job = startJob
+        when {
+            // Still catching up: start() finishes that (the time before the pause counts), then stays paused.
+            paused -> scope.launch(worker) { stopAndSave() }
+            // Unpaused before it was done: it goes on by itself, unless it was just stopping.
+            job?.isActive == true -> scope.launch {
+                job.join()
+                withContext(worker) { } // after the pause's own stop
+                if (wantLive && engine == null && startJob === job && !_state.value.paused) start()
+            }
+            else -> start(skippingPause = true)
+        }
     }
 
     fun pixGesture(code: Int) {
@@ -182,7 +196,7 @@ class TamaController(device: TamaDevice) : PageController {
     /** Speed is the color models' and Meets/On's setting, stay-awake the color models'; Meets/On always stays awake, like iOS. */
     private fun stayAwake() = if (device.family == Family.T18) true else Settings.stayAwake(device)
 
-    private fun start(discardingGap: Boolean = false, syncClock: Boolean = false, beforeBoot: (() -> Unit)? = null) {
+    private fun start(discardingGap: Boolean = false, skippingPause: Boolean = false, syncClock: Boolean = false, beforeBoot: (() -> Unit)? = null) {
         cancelStart = false
         _state.update { it.copy(loading = true, error = null) }
         startJob = scope.launch(worker) {
@@ -190,7 +204,7 @@ class TamaController(device: TamaDevice) : PageController {
             // A catch-up of this family started when the app opened: stop it, keep what it did.
             ForegroundCatchUp.yieldTo(device)
             beforeBoot?.invoke()
-            if (discardingGap) Settings.markSyncedNow(device.id)
+            if (discardingGap) Settings.markSyncedNow(device.id) else if (skippingPause) Settings.skipPause(device.id)
             val e = NativeEngine(device.family, device.id, root)
             e.setOptions(speed(), stayAwake())
             if (device.family == Family.SMART) NativeEngine.nSmartSkipFades(Settings.smartSkipFades)
@@ -229,12 +243,27 @@ class TamaController(device: TamaDevice) : PageController {
             }
             if (progressed && e.save()) {
                 Settings.setCaughtUpTo(device.id, caughtUpTo)
-                if (device.family == Family.T18) NextCallAlerts.advanced(device.id, catchUpFrom, caughtUpTo)
+                NextCallAlerts.advanced(device.id, catchUpFrom, caughtUpTo)
             }
             if (e.takeCatchUpCall()) Notifier.calling(device)
             if (cancelStart) {
                 e.releaseCore(); e.destroy()
                 return@launch
+            }
+            // Paused while it caught up: it goes no further.
+            if (_state.value.paused) {
+                val n = e.renderNow(raw)
+                if (n > 0) _frame.value = decoder.decode(raw, 0)
+                e.releaseCore(); e.destroy()
+                publishFrame()
+                withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, catchUpPercent = null) } }
+                return@launch
+            }
+            // Opened before "Fill Every Heart" got to it: this page does it.
+            if (HeartsFill.owes(device.id)) {
+                HeartsFill.set(device.id, false)
+                pendingPokes += { it.fillHearts() }
+                HeartsFillStatus.report(device.id, HeartsFill.Outcome.FILLED)
             }
             while (true) { val p = pendingPokes.poll() ?: break; p(e) }
             // Sync Clock to Now, or a Global Clock sync this Tama still owes
@@ -249,6 +278,7 @@ class TamaController(device: TamaDevice) : PageController {
             }
             val stillBehind = System.currentTimeMillis() - caughtUpTo > 1000
             liveStartCaughtUpTo = if (stillBehind && !progressed) System.currentTimeMillis() else caughtUpTo
+            liveStartLead = (liveStartCaughtUpTo - System.currentTimeMillis()).coerceIn(0L, 3_600_000L)
             liveStartSavedAt = if (device.family == Family.T18 && Settings.caughtUpTo(device.id) == liveStartCaughtUpTo) liveStartCaughtUpTo else 0L
             e.listener = { events -> onNative(e, events) }
             // A first picture straight away (the live loop only sends changes).
@@ -309,7 +339,7 @@ class TamaController(device: TamaDevice) : PageController {
     private fun markCaughtUp(lived: DoubleArray) {
         val (live, ffExtra) = lived
         val now = System.currentTimeMillis()
-        Settings.setCaughtUpTo(device.id, minOf(liveStartCaughtUpTo + (live * 1000).toLong(), now + (ffExtra * 1000).toLong()))
+        Settings.setCaughtUpTo(device.id, minOf(liveStartCaughtUpTo + (live * 1000).toLong(), now + (ffExtra * 1000).toLong() + liveStartLead))
     }
 
     /** Stops the live core and writes everything to disk. Worker only. */
@@ -589,9 +619,10 @@ class TamaController(device: TamaDevice) : PageController {
     @Volatile private var linkPort: LinkPort? = null
 
     /** Wires this Tama to another phone ([send] = null unplugs it).
-     *  [turns]: both apps agreed to take turns (OnlineLink hello, iOS LinkPort.takesTurns). */
-    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false) =
-        swapLink(send?.let { LinkPort(NearbyLink.window(device.modelID, turns), it) }, if (send == null) null else peerName, lost = false)
+     *  [turns]: both apps agreed to take turns (OnlineLink hello, iOS LinkPort.takesTurns).
+     *  [quick]: to connect the quick way (OnlineLink hello, iOS LinkPort.isQuick). */
+    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false, quick: Boolean = false) =
+        swapLink(send?.let { LinkPort(NearbyLink.window(device.modelID, turns, quick), it) }, if (send == null) null else peerName, lost = false)
 
     /** The other phone dropped out and may return: unplugged meanwhile, its name stays. */
     fun linkLost(peerName: String) = swapLink(null, peerName, lost = true)
@@ -666,7 +697,7 @@ class TamaController(device: TamaDevice) : PageController {
         _state.update { it.copy(loading = false, catchUpPercent = null, fastForward = false) }
         withContext(worker) { stopAndSave() }
         // The press may have changed when it calls next.
-        if (device.family == Family.T18 && !Gallery.isForeground) NextCallAlerts.appLeft(com.fluorescente.tomomix.TomomixApp.instance)
+        if (!Gallery.isForeground) NextCallAlerts.appLeft(com.fluorescente.tomomix.TomomixApp.instance)
     }
     internal fun engineForLink(): NativeEngine? = engine
 

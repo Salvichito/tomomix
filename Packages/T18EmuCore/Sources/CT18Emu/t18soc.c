@@ -1351,6 +1351,7 @@ void tg18_init(tg18_t *t, const uint8_t *rom, uint32_t len) {
     tg18_reset(t);
 }
 uint32_t tg18_struct_size(void) { return (uint32_t)sizeof(tg18_t); }
+void tg18_copied_back(void) { sfw_p = 0; sfc_p = 0; }   /* iOS port: their registers may not have had a slot yet */
 void tg18_set_present(tg18_t *t, t18_present_fn fn, void *user) { t->present = fn; t->present_user = user; }
 #ifndef PARADISE
 const uint16_t *tg18_picture(tg18_t *t) { return t->pres; }

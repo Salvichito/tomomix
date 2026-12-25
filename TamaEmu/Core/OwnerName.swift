@@ -398,16 +398,17 @@ enum RomLayout {
     /// the Plus Color's. The patch leaves a mark in the ROM's unused end.
     static let uratamaEnglish = "uratama-en"
     private nonisolated static let uratamaMarkAt = 0x7FFE0
-    private nonisolated static let uratamaMark = Array("TOMOMIX URATAMA EN".utf8)
+    /// The second one is from the first patches (until Patch 2).
+    private nonisolated static let uratamaMarks = ["URATAMA EN VERSION", "TOMOMIX URATAMA EN"].map { Array($0.utf8) }
 
     nonisolated static func isUratamaEnglish(_ rom: UnsafeBufferPointer<UInt8>) -> Bool {
-        rom.count == 0x80000 && rom[uratamaMarkAt..<(uratamaMarkAt + uratamaMark.count)].elementsEqual(uratamaMark)
+        rom.count == 0x80000 && uratamaMarks.contains { rom[uratamaMarkAt..<(uratamaMarkAt + $0.count)].elementsEqual($0) }
     }
 
     private static let idlEnglishResetVector: UInt32 = 0x024C_AA72
 
     /// `layoutID`, or a more specific ID where a patch changed the letters
-    /// (for OwnerName). The Plus Color patch is known by the W–Z it draws
+    /// (for OwnerName). The Plus Color patches are known by the W–Z they draw
     /// over four kana, by hash; any other patch counts as unpatched. The
     /// Uratama patch carries a mark.
     static func nameID(for device: TamaDevice) -> String {
@@ -425,7 +426,8 @@ enum RomLayout {
               let glyphs = try? handle.read(upToCount: 336), glyphs.count == 336 else { return id }
         var hash: UInt64 = 0
         for byte in glyphs { hash = hash &* 0x0000_0100_0000_01B3 &+ UInt64(byte) &+ 1 }
-        return hash == 0x36F6_7E83_FA2F_E142 ? plusColorEnglish : id
+        // EN Final and our patches up to 4; our Patch 5 on
+        return hash == 0x36F6_7E83_FA2F_E142 || hash == 0xE854_99BE_A63A_4378 ? plusColorEnglish : id
     }
 
     /// From a ROM already in memory (the running engine's).
@@ -469,7 +471,7 @@ final class RomLanguage {
     @ObservationIgnored private var reading: Set<String> = []
 
     /// Part of the stored answer; raise it when the rules below change.
-    private static let rulesVersion = 3
+    private static let rulesVersion = 4
 
     func mayBeJapanese(_ device: TamaDevice) -> Bool {
         let family = device.family
@@ -525,12 +527,15 @@ final class RomLanguage {
 
     /// The mark our English patches of first-gen toys carry in unused program
     /// space, one letter per 16-bit word. They keep the Japanese ROM's
-    /// fingerprint, so that can't tell them apart.
+    /// fingerprint, so that can't tell them apart. The second mark is from
+    /// the first patches.
     nonisolated private static func hasEnglishMark(_ rom: UnsafeBufferPointer<UInt8>) -> Bool {
-        let mark: [UInt8] = "TOMOMIX EN".utf8.flatMap { [0, $0] }
-        guard rom.count >= mark.count else { return false }
-        return stride(from: 0, through: rom.count - mark.count, by: 2).contains { at in
-            rom[at..<(at + mark.count)].elementsEqual(mark)
+        ["EN VERSION", "TOMOMIX EN"].contains { text in
+            let mark: [UInt8] = text.utf8.flatMap { [0, $0] }
+            guard rom.count >= mark.count else { return false }
+            return stride(from: 0, through: rom.count - mark.count, by: 2).contains { at in
+                rom[at..<(at + mark.count)].elementsEqual(mark)
+            }
         }
     }
 

@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
  */
 object RomLanguage {
     /** Part of the stored answer; raise it when the rules in [RomText] change. */
-    private const val RULES_VERSION = 3
+    private const val RULES_VERSION = 4
 
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("romLanguage", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -81,11 +81,12 @@ internal object RomText {
     /**
      * The mark our English patches of first-gen toys carry in unused program
      * space, one letter per 16-bit word. They keep the Japanese ROM's
-     * fingerprint, so that can't tell them apart.
+     * fingerprint, so that can't tell them apart. The second mark is from the
+     * first patches.
      */
-    private fun hasEnglishMark(rom: ByteArray): Boolean {
-        val mark = "TOMOMIX EN".flatMap { listOf(0.toByte(), it.code.toByte()) }
-        return (0..rom.size - mark.size step 2).any { at -> mark.indices.all { rom[at + it] == mark[it] } }
+    private fun hasEnglishMark(rom: ByteArray): Boolean = listOf("EN VERSION", "TOMOMIX EN").any { text ->
+        val mark = text.flatMap { listOf(0.toByte(), it.code.toByte()) }
+        (0..rom.size - mark.size step 2).any { at -> mark.indices.all { rom[at + it] == mark[it] } }
     }
 
     /** 32-bit FNV-1a, as in [Catalog]. */

@@ -1,3 +1,4 @@
+import CTama
 import Foundation
 
 /// The "infrared window" between one running Tama and whatever carries its
@@ -88,13 +89,52 @@ final class LinkPort: @unchecked Sendable {
     private var transmittedLastFrame = false
     private var playedEventsLastFrame = false
     private var alignMin: UInt32 = 0
+    /// Turn mode: the other waits too, and has played all we sent.
+    private var peerHolds = false
 
     /// `window`: see `window(for:)`. `bursts`: see `burstsOnly(for:)`.
-    /// `turns`: see `takesTurns(for:with:)`.
-    init(window: UInt32 = 3, bursts: Bool = false, turns: Bool = false) {
+    /// `turns`: see `takesTurns(for:with:)`. `quick`: see `isQuick(for:with:)`.
+    init(window: UInt32 = 3, bursts: Bool = false, turns: Bool = false, quick: Bool = false) {
         self.window = max(1, window)
         self.bursts = bursts
         self.turns = turns && !bursts
+        swap = quick ? ls_new() : nil
+    }
+
+    deinit { ls_free(swap) }
+
+    /// A quick connection: link_swap.c does all of it, QuickRun runs the toy
+    /// through it, and none of the above is used.
+    fileprivate let swap: OpaquePointer?
+    var isQuick: Bool { swap != nil }
+
+    /// The quick way to connect over the internet (link_swap.h): each toy
+    /// runs on without waiting for the other, goes back a little whenever
+    /// something it should have heard arrives, and both run as fast as the
+    /// phone can while they talk. For the color family and the Meets/On, and
+    /// only when both apps can (OnlineLinkSession's hello, "sw":"1").
+    /// Simulated 2026-12-25, two real cores, 40 ms +0-25 ms each way: an iD L
+    /// visit takes about 6-13 s (lockstep: 126), a Meets with an On about 18
+    /// (159), two Plus Colors about 6 (20). Nearby has no hello to agree in,
+    /// and steps together.
+    static func isQuick(for deviceID: String, with peerDeviceID: String) -> Bool {
+        let color: Set = ["plus-color", "plus-color-hexa", "id", "id-melody", "idl", "ps"]
+        let both = [deviceID, peerDeviceID]
+        return both.allSatisfy(color.contains) || both.allSatisfy { $0.hasPrefix("meets-") || $0.hasPrefix("on-") }
+    }
+
+    /// Sends what a quick connection has to say. `waiting`: nothing can run
+    /// until the other answers.
+    fileprivate func flushQuick(waiting: Bool) {
+        lock.lock(); let handler = sendHandler; lock.unlock()
+        withUnsafeTemporaryAllocation(of: UInt8.self, capacity: Int(LS_MAXMSG)) { buffer in
+            guard let message = buffer.baseAddress else { return }
+            while true {
+                let count = ls_flush(swap, waiting, message)
+                if count <= 0 { return }
+                handler?(Data(bytes: message, count: Int(count)))
+            }
+        }
     }
 
     /// Two P's online take turns instead of stepping together
@@ -112,7 +152,7 @@ final class LinkPort: @unchecked Sendable {
     /// emulated P's (headless, 2026-12-20, Android's identical
     /// link_port.c): a visit completes at 0, 40, 75 and 150+0-400 ms
     /// one-way, 4-6x faster than lockstep. When both sides follow at once
-    /// it is simply the lockstep again, so nothing can deadlock.
+    /// neither would run again, so the first to notice leads (`peerHolds`).
     ///
     /// Only when both apps say they take turns (OnlineLinkSession's hello,
     /// "lk":"t1"): an app that doesn't (up to 1.13 (40), and the first
@@ -131,13 +171,22 @@ final class LinkPort: @unchecked Sendable {
         deviceID == "ps" && peerDeviceID == "ps"
     }
 
-    /// The m!x and the Smart always take turns, nearby and online: no
+    /// The m!x, the Smart and the Friends always take turns, nearby and online: no
     /// released app ever connected them, so there is nothing older to agree
     /// with. Their exchanges are long and strictly back and forth. Measured
     /// headless (2026-12-22): a Smart visit completes with 150 ms +0-200 ms
     /// each way, where the lockstep hadn't after five minutes at 75 ms.
+    ///
+    /// So does the Friends (2026-12-25): 36 of 36 bumps and visits, each
+    /// done within 2 seconds at up to 200 +0-150 ms each way. The lockstep
+    /// needed up to a minute there, longer than the toy waits.
+    ///
+    /// And the 4U and 4U+ (2026-12-25): every 64-byte piece is answered
+    /// before the next. A game or gift completes at up to 60 +0-100 ms, a
+    /// greeting at up to 200 +0-150 ms each way.
     static func alwaysTakesTurns(for deviceID: String) -> Bool {
-        deviceID == "mix" || deviceID == "smart"
+        deviceID == "mix" || deviceID == "smart" || deviceID == "tamagotchi-friends"
+            || deviceID == "4u" || deviceID == "4u-plain"
     }
 
     /// The Digimon waits well over a second for an answer (measured
@@ -155,7 +204,8 @@ final class LinkPort: @unchecked Sendable {
         deviceID.hasPrefix("digimon-") || deviceID.hasPrefix("pix")
     }
 
-    /// Three frames suits every model but the Connection V3, which gives
+    /// Three frames suits every model but the Connection V3 (and the
+    /// Uratama, which sends the same way), which gives
     /// up when an answer is 4 frames late (measured headless 2026-11-28:
     /// 3 frames of delay completes a game, 4 doesn't), so it gets 2.
     ///
@@ -167,7 +217,7 @@ final class LinkPort: @unchecked Sendable {
     /// 200 ms one-way delay with window 3; with 1, every frame waits a
     /// full round trip, and at 200 ms that passes the 500 ms give-up.
     static func window(for deviceID: String) -> UInt32 {
-        deviceID == "connection-v3" ? 2 : 3
+        deviceID == "connection-v3" || deviceID == "uratama" ? 2 : 3
     }
     /// How long a Tama in the middle of a conversation holds still for the
     /// other one before dropping it and carrying on alone (every engine
@@ -278,9 +328,19 @@ final class LinkPort: @unchecked Sendable {
             if waiting.isEmpty {
                 let confirm = confirmationIfNeeded()
                 let handler = sendHandler
+                // Both finished transmitting at the same moment, so both
+                // follow and wait for a frame neither will send (until the
+                // 5 s give-up): lead again.
+                let stuck = peerHolds
+                if stuck {
+                    leader = true
+                    peerHolds = false
+                    playedEventsThisFrame = false
+                    playedEventsLastFrame = false
+                }
                 lock.unlock()
                 if let confirm { handler?(confirm) }
-                return .wait
+                return stuck ? .run(Data()) : .wait
             }
         }
         let events = waiting.removeFirst()
@@ -318,6 +378,7 @@ final class LinkPort: @unchecked Sendable {
             message.append(UInt8(min(quietFrames, 255)))
             message.append(events)
             sent &+= 1
+            peerHolds = false
             playedReported = played
             if turns {
                 // Just finished transmitting: follow until the other has
@@ -337,6 +398,11 @@ final class LinkPort: @unchecked Sendable {
     /// Waited as long as is reasonable (the other Tama was paused, closed
     /// or lost). Drop the conversation and run normally again.
     func giveUpWaiting() {
+        if let swap {
+            ls_give_up(swap)
+            flushQuick(waiting: false)
+            return
+        }
         lock.lock()
         stopTalking()
         let handler = sendHandler
@@ -348,6 +414,13 @@ final class LinkPort: @unchecked Sendable {
 
     /// A message from the other Tama arrived.
     func receive(_ message: Data) {
+        if let swap {
+            message.withUnsafeBytes { raw in
+                guard let bytes = raw.bindMemory(to: UInt8.self).baseAddress else { return }
+                ls_receive(swap, bytes, Int32(raw.count))
+            }
+            return
+        }
         guard let first = message.first, let kind = Kind(rawValue: first) else { return }
         let body = message.dropFirst()
         var reply: Data?
@@ -357,6 +430,7 @@ final class LinkPort: @unchecked Sendable {
             guard body.count >= 5 else { break }
             let peerPlayed = readCount(body)
             noteConfirmed(peerPlayed)
+            peerHolds = false
             peerQuietFrames = Int(body[body.startIndex + 4])
             let events = Data(body.dropFirst(5))
             if !talking && events.isEmpty {
@@ -371,7 +445,10 @@ final class LinkPort: @unchecked Sendable {
             }
         case .confirm:
             guard body.count >= 4 else { break }
-            noteConfirmed(readCount(body))
+            let count = readCount(body)
+            noteConfirmed(count)
+            // Only a Tama that holds still sends these.
+            peerHolds = turns && talking && count == sent
         case .done:
             stopTalking()
         }
@@ -392,6 +469,7 @@ final class LinkPort: @unchecked Sendable {
         transmittedLastFrame = false
         playedEventsLastFrame = false
         alignMin = 0
+        peerHolds = false
     }
 
     private func dropFirstWaiting() {
@@ -434,6 +512,106 @@ final class LinkPort: @unchecked Sendable {
     private func readCount(_ body: Data) -> UInt32 {
         let i = body.startIndex
         return UInt32(body[i]) | UInt32(body[i + 1]) << 8 | UInt32(body[i + 2]) << 16 | UInt32(body[i + 3]) << 24
+    }
+}
+
+/// Runs one toy through a quick connection (`LinkPort.isQuick`): makes and
+/// puts back the copies, and runs frames back to back while the two talk.
+/// Stepping thread only. Android: link_quick.c.
+final class QuickRun {
+    /// Copies there may be at a time.
+    static let slots = Int(LS_SLOTS)
+
+    /// What the engine does for it. Every copy goes in one of `slots` slots,
+    /// `size` bytes each.
+    struct Toy {
+        let size: Int
+        /// Copies the toy as it is before `frame` runs. No copy from before
+        /// `settled` will be gone back to.
+        let save: (_ slot: Int, _ to: UnsafeMutablePointer<UInt8>, _ frame: UInt32, _ settled: UInt32) -> Void
+        let load: (_ slot: Int, _ from: UnsafePointer<UInt8>, _ frame: UInt32) -> Void
+        /// No copy will be gone back to.
+        let end: () -> Void
+    }
+
+    /// One frame: with these buttons, having heard this. Gives what the toy
+    /// sent. `quiet`: frames run back to back, or again, so no sound.
+    /// `again`: it ran before.
+    typealias Frame = (_ buttons: UInt8, _ heard: UnsafeBufferPointer<UInt8>, _ quiet: Bool, _ again: Bool) -> Data
+
+    /// Of a 16.7 ms screen frame: the rest is for the picture and the sound.
+    private static let budgetNanos: UInt64 = 12_000_000
+
+    private let toy: Toy
+    private var copies: UnsafeMutablePointer<UInt8>?
+    private weak var port: LinkPort?
+    private let heard = UnsafeMutablePointer<UInt8>.allocate(capacity: Int(LS_MAXEV))
+
+    /// The two are talking, and frames may be taken back.
+    var isTalking: Bool { copies != nil }
+    /// What the toy shows may be taken back: keep the last picture.
+    private(set) var isUnsure = false
+
+    init(_ toy: Toy) { self.toy = toy }
+    deinit { end(); heard.deallocate() }
+
+    /// A screen frame's worth. False if `stop` said so.
+    func step(_ port: LinkPort, buttons: UInt8, stop: () -> Bool, frame: Frame) -> Bool {
+        guard let swap = port.swap else { return true }
+        if self.port !== port {
+            ls_attach(swap)
+            self.port = port
+        }
+        var started = DispatchTime.now().uptimeNanoseconds
+        while !tick(port, swap, buttons, frame) {
+            if stop() { return false }
+            if DispatchTime.now().uptimeNanoseconds &- started > LinkPort.maxWaitNanos {
+                port.giveUpWaiting()
+                started = DispatchTime.now().uptimeNanoseconds
+            }
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+        return true
+    }
+
+    /// Also when the engine stops.
+    func end() {
+        isUnsure = false
+        guard let copies else { return }
+        toy.end()
+        copies.deallocate()
+        self.copies = nil
+    }
+
+    /// False: nothing could run, the other side must answer first.
+    private func tick(_ port: LinkPort, _ swap: OpaquePointer, _ buttons: UInt8, _ frame: Frame) -> Bool {
+        let started = DispatchTime.now().uptimeNanoseconds
+        var ran = false
+        while true {
+            var step = LsStep()
+            ls_next(swap, buttons, heard, &step)
+            if step.load >= 0, let copies {
+                toy.load(Int(step.load), copies + Int(step.load) * toy.size, step.frame)
+            }
+            if !step.run { break }
+            if step.fresh || step.save < 0 { end() }
+            if step.save >= 0 {
+                let all = copies ?? UnsafeMutablePointer<UInt8>.allocate(capacity: toy.size * Self.slots)
+                copies = all
+                toy.save(Int(step.save), all + Int(step.save) * toy.size, step.frame, step.floor)
+            }
+            let sent = frame(step.buttons, UnsafeBufferPointer(start: heard, count: Int(step.n)), step.again || ls_fast(swap) || ls_unsure(swap), step.again)
+            sent.withUnsafeBytes { raw in
+                ls_end(swap, raw.bindMemory(to: UInt8.self).baseAddress, Int32(raw.count))
+            }
+            port.flushQuick(waiting: false)
+            ran = true
+            // What runs again was already on screen once.
+            guard step.again || ls_fast(swap), DispatchTime.now().uptimeNanoseconds &- started < Self.budgetNanos else { break }
+        }
+        if !ran { port.flushQuick(waiting: true) }
+        isUnsure = ls_unsure(swap)
+        return ran
     }
 }
 

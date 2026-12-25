@@ -2,7 +2,12 @@ package com.fluorescente.tomomix.tomomix
 
 import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.core.tr
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -26,7 +31,13 @@ object TomomixNotifications {
 
     private const val GROW = "tomomix-grow"
 
-    fun cancel() { WorkManager.getInstance(TomomixApp.instance).cancelAllWorkByTag(TAG) }
+    fun cancel() {
+        val ctx = TomomixApp.instance
+        WorkManager.getInstance(ctx).cancelAllWorkByTag(TAG)
+        val alarms = ctx.getSystemService(AlarmManager::class.java)
+        for (i in 0 until MAX) alarms.cancel(alarm(ctx, "$TAG-$i"))
+        alarms.cancel(alarm(ctx, GROW))
+    }
 
     fun schedule(file: TomomixStore.SaveFile, now: Long = System.currentTimeMillis()) {
         Thread {
@@ -68,10 +79,24 @@ object TomomixNotifications {
         val req = OneTimeWorkRequestBuilder<CallWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .addTag(TAG)
-            .setInputData(Data.Builder().putString("title", title).putString("body", body).putInt("id", notificationId).build())
+            .setInputData(Data.Builder().putString("title", title).putString("body", body).putInt("id", notificationId).putString("name", name).build())
             .build()
         wm.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, req)
+        // An idle phone can hold that work back for hours; an alarm goes off within
+        // minutes, but is lost when the phone restarts. Whichever comes first calls the other off.
+        val ctx = TomomixApp.instance
+        ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, alarm(ctx, name, title, body, notificationId),
+        )
     }
+
+    private fun alarm(ctx: Context, name: String, title: String? = null, body: String? = null, notificationId: Int = 4242): PendingIntent =
+        PendingIntent.getBroadcast(
+            ctx, 0,
+            Intent(ctx, CallReceiver::class.java).setData(Uri.fromParts("tomomixcall", name, null))
+                .putExtra("title", title).putExtra("body", body).putExtra("id", notificationId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     /**
      * When it next grows up, on the phone's clock, within the look-ahead
@@ -124,8 +149,17 @@ object TomomixNotifications {
 
     class CallWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
         override fun doWork(): Result {
+            val ctx = applicationContext
+            inputData.getString("name")?.let { ctx.getSystemService(AlarmManager::class.java).cancel(alarm(ctx, it)) }
             Notifier.tomomix(inputData.getString("title") ?: "Tomomix", inputData.getString("body") ?: "", inputData.getInt("id", 4242))
             return Result.success()
+        }
+    }
+
+    class CallReceiver : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            intent.data?.schemeSpecificPart?.let { WorkManager.getInstance(ctx).cancelUniqueWork(it) }
+            Notifier.tomomix(intent.getStringExtra("title") ?: "Tomomix", intent.getStringExtra("body") ?: "", intent.getIntExtra("id", 4242))
         }
     }
 }

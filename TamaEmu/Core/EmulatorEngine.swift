@@ -150,14 +150,19 @@ final class EmulatorEngine {
     /// goes out). The core emits whole events only, so a frame's worth is
     /// always a whole number of them.
     private func collectLinkOutput() {
-        guard let port = attachedLinkPort, let link = emu.pointee.link else { return }
+        guard let port = attachedLinkPort else { return }
+        port.finishFrame(takeLinkOutput())
+    }
+
+    private func takeLinkOutput() -> Data {
         var out = Data()
+        guard let link = emu.pointee.link else { return out }
         while true {
             let byte = link_rx(link, 1)
             if byte < 0 { break }
             out.append(UInt8(truncatingIfNeeded: byte))
         }
-        port.finishFrame(out)
+        return out
     }
 
     /// Where this Tama's clock stands against real time, as one fixed
@@ -217,11 +222,18 @@ final class EmulatorEngine {
     private let shouldAbort: (() -> Bool)?
 
     private let callDetector = CallDetector()
+    /// What the pet already called for when catching up began (care_call_news).
+    private var callNews = CallNews()
     /// Set by whoever owns this engine to be told when the Tamagotchi
     /// starts calling for attention (M9c wires this to a local
     /// notification). May be called from the emulator thread or from
     /// init()'s catch-up pass — never assume a particular thread.
     var onCallDetected: (() -> Void)?
+    /// During catch-up it went on calling for what it already called for
+    /// before: the player knows, so it's no new call.
+    private let onStillCalling: (() -> Void)?
+    /// Told during catch-up how old the pet is.
+    private var watch: CatchUpWatch?
 
     /// Whether a call detected during init()'s catch-up pass should still
     /// invoke `onCallDetected`. BackgroundRefresh wants this (it's the only
@@ -277,6 +289,8 @@ final class EmulatorEngine {
         isPaused: Bool = false,
         notifyOnCatchUpCalls: Bool = true,
         shouldAbort: (() -> Bool)? = nil,
+        onStillCalling: (() -> Void)? = nil,
+        watch: CatchUpWatch? = nil,
         onCallDetected: (() -> Void)? = nil
     ) throws {
         guard let profile = device_find(device.modelID) else {
@@ -287,6 +301,8 @@ final class EmulatorEngine {
         self.frameStore = FrameStore(width: Int(PANEL_W), height: Int(PANEL_H))
         self.notifyOnCatchUpCalls = notifyOnCatchUpCalls
         self.shouldAbort = shouldAbort
+        self.onStillCalling = onStillCalling
+        self.watch = watch
         self.onCallDetected = onCallDetected
 
         // Don't assume the caller already created these — state_save/the
@@ -343,8 +359,11 @@ final class EmulatorEngine {
             // is carried as-is so the next stretch away absorbs it, but
             // anything further ahead than that is a changed device clock,
             // not something to wait out.
-            let saved = isPaused ? now : (savePaths.wallTime(forEmuSecs: e.pointee.emu_secs) ?? now)
-            let caughtUpTo = CatchUpLimit.start(saved, for: device, now: now)
+            // If it's known when it was paused, its save keeps its old time:
+            // unpausing moves that on by the pause (SavePaths.skipPause).
+            let saved = savePaths.wallTime(forEmuSecs: e.pointee.emu_secs) ?? now
+            let caughtUpTo = isPaused ? (DevicePauseState.pausedAt(device) == nil ? now : saved)
+                : CatchUpLimit.start(saved, for: device, now: now)
             anchorWall = caughtUpTo.timeIntervalSince(now) > 3600 ? now : caughtUpTo
             if !isPaused {
                 catchUp(wallClockBudget: catchUpWallClockBudget)
@@ -478,6 +497,14 @@ final class EmulatorEngine {
     /// stopped, like `setPoints`.
     func fillHearts() {
         _ = care_fill_hearts(emu)
+    }
+
+    /// "Fill Every Heart" (HeartsFill), on an engine that was never started:
+    /// fills, and plays a few seconds so the toy settles. Save it after.
+    func fillHeartsClosed() -> Bool {
+        guard care_fill_hearts(emu) else { return false }
+        catchUp(wallClockBudget: 5, seconds: HeartsFill.settleSeconds)
+        return true
     }
 
     /// Writes the owner's name (Settings → Your Name); `bytes` come from
@@ -712,9 +739,14 @@ final class EmulatorEngine {
             toneFreq: emu.pointee.tone_freq,
             emuSecs: emu.pointee.emu_secs
         )
-        if detected && (!duringCatchUp || notifyOnCatchUpCalls) {
-            onCallDetected?()
+        guard duringCatchUp else {
+            if detected { onCallDetected?() }
+            return
         }
+        // Time away: only what it wasn't calling for yet is a call.
+        let news = Int(care_call_news(emu, &callNews, detected))
+        guard notifyOnCatchUpCalls else { return }
+        if news == CALL_NEW { onCallDetected?() } else if news == CALL_AGAIN { onStillCalling?() }
     }
 
     /// Fast-forwards simulated time with no real-time pacing, to catch up
@@ -725,12 +757,13 @@ final class EmulatorEngine {
     /// millions of instructions) since BGAppRefreshTask has a strict
     /// execution budget — stopping early here just means less of the gap
     /// got caught up, not a crash or lost progress.
-    private func catchUp(wallClockBudget: TimeInterval = 5.0) {
+    /// `seconds`: this long instead of what's owed (nextCall).
+    private func catchUp(wallClockBudget: TimeInterval = 5.0, seconds: TimeInterval? = nil) {
         // Whatever is owed right now, measured fresh -- not handed in by
         // the caller -- so there's no stale figure to go wrong. Anything
         // beyond what this pass's budget reaches just stays owed for the
         // next pass.
-        let cappedSeconds = owedSeconds
+        let cappedSeconds = seconds ?? owedSeconds
         guard cappedSeconds > 0 else { return }
         let startSecs = emu.pointee.emu_secs
         let targetSecs = startSecs + cappedSeconds
@@ -753,6 +786,7 @@ final class EmulatorEngine {
         while emu.pointee.emu_secs < targetSecs && !emu.pointee.stopped {
             _ = cpu_run_catchup(emu, targetSecs, 4096, 4096)
             checkCallDetection(duringCatchUp: true)
+            if watch?.look(stage: care_stage(emu), at: emu.pointee.emu_secs - startSecs) == true { break }
             if DispatchTime.now().uptimeNanoseconds >= deadline { break }
             if shouldAbort?() == true { break }
         }
@@ -781,6 +815,36 @@ final class EmulatorEngine {
         catchUp(wallClockBudget: wallClockBudget)
     }
 
+    /// NextCallAlerts: plays a copy of the saved pet ahead to its next call
+    /// after `behind` seconds. Seconds from the save to it (nil: none), how
+    /// far it looked and when it first grows up (nil: not seen; looked for up
+    /// to `enough` seconds after `behind` once a call is found), or nil if `shouldAbort` stopped it. Saves nothing.
+    static func nextCall(
+        device: TamaDevice, savePaths: SavePaths,
+        from behind: TimeInterval, maxSeconds: TimeInterval, enough: TimeInterval, wallClockBudget: TimeInterval,
+        shouldAbort: @escaping () -> Bool
+    ) -> (call: TimeInterval?, looked: TimeInterval, grew: TimeInterval?)? {
+        let deadline = Date().addingTimeInterval(wallClockBudget)
+        // "Paused" only keeps init() from catching up by itself.
+        guard let engine = try? EmulatorEngine(device: device, savePaths: savePaths, isPaused: true,
+                                               shouldAbort: shouldAbort) else { return nil }
+        let start = engine.emu.pointee.emu_secs
+        func played() -> TimeInterval { engine.emu.pointee.emu_secs - start }
+        if behind > 0 {
+            engine.catchUp(wallClockBudget: wallClockBudget, seconds: behind)
+            guard !shouldAbort(), played() > behind - 1 else { return nil }
+        }
+        let watch = CatchUpWatch(enough: enough), before = played()
+        engine.watch = watch
+        engine.onCallDetected = watch.heardCall
+        engine.catchUp(wallClockBudget: max(0, deadline.timeIntervalSinceNow), seconds: maxSeconds - played())
+        // The core crashed and was reset: what it did isn't what the pet will do.
+        guard engine.anchorEmuSecs == start else { return nil }
+        let call = watch.callAt.map { before + $0 }
+        if call == nil, shouldAbort() { return nil }
+        return (call, played(), watch.grewAt.map { before + $0 })
+    }
+
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
@@ -803,13 +867,26 @@ final class EmulatorEngine {
         var tones = emu.pointee.tone_ev_w
         let autoSave = AutoSave()
 
-        while true {
-            stopLock.lock(); let stop = shouldStop; stopLock.unlock()
-            if stop { break }
+        // Quick connections (QuickRun): these go back with the toy.
+        var paces = [(target: Double, hold: Int, rest: Int, tones: UInt32)](repeating: (0, 0, 0, 0), count: QuickRun.slots)
+        let quick = QuickRun(.init(
+            size: Int(emu_copy_size()),
+            save: { [emu] slot, to, frame, settled in
+                paces[slot] = (targetSecs, wakeHold, wakeRest, tones)
+                emu_copy_save(emu, to, frame, settled)
+            },
+            load: { [emu] slot, from, frame in
+                (targetSecs, wakeHold, wakeRest, tones) = paces[slot]
+                emu_copy_load(emu, from, frame)
+            },
+            end: { emu_copy_end() }
+        ))
 
+        /// 1/60 s of the toy's time. `quiet`, `again`: see QuickRun.Frame.
+        func runFrame(_ held: UInt8, quiet: Bool = false, again: Bool = false) {
             // Settings → Speed: the clock chip's pace. Never while linked.
             let speed = currentRequestedLinkPort() == nil ? currentSpeed() : 1
-            let fastForward = currentFastForwardMultiplier()
+            let fastForward = quick.isTalking ? 1 : currentFastForwardMultiplier()
             targetSecs += (1.0 / 60.0) * fastForward
             // Mirrors the Android port's own "notbremse" (emergency brake).
             // The firmware's clock isn't constant — e.g. entering its
@@ -849,7 +926,7 @@ final class EmulatorEngine {
             // another try. Android: fam_ctama.c fc_frame.
             // Above 1x Speed too, which keeps the toy awake
             // (cpu_run_frame_awake) but can start with it already asleep.
-            var mask = input.currentMask()
+            var mask = held
             let panelAsleep = !emu.pointee.lcd.sleep_out || !emu.pointee.lcd.disp_on
             let keepAwake = emu.pointee.stay_awake || speed > 1
             // Not while linked: C would cancel a connection.
@@ -862,8 +939,6 @@ final class EmulatorEngine {
                 wakeRest -= 1
             }
             periph_buttons(emu, mask)
-            syncLink(to: currentRequestedLinkPort())
-            if !deliverLinkInput() { break }
             // The stepping runs in batches inside C (cpu_run_frame), not
             // one instruction at a time from here: per-instruction
             // bookkeeping in Swift cost more than the emulation itself in
@@ -883,19 +958,44 @@ final class EmulatorEngine {
                 if emu.pointee.tone_ev_w != tones {
                     tones = emu.pointee.tone_ev_w
                     let at = (emu.pointee.emu_secs - frameStartSecs) / fastForward * 60
-                    tone_pcm_change(sound, at, emu.pointee.tone_on != 0, emu.pointee.tone_freq)
+                    tone_pcm_change(sound, at, emu.pointee.tone_on != 0 && !quiet, emu.pointee.tone_freq)
                 }
-                checkCallDetection()
+                if !again { checkCallDetection() }
             }
             emu.pointee.rtc_mult = 1
             tone_pcm_end_frame(sound)
-            collectLinkOutput()
+        }
+
+        func isStopping() -> Bool {
+            stopLock.lock(); defer { stopLock.unlock() }
+            return shouldStop
+        }
+
+        while !isStopping() {
+            let port = currentRequestedLinkPort()
+            syncLink(to: port)
+            let held = input.currentMask()
+            if let port, port.isQuick {
+                let went = quick.step(port, buttons: held, stop: isStopping) { buttons, heard, quiet, again in
+                    for byte in heard { link_tx(emu.pointee.link, 1, byte) }
+                    runFrame(buttons, quiet: quiet, again: again)
+                    return takeLinkOutput()
+                }
+                if !went { break }
+            } else {
+                quick.end()
+                if !deliverLinkInput() { break }
+                runFrame(held)
+                collectLinkOutput()
+            }
             audioOutput.tick(buttonsDown: input.currentMask() != 0)
 
-            pixels.withUnsafeMutableBufferPointer { buf in
-                lcd_render(emu, buf.baseAddress, &w, &h)
+            if !quick.isUnsure {
+                pixels.withUnsafeMutableBufferPointer { buf in
+                    lcd_render(emu, buf.baseAddress, &w, &h)
+                }
+                frameStore.write(pixels)
             }
-            frameStore.write(pixels)
             autoSave.tick(linked: attachedLinkPort != nil) { self.snapshotForSaving() }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds
@@ -915,6 +1015,7 @@ final class EmulatorEngine {
             }
             nextDeadlineNanos += frameNanos
         }
+        quick.end()
         stoppedSemaphore.signal()
     }
 }

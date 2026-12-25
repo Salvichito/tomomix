@@ -1,4 +1,5 @@
 #include "emu.h"
+#include "flash_undo.h"
 #include <string.h>
 
 #define DEV const DeviceProfile *dev = &e->dev
@@ -48,6 +49,7 @@ static void flash_erase_sector(Emu *e, uint32_t off)
         else                 { base = off & ~0xFFFFu; size = 0x10000; }
     } else if (off < 0x10000)  { base = off & ~0x1FFFu; size = 0x2000; }
     else                     { base = off & ~0xFFFFu; size = 0x10000; }
+    fu_before(e, e->rom, base, size);
     memset(e->rom + base, 0xFF, size);
     e->flash_erases++; e->flash_dirty = true;
     e->flash_busy = FLASH_BUSY_READS;
@@ -75,6 +77,7 @@ static void flash_write(Emu *e, uint32_t a, uint32_t v, int size)
     if (e->flash_state == 3) {                       /* program data cycle */
         uint16_t final = 0;
         for (int i = 0; i < size; i++) {
+            fu_before(e, e->rom, (off + (uint32_t)i) & (dev->rom_size - 1), 1);
             uint8_t nb = e->rom[(off + (uint32_t)i) & (dev->rom_size - 1)] &= (uint8_t)(v >> (8 * i));
             final |= (uint16_t)nb << (8 * i);
         }
@@ -108,7 +111,7 @@ static void flash_write(Emu *e, uint32_t a, uint32_t v, int size)
     case 5: e->flash_state = (d == 0x55) ? 6 : 0; break;
     case 6:
         if (d == 0x30) flash_erase_sector(e, off);
-        else if (d == 0x10) { memset(e->rom, 0xFF, dev->rom_size); e->flash_dirty = true;
+        else if (d == 0x10) { fu_before(e, e->rom, 0, dev->rom_size); memset(e->rom, 0xFF, dev->rom_size); e->flash_dirty = true;
                               fprintf(stderr, "[flash] CHIP ERASE pc=%08x\n", e->pc); }
         e->flash_state = 0;
         break;
@@ -319,3 +322,28 @@ void mem_write32(Emu *e, uint32_t a, uint32_t v)
     mem_write16(e, a, (uint16_t)v);
     mem_write16(e, a + 2, (uint16_t)(v >> 16));
 }
+
+/* Copies of the running toy for a quick connection (link_swap.h): all of it
+ * but the flash, whose changes flash_undo.h keeps. */
+uint32_t emu_copy_size(void) { return (uint32_t)(sizeof(Emu) + sizeof(Link)); }
+
+void emu_copy_save(Emu *e, uint8_t *to, uint32_t frame, uint32_t settled)
+{
+    memcpy(to, e, sizeof *e);
+    if (e->link) memcpy(to + sizeof *e, e->link, sizeof(Link));
+    fu_copied(e, frame);
+    fu_settled(settled);
+}
+
+void emu_copy_load(Emu *e, const uint8_t *from, uint32_t frame)
+{
+    Link *link = e->link;
+    uint8_t *rom = e->rom;
+    fu_back(e, rom, frame);
+    memcpy(e, from, sizeof *e);
+    e->rom = rom;
+    e->link = link;
+    if (link) memcpy(link, from + sizeof *e, sizeof(Link));
+}
+
+void emu_copy_end(void) { fu_end(); }

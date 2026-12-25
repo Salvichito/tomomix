@@ -18,6 +18,7 @@ import android.hardware.camera2.CameraManager
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,6 +56,8 @@ import kotlin.math.abs
 import kotlin.math.max
 
 private val PixPadReach = 28.dp
+/** How long a finger rests on a pad before it counts as holding, not tapping. Same as iOS. */
+private const val PixHoldMs = 300L
 
 @Composable
 internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Boolean) {
@@ -73,19 +76,42 @@ internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Bo
                 val onPads = down.position.y in reach..(size.height - reach)
                 if (onPads) down.consume()
                 var origin = down.position.x
+                var latest = origin
                 var slid = false
                 // Three fingers down press all three buttons at once, which the Pix
                 // asks for to end a playdate; the first one's tap no longer counts.
                 var allThree = false
+                // A finger resting on a pad holds that button until it lifts
+                // (holding C leaves the petting close-up).
+                var held = -1
+                var waiting = onPads
+                fun endHold() {
+                    waiting = false
+                    if (held >= 0) controller.release(held)
+                    held = -1
+                }
                 val width = size.width.toFloat()
                 fun index(x: Float) = (x * 3 / width).toInt().coerceIn(0, 2)
                 if (onPads) contact = index(origin)
                 if (onPads && Settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                 try {
                     while (true) {
-                        val changes = awaitPointerEvent().changes
+                        val event = if (waiting) {
+                            val left = PixHoldMs - (SystemClock.uptimeMillis() - down.uptimeMillis)
+                            if (left > 0) withTimeoutOrNull(left) { awaitPointerEvent() } else null
+                        } else awaitPointerEvent()
+                        if (event == null) {
+                            waiting = false
+                            if (abs(latest - origin) < width * 0.20f) {
+                                held = index(origin)
+                                controller.press(held)
+                            }
+                            continue
+                        }
+                        val changes = event.changes
                         if (!allThree && changes.count { it.pressed } >= 3) {
                             allThree = true
+                            endHold()
                             controller.pixGesture(7)
                         }
                         if (allThree) changes.forEach { it.consume() }
@@ -94,21 +120,26 @@ internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Bo
                         change.consume()
                         val x = change.position.x
                         val dx = x - origin
+                        latest = x
                         contact = index(x)
                         if (!allThree && abs(dx) >= width * 0.42f) {
+                            endHold()
                             controller.pixGesture(if (dx > 0) 5 else 6)
                             origin = x
                             slid = true
                         }
                         if (!change.pressed) {
-                            if (!allThree && !slid && abs(dx) < width * 0.20f &&
+                            if (!allThree && !slid && held < 0 && abs(dx) < width * 0.20f &&
                                 change.position.y in (reach - 20.dp.toPx())..(size.height - reach + 20.dp.toPx())) {
                                 controller.pixGesture(1 shl index(origin))
                             }
                             break
                         }
                     }
-                } finally { contact = -1 }
+                } finally {
+                    endHold()
+                    contact = -1
+                }
             }
         })
         if (contact >= 0) Box(Modifier.offset(x = (pad.button + pad.spacing) * (contact - 1))

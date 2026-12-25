@@ -203,6 +203,12 @@ bool ios_t7_figure_insert(const uint8_t *data, uint32_t len)
 uint32_t t7_get_friends_acc(void);
 void t7_set_friends_acc(uint32_t v);
 
+/* Friends' bump (t7.c). */
+bool t7_bump_take(uint8_t *out32);
+void t7_bump_give(const uint8_t *in32);
+uint32_t t7_bump_activity(void);
+void t7_bump_reset(void);
+
 /* See ios_t7_step_frame. */
 static int64_t s_cycle_debt = 0;   /* cycles run beyond what was owed so far */
 static uint32_t s_frac = 0;        /* 0..59: sixtieths of a cycle owed */
@@ -215,6 +221,7 @@ bool ios_t7_start(const uint8_t *romBytes, uint32_t romLen)
   s_cycle_debt = 0; s_frac = 0;
   if (!t7_init()) return false;
   t7_set_friends_acc(0);
+  t7_bump_reset();
   /* Sound starts off: catch-up runs without it. With the sound hardware on,
    * the melody sequencer's timer IRQ fires 512 times a second even in
    * silence, which defeats T7_IDLE (Tama-Go catch-up ~1800x -> ~200x real
@@ -297,6 +304,20 @@ bool ios_t7_attention_on(void)
   uint8_t icons[IOS_T7_ICON_COUNT];
   t7_get_icons(icons);
   return icons[9] != 0;
+}
+
+/* Found headless on 2026-12-24: turns on with the skull, and clearing it
+ * takes the skull away. */
+bool ios_t7_is_sick(void)
+{
+  return ios_t7_is_friends() ? (t7_ram_read(0x0313) & 1) != 0 : (t7_ram_read(0x0314) & 2) != 0;
+}
+
+/* Which character it is; they are numbered in the order they grow. Followed
+ * headless for days on 2026-12-24, on Tama-Go and Friends. */
+int ios_t7_stage(void)
+{
+  return t7_ram_read(0x0310);
 }
 
 bool ios_t7_sound_busy(void)
@@ -520,7 +541,7 @@ uint64_t ios_t7_step_count(void)
   return s_frame_count;
 }
 
-/* ----- Infrared link (Tama-Go) --------------------------------------- */
+/* ----- Infrared link (Tama-Go) and bump (Friends, t7.c) --------------------------------------- */
 
 /* Upstream's T7_LINK hooks (t7_cpu.c), as Paramix Studio uses them between
  * two Paradise: each packet the game sends is taken whole and handed to the
@@ -529,15 +550,17 @@ uint64_t ios_t7_step_count(void)
  * in the host's room, guest home ~1 min later) both complete. */
 bool ios_t7_link_take(uint8_t *out32)
 {
+  if (t7_is_friends()) return t7_bump_take(out32);
   return t7_ir_tx_take(out32) != 0;
 }
 
 void ios_t7_link_give(const uint8_t *in32)
 {
+  if (t7_is_friends()) { t7_bump_give(in32); return; }
   t7_ir_bridge_rx(in32);
 }
 
 uint32_t ios_t7_link_activity(void)
 {
-  return t7_ir_activity();
+  return t7_is_friends() ? t7_bump_activity() : t7_ir_activity();
 }

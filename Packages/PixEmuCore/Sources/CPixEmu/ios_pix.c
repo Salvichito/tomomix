@@ -2,6 +2,7 @@
 #include "ios_pix.h"
 #include "pix_internal.h"
 #include "call_melody.h"
+#include "call_news.h"
 #include <zlib.h>
 #include <stdatomic.h>
 
@@ -13,74 +14,87 @@
 static bool running;
 static uint16_t g_last[IOS_PIX_LCD_SIDE * IOS_PIX_LCD_SIDE];
 static uint32_t g_seq;
+static uint32_t doze; /* hiding that the toy goes off and on: see doze_step */
 
 #define CORE_RATE 48000u
-#define FRAME_SAMPLES (1024u)
+#define FRAME_SAMPLES 4096u /* room for 1/75 s at any phone's rate */
 
 /* ---- sound ---- */
 #define RING 16384u
 static int16_t s_ring[RING];
 static uint32_t s_w, s_r;
-static uint32_t s_rfrac;
 static int32_t s_last;
+/* Audio thread: whether it waits for enough samples, and for how many samples
+ * in a row the toy has been silent. */
+static bool s_filling = true;
+static uint32_t s_silent;
 static _Atomic bool s_live;
 static bool s_capture;
 static uint32_t s_rate = 48000, s_speed = 1, s_frame_no;
 static _Atomic uint32_t s_quiet_ms = 100000;
 
-static void push_frame_sound(void) {
+/* extra: a frame between two shown ones, heard only if it isn't silent. */
+static bool push_frame_sound(bool extra) {
     int16_t buf[FRAME_SAMPLES];
+    if (M.audio_rate != s_rate) snd_set_rate(s_rate); /* a loaded session comes back at CORE_RATE */
     uint32_t count = pix_audio(buf, FRAME_SAMPLES);
     bool loud = false;
     for (uint32_t i = 0; i < count; i++) if (buf[i] > 64 || buf[i] < -64) { loud = true; break; }
     if (loud) s_quiet_ms = 0; else if (s_quiet_ms < 100000) s_quiet_ms += 13;
-    if (!s_capture) return;
-    if (s_speed > 1 && (s_frame_no++ % s_speed) != 0) return;
+    if (!s_capture || (extra && !loud)) return loud;
+    if (s_speed > 1 && (s_frame_no++ % s_speed) != 0) return loud;
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_RELAXED);
-    if (w - __atomic_load_n(&s_r, __ATOMIC_ACQUIRE) + count > RING) return;
+    if (w - __atomic_load_n(&s_r, __ATOMIC_ACQUIRE) + count > RING) return loud;
     for (uint32_t i = 0; i < count; i++) { s_ring[w & (RING - 1)] = buf[i]; w++; }
     __atomic_store_n(&s_w, w, __ATOMIC_RELEASE);
+    return loud;
 }
 
 void ios_pix_sound_live(bool on, uint32_t sample_rate) {
     s_live = on; s_capture = on; s_speed = 1; s_frame_no = 0;
     if (sample_rate) s_rate = sample_rate;
-    s_r = s_w = s_rfrac = 0; s_last = 0; s_quiet_ms = 100000;
+    s_r = s_w = 0; s_last = 0; s_quiet_ms = 100000;
+    s_filling = true; s_silent = 0;
 }
 void ios_pix_sound_capture(bool on) { s_capture = on && s_live; }
 void ios_pix_sound_speed(uint32_t k) { s_speed = k < 1 ? 1 : (k > 8 ? 8 : k); }
 bool ios_pix_sound_busy(void) { return s_live && s_quiet_ms < 200; }
 void ios_pix_sound_skip_to(uint32_t keep) {
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE);
-    if (w - __atomic_load_n(&s_r, __ATOMIC_RELAXED) > keep) { __atomic_store_n(&s_r, w - keep, __ATOMIC_RELEASE); s_rfrac = 0; }
+    if (w - __atomic_load_n(&s_r, __ATOMIC_RELAXED) > keep) __atomic_store_n(&s_r, w - keep, __ATOMIC_RELEASE);
+    s_filling = true;
 }
 
-/* target is in output samples; the ring holds CORE_RATE samples. */
+/* The ring holds samples at the phone's own rate, handed over as they are.
+ * `target` is how many to keep waiting between the emulator and the speaker.
+ * The toy's 75 steps a second arrive as one or two per 1/60 s tick, so the ring
+ * swings a lot. Until Dec 2026 a short ring was made up for by playing 4-8%
+ * slower, which bent the pitch of the notes, on and off within one note. Now
+ * the wait is only put right while the toy is silent, so a tune always keeps
+ * its pitch (the same as ios_mix_sound_pull). */
 uint32_t ios_pix_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
     uint32_t read = __atomic_load_n(&s_r, __ATOMIC_RELAXED);
-    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - read;
-    uint32_t base = (uint32_t)(((uint64_t)CORE_RATE << 16) / (s_rate ? s_rate : 48000)), step = base;
-    uint32_t t = (uint32_t)((uint64_t)target * CORE_RATE / (s_rate ? s_rate : 48000));
-    if (t) {
-        uint32_t hard = RING * 3 / 4;
-        if (have > hard) { read = w - t; have = t; s_rfrac = 0; }
-        if      (have < t / 2)     step = (uint32_t)((uint64_t)base * 60293 >> 16);
-        else if (have < t * 3 / 4) step = (uint32_t)((uint64_t)base * 62915 >> 16);
-        else if (have > t * 3)     step = (uint32_t)((uint64_t)base * 66847 >> 16);
+    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - read, frame = s_rate / 60;
+    if (target < n + 3 * frame) target = n + 3 * frame; /* the chunk, the toy's rhythm, a late tick */
+    if (target > RING / 2) target = RING / 2;
+    if (have > RING * 3 / 4) { read = w - target; have = target; }
+    if (s_silent > s_rate / 10) {
+        /* too far behind: skip silence, never into the next note */
+        while (have > target + 2 * frame && s_ring[read & (RING - 1)] == 0) { read++; have--; }
+        if (have < target / 2) s_filling = true;
     }
+    if (s_filling && have >= target) s_filling = false;
     uint32_t real = 0;
     for (uint32_t i = 0; i < n; i++) {
-        have = w - read;
-        if (have >= 2) {
-            int32_t a = s_ring[read & (RING - 1)], b = s_ring[(read + 1) & (RING - 1)];
-            int32_t v = a + (int32_t)(((int64_t)(b - a) * s_rfrac) >> 16);
-            out[i] = (int16_t)v; s_last = v;
-            s_rfrac += step; read += s_rfrac >> 16; s_rfrac &= 0xFFFF;
-            real++;
+        if (!s_filling && have) {
+            s_last = s_ring[read++ & (RING - 1)];
+            have--; real++;
         } else {
+            s_filling = true;
             s_last = (s_last * 255) / 256;
-            out[i] = (int16_t)s_last;
         }
+        out[i] = (int16_t)s_last;
+        s_silent = s_last ? 0 : s_silent + 1;
     }
     __atomic_store_n(&s_r, read, __ATOMIC_RELEASE);
     return real;
@@ -320,10 +334,15 @@ static bool reset(void) {
 static CallMelody melody;
 static bool called;
 bool ios_pix_take_call(void) { bool c = called; called = false; return c; }
-static void hear_call(void) {
+static CallNews news;
+static int newest;
+int ios_pix_take_news(void) { int n = newest; newest = CALL_NONE; called = false; return n; }
+static bool hear_call(void) {
     const Sound *s = &M.snd;
     bool on = pix_power() && s->on && s->P;
-    if (call_melody(&melody, on ? (float)(hw_cpu_hz() / s->P) : 0)) called = true;
+    if (!call_melody(&melody, on ? (float)(hw_cpu_hz() / s->P) : 0)) return false;
+    called = true;
+    return true;
 }
 
 /* Speed (a setting): only the clock chip runs faster, and the pet lives by
@@ -368,12 +387,13 @@ typedef struct {
     uint32_t timers;     /* seconds until hunger, then happiness, next goes down */
     uint32_t starving;   /* seconds left at zero hunger */
     uint32_t calls;      /* hungry, then unhappy: seconds left to answer, flags (1 = answered) */
+    uint32_t state;      /* 16 bits: 8 = sick, 0x20 = asleep */
     uint32_t characters, count; /* table in flash, 40 bytes each */
 } PetData;
 static const PetData party_pet = { 0x30001484u, 0x300014ccu, 0x30001f42u, 0x30001f4cu, 0x30001f58u,
-                                   0x30001f70u, 0x30002010u, 0x848dcu, 125 };
+                                   0x30001f70u, 0x30002010u, 0x30001ffau, 0x848dcu, 125 };
 static const PetData wave2_pet = { 0x30001390u, 0x300013d8u, 0x30001e2au, 0x30001e34u, 0x30001e40u,
-                                   0x30001e58u, 0x30001ee4u, 0x7baf4u, 117 };
+                                   0x30001e58u, 0x30001ee4u, 0x30001eceu, 0x7baf4u, 117 };
 #define REQUEST_FRAMES 600
 static int want_hearts, want_points, want_name; /* frames left to try */
 static int new_points;
@@ -390,16 +410,44 @@ static void pet_set(uint32_t address, uint32_t v, uint32_t bytes) {
     if (slot && *slot) memcpy(*slot + (address & 4095), &v, bytes);
 }
 
-static bool fill_hearts(const PetData *d) {
-    const uint8_t *row = NULL;
+/* The pet's line in the table of characters; NULL if none is in memory.
+ * every: seconds between losing a heart; both 0 for an egg. */
+static const uint8_t *pet_row(const PetData *d, uint32_t every[2]) {
     uint32_t character = pet_get(d->character, 2);
-    for (uint32_t i = 0; character && i < d->count && !row; i++) {
+    for (uint32_t i = 0; character && i < d->count; i++) {
         const uint8_t *r = flash + d->characters + 40 * i;
-        if ((uint32_t)(r[0] | r[1] << 8) == character) row = r;
+        if ((uint32_t)(r[0] | r[1] << 8) != character) continue;
+        memcpy(every, r + 0x14, 2 * sizeof *every);
+        return r;
     }
-    if (!row) return false;
+    return NULL;
+}
+
+int ios_pix_stage(void) {
     uint32_t every[2];
-    memcpy(every, row + 0x14, sizeof every);
+    const uint8_t *row = pix_power() ? pet_row(pix_rom_id() == PIX_ROM_ID_PARTY ? &party_pet : &wave2_pet, every) : NULL;
+    return row && every[0] && every[1] ? row[8] | row[9] << 8 : 0;
+}
+
+/* After every frame of a catch-up. */
+static void look_for_news(bool rang) {
+    const PetData *d = pix_rom_id() == PIX_ROM_ID_PARTY ? &party_pet : &wave2_pet;
+    uint32_t every[2];
+    int open = -1;
+    if (pix_power() && pet_row(d, every)) {
+        open = every[0] && every[1] ? CALL_HATCHED : 0;
+        for (uint32_t i = 0; i < 2; i++)
+            if (pet_get(d->calls + 8 * i, 4) && !(pet_get(d->calls + 8 * i + 4, 4) & 1)) open |= 1 << i;
+        if (pet_get(d->state, 2) & 8) open |= CALL_SICK;
+    }
+    int n = call_news(&news, open, rang, (double)pix_clock() / PIX_TICKS_PER_SECOND);
+    if (n > newest) newest = n;
+}
+
+static bool fill_hearts(const PetData *d) {
+    uint32_t every[2];
+    const uint8_t *row = pet_row(d, every);
+    if (!row) return false;
     if (!every[0] || !every[1]) return false; /* an egg: neither goes down */
     const uint32_t full[2] = { 6, (row[8] | row[9] << 8) >= 4 ? 100 : 30 };
     for (uint32_t i = 0; i < 2; i++) {
@@ -452,8 +500,10 @@ bool ios_pix_start(const uint8_t *rom, uint32_t len) {
     memset(changed, 0, sizeof changed);
     memset(g_last, 0, sizeof g_last);
     g_seq++;
-    phase = held = action = camera_ttl = last_camera_count = 0;
+    phase = held = action = camera_ttl = last_camera_count = doze = 0;
     memset(&melody, 0, sizeof melody);
+    memset(&news, 0, sizeof news);
+    newest = CALL_NONE;
     called = false;
     want_hearts = want_points = want_name = 0;
     pthread_mutex_lock(&input_lock);
@@ -496,33 +546,95 @@ uint32_t ios_pix_get_frame_rgba(uint8_t *out) {
     return g_seq;
 }
 
+/* No black screen (Salvador, Dec 2026). Left alone, the toy switches itself off
+ * and a press wakes it (toy_frame), but it then took 1.2 s through black and
+ * its title to show the room again. The last picture stays up instead and the
+ * toy hurries through it, up to DOZE_SPEED extra frames at a time while it is
+ * silent, with its clock standing still so its time stays right. Buttons
+ * meanwhile wait. If the room isn't back after DOZE_MAX frames, the screen
+ * shows what there is. */
+#define DOZE_SPEED 7
+#define DOZE_MAX 225
+static uint32_t doze_steady, doze_last;
+static bool doze_lit, doze_titled;
+static uint32_t brightness(void) {
+    uint16_t frame[128 * 128];
+    uint32_t sum = 0;
+    pix_picture565(frame);
+    for (uint32_t i = 0; i < 128 * 128; i += 7) sum += (frame[i] >> 11) + ((frame[i] >> 6) & 31) + (frame[i] & 31);
+    return sum;
+}
+static void doze_step(void) {
+    if (!pix_power()) {
+        if (!doze) { doze = 1; doze_last = 0; }
+        doze_steady = 0;
+        doze_lit = doze_titled = false;
+    }
+    if (!doze) return;
+    uint32_t b = pix_power() ? brightness() : 0;
+    if (b) doze_lit = true;
+    else if (doze_lit) doze_titled = true; /* the title has come and gone */
+    uint32_t d = b > doze_last ? b - doze_last : doze_last - b;
+    doze_steady = b && d <= doze_last / 64 + 1 ? doze_steady + 1 : 0;
+    doze_last = b;
+    /* the title only shows for a moment: anything that stays is a screen too */
+    if (++doze > DOZE_MAX || doze_steady >= (doze_titled ? 6u : 40u)) doze = 0;
+}
+
+/* One frame of the toy. extra: hurried, see above. */
+static bool toy_frame(bool extra, bool *loud) {
+    int pressed = doze ? 0 : contacts();
+    /* Tomomix: keep the screen on while the page is shown. The toy switches itself off when idle and a
+       button press wakes it; give it that press for one frame (released before it reads the buttons). */
+    if (!pressed && !pix_power()) pressed = PIX_BUTTON_A;
+    pix_buttons(pressed);
+    do_requests();
+    if (extra) pix_set_clock(pix_clock() - PIX_FRAME_TICKS); /* pix_frame adds it back first */
+    if (pix_frame()) return false;
+    hear_call();
+    if (speed > 1 && !extra) pix_set_clock(pix_clock() + (int64_t)(speed - 1) * PIX_FRAME_TICKS);
+    *loud = push_frame_sound(extra);
+    uint64_t count = pix_stat(PIX_STAT_CAMERA_FRAMES);
+    if (count > last_camera_count) camera_ttl = 18;
+    else if (camera_ttl) camera_ttl--;
+    last_camera_count = count;
+    doze_step();
+    return true;
+}
+
 /* Host ticks at 60 Hz. The Pix display/RTC runs at 75 Hz. */
 uint32_t ios_pix_run_frames(uint32_t frames, uint32_t max_ms) {
-    (void)max_ms; /* One complete host step per call. */
+    /* One complete host step per call. */
     if (!running) return 0;
+    clock_t start = clock();
+    bool loud = false;
     for (uint32_t i = 0; i < frames; i++) {
         update_sensor();
         phase += 75;
         while (phase >= 60) {
             phase -= 60;
-            int pressed = contacts();
-            /* Tomomix: keep the screen on while the page is shown. The toy switches itself off when idle and a
-               button press wakes it; give it that press for one frame (released before it reads the buttons). */
-            if (!pressed && !pix_power()) pressed = PIX_BUTTON_A;
-            pix_buttons(pressed);
-            do_requests();
-            if (pix_frame()) return i;
-            hear_call();
-            if (speed > 1) pix_set_clock(pix_clock() + (int64_t)(speed - 1) * PIX_FRAME_TICKS);
-            push_frame_sound();
-            uint64_t count = pix_stat(PIX_STAT_CAMERA_FRAMES);
-            if (count > last_camera_count) camera_ttl = 18;
-            else if (camera_ttl) camera_ttl--;
-            last_camera_count = count;
+            if (!toy_frame(false, &loud)) return i;
+        }
+        /* Live only, and not connected: there both toys' frames go in step. */
+        for (int extra = 0; doze && !loud && !linked && max_ms && extra < DOZE_SPEED; extra++) {
+            if ((uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC >= max_ms) break;
+            if (!toy_frame(true, &loud)) return i;
         }
     }
-    picture();
+    if (!doze) picture();
     return frames;
+}
+
+double ios_pix_fill_hearts_closed(void) {
+    const PetData *d = pix_rom_id() == PIX_ROM_ID_PARTY ? &party_pet : &wave2_pet;
+    uint32_t here = 0;
+    for (uint32_t i = 1; i <= REQUEST_FRAMES; i++) {
+        if (ios_pix_run_frames(1, 0) != 1) return -1;
+        here = pix_power() && pet_get(d->character, 2) ? here + 1 : 0;
+        /* Two seconds, so the toy is done reading it back. */
+        if (here >= 120) return fill_hearts(d) ? i / 60.0 : -1;
+    }
+    return -1;
 }
 
 /* Fast-forward sleeping intervals only up to the next RTC interrupt. */
@@ -541,7 +653,7 @@ uint32_t ios_pix_advance(uint32_t frames) {
             }
         }
         if (pix_frame()) break;
-        hear_call();
+        look_for_news(hear_call());
         int16_t discard[1024];
         pix_audio(discard, 1024);
         done++;
@@ -598,6 +710,7 @@ uint32_t ios_pix_save_game(uint8_t *out, uint32_t len) {
 
 uint32_t ios_pix_save_state(uint8_t *out, uint32_t len) {
     if (!running) return 0;
+    snd_set_rate(CORE_RATE); /* always saved so (session_ok); push_frame_sound sets the phone's again */
     uint32_t game = ios_pix_save_game(NULL,0);
     uint32_t need = game + pix_state_size();
     if (!out) return need;
@@ -659,8 +772,11 @@ bool ios_pix_load_state(const uint8_t *buf, uint32_t len) {
         return false;
     }
     apply_overlay(buf);
+    memset(&news, 0, sizeof news);
+    look_for_news(false);
     last_camera_count = pix_stat(PIX_STAT_CAMERA_FRAMES);
     pix_buttons(0);
+    doze = 0;
     picture();
     return true;
 }

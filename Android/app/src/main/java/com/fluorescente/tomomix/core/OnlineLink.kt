@@ -297,7 +297,8 @@ object OnlineLink {
         if (sentHello) return
         sentHello = true
         // "lk":"t1" = this app can take turns (link_port.h turn mode), as iOS. A string: older iOS apps read the hello as all strings.
-        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.title).put("lk", "t1").toString().toByteArray()
+        // "sw":"1" = this app can connect the quick way (link_swap.h). Raise it if its messages ever change.
+        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.title).put("lk", "t1").put("sw", "1").toString().toByteArray()
         ws.send((byteArrayOf(HELLO) + body).toByteString())
     }
 
@@ -357,7 +358,9 @@ object OnlineLink {
             _phase.value = Phase.Connected(name, theirs)
             // Take turns only if both apps can and it's P's with P's (iOS LinkPort.takesTurns).
             val turns = info?.optString("lk") == "t1" && c.device.modelID == "ps" && theirs == "ps"
-            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, turns)
+            // The quick way only if both apps can.
+            val quick = info?.optString("sw") == "1" && NearbyLink.quick(c.device.modelID, theirs)
+            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, turns, quick)
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

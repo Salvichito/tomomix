@@ -58,7 +58,11 @@ final class SmartEmulatorEngine {
 
     private var fastForward = false
     private var fastForwardExtraFrames: UInt64 = 0
-    var fastForwardExtraSeconds: TimeInterval { Double(fastForwardExtraFrames) / 60 }
+    var fastForwardExtraSeconds: TimeInterval { startLead + Double(fastForwardExtraFrames) / 60 }
+    /// How far ahead of real time an earlier fast-forward had left the toy
+    /// when this run started: still to be taken off its next time away. At
+    /// most an hour, in case the phone's own clock was set back.
+    private var startLead: TimeInterval = 0
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
@@ -203,6 +207,7 @@ final class SmartEmulatorEngine {
 
         liveFramesStepped = 0
         fastForwardExtraFrames = 0
+        if clockTime != nil { startLead = 0 }
         audioOutput.isMuted = false
         stopLock.lock(); shouldStop = false; fastForward = false; speed = 1; stopLock.unlock()
         let t = Thread { [weak self] in
@@ -249,6 +254,17 @@ final class SmartEmulatorEngine {
         _ = card.withUnsafeBytes { raw in
             ios_smart_card_insert(raw.bindMemory(to: UInt8.self).baseAddress, UInt32(card.count))
         }
+    }
+
+    /// "Fill Every Heart" (HeartsFill): a saved pet's hearts to full, without
+    /// playing it. Nil if nothing was filled (an egg, or gone). Caller holds the gate.
+    /// `behind`: it still has time away to replay, which would empty them again.
+    static func fillHeartsClosed(romData: Data, gameData: Data?, state: Data, card: Data?) -> (state: Data, game: Data?, behind: Bool)? {
+        guard boot(romData: romData, gameData: gameData, stateData: state, card: card) else { return nil }
+        defer { ios_smart_stop() }
+        guard ios_smart_owed_seconds() < 60 else { return (state, gameData, true) }
+        guard ios_smart_fill_hearts(), let state = saveStateNow() else { return nil }
+        return (state, saveGameNow() ?? gameData, false)
     }
 
     /// What a saved Tama's screen was showing, without running it (a
@@ -302,7 +318,9 @@ final class SmartEmulatorEngine {
 
     /// Where the once-a-minute save goes (AutoSave), and up to when the
     /// state this run starts from had been lived. Set before start().
-    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)? {
+        didSet { startLead = min(3600, max(0, autoSaveTo?.livedUpTo.timeIntervalSinceNow ?? 0)) }
+    }
 
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
@@ -417,6 +435,9 @@ extension SmartEmulatorEngine {
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
         shouldAbort: (() -> Bool)? = nil,
+        lookingAhead: Bool = false,
+        onStillCalling: (() -> Void)? = nil,
+        watch: CatchUpWatch? = nil,
         onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, game: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 1 else { return (stateData, gameData, 0) }
@@ -428,14 +449,21 @@ extension SmartEmulatorEngine {
         ios_smart_catch_up(owed)
         while ios_smart_catching_up() {
             _ = ios_smart_run_frames(60, 0)
-            if ios_smart_take_call() { onCallDetected?() }
+            switch ios_smart_take_news() {
+            case 2: onCallDetected?()
+            case 1: onStillCalling?()
+            default: break
+            }
+            if watch?.look(stage: ios_smart_stage(), at: TimeInterval(owed - ios_smart_owed_seconds())) == true { break }
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true { break }
         }
         // Not finished in time: the rest is still owed inside the session
         // and the core keeps replaying it once play starts, in fast motion
-        // under "Catching up" (SmartPlayViewModel.catchUpPercent).
+        // under "Catching up" (SmartPlayViewModel.catchUpPercent). Only
+        // NextCallAlerts, whose copy is thrown away, asks how far it got.
+        let advanced = lookingAhead ? owed - ios_smart_owed_seconds() : owed
         guard let state = saveStateNow() else { return (stateData, gameData, 0) }
-        return (state, saveGameNow() ?? gameData, TimeInterval(owed))
+        return (state, saveGameNow() ?? gameData, TimeInterval(advanced))
     }
 }
 

@@ -145,7 +145,7 @@ struct SavePaths {
 
     /// Declares this device's saved state current as of right now -- no
     /// time owed. For the moments that deliberately discard a gap rather
-    /// than catch up through it: unpausing, or replacing the save.
+    /// than catch up through it: a restart, or replacing the save.
     /// A synced copy from another device was put in place: it's current
     /// to `date`, so the time since then is caught up on, not skipped.
     func markSynced(at date: Date) {
@@ -156,6 +156,24 @@ struct SavePaths {
     func markSyncedNow() {
         UserDefaults.standard.removeObject(forKey: clockAnchorKey)
         lastSavedAt = Date()
+        DevicePauseState.forgetMoment(device)
+    }
+
+    /// Unpausing: only the time it was paused is skipped. Time away it still
+    /// owed when it was paused (its page was left while it caught up) stays
+    /// owed. Call inside the gate. Android: Settings.skipPause.
+    func skipPause() {
+        guard let pausedAt = DevicePauseState.pausedAt(device), let savedAt = lastSavedAt,
+              case let paused = Date().timeIntervalSince(pausedAt), paused >= 0 else {
+            markSyncedNow()
+            return
+        }
+        if var anchor = clockAnchor {
+            anchor.wall.addTimeInterval(paused)
+            clockAnchor = anchor
+        }
+        lastSavedAt = savedAt.addingTimeInterval(paused)
+        DevicePauseState.forgetMoment(device)
     }
 
     /// Base path for the full snapshot, with `state_save`'s own suffixes
@@ -204,7 +222,7 @@ struct SavePaths {
             try? fm.removeItem(at: target)
             if fm.fileExists(atPath: home.path) { try? fm.moveItem(at: home, to: target) }
         }
-        let prefixes = ["lastSavedAt.", "clockAnchor.", "paused.", "settings.theme.", "settings.stayAwake.",
+        let prefixes = ["lastSavedAt.", "clockAnchor.", "paused.", "pausedAt.", "settings.theme.", "settings.stayAwake.",
                         "settings.speedMultiplier.", "settings.globalClock.ownOffset.", "settings.globalClock.ownOffsetHours.",
                         "settings.globalClock.usesRealTime.", "settings.globalClock.syncedGeneration.", "figure.plugged.",
                         "tamaName.", "deviceTitle.", "lastUpdated."]

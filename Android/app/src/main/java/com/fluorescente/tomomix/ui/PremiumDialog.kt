@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Public
@@ -74,6 +75,7 @@ fun PremiumDialog(activity: ComponentActivity, onDismiss: () -> Unit) {
             Feature(Icons.Rounded.Public, tr(R.string.invite_a_friend_online), tr(R.string.premium_sub_online))
             Feature(Icons.Rounded.Gradient, tr(R.string.ambient_background_colors), tr(R.string.premium_sub_ambient))
             Feature(Icons.Rounded.Apps, tr(R.string.app_icons), tr(R.string.premium_sub_app_icons))
+            Feature(Icons.Rounded.VisibilityOff, tr(R.string.hide_the_logo), tr(R.string.premium_sub_no_logo))
             Feature(Icons.Rounded.Translate, tr(R.string.live_translation), tr(R.string.premium_sub_translation))
             Feature(Icons.Rounded.FastForward, tr(R.string.fast_forward), tr(R.string.premium_sub_ff))
             Feature(Icons.Rounded.CameraAlt, tr(R.string.photos_videos), tr(R.string.premium_sub_media))

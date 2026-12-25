@@ -53,6 +53,13 @@ void ios_t18_sound_speed(uint32_t k);
 void ios_t18_link_enable(bool on);
 void ios_t18_link_give(const uint8_t *bytes, uint32_t n);
 uint32_t ios_t18_link_take(uint8_t *out, uint32_t max);
+/* For a quick connection (link_swap.h in TamaCore): a copy of the running toy
+ * in ios_t18_copy_size() bytes, made before `frame`, and going back to it. No
+ * copy from before `settled` will be gone back to; _end: none will. */
+uint32_t ios_t18_copy_size(void);
+void ios_t18_copy_save(uint8_t *to, uint32_t frame, uint32_t settled);
+void ios_t18_copy_load(const uint8_t *from, uint32_t frame);
+void ios_t18_copy_end(void);
 
 /* A phone app over the toy's Bluetooth (what MyMeets does: visits and
  * marriages). connect: a phone is there (or gone). ready: the toy has set up
@@ -177,8 +184,11 @@ bool ios_t18_run_calls(uint32_t us);
 /* Throwaway cores only: plays ahead, untouched, until the Tama next calls and
  * says in how many seconds that is, passing over calls before from_secs. -1 if
  * it didn't within max_secs, or when budget_secs of real time ran out or
- * stop(ctx) said so first (looked = how far it got). */
-double ios_t18_next_call(double from_secs, double max_secs, double budget_secs, bool (*stop)(void *ctx), void *ctx, double *looked);
+ * stop(ctx) said so first (looked = how far it got). grew: when it first
+ * grows up, or -1; after a call it goes on for that only up to enough_secs. */
+double ios_t18_next_call(double from_secs, double max_secs, double enough_secs, double budget_secs, bool (*stop)(void *ctx), void *ctx, double *looked, double *grew);
+/* The pet's age group: 1 baby, 2 child... 0 for an egg or if unknown. */
+int ios_t18_stage(void);
 /* Since ios_t18_start, something changed what the Tama does next: a press, a
  * set clock, points, a connection... A C that only wakes it doesn't count.
  * While false, an earlier ios_t18_next_call still holds, give or take a minute. */
@@ -225,6 +235,10 @@ bool ios_t18_set_points(int value);
  * False, changing nothing, while the toy is switched off (it reloads these
  * from its flash when it wakes), for an egg, and for a pet that is gone. */
 bool ios_t18_fill_hearts(void);
+/* The same for a pet that isn't on screen: wakes the toy if it's switched off
+ * and lets it read the pet back first. Returns the seconds that took, or -1
+ * if nothing was filled (then the session shouldn't be kept). */
+double ios_t18_fill_hearts_closed(void);
 
 /* Session: CPU and chip state plus the 128 KB SRAM. Pass buf=NULL to get
  * the size needed. Load after ios_t18_flash_load. */

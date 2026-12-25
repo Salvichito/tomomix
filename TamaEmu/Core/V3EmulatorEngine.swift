@@ -63,7 +63,11 @@ final class V3EmulatorEngine {
 
     private var fastForward = false
     private var fastForwardExtraFrames: UInt64 = 0
-    var fastForwardExtraSeconds: TimeInterval { Double(fastForwardExtraFrames) / 60 }
+    var fastForwardExtraSeconds: TimeInterval { startLead + Double(fastForwardExtraFrames) / 60 }
+    /// How far ahead of real time an earlier fast-forward had left the toy
+    /// when this run started: still to be taken off its next time away. At
+    /// most an hour, in case the phone's own clock was set back.
+    private var startLead: TimeInterval = 0
 
     func setFastForward(_ on: Bool) {
         stopLock.lock(); fastForward = on; stopLock.unlock()
@@ -253,6 +257,7 @@ final class V3EmulatorEngine {
 
         liveFramesStepped = 0
         fastForwardExtraFrames = 0
+        if clockTime != nil { startLead = 0 }
         nav = icon_nav_t()
         navLock.lock(); pendingNav = nil; navLock.unlock()
         speedExtraFrames = 0
@@ -301,6 +306,15 @@ final class V3EmulatorEngine {
             Int32(c.month ?? 1), Int32(c.day ?? 1),
             Int32(c.hour ?? 0), Int32(c.minute ?? 0), Int32(c.second ?? 0)
         )
+    }
+
+    /// "Fill Every Heart" (HeartsFill): a saved pet's hearts to full, without
+    /// playing it. Nil if nothing was filled. Caller holds the gate.
+    static func fillHeartsClosed(romData: Data, eepromData: Data?, state: Data) -> (state: Data, eeprom: Data?)? {
+        guard boot(romData: romData, eepromData: eepromData, stateData: state) else { return nil }
+        defer { ios_v3_stop() }
+        guard ios_v3_fill_hearts(), let state = saveStateNow() else { return nil }
+        return (state, saveEepromNow() ?? eepromData)
     }
 
     /// What a saved Tama's screen was showing, without running it (a
@@ -355,7 +369,9 @@ final class V3EmulatorEngine {
 
     /// Where the once-a-minute save goes (AutoSave), and up to when the
     /// state this run starts from had been lived. Set before start().
-    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)?
+    var autoSaveTo: (paths: SavePaths, livedUpTo: Date)? {
+        didSet { startLead = min(3600, max(0, autoSaveTo?.livedUpTo.timeIntervalSinceNow ?? 0)) }
+    }
 
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
@@ -373,7 +389,10 @@ final class V3EmulatorEngine {
         var lastClockSecond: Int?
 
         while true {
-            stopLock.lock(); let stop = shouldStop; let fast = fastForward; let speed = speed; stopLock.unlock()
+            // Never while linked: the two toys step one frame for one frame,
+            // and any extra frames made the connection fail.
+            let linked = attachedLinkPort != nil
+            stopLock.lock(); let stop = shouldStop; let fast = fastForward && !linked; let speed = linked ? 1 : self.speed; stopLock.unlock()
             let tickStart = DispatchTime.now().uptimeNanoseconds
             if stop { break }
 
@@ -504,6 +523,7 @@ extension V3EmulatorEngine {
         backlogSeconds: TimeInterval,
         wallClockBudget: TimeInterval,
         shouldAbort: (() -> Bool)? = nil,
+        watch: CatchUpWatch? = nil,
         onCallDetected: (() -> Void)? = nil
     ) -> (state: Data, eeprom: Data?, advancedSeconds: TimeInterval) {
         guard backlogSeconds >= 0.5 else { return (stateData, eepromData, 0) }
@@ -516,14 +536,19 @@ extension V3EmulatorEngine {
         let steps = Int(backlogSeconds * 2)
         var done = 0
         var lastAttention: Bool?
+        var lastSick: Bool?
         while done < steps {
             ios_v3_run_us(stepMicros)
             done += 1
             if onCallDetected != nil {
                 let attention = ios_v3_attention()
-                if let last = lastAttention, attention, !last { onCallDetected?() }
+                let sick = ios_v3_is_sick()
+                if let last = lastAttention, let lastSick, (attention && !last) || (sick && !lastSick) { onCallDetected?() }
                 lastAttention = attention
+                lastSick = sick
+                if ios_v3_take_hatched() { onCallDetected?() }
             }
+            if watch?.look(stage: ios_v3_stage(), at: Double(done) / 2) == true { break }
             if done % 32 == 0, DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
                 break
             }

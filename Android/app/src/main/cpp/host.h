@@ -32,6 +32,8 @@ enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4, FA
 #define EV_SAVED   8  /* the once-a-minute save is on disk (nSavedSecs) */
 
 typedef struct Eng Eng;
+bool catch_up_look(Eng *e, int stage, double at, bool called);
+#define NOT_YET -1e9 /* catch_up_look: not found so far */
 
 struct Eng {
     int family;
@@ -102,7 +104,19 @@ struct Eng {
     /* Settings → Speed above 2x on the whole-device families: their beeps
      * would only chirp, so the sound stays off (audio.c). */
     volatile bool muted;
+    volatile bool hush;            /* frames run back to back, or again (link_quick.c) */
+    bool unsure;                   /* and may still be taken back: keep the last picture */
     int catchup_called;            /* a call was seen during catch-up */
+    int catchup_again;             /* only the one it was already calling for */
+    double boot_ahead_secs;        /* phone games: boots this long after now (fj_next_call) */
+    /* Growing up, while time away is played (catch_up_look). */
+    int stage, stage_seen;         /* the pet's age group as last known, and at the last look */
+    int catchup_grew;              /* it grew up during catch-up */
+    /* Looking ahead (nNextCall): the first call and the first growing up,
+     * in seconds of this catch-up (NOT_YET: none so far). */
+    bool ahead;
+    double call_at, grew_at;
+    double ahead_enough;           /* with a call found, how far to go on for the other */
 
     /* Link (nearby play): bytes the other side sent / this side sent. */
     pthread_mutex_t link_lock;
@@ -119,6 +133,7 @@ struct Eng {
 
     LinkPort *port;               /* set while linked to another phone (link_lock; holds a reference) */
     LinkPort *frame_port;         /* the port this frame uses, live thread only */
+    uint8_t *copies;              /* of the toy, before each recent frame (link_quick.c) */
 };
 
 /* Per-family operations (fam_*.c). All return false/0 on failure. */
@@ -144,10 +159,19 @@ typedef struct {
     void   (*apply_settings)(Eng *e);
     void   (*link_give)(Eng *e, const uint8_t *b, int n);
     int    (*link_take)(Eng *e, uint8_t *b, int max);
+    /* For a quick connection (link_quick.c): a copy of the running toy, made
+     * before `frame`, and going back to it. None from before `settled` will
+     * be gone back to; copy_end: none at all. */
+    size_t (*copy_size)(Eng *e);
+    void   (*copy_save)(Eng *e, uint8_t *to, uint32_t frame, uint32_t settled);
+    void   (*copy_load)(Eng *e, const uint8_t *from, uint32_t frame);
+    void   (*copy_end)(Eng *e);
 } FamOps;
 
 extern const FamOps fam_ctama_ops, fam_v1_ops, fam_t7_ops, fam_t18_ops, fam_v3_ops, fam_j2me_ops, fam_mix_ops, fam_smart_ops, fam_pix_ops;
 const FamOps *fam_ops(int family);
+/* nNextCall for Tamagotchi Monster, which has no time to play through. */
+bool fj_next_call(Eng *e, double from, double max, double budget, double r[2]);
 
 /* Helpers shared by the families. */
 void path_of(const Eng *e, char *out, int outsz, const char *dir, const char *ext);

@@ -127,8 +127,13 @@ class CaptureFrame private constructor(
             val button = pad.button.value * U
             val spacing = pad.spacing.value * U
             val row = (pad.button.value * 3 + pad.spacing.value * 2) * U
-            val logoW = LogoArt.width(row)
-            val logoH = LogoArt.height(row)
+            // No Logo hides it on the play screen only; the shared card keeps
+            // a small plain one.
+            val smallLogo = LogoStyle.current == LogoStyle.HIDDEN
+            val logoRow = if (smallLogo) row * 0.5f else row
+            val logoStyle = if (smallLogo) LogoStyle.SILVER else LogoStyle.current
+            val logoW = LogoArt.width(logoRow)
+            val logoH = LogoArt.height(logoRow)
             val logoGap = 26 * U; val nameGap = 22 * U; val nameH = 24 * U; val buttonGap = 18 * U
             val total = logoH + logoGap + sh + 2 * bezel + nameGap + nameH + buttonGap + button
             val top = ((H - total) / 2).roundToInt().toFloat()
@@ -142,7 +147,7 @@ class CaptureFrame private constructor(
             val k = Canvas(back)
             background(k, theme, dark, sample, c as? TomomixController, device.id)
             // The logo comes back with room for its shadows around it.
-            logo(ctx, dark, logoW.roundToInt(), logoH.roundToInt())?.let { k.drawBitmap(it, (W - it.width) / 2f + LogoArt.shift(row), top - (it.height - logoH.roundToInt()) / 2f, null) }
+            logo(ctx, dark, logoStyle, logoW.roundToInt(), logoH.roundToInt())?.let { k.drawBitmap(it, (W - it.width) / 2f + LogoArt.shift(logoRow), top - (it.height - logoH.roundToInt()) / 2f, null) }
             frosted(k, rim, corner + bezel, dark)
             name(ctx, k, device.title, dark, nameTop, nameH)
             val pads = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2)
@@ -297,7 +302,7 @@ class CaptureFrame private constructor(
         }
 
         /** The logo with its shadows and glitter finish (ShellLogo), at rest. */
-        private fun logo(ctx: Context, dark: Boolean, w: Int, h: Int): Bitmap? {
+        private fun logo(ctx: Context, dark: Boolean, style: String, w: Int, h: Int): Bitmap? {
             val art = ContextCompat.getDrawable(ctx, R.drawable.tomomix_logo) ?: return null
             val padPx = (6 * U).roundToInt()
             val mask = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -308,7 +313,6 @@ class CaptureFrame private constructor(
             val out = Bitmap.createBitmap(w + 2 * padPx, h + 2 * padPx, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             c.translate(padPx.toFloat(), padPx.toFloat())
-            val style = LogoStyle.current
             if (style == LogoStyle.CLASSIC) {
                 // Classic (ShellLogo ClassicFace): a soft drop under frosted white.
                 c.drawBitmap(mask, 0f, 2 * U, Paint().apply {

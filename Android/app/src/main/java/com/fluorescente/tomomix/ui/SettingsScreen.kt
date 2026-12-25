@@ -416,7 +416,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
 
             // Display. Only the color screens read Sharp pixels and LCD Screen Effect; the black-and-white
             // screens and Tomomix draw their own look and ignore them.
-            val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) +
+            val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) + tr(R.string.no_logo_hint) + " " +
                 tr(R.string.photos_videos_clean_saves_just_the_scree) + " " + tr(R.string.bc_display_hint)
             val lcd = device?.family?.usesLcdView == true
             // Every device's screen has a glare; Tomomix's only in Retro Screen.
@@ -429,7 +429,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         Settings.appearance = listOf("system", "light", "dark")[it]
                     }
                 }
-                row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }, device?.id) }
+                row { LogoPicker(device?.let { Settings.theme(it).effective(Premium.isPremium, it) }, device?.id, onPremium) }
                 row { Toggle(tr(R.string.camera_video_buttons), null, Settings.showCaptureButtons) { Settings.showCaptureButtons = it } }
                 if (device != null && com.fluorescente.tomomix.core.LiveTranslation.supports(device)) {
                     row { Toggle(tr(R.string.translate_button), null, Settings.showTranslateButton) { Settings.showTranslateButton = it } }
@@ -959,10 +959,10 @@ private fun greyOf(c: Color): Color {
 /**
  * Settings > Display > Logo (iOS LogoStylePickerView): a row of tiles like
  * the theme picker, each the live logo in that style over this Tama's own
- * backdrop. Free for everyone.
+ * backdrop. The finishes are free for everyone; No Logo is Premium.
  */
 @Composable
-private fun LogoPicker(theme: AppTheme?, deviceId: String? = null) {
+private fun LogoPicker(theme: AppTheme?, deviceId: String?, onPremium: () -> Unit) {
     val current = LogoStyle.current
     val dark = isAppDark()
     val brush = backdropBrush(theme, dark)
@@ -970,11 +970,14 @@ private fun LogoPicker(theme: AppTheme?, deviceId: String? = null) {
         LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(LogoStyle.ids) { id ->
                 val selected = id == current
+                val locked = id == LogoStyle.HIDDEN && !Premium.isPremium
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                        .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) { LogoStyle.current = id }
-                        .semantics { contentDescription = LogoStyle.label(id) }
+                        .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                            if (locked) onPremium() else { LogoStyle.current = id }
+                        }
+                        .semantics { contentDescription = LogoStyle.label(id); if (locked) stateDescription = "Premium" }
                         .padding(2.dp),
                 ) {
                     Box(Modifier.size(132.dp, 72.dp), contentAlignment = Alignment.Center) {
@@ -986,7 +989,9 @@ private fun LogoPicker(theme: AppTheme?, deviceId: String? = null) {
                                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                                     RoundedCornerShape(16.dp)),
                         ) { if (theme == AppTheme.PHOTO) PhotoBackdrop(deviceId, dark) }
-                        ShellLogo(rowWidth = 120.dp, styleOverride = id)
+                        if (id != LogoStyle.HIDDEN) ShellLogo(rowWidth = 120.dp, styleOverride = id)
+                        if (locked) Icon(Icons.Rounded.Lock, null, tint = Color.White,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(4.dp))
                     }
                     Text(LogoStyle.label(id), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
                 }

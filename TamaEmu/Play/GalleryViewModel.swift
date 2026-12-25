@@ -279,6 +279,12 @@ final class GalleryViewModel {
         // Opened: a call it made while away has been answered.
         if PetCalls.isHeard(device) { PetCalls.set(false, device) }
         let page = self.page(for: device)
+        // Opened before "Fill Every Heart" got to it: this page does it.
+        if HeartsFill.owes(device), !DevicePauseState.isPaused(device) {
+            HeartsFill.set(false, device)
+            fillHearts(on: device)
+            HeartsFillStatus.shared.report(device, .filled)
+        }
         page.resumeIfNeeded()
         // The Apple Watch remote mirrors whichever page is on screen.
         WatchRemote.shared.show(page)
@@ -368,7 +374,7 @@ final class GalleryViewModel {
             page.stopEngine()
             WatchRemote.silenced = false
             // The press may have changed when it calls next.
-            if device.family == .t18, UIApplication.shared.applicationState != .active { NextCallAlerts.appLeft() }
+            if UIApplication.shared.applicationState != .active { NextCallAlerts.appLeft() }
         } else {
             // An already running page won't publish on stop after a widget press.
             switch device.family {
@@ -594,6 +600,7 @@ final class GalleryViewModel {
         }
         TamaNames.setName(nil, for: device.id)
         PetCalls.set(false, device)
+        HeartsFill.set(false, device)
         WidgetSharedState.publishOwnedDevices(ownedDevices)
         if selectedPage == device.id {
             selectedPage = ownedDevices.first?.id
@@ -684,6 +691,76 @@ final class GalleryViewModel {
         DeviceRefresh.shared.pictureChanged()
     }
 
+    // MARK: - Fill Every Heart (Premium)
+
+    /// The drawer's button, once confirmed: see HeartsFill. Archived pets
+    /// are left alone. Android: Gallery.fillEveryHeart.
+    func fillEveryHeart(mayStopPage: Bool) {
+        var filled = 0, skipped = 0
+        var waiting: [TamaDevice] = []
+        let current = selectedPage.flatMap { device(withID: $0) }
+        /// The page on screen plays, or is about to: it fills its own.
+        var playing: TamaDevice?
+        for device in ownedDevices where HeartsFill.isFor(device) {
+            if device.family == .tomomix {
+                let done = SyncManager.mayRunInBackground(device.id) && tomomixViewModel().fillHearts()
+                if done { filled += 1 } else { skipped += 1 }
+                // Not on screen: the other devices get this copy.
+                if done, !tomomixViewModel().engineIsLive { SyncManager.shared.petStopped(device) }
+                continue
+            }
+            if device.id == current?.id {
+                let page = self.page(for: device)
+                if lentPage == device.id || page.engineIsLive || page.watchIsLoading {
+                    playing = device
+                    filled += 1
+                    continue
+                }
+            }
+            if HeartsFill.canFill(device) { waiting.append(device) } else { skipped += 1 }
+        }
+        for device in waiting { HeartsFill.set(true, device) }
+
+        // Pets sharing the page's core need it for a moment.
+        var familyFree = false
+        if let playing {
+            let needed = ForegroundCatchUp.anyoneDue(sharingWith: playing, minimumAway: 60)
+            let page = self.page(for: playing)
+            if lentPage == nil, needed, mayStopPage, page.engineIsLive, !page.watchIsLoading, canStepAside(playing) {
+                publishPicture(of: playing)
+                lentPage = playing.id
+                page.stopEngine()
+            }
+            if lentPage == playing.id {
+                HeartsFill.set(true, playing) // when it plays on
+                if needed { familyFree = true } else { returnLentPage() }
+            } else {
+                fillHearts(on: playing)
+            }
+        }
+        HeartsFillStatus.shared.begin(filled: filled, skipped: skipped, waiting: waiting.map(\.id))
+        ForegroundCatchUp.start(except: playing, familyFree: familyFree, phoneGames: true) { [weak self] in
+            self?.returnLentPage()
+        }
+        DeviceRefresh.shared.pictureChanged()
+    }
+
+    /// The same as its ⋯ Fill Hearts; before it plays, as soon as it does.
+    private func fillHearts(on device: TamaDevice) {
+        switch device.family {
+        case .ctama: viewModel(for: device).applyToEngine { $0.fillHearts() }
+        case .v1: v1ViewModel(for: device).fillHearts()
+        case .t7: t7ViewModel(for: device).fillHearts()
+        case .t18: t18ViewModel(for: device).fillHearts()
+        case .v3: v3ViewModel(for: device).fillHearts()
+        case .mix: mixViewModel(for: device).fillHearts()
+        case .smart: smartViewModel(for: device).fillHearts()
+        case .pix: pixViewModel(for: device).fillHearts()
+        case .j2me: j2meViewModel(for: device).fillHearts()
+        case .tomomix: _ = tomomixViewModel().fillHearts()
+        }
+    }
+
     // MARK: - Archive (Premium)
 
     /// Puts a device away: pauses it (its clock stops, like Pause in ⋯),
@@ -691,6 +768,7 @@ final class GalleryViewModel {
     /// is deleted. Android: Gallery.archive.
     func archive(_ device: TamaDevice) {
         guard let index = ownedDevices.firstIndex(where: { $0.id == device.id }) else { return }
+        HeartsFill.set(false, device)
         pause(device)
         pageDidDisappear(device)
         ownedDevices.remove(at: index)

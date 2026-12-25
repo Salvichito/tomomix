@@ -122,6 +122,17 @@ object Premium {
     var message by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * The saved purchase, read before the first screen is drawn: otherwise what
+     * Premium changes there (No Logo, a color theme) shows a moment late. It's a
+     * small file, read once; [refreshOwnership] then checks it with Google Play.
+     */
+    fun loadSavedPurchase() {
+        if (cachedReceiptLoaded) return
+        isOwned = isOwned || readReceipt() != null
+        cachedReceiptLoaded = true
+    }
+
     fun refreshOwnership() {
         scope.launch {
             operations.withLock {

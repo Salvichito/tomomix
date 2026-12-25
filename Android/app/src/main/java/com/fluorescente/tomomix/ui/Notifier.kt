@@ -51,6 +51,13 @@ object Notifier {
         com.fluorescente.tomomix.core.ReminderWorker.cancel(TomomixApp.instance)
     }
 
+    /** It became a child, a teen... Doesn't say who: that's for the player to see. */
+    fun grown(device: TamaDevice) {
+        if (appInForeground()) return
+        post("grown.${device.id}".hashCode(), CALLS, tr(R.string.your_x_is_growing_up, device.title), tr(R.string.come_see_who_they_became), device.id)
+        com.fluorescente.tomomix.core.ReminderWorker.cancel(TomomixApp.instance)
+    }
+
     /** Tomomix's own scheduled calls (already timed for when the app is away). */
     fun tomomix(title: String, text: String, id: Int = 4242) {
         if (appInForeground()) return

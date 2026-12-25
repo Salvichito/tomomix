@@ -55,6 +55,12 @@ static inline int hle_fast(arm7_t *c) { return hv.fpx && (int32_t)(t18_hle_fast_
 #endif
 volatile uint32_t t18_hle_done;   /* fills finished (T18_PRES_FILL in main.c: a finished picture goes out) */
 int t18_hle_busy(void) { return hv.on; }
+/* iOS port */
+_Static_assert(sizeof hv + 8 <= T18_HLE_COPY, "T18_HLE_COPY");
+void t18_hle_copy(uint8_t *b, int back) {
+    if (back) { memcpy(&hv, b, sizeof hv); memcpy(&t18_hle_pc, b + sizeof hv, 4); memcpy(&t18_hle_fast_till, b + sizeof hv + 4, 4); }
+    else { memcpy(b, &hv, sizeof hv); memcpy(b + sizeof hv, &t18_hle_pc, 4); memcpy(b + sizeof hv + 4, &t18_hle_fast_till, 4); }
+}
 /* guest byte reads (images in the flash, tables in the SRAM): one copy of rd8, not one per use */
 static __attribute__((noinline)) uint32_t hr8(arm7_t *c, uint32_t a) { return rd8(c, a); }
 /* image bytes: straight from the flash block when it is mapped (as mp_r), else as the guest reads them */

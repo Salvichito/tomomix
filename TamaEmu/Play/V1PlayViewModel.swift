@@ -105,14 +105,16 @@ final class V1PlayViewModel: SaveBackupHost {
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        // Still catching up: see PlayViewModel.togglePause().
+        if isLoading, loadCancel != nil, engine == nil { return }
         if isPaused {
             stopEngine()
         } else {
             // Nothing is owed for the time spent paused -- see
-            // startEngine(discardingGap:). The clock is left where it was
+            // startEngine(skippingPause:). The clock is left where it was
             // (players keep some Tamas on a deliberate offset); "Sync
             // Clock to Now" in ⋯ is the manual catch-up.
-            startEngine(discardingGap: true)
+            startEngine(skippingPause: true)
         }
     }
 
@@ -371,11 +373,12 @@ final class V1PlayViewModel: SaveBackupHost {
     /// catchUpWallClockBudget), and nothing should wait on it inside the
     /// UI's own call stack.
     ///
-    /// `discardingGap` is for unpausing: "frozen while paused" means none
+    /// `discardingGap` owes no time away at all (a restart, Sync Clock to
+    /// Now). `skippingPause` is for unpausing: "frozen while paused" means none
     /// of the paused time counts as time away. The stamp is moved inside
     /// the gate, not before it, so a catch-up that was interrupted by the
     /// pause and is still writing its own progress can't overwrite it.
-    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
+    private func startEngine(discardingGap: Bool = false, skippingPause: Bool = false, syncClock: Bool = false) {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
@@ -399,7 +402,7 @@ final class V1PlayViewModel: SaveBackupHost {
             @Sendable func releaseGate() { if holdsGate { gate.release() } }
             guard !cancel.isCancelled else { releaseGate(); return }
 
-            if discardingGap { paths.markSyncedNow() }
+            if discardingGap { paths.markSyncedNow() } else if skippingPause { paths.skipPause() }
 
             // Read only now, inside the gate: whoever held it a moment ago
             // may have just written a newer state and lastSavedAt.
@@ -458,6 +461,16 @@ final class V1PlayViewModel: SaveBackupHost {
             let didCatchUp = madeProgress
             await MainActor.run {
                 guard self.startGeneration == generation else { releaseGate(); return }
+                // Paused while it caught up: it goes no further, and shows
+                // the screen it got to.
+                guard !self.isPaused else {
+                    releaseGate()
+                    self.errorMessage = nil
+                    self.isLoading = false
+                    self.hasShownFrame = false
+                    self.showSavedScreenIfNeeded()
+                    return
+                }
                 let newEngine = V1EmulatorEngine(onFrame: { [weak self] state in
                     self?.screenState = state
                     self?.hasShownFrame = true

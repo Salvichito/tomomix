@@ -19,6 +19,10 @@ void ios_pix_set_clock(int64_t local_epoch);
  * the pet to be there, then is dropped (an egg, or no pet yet). */
 /* Fill Hearts: happiness and hunger to full, open calls for them ended. */
 void ios_pix_fill_hearts(void);
+/* The same at once, for a pet that isn't on screen: wakes the toy, waits for
+ * the pet to be in memory and fills. Returns the seconds that took, or -1 if
+ * nothing was filled (then the session shouldn't be kept). */
+double ios_pix_fill_hearts_closed(void);
 /* The Gotchi Points total, up to 99999. */
 void ios_pix_set_points(int value);
 /* The owner name: 8 letter codes and a closing 0 (see OwnerName.swift). Only on
@@ -28,6 +32,13 @@ void ios_pix_set_owner_name(const uint16_t codes[9]);
 void ios_pix_set_speed(uint32_t k);
 /* The toy started calling since the last time this was asked (live or catch-up). */
 bool ios_pix_take_call(void);
+/* The same during a catch-up, by what it calls for: 2 = something new since
+ * the session was loaded (hatching too), 1 = only what it already called for,
+ * 0 = nothing. */
+int ios_pix_take_news(void);
+/* The pet's age group, 0 for an egg or when it can't be read. Only good for
+ * telling that it grew up: the number goes up each time. */
+int ios_pix_stage(void);
 uint32_t ios_pix_run_frames(uint32_t frames, uint32_t max_ms);
 uint32_t ios_pix_get_frame_rgba(uint8_t *out);
 uint32_t ios_pix_advance(uint32_t frames); /* 75 Hz, no input/audio */

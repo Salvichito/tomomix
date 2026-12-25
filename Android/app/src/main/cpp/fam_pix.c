@@ -60,7 +60,10 @@ static double fm_catchup(Eng *e, double secs, double budget, bool *called) {
         uint32_t n = ios_pix_advance(owed - done > 750 ? 750 : owed - done);
         if (!n) break;
         done += n;
-        if (ios_pix_take_call()) *called = true;
+        int news = ios_pix_take_news();
+        if (news == 2) *called = true;
+        else if (news) e->catchup_again = 1;
+        if (catch_up_look(e, ios_pix_stage(), done / 75.0, *called)) break;
     }
     return done / 75.0;
 }

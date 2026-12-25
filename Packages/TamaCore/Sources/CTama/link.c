@@ -257,7 +257,15 @@ static void nfc_rec_in(Link *l, int i, const uint8_t *r)
 
 void link_nfc_tx(Link *l, const uint8_t *frame, int len)
 {
-    if (!l || !l->net || len <= 0) return;
+    if (!l || len <= 0) return;
+    if (!l->net) {
+        /* In the apps the link is a plain byte queue: length, then the frame. */
+        if (len > (int)sizeof l->nfc_q[0]) return;
+        link_tx(l, 0, (uint8_t)len);
+        for (int k = 0; k < len; k++) link_tx(l, 0, frame[k]);
+        l->nfc_frames_tx++;
+        return;
+    }
     for (int k = 0; k < len; k++) {
         uint8_t rec[LINK_REC_N];
         rec_put(rec, l->my_id, frame[k], 0, link_now_us());
@@ -274,7 +282,21 @@ static uint64_t clock_us(Link *l)
 
 int link_nfc_rx(Link *l, uint8_t *out, int max)
 {
-    if (!l || !l->net) return 0;
+    if (!l) return 0;
+    if (!l->net) {
+        unsigned have = l->tail[0] - l->head[0];
+        if (!have) return 0;
+        int n = l->rxq[0][l->head[0] % LINK_FIFO_N];
+        if (n == 0 || n > (int)sizeof l->nfc_q[0]) { link_rx(l, 0); return 0; }
+        if (have < (unsigned)n + 1) return 0;           /* the rest is on its way */
+        link_rx(l, 0);
+        for (int k = 0; k < n; k++) {
+            int b = link_rx(l, 0);
+            if (k < max) out[k] = (uint8_t)b;
+        }
+        l->nfc_frames_rx++;
+        return n < max ? n : max;
+    }
     net_pump(l, clock_us(l));
     if (l->nfc_q_head == l->nfc_q_tail) return 0;
     unsigned slot = l->nfc_q_head++ % LINK_NFC_Q;

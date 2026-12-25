@@ -124,20 +124,23 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        // Still catching up: startEngine() finishes that first, as the time
+        // before the pause counts, then stays paused. Unpaused before it was
+        // done, it goes on by itself.
+        if isLoading, loadCancel != nil, engine == nil { return }
         if isPaused {
             stopEngine()
         } else {
             // "Frozen while paused" is literal: no time should be counted
-            // as having passed during the pause, so pin the clock to right
-            // now before bringing the engine back — otherwise catch-up
-            // would measure the entire paused interval as a backlog to
+            // as having passed during the pause, so startEngine() skips it
+            // before bringing the engine back — otherwise catch-up would
+            // measure the entire paused interval as a backlog to
             // fast-forward through, the opposite of what pausing means.
-            SavePaths(device: selectedDevice).markSyncedNow()
             // The Tama's own clock is NOT jumped to now: players keep some
             // Tamas on a deliberate offset (so bedtime lands when they can
             // play), and pausing must not undo that. "Sync Clock to Now"
             // in ⋯ is the manual way to catch the clock up.
-            startEngine()
+            startEngine(skippingPause: true)
         }
     }
 
@@ -561,7 +564,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// nothing is waiting on it.
     private nonisolated static let catchUpWallClockBudget: TimeInterval = 2.0
 
-    private func startEngine(syncClockToNow: Bool = false) {
+    private func startEngine(syncClockToNow: Bool = false, skippingPause: Bool = false) {
         stopEngine()
         startGeneration += 1
         let generation = startGeneration
@@ -586,6 +589,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
             @Sendable func releaseGate() { if holdsGate { gate.release() } }
 
             guard !cancel.isCancelled else { releaseGate(); return }
+            if skippingPause { paths.skipPause() }
             let result = Result {
                 try EmulatorEngine(
                     device: device,
@@ -660,6 +664,14 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
                         // cached snapshot on screen until the display timer
                         // happens to notice a pixel change.
                         self.setLCDImage(image)
+                    }
+                    // Paused while it caught up: it goes no further.
+                    if self.isPaused, !isPausedNow {
+                        newEngine.save()
+                        releaseGate()
+                        self.errorMessage = nil
+                        self.isLoading = false
+                        return
                     }
                     newEngine.setLinkPort(self.linkPort)
                     // Thread not started yet: safe to write directly.

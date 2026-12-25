@@ -214,6 +214,7 @@ void ppu_row565(int py, uint16_t *out);      // row py of the picture in RGB565 
 // pix_audio.c
 void snd_reset(void);                        // power-up: a new speaker
 void snd_timer6_write(uint32_t off, uint32_t v, int was_running);
+void snd_set_rate(uint32_t rate);            // Tomomix: samples a second from here on
 void snd_frame_off(void);                    // a frame with the toy switched off: silence
 void snd_trim(void);                         // keeps what waits for the host bounded
 

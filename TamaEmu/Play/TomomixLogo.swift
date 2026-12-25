@@ -40,7 +40,10 @@ struct ShellLogo: View {
     }
 
     var body: some View {
-        let style = styleOverride ?? LogoStyle(rawValue: styleRaw) ?? .default
+        // Whoever places the logo leaves it out for No Logo; where it always
+        // shows (Welcome), No Logo falls back to the default finish.
+        let picked = styleOverride ?? LogoStyle(rawValue: styleRaw) ?? .default
+        let style = picked == .hidden ? .default : picked
         Group {
             // Classic never touches the shader or the motion sensor.
             if style == .classic { ClassicLogo() } else { LogoFace(style: style) }
@@ -139,10 +142,13 @@ extension View {
 /// column instead, so the overlay above the screen steps aside.
 private struct ShellLogoOverlay: ViewModifier {
     @Environment(\.playLayout) private var playLayout
+    @Environment(PurchaseManager.self) private var purchases
+    @AppStorage(LogoStyle.key) private var styleRaw = LogoStyle.default.rawValue
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
-            if !playLayout.sideBySide && !playLayout.logoPlacedByPage {
+            if !playLayout.sideBySide && !playLayout.logoPlacedByPage
+                && LogoStyle.effective(styleRaw, isPremium: purchases.isPremium) != .hidden {
                 // A plain offset rather than an alignment guide, which
                 // didn't take effect on device (the logo sat on the screen).
                 ShellLogo()
@@ -265,8 +271,8 @@ final class LogoTilt {
 
 // MARK: - Logo styles
 
-/// The logo's finish, picked in Settings > Display > Logo (free for
-/// everyone). Holo is the default. Classic is the cheapest: no shader and
+/// The logo's finish, picked in Settings > Display > Logo. The finishes are
+/// free for everyone; No Logo is Premium. Holo is the default. Classic is the cheapest: no shader and
 /// no motion sensor at all. Android has the same choice with the same
 /// words (LogoStyle in TomomixLogo.kt).
 enum LogoStyle: String, CaseIterable, Identifiable {
@@ -282,6 +288,9 @@ enum LogoStyle: String, CaseIterable, Identifiable {
     /// later, frosted moulded plastic before that. Static, so it uses
     /// almost no CPU or battery.
     case classic
+    /// No logo on the play screens (Premium). Framed pictures and videos
+    /// keep a small one (CaptureFrame).
+    case hidden
 
     static let key = "settings.logoStyle"
     static let `default`: LogoStyle = .holoSparkly
@@ -295,11 +304,17 @@ enum LogoStyle: String, CaseIterable, Identifiable {
         case .silverSparkly: String(localized: "Silver Sparkly")
         case .silver: String(localized: "Silver")
         case .classic: String(localized: "Classic")
+        case .hidden: String(localized: "No Logo")
         }
     }
 
-    static var current: LogoStyle {
-        UserDefaults.standard.string(forKey: key).flatMap(LogoStyle.init(rawValue:)) ?? .default
+    /// What actually shows: No Logo without Premium is the default finish
+    /// (the pick stays stored, like a locked theme). The last known
+    /// Premium state counts too, so the logo doesn't flash at launch
+    /// before the purchase check answers.
+    static func effective(_ raw: String?, isPremium: Bool) -> LogoStyle {
+        let style = raw.flatMap(LogoStyle.init(rawValue:)) ?? .default
+        return style == .hidden && !isPremium && !WidgetSharedState.isPremium ? .default : style
     }
 
     /// Shader switches (TomomixLogoFinish.metal).
@@ -314,6 +329,8 @@ struct LogoStylePickerView: View {
     /// Whose photo to show when the theme is Your Photo.
     var deviceID: String? = nil
     @AppStorage(LogoStyle.key) private var styleRaw = LogoStyle.default.rawValue
+    @Environment(PurchaseManager.self) private var purchases
+    @State private var showingPaywall = false
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
@@ -324,30 +341,49 @@ struct LogoStylePickerView: View {
             }
             .padding()
 
-            Text("Tilt your phone to see the holo and sparkle. Classic stays still and uses the least battery.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-                .padding(.bottom)
+            VStack(spacing: 8) {
+                Text("Tilt your phone to see the holo and sparkle. Classic stays still and uses the least battery.")
+                Text("No Logo is part of Premium. Pictures and videos saved With Tomomix Frame keep a small logo.")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal)
+            .padding(.bottom)
         }
         .navigationTitle("Logo")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingPaywall) {
+            PaywallView()
+        }
     }
 
     private func tile(_ style: LogoStyle) -> some View {
-        let isSelected = (LogoStyle(rawValue: styleRaw) ?? .default) == style
+        let isSelected = LogoStyle.effective(styleRaw, isPremium: purchases.isPremium) == style
+        let locked = style == .hidden && !purchases.isPremium
         return Button {
-            styleRaw = style.rawValue
+            if locked { showingPaywall = true } else { styleRaw = style.rawValue }
         } label: {
             VStack(spacing: 6) {
                 ThemeBackground(theme: theme, deviceID: deviceID)
                     .frame(height: 90)
                     .overlay {
-                        ShellLogo(styleOverride: style)
-                            .scaleEffect(0.62)
+                        if style != .hidden {
+                            ShellLogo(styleOverride: style)
+                                .scaleEffect(0.62)
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if locked {
+                            Image(systemName: "lock.fill")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(5)
+                                .background(.black.opacity(0.55), in: Circle())
+                                .padding(6)
+                        }
+                    }
                     .overlay {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .strokeBorder(
@@ -365,6 +401,7 @@ struct LogoStylePickerView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(style.label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint(locked ? String(localized: "Premium") : "")
     }
 }
 

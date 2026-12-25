@@ -32,6 +32,10 @@ uint64_t co_run_budget(uint64_t cycles, unsigned max_ms);
 const uint16_t *co_frame(void);
 /* Mono 16-bit samples for this frame's audio; returns the count written. */
 size_t co_audio(int16_t *out, size_t max, unsigned rate);
+/* Tomomix: the rate the samples are made at (44100 until set), and those made
+ * since the last call, however many there are. */
+void co_audio_rate(unsigned rate);
+size_t co_audio_take(int16_t *out, size_t max);
 
 /* Persistent data (flash sectors the game rewrote + RTC offset). */
 size_t co_save_size(void);
@@ -39,7 +43,8 @@ void co_save(uint8_t *out);
 int co_load_save(const uint8_t *in, size_t len);
 /* Clock time stored with the save (0 if it has none). */
 int64_t co_saved_wall(void);
-/* Replays time spent closed (m!x only, the others follow the RTC). */
+/* Replays time spent closed (m!x only, the others follow the RTC). Replaces
+ * what is still owed; Tomomix: 0 clears it. */
 void co_catch_up(int64_t seconds);
 int co_catching_up(void);
 /* Tomomix: the panel is on (off while the m!x sleeps). */

@@ -133,6 +133,15 @@
     <string name="choose_play_the_first_option_with_b">Escolha あそぶ (Brincar), a primeira opção, com B.</string>
     <string name="choose_tama_go_with_b_then_game_or_visit">Escolha TAMA-GO com B, depois GAME ou VISIT (aperte A para ir até VISIT) com B. Os dois escolhem a mesma coisa.</string>
     <string name="choose_tamagotchi_with_b_then_playdate_g">Escolha TAMAGOTCHI com B, depois PLAYDATE, GIFT ou MARRY (A desce) com B. Os dois escolhem a mesma coisa.</string>
+    <string name="close_this_sheet_on_both_friends_press_a">Feche esta janela. Nos dois dispositivos, aperte A até o ícone de conexão (o quinto) acender e depois aperte B. Os dois Tamas precisam estar acordados.</string>
+    <string name="choose_bff_bump_visit_bump_or_exchange">Escolha BFF BUMP, VISIT BUMP ou, para um presente, EXCHANGE (A desce) com B. Os dois escolhem a mesma opção.</string>
+    <string name="close_this_sheet_only_one_uses_the_menu_4u">Feche esta janela e deixe os dois dispositivos na tela inicial. Só uma pessoa usa o menu: se as duas usarem, a conexão falha.</string>
+    <string name="choose_greeting_or_tamagotchi_4u">Nesse dispositivo, aperte A até o ícone de conexão (o segundo) acender e depois aperte B. Escolha あいさツーしん (saudação) para trocar perfis, ou たまごっち4U para jogos (ツーしんゲーム), presentes (アイテムこうかん) e fotos (きねんしゃしん).</string>
+    <string name="the_other_device_joins_by_itself_4u">Continue escolhendo com B até aparecer a tela de toque. O outro dispositivo se conecta sozinho. Presentes e fotos podem levar cerca de um minuto.</string>
+    <string name="to_propose_4u">Para pedir em casamento, uma pessoa escolhe プロポーズ (pedido) e depois する (sim). Em seguida, a outra escolhe プロポーズ e depois うける (aceitar).</string>
+    <string name="one_of_you_takes_the_right_half_of_the_heart">Um dos dois escolhe a metade direita do coração, HOST ou RECEIVE, e aperta B até a tela mostrar CONNECT.</string>
+    <string name="within_30_seconds_the_other_takes_the_left_half">Em até 30 segundos, o outro escolhe a metade esquerda, VISIT ou GIVE, e aperta B. O toque acontece sozinho.</string>
+    <string name="choose_uratama_the_first_option_with_b">Escolha ウラたま (Uratama), a primeira opção, com B. Depois escolha ゲーム (jogo), e o mesmo jogo nos dois. Para um presente, quem dá escolhe あげる (dar) e o outro もらう (receber).</string>
     <string name="choose_v3_to_v3_the_first_option_with_b">Escolha V3 TO V3, a primeira opção, com B. Depois GAME, VISIT ou PRESENT (A desce) com B. Os dois escolhem a mesma coisa.</string>
     <string name="classic">Clássico</string>
     <string name="clean">Limpar</string>
@@ -568,7 +577,7 @@
     <string name="type_the_6_letter_code_from_your_friend">Digite o código de 6 letras do convite do seu amigo.</string>
     <string name="unlock_premium">Liberar Premium…</string>
     <string name="unlocks">Libera</string>
-    <string name="unlocks_more_than_one_device_ambient_bac">Libera mais de um dispositivo, arquivar, Sincronizar, convidar um amigo online, o fundo Ambiente e temas de cores, outros ícones do app, Tradução ao vivo, Avanço rápido, fotos/vídeos, os truques de pontos e os widgets. O Premium ajuda a cobrir os custos de manter e operar este app, além de apoiar o seu desenvolvimento contínuo. É totalmente opcional, mas cada apoio ajuda. Obrigado!</string>
+    <string name="unlocks_more_than_one_device_ambient_bac">Libera mais de um dispositivo, arquivar, Sincronizar, convidar um amigo online, o fundo Ambiente e temas de cores, outros ícones do app, ocultar o logotipo, Tradução ao vivo, Avanço rápido, fotos/vídeos, os truques de pontos e os widgets. O Premium ajuda a cobrir os custos de manter e operar este app, além de apoiar o seu desenvolvimento contínuo. É totalmente opcional, mas cada apoio ajuda. Obrigado!</string>
     <string name="unnamed_download">Download sem nome</string>
     <string name="up_to_4_digits_max_9999_this_replaces_th">Até 4 dígitos (máx. 9999). Isto substitui o total atual.</string>
     <string name="up_to_5_digits_max_99999_this_replaces_t">Até 5 dígitos (máx. 99999). Isto substitui o total atual.</string>
@@ -676,6 +685,8 @@
     <string name="your_tomomix_2">o seu tomomix</string>
     <string name="your_tomomix_and_its_progress_will_be_go">O seu tomomix e o progresso dele vão desaparecer. É possível adicionar um novo mais tarde pelo menu ⋯.</string>
     <string name="your_turn_tap_left_or_right_a_b">A sua vez! Toque à esquerda ou à direita (A / B)</string>
+    <string name="your_x_is_growing_up">O seu %1$s está crescendo!</string>
+    <string name="come_see_who_they_became">Venha ver como ficou.</string>
     <string name="your_x_is_calling">O seu %1$s está chamando</string>
     <string name="your_x_is_home">O seu %1$s voltou para casa</string>
     <string name="your_x_is_on_its_way_home_with_good_news">O seu %1$s está voltando para casa com boas notícias.</string>
@@ -978,4 +989,18 @@
     <string name="import_your_own_dumps_of_tamasma_cards">Importe os seus próprios dumps de TamaSma Cards (arquivos .bin) e toque em um para colocá-lo na entrada.</string>
     <string name="then_on_the_smart_s_screen_hold">Depois, na tela do Smart, abra o menu, deslize para cima, segure o ícone de conexão (embaixo, à direita), segure TAMASMA CARD e depois DOWNLOAD.</string>
     <string name="what_you_download_stays_after">O que você baixar continua lá depois de tirar o cartão. Baixar outro cartão substitui o anterior.</string>
+    <string name="no_logo">Sem logotipo</string>
+    <string name="hide_the_logo">Ocultar o logotipo</string>
+    <string name="premium_sub_no_logo">Tire o logotipo do Tomomix da tela de jogo.</string>
+    <string name="no_logo_hint">Sem logotipo faz parte do Premium. Fotos e vídeos salvos Com moldura Tomomix mantêm um logotipo pequeno.</string>
+    <string name="fill_every_heart">Encher todos os corações</string>
+    <string name="fill_every_heart_premium">Encher todos os corações (Premium)</string>
+    <string name="filling_hearts">Enchendo corações…</string>
+    <string name="dont_be_lazy">Nada de preguiça!</string>
+    <string name="fill_every_heart_msg">Isto enche a fome e a felicidade em todos os dispositivos que não estão arquivados. Mas os bichinhos preferem mil vezes os seus cuidados.</string>
+    <string name="fill_hearts_myself">Deixa comigo</string>
+    <string name="fill_them_anyway">Encher mesmo assim</string>
+    <string name="hearts_filled_count">Bichinhos com os corações cheios: %1$d</string>
+    <string name="hearts_skipped_count">Ignorados: %1$d. Ovos, bichinhos que já se foram e os que estão em outro dispositivo não recebem corações.</string>
+    <string name="hearts_waiting_count">Ainda recuperando: %1$d. Eles recebem os corações assim que terminarem.</string>
 </resources>

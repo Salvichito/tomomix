@@ -2,6 +2,7 @@
 #include "ios_smart.h"
 #include "smart.h"
 #include "gpl_spu.h"
+#include "call_news.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,8 @@ static bool skip_fades, fade_hold;
 #define CATCH_UP_MAX (7u * 86400u * 60u)
 static uint32_t owed;
 static uint32_t fade_last, fade_ref, fade_steady, fade_frames;
+static uint32_t doze, doze_steady, doze_check; /* see doze_step */
+static bool doze_dark;
 
 #define CORE_RATE 44100u
 #define FRAME_SAMPLES (CORE_RATE / 60u)
@@ -49,13 +52,22 @@ static uint32_t find_call_sound(const uint8_t *rom, uint32_t len) {
     }
     return 0;
 }
-static void hear_call(void) { /* after every sm_run_frame */
-    if (spu_watch_hits != call_hits) {
-        call_hits = spu_watch_hits;
-        if (call_quiet >= CALL_QUIET) called = true;
-        call_quiet = 0;
-    } else if (call_quiet < CALL_QUIET) call_quiet++;
+static bool hear_call(uint32_t frames) { /* after every sm_run_frame: how many the clock went on */
+    if (spu_watch_hits == call_hits) {
+        if (call_quiet < CALL_QUIET) call_quiet += frames;
+        return false;
+    }
+    call_hits = spu_watch_hits;
+    bool rang = call_quiet >= CALL_QUIET;
+    if (rang) called = true;
+    call_quiet = 0;
+    return rang;
 }
+static CallNews news;
+static int newest;
+static double news_secs;
+int ios_smart_take_news(void) { int n = newest; newest = CALL_NONE; called = false; return n; }
+static void look_for_news(bool rang, uint32_t frames);
 
 /* Speed (a setting). Up to SPEED_CLOCK only the clock chip runs faster, which
  * the game keeps up with (see CATCH_UP_MULT), so animation, touch and sound
@@ -74,10 +86,15 @@ void ios_smart_set_speed(uint32_t k) {
 /* ---- sound ---- */
 #define RING 16384u
 static int16_t s_ring[RING];
-static uint32_t s_w, s_r, s_rfrac;
+static uint32_t s_w, s_r;
 static int32_t s_last;
+/* Audio thread: whether it waits for enough samples, and for how many samples
+ * in a row the toy has been silent. */
+static bool s_filling = true;
+static uint32_t s_silent;
+#define STILL 64 /* the sound chip idles near 0, not at it */
 static bool s_live, s_capture;
-static uint32_t s_rate = 48000, s_speed = 1, s_frame_no, s_quiet_ms = 100000;
+static uint32_t s_rate = 48000, s_speed = 1, s_frame_no, s_quiet_ms = 100000, s_owed;
 
 /* Level (Dec 2026): the SPU mix (MAME's headroom for 16 channels, then the
  * main volume) leaves the Smart's sounds around -40 dBFS, about 40 dB under
@@ -97,59 +114,68 @@ static void level_sound(int16_t *buf, uint32_t n) {
     }
 }
 
-static void push_frame_sound(void) {
-    int16_t buf[FRAME_SAMPLES];
-    sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
+/* extra: a frame between two shown ones, heard only if it isn't silent. */
+static bool push_frame_sound(bool extra) {
+    int16_t buf[4096];
+    s_owed += s_rate; /* s_rate / 60 samples, at the phone's own rate */
+    uint32_t n = s_owed / 60;
+    s_owed %= 60;
+    if (n > sizeof buf / sizeof *buf) n = sizeof buf / sizeof *buf;
+    sm_audio(buf, (int)n, (int)s_rate);
     bool loud = false;
-    for (uint32_t i = 0; i < FRAME_SAMPLES; i++) if (buf[i] > 64 || buf[i] < -64) { loud = true; break; }
-    level_sound(buf, FRAME_SAMPLES);
+    for (uint32_t i = 0; i < n; i++) if (buf[i] > 64 || buf[i] < -64) { loud = true; break; }
+    level_sound(buf, n);
     if (loud) s_quiet_ms = 0; else if (s_quiet_ms < 100000) s_quiet_ms += 17;
-    if (!s_capture) return;
-    if (s_speed > 1 && (s_frame_no++ % s_speed) != 0) return;
+    if (!s_capture || (extra && !loud)) return loud;
+    if (s_speed > 1 && (s_frame_no++ % s_speed) != 0) return loud;
     uint32_t w = s_w;
-    for (uint32_t i = 0; i < FRAME_SAMPLES; i++) { s_ring[w & (RING - 1)] = buf[i]; w++; }
+    for (uint32_t i = 0; i < n; i++) { s_ring[w & (RING - 1)] = buf[i]; w++; }
     __atomic_store_n(&s_w, w, __ATOMIC_RELEASE);
+    return loud;
 }
 
 void ios_smart_sound_live(bool on, uint32_t sample_rate) {
     s_dc_x = s_dc_y = 0;
     s_live = on; s_capture = on; s_speed = 1; s_frame_no = 0;
     if (sample_rate) s_rate = sample_rate;
-    s_r = s_w = s_rfrac = 0; s_last = 0; s_quiet_ms = 100000;
+    s_r = s_w = 0; s_last = 0; s_quiet_ms = 100000;
+    s_filling = true; s_silent = 0; s_owed = 0;
 }
 void ios_smart_sound_capture(bool on) { s_capture = on && s_live; }
 void ios_smart_sound_speed(uint32_t k) { s_speed = k < 1 ? 1 : (k > 8 ? 8 : k); }
 bool ios_smart_sound_busy(void) { return s_live && s_quiet_ms < 200; }
 void ios_smart_sound_skip_to(uint32_t keep) {
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE);
-    if (w - s_r > keep) { s_r = w - keep; s_rfrac = 0; }
+    if (w - s_r > keep) s_r = w - keep;
 }
 
-/* target is in output samples; the ring holds CORE_RATE samples. */
+/* The ring holds samples at the phone's own rate, handed over as they are.
+ * `target` is how many to keep waiting between the emulator and the speaker.
+ * Until Dec 2026 a short ring was made up for by playing 4-8% slower, which
+ * bent the pitch of a note. Now the wait is only put right while the toy is
+ * silent, so a tune always keeps its pitch (the same as ios_mix_sound_pull). */
 uint32_t ios_smart_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
-    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r;
-    uint32_t base = (uint32_t)(((uint64_t)CORE_RATE << 16) / (s_rate ? s_rate : 48000)), step = base;
-    uint32_t t = (uint32_t)((uint64_t)target * CORE_RATE / (s_rate ? s_rate : 48000));
-    if (t) {
-        uint32_t hard = RING * 3 / 4;
-        if (have > hard) { s_r = w - t; have = t; s_rfrac = 0; }
-        if      (have < t / 2)     step = (uint32_t)((uint64_t)base * 60293 >> 16);
-        else if (have < t * 3 / 4) step = (uint32_t)((uint64_t)base * 62915 >> 16);
-        else if (have > t * 3)     step = (uint32_t)((uint64_t)base * 66847 >> 16);
+    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, frame = s_rate / 60;
+    if (target < n + 2 * frame) target = n + 2 * frame; /* or a big chunk runs dry every time */
+    if (target > RING / 2) target = RING / 2;
+    if (have > RING * 3 / 4) { s_r = w - target; have = target; }
+    if (s_silent > s_rate / 10) {
+        /* too far behind: skip silence, never into the next note */
+        while (have > target + frame && abs(s_ring[s_r & (RING - 1)]) < STILL) { s_r++; have--; }
+        if (have < target / 2) s_filling = true;
     }
+    if (s_filling && have >= target) s_filling = false;
     uint32_t real = 0;
     for (uint32_t i = 0; i < n; i++) {
-        have = w - s_r;
-        if (have >= 2) {
-            int32_t a = s_ring[s_r & (RING - 1)], b = s_ring[(s_r + 1) & (RING - 1)];
-            int32_t v = a + (int32_t)(((int64_t)(b - a) * s_rfrac) >> 16);
-            out[i] = (int16_t)v; s_last = v;
-            s_rfrac += step; s_r += s_rfrac >> 16; s_rfrac &= 0xFFFF;
-            real++;
+        if (!s_filling && have) {
+            s_last = s_ring[s_r++ & (RING - 1)];
+            have--; real++;
         } else {
+            s_filling = true;
             s_last = (s_last * 255) / 256;
-            out[i] = (int16_t)s_last;
         }
+        out[i] = (int16_t)s_last;
+        s_silent = abs(s_last) < STILL ? s_silent + 1 : 0;
     }
     return real;
 }
@@ -319,6 +345,7 @@ void ios_smart_stop(void) {
     pad = pad_frames = 0;
     rest_frames = REST_FRAMES;
     fade_hold = false;
+    doze = doze_check = 0;
     fade_last = 0;
     owed = 0;
     home_frames = 0;
@@ -364,6 +391,49 @@ static void fade_step(void) {
 
 void ios_smart_skip_fades(bool on) { skip_fades = on; }
 
+/* No black screen (Salvador, Dec 2026). Left alone for about half a minute the
+ * toy goes back to its room, fades out, starts over and fades in again by
+ * itself: no press is needed, but that took 2.9 s, 2.3 of them black. The last
+ * picture stays up instead and the toy hurries through it, up to DOZE_SPEED
+ * frames at a time while it is silent, with its clock chip held so its time
+ * stays right. A touch meanwhile waits for the room. IDLE_COUNT, the same in
+ * every firmware that boots here, counts refreshes since the last touch or scene: the fade
+ * starts at 992, while the menus give up at about 330, so other fades aren't
+ * taken for this one. If the picture isn't back after DOZE_MAX frames, the
+ * screen shows what there is. */
+#define IDLE_COUNT 0x60A
+#define DOZE_IDLE 980
+#define DOZE_SPEED 8
+#define DOZE_MAX 480
+static void doze_step(uint32_t before, uint32_t b) {
+    if (!doze) {
+        /* a session can also be saved, or a replay end, while it is black */
+        bool black = doze_check && !b;
+        if (doze_check) doze_check--;
+        if (!black && !(b * 20 < before * 19 && sm_test_peek(IDLE_COUNT) >= DOZE_IDLE)) return;
+        doze_steady = 0;
+        doze_dark = false;
+    }
+    if (!b) doze_dark = true;
+    uint32_t d = b > before ? b - before : before - b;
+    doze_steady = b && d <= before / 64 + 1 ? doze_steady + 1 : 0;
+    if (++doze > DOZE_MAX || (doze_dark && doze_steady >= 5)) doze = 0;
+}
+/* After every live frame. */
+static void picture_step(void) {
+    uint32_t before = fade_last;
+    fade_step();
+    doze_step(before, fade_last);
+    if (doze) fade_hold = false;
+}
+static void live_frame(void) {
+    if (doze) sm_set_input(0, 0);
+    else step_input();
+    step_sensors(true);
+    sm_run_frame();
+    (void)hear_call(1);
+}
+
 /* One frame of time away: clock fast, sound dropped. */
 static void replay_frame(void) {
     int16_t buf[FRAME_SAMPLES];
@@ -373,7 +443,7 @@ static void replay_frame(void) {
     step_sensors(false);
     sm_run_frame();
     sm_video_later(0);
-    hear_call();
+    look_for_news(hear_call(CATCH_UP_MULT), CATCH_UP_MULT);
     sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
     owed = owed > CATCH_UP_MULT ? owed - CATCH_UP_MULT : 0;
     if (!owed) sm_set_rtc_mult(1);
@@ -391,31 +461,37 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {
     /* Live play with time still owed: the whole budget replays (the app
      * shows "Catching up" with a percent and keeps the buttons off), and
      * no live frame runs until it's done. Replayed frames are not live time. */
-    while (owed && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC < max_ms) replay_frame();
+    while (owed && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC < max_ms) { replay_frame(); doze_check = 6; }
     if (owed) return 0;
     sm_set_rtc_mult(speed_clock);
     for (uint32_t asked = 0; asked < frames; asked++) {
         /* While a fade is hidden, up to 3 more frames, without their sound. */
         for (int extra = 0; extra < 4; extra++) {
-            step_input();
-            step_sensors(true);
-            sm_run_frame();
-            hear_call();
+            live_frame();
             done++;
-            if (extra == 0) push_frame_sound();
-            fade_step();
+            if (extra == 0) push_frame_sound(false);
+            picture_step();
             if (!fade_hold) break;
+        }
+        /* While its screen goes off and on: not counted as live time either. */
+        if (doze && !linked && max_ms) {
+            sm_hold_rtc(1);
+            for (int extra = 1; doze && extra < DOZE_SPEED; extra++) {
+                if ((uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC >= max_ms) break;
+                live_frame();
+                bool loud = push_frame_sound(true);
+                picture_step();
+                if (loud) break;
+            }
+            sm_hold_rtc(0);
         }
         /* Speed's extra frames: silent, and not counted as live time. */
         for (uint32_t extra = 1; extra < speed_frames; extra++) {
             if (max_ms && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC >= max_ms) break;
             int16_t buf[FRAME_SAMPLES];
-            step_input();
-            step_sensors(true);
-            sm_run_frame();
-            hear_call();
+            live_frame();
             sm_audio(buf, FRAME_SAMPLES, CORE_RATE);
-            fade_step();
+            picture_step();
         }
         if (max_ms && (uint64_t)(clock() - start) * 1000u / CLOCKS_PER_SEC >= max_ms) break;
     }
@@ -425,7 +501,7 @@ uint32_t ios_smart_run_frames(uint32_t frames, uint32_t max_ms) {
 uint32_t ios_smart_get_frame_rgba(uint8_t *out) {
     if (!running) return g_seq;
     const uint16_t *fb = sm_frame();
-    if (!fade_hold && memcmp(fb, g_last, sizeof g_last) != 0) {
+    if (!fade_hold && !doze && memcmp(fb, g_last, sizeof g_last) != 0) {
         memcpy(g_last, fb, sizeof g_last);
         g_seq++;
     }
@@ -460,9 +536,27 @@ void ios_smart_catch_up(int64_t seconds) {
 #define PET_MISSED 0x527     /* the same bits, once a call went unanswered */
 #define PET_POINTS 0x52C     /* 2 words, low first */
 #define PET_STAGE 0x554      /* bits 1-3: 1 egg, 5 adult */
+#define PET_HEALTH 0x555     /* 0x40 sick, also while asleep */
 #define PET_FEELINGS 0x558   /* bits 0-7 fondness (signed), 8-10 hunger (0-6) */
 #define PET_HUNGER_TIME 0x55A
 #define GAME_FLAGS 0x5C9     /* 0x40 = something changed, save it */
+
+/* After every frame of a catch-up. Besides hungry and unhappy, until answered
+ * or missed: 0x1000, for a quarter of a minute, when it asks for the player.
+ * It gets sick without a sound. */
+static void look_for_news(bool rang, uint32_t frames) {
+    unsigned stage = (sm_test_peek(PET_STAGE) >> 1) & 7;
+    int open = -1;
+    if (stage) open = (sm_test_peek(PET_CALLS) & ~sm_test_peek(PET_MISSED) & 0x1060) | (stage > 1 ? CALL_HATCHED : 0)
+                    | (sm_test_peek(PET_HEALTH) & 0x40 ? CALL_SICK : 0);
+    int n = call_news(&news, open, rang, news_secs += frames / 60.0);
+    if (n > newest) newest = n;
+}
+
+int ios_smart_stage(void) {
+    int stage = running ? (sm_test_peek(PET_STAGE) >> 1) & 7 : 0;
+    return stage > 1 ? stage - 1 : 0;
+}
 
 static void pet_changed(void) { sm_poke(GAME_FLAGS, sm_test_peek(GAME_FLAGS) | 0x40); }
 
@@ -545,7 +639,7 @@ static uint32_t save_big_state(uint8_t *buf, uint32_t len, uint32_t sectors, uin
     uint32_t at = BIG_HEAD + (uint32_t)sm_state_size(sectors), n = at + card;
     if (!buf) return n;
     if (len < n) return 0;
-    memcpy(buf + PREFIX, sm_frame(), LCD_BYTES);
+    memcpy(buf + PREFIX, doze ? g_last : sm_frame(), LCD_BYTES);
     memcpy(buf + PREFIX + LCD_BYTES, &sectors, 4);
     memcpy(buf + PREFIX + LCD_BYTES + 4, &card, 4);
     memcpy(buf + BIG_HEAD - 4, &owed, 4);
@@ -599,7 +693,7 @@ uint32_t ios_smart_save_state(uint8_t *buf, uint32_t len) {
     uint32_t core = PREFIX + LCD_BYTES + (uint32_t)sm_state_size(SM_STATE_SECTORS), n = core + 4;
     if (!buf) return n;
     if (len < n) return 0;
-    memcpy(buf + PREFIX, sm_frame(), LCD_BYTES);
+    memcpy(buf + PREFIX, doze ? g_last : sm_frame(), LCD_BYTES);
     sm_state_save(buf + PREFIX + LCD_BYTES, SM_STATE_SECTORS);
     memcpy(buf + core, &owed, 4);
     stamp(buf, n, "TMSMST02");
@@ -620,7 +714,11 @@ bool ios_smart_load_state(const uint8_t *buf, uint32_t len) {
     if (!sm_state_load(buf + at, core - at)) return false;
     sm_card_state_load(buf + core, big[1]);
     owed = left > CATCH_UP_MAX ? CATCH_UP_MAX : left;
+    memset(&news, 0, sizeof news);
+    look_for_news(false, 0);
     sm_restore_lcd(buf + PREFIX);
+    doze = 0;
+    doze_check = 6;
     sm_set_wall(0);
     g_seq++;
     return true;

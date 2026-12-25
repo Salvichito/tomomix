@@ -17,6 +17,7 @@ typedef struct {
     uint64_t frames;
     icon_nav_t nav;
     bool att_known, att;
+    bool sick; /* like att */
     int sound_fast;
     bool capturing;
     uint8_t last[T7_N];
@@ -24,10 +25,17 @@ typedef struct {
     uint8_t *fig_wait;            /* a figure waiting to go on... */
     uint32_t fig_wait_len;
     uint64_t fig_at;              /* ...at this frame (swap = unplug, wait, plug) */
+    uint32_t link_activity;       /* ios_t7_link_activity, last seen... */
+    uint64_t link_listening;      /* ...going up at this frame */
 } T7;
 
 /* Like the real toy: a swap takes the old figure off and waits a moment. */
 #define FIG_SWAP_FRAMES 150
+
+/* A packet from the other Tama is only handed over while this one is
+ * listening on its connection screen (1.5 s, as iOS), so an old one can't
+ * wait around for the next connection. */
+#define LINK_LISTEN_FRAMES 90
 
 #define T7P(e) ((T7 *)(e)->priv)
 
@@ -65,9 +73,10 @@ static double f7_catchup(Eng *e, double secs, double budget, bool *called) {
         ios_t7_step_frame();
         f++;
         if (f % 30 == 0) {
-            bool a = ios_t7_attention_on();
-            if (t->att_known && a && !t->att) *called = true;
-            t->att = a; t->att_known = true;
+            bool a = ios_t7_attention_on(), sick = ios_t7_is_sick();
+            if (t->att_known && ((a && !t->att) || (sick && !t->sick))) *called = true;
+            t->att = a; t->sick = sick; t->att_known = true;
+            if (catch_up_look(e, ios_t7_stage(), f / 60.0, *called)) break;
         }
         if (f % 16 == 0 && (now_secs() >= deadline || e->stop)) break;
     }
@@ -118,7 +127,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (e->link_on) {
         pthread_mutex_lock(&e->link_lock);
         if (e->link_in_len >= 32) {
-            ios_t7_link_give(e->link_in);
+            if (t->frames - t->link_listening < LINK_LISTEN_FRAMES) ios_t7_link_give(e->link_in);
             memmove(e->link_in, e->link_in + 32, e->link_in_len - 32);
             e->link_in_len -= 32;
         }
@@ -127,6 +136,8 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     ios_t7_step_frame();
     t->frames++;
     e->live_secs += 1.0 / 60;
+    uint32_t activity = ios_t7_link_activity();
+    if (activity != t->link_activity) { t->link_activity = activity; t->link_listening = t->frames; }
     if (e->link_on) {
         uint8_t pkt[32];
         if (ios_t7_link_take(pkt)) {
@@ -138,7 +149,10 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
             pthread_mutex_unlock(&e->link_lock);
         }
     }
-    int speed = whole_device_speed(e);
+    /* Never while linked: the two toys step one frame for one frame, and any
+     * extra frames made the connection fail. */
+    if (e->link_on) fast = false;
+    int speed = e->link_on ? 1 : whole_device_speed(e);
     if (speed > 1) {
         /* Settings → Speed: the extra frames, stopping once ~10 ms of this
          * 16.7 ms frame is used, so a slower phone runs it a bit slower
@@ -157,7 +171,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     }
     bool a = ios_t7_attention_on();
     if (t->att_known && a && !t->att) *called = true;
-    t->att = a; t->att_known = true;
+    t->att = a; t->sick = ios_t7_is_sick(); t->att_known = true;
     int k = speed > 1 ? speed : fast ? 2 : 1;
     if (t->sound_fast != (k > 1)) { ios_t7_sound_speed(k > 1 ? 2 : 1); t->sound_fast = k > 1; }
     e->muted = k > 2;

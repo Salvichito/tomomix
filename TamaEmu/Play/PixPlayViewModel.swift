@@ -88,10 +88,12 @@ final class PixPlayViewModel: SaveBackupHost {
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)
+        // Still catching up: see PlayViewModel.togglePause().
+        if isLoading, loadCancel != nil, engine == nil { return }
         if isPaused {
             stopEngine()
         } else {
-            startEngine(discardingGap: true)
+            startEngine(skippingPause: true)
         }
     }
 
@@ -313,8 +315,9 @@ final class PixPlayViewModel: SaveBackupHost {
     func pressButton(_ button: InputController.Button) { engine?.input.press(button) }
     func releaseButton(_ button: InputController.Button) { engine?.input.release(button) }
 
-    /// `discardingGap` is for unpausing: the time spent paused is not owed.
-    private func startEngine(discardingGap: Bool = false, syncClock: Bool = false) {
+    /// `skippingPause`: unpausing, the time spent paused is not owed.
+    /// `discardingGap`: no time away is owed at all.
+    private func startEngine(discardingGap: Bool = false, skippingPause: Bool = false, syncClock: Bool = false) {
         let device = selectedDevice
         let paths = SavePaths(device: device)
         guard let romData = try? Data(contentsOf: paths.importedROMPath) else {
@@ -343,7 +346,7 @@ final class PixPlayViewModel: SaveBackupHost {
             @Sendable func releaseGate() { gate.release() }
             guard !cancel.isCancelled else { releaseGate(); return }
 
-            if discardingGap { paths.markSyncedNow() }
+            if discardingGap { paths.markSyncedNow() } else if skippingPause { paths.skipPause() }
 
             var state = try? Data(contentsOf: paths.pixStatePath)
             var game = try? Data(contentsOf: paths.pixGamePath)
@@ -397,6 +400,16 @@ final class PixPlayViewModel: SaveBackupHost {
             let didCatchUp = madeProgress
             await MainActor.run {
                 guard self.startGeneration == generation else { releaseGate(); return }
+                // Paused while it caught up: it goes no further, and shows
+                // the screen it got to.
+                guard !self.isPaused else {
+                    releaseGate()
+                    self.errorMessage = nil
+                    self.isLoading = false
+                    self.hasShownFrame = false
+                    self.showSavedScreenIfNeeded()
+                    return
+                }
                 let newEngine = PixEmulatorEngine(onFrame: { [weak self] state in
                     guard self?.startGeneration == generation else { return }
                     self?.show(state)

@@ -357,12 +357,15 @@ void periph_write8(Emu *e, uint32_t a, uint8_t v)
         if (v & 1) { e->ioram[a - e->dev.io_base] &= (uint8_t)~1u; e->rtcirq_clears++; }
         return;
     }
-    /* Battery conversions complete immediately with a healthy reading. */
+    /* Battery conversions always give a healthy reading. */
     if (a == 0x300544 && (v & 0x06)) {
         e->ioram[a - e->dev.io_base] = v;                /* ISR clears the start bits */
         /* 0x2E3 or lower reports a low battery. */
         IOB(0x300540) = 0x50; IOB(0x300541) = 0x03;
         IOB(0x300548) = 0x50; IOB(0x300549) = 0x03;
+        /* The 4U starts a reading, then halts until its interrupt. Finishing at
+           once would run the interrupt before the halt and never wake it. */
+        if (e->dev.nfc_pn512) { e->adc_wait = 2000; return; }
         IOB(0x300287) |= 2;
         itc_scan(e);
         return;
@@ -944,6 +947,10 @@ void periph_tick(Emu *e, uint32_t cycles)
     if (e->ir_tx_ready_at && e->cycles >= e->ir_tx_ready_at) {
         e->ir_tx_ready_at = 0;
         ir_tx_done_raise(e);
+    }
+    if (e->adc_wait) {
+        if (cycles < e->adc_wait) e->adc_wait -= (uint16_t)cycles;
+        else { e->adc_wait = 0; IOB(0x300287) |= 2; }     /* itc_scan below */
     }
     if (e->auto_link) autolink_tick(e);
     if (e->dev.nfc_pn512) { nfc_pump(e); pn512_ca_tick(e); }

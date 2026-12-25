@@ -5,6 +5,7 @@
 #include "ios_t18.h"
 #include "t18soc.h"
 #include "t18cpu.h"
+#include "flash_undo.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -25,12 +26,14 @@ static bool s_ble_on; static uint32_t s_bh, s_bt;   /* phone Bluetooth, see belo
 uint8_t t18_flash_rd(uint32_t a) { return g_flash[a & (IOS_T18_FLASH_SIZE - 1)]; }
 void t18_flash_prog(uint32_t a, uint8_t b) {
     a &= IOS_T18_FLASH_SIZE - 1;
+    fu_before(g_t, g_flash, a, 1);
     g_flash[a] &= b;
     g_written[a / SECTOR] = 1;
 }
 void t18_flash_erase(uint32_t a, uint32_t size) {
     a &= IOS_T18_FLASH_SIZE - 1;
     if (a + size > IOS_T18_FLASH_SIZE) size = IOS_T18_FLASH_SIZE - a;
+    fu_before(g_t, g_flash, a, size);
     memset(g_flash + a, 0xFF, size);
     for (uint32_t s = a / SECTOR; s < (a + size + SECTOR - 1) / SECTOR; s++) g_written[s] = 1;
 }
@@ -76,7 +79,7 @@ static uint32_t find_param(const uint8_t *fw, uint32_t len) {
 int t18_hle_find(void);
 
 /* ios_t18_attention, ios_t18_run_calls */
-static int s_calls = -1;        /* the call flags (bits 0-3) as last known, -1 = never seen */
+static int s_calls = -1;        /* the call flags (bits 0-3) and CALL_SICK as last known, -1 = never seen */
 static int s_calls_seen = -1;   /* the last look, waiting for a second one */
 static bool s_egg;              /* it hasn't hatched, as last known */
 static bool s_touched;          /* ios_t18_touched */
@@ -194,6 +197,7 @@ bool ios_t18_start(const uint8_t *rom, uint32_t len) {
 }
 
 void ios_t18_stop(void) {
+    fu_end();
     ios_t18__mm_reset();
     free(g_t); g_t = NULL;
     free(t18_sram); t18_sram = NULL;
@@ -292,8 +296,11 @@ uint32_t ios_t18_link_take(uint8_t *out, uint32_t max) {
 #define RING 16384u
 static int16_t s_ring[RING];
 static volatile uint32_t s_w, s_r;   /* writer: stepping thread; reader: audio thread */
-static uint32_t s_rfrac;
 static int32_t s_last;
+/* Audio thread: whether it waits for enough samples, and for how many samples
+ * in a row the toy has been silent. */
+static bool s_filling = true;
+static uint32_t s_silent;
 static bool s_live, s_capture;
 static uint32_t s_rate = 48000, s_frac_us;   /* samples owed, in sample-microseconds */
 static double s_phase;
@@ -301,13 +308,30 @@ static uint32_t s_last_hz, s_quiet_ms;
 static uint32_t s_speed = 1;   /* game time per real time (fast-forward) */
 #define AMP 26000
 
+/* How much an edge of the square bends the sample `t` (in turns) after or
+ * before it: a PolyBLEP. Plain samples of a square can only change on a sample,
+ * so the edges jitter, heard as a faint rough sound under the note that isn't in
+ * tune with it. */
+static double edge(double t, double turn) {
+    if (t < turn) { t /= turn; return t + t - t * t - 1; }
+    if (t > 1 - turn) { t = (t - 1) / turn; return t * t + t + t + 1; }
+    return 0;
+}
+
 static void snd_render(uint32_t hz, uint32_t us) {
     s_frac_us += us * s_rate / s_speed;
     uint32_t n = s_frac_us / 1000000u; s_frac_us %= 1000000u;
     uint32_t w = s_w;
+    double turn = (double)hz / s_rate;
     for (uint32_t i = 0; i < n; i++) {
         int16_t v = 0;
-        if (hz) { v = s_phase < 0.5 ? AMP : -AMP; s_phase += (double)hz / s_rate; if (s_phase >= 1.0) s_phase -= 1.0; }
+        if (hz) {
+            double level = s_phase < 0.5 ? 1 : -1;
+            if (turn < 0.25) level += edge(s_phase, turn) - edge(s_phase < 0.5 ? s_phase + 0.5 : s_phase - 0.5, turn);
+            v = (int16_t)(level * AMP);
+            s_phase += turn;
+            if (s_phase >= 1.0) s_phase -= 1.0;
+        }
         s_ring[w & (RING - 1)] = v; w++;
     }
     __atomic_store_n(&s_w, w, __ATOMIC_RELEASE);
@@ -316,39 +340,45 @@ static void snd_render(uint32_t hz, uint32_t us) {
 void ios_t18_sound_live(bool on, uint32_t sample_rate) {
     s_live = on; s_capture = on;
     if (sample_rate) s_rate = sample_rate;
+    s_filling = true; s_silent = 0;
     s_frac_us = 0; s_phase = 0; s_last_hz = 0; s_quiet_ms = 1000; s_speed = 1;
 }
 void ios_t18_sound_capture(bool on) { s_capture = on && s_live; }
 void ios_t18_sound_speed(uint32_t k) { s_speed = k < 1 ? 1 : (k > 8 ? 8 : k); }
 
+/* The ring holds samples at the phone's own rate, handed over as they are.
+ * `target` is how many to keep waiting between the emulator and the speaker.
+ * Until Dec 2026 a short ring was made up for by playing 4-8% slower, which
+ * bent the pitch of a note. Now the wait is only put right while the toy is
+ * silent, so a tune always keeps its pitch (the same as ios_mix_sound_pull). */
 uint32_t ios_t18_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
-    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, step = 65536;
-    if (target) {
-        uint32_t hard = RING * 3 / 4;
-        if (have > hard) { s_r = w - target; have = target; s_rfrac = 0; }
-        if      (have < target / 2)     step = 60293;
-        else if (have < target * 3 / 4) step = 62915;
-        else if (have > target * 3)     step = 66847;
+    uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE), have = w - s_r, frame = s_rate / 60;
+    if (target < n + 2 * frame) target = n + 2 * frame; /* or a big chunk runs dry every time */
+    if (target > RING / 2) target = RING / 2;
+    if (have > RING * 3 / 4) { s_r = w - target; have = target; }
+    if (s_silent > s_rate / 10) {
+        /* too far behind: skip silence, never into the next note */
+        while (have > target + frame && s_ring[s_r & (RING - 1)] == 0) { s_r++; have--; }
+        if (have < target / 2) s_filling = true;
     }
+    if (s_filling && have >= target) s_filling = false;
     uint32_t real = 0;
     for (uint32_t i = 0; i < n; i++) {
-        have = w - s_r;
-        if (have >= 2) {
-            int32_t a = s_ring[s_r & (RING - 1)], b = s_ring[(s_r + 1) & (RING - 1)];
-            int32_t v = a + (int32_t)(((int64_t)(b - a) * s_rfrac) >> 16);
-            out[i] = (int16_t)v; s_last = v;
-            s_rfrac += step; s_r += s_rfrac >> 16; s_rfrac &= 0xFFFF;
-            real++;
+        if (!s_filling && have) {
+            s_last = s_ring[s_r++ & (RING - 1)];
+            have--; real++;
         } else {
+            s_filling = true;
             s_last = (s_last * 255) / 256;
-            out[i] = (int16_t)s_last;
         }
+        out[i] = (int16_t)s_last;
+        s_silent = s_last ? 0 : s_silent + 1;
     }
     return real;
 }
 void ios_t18_sound_skip_to(uint32_t keep) {
     uint32_t w = __atomic_load_n(&s_w, __ATOMIC_ACQUIRE);
-    if (w - s_r > keep) { s_r = w - keep; s_rfrac = 0; }
+    if (w - s_r > keep) s_r = w - keep;
 }
 bool ios_t18_sound_busy(void) { return s_live && s_quiet_ms < 200; }
 
@@ -435,22 +465,26 @@ uint32_t ios_t18_tone_hz(void) { return g_t ? tg18_tone_hz(g_t) : 0; }
  * ones in its flash save. An egg has no data in SRAM at all. */
 #define CALL_LOOK_US 100000u
 #define PARAM_CALLS 0x0C
+#define PARAM_FLAGS 0x16        /* bit 0: sick. It lights the attention icon, none of the calls */
 #define PARAM_STAGE 0x52        /* 0 = egg */
+#define CALL_EGG 0x10
+#define CALL_SICK 0x20
 static bool dl_sram_live(void);
 static uint8_t param_saved(uint32_t off);
 static int calls_look(void) {
     if (!g_t) return -1;
     if (s_calls < 0 && param_saved(PARAM_STAGE) != 0xFF) {
-        s_calls = param_saved(PARAM_CALLS) & 0x0F;
+        s_calls = (param_saved(PARAM_CALLS) & 0x0F) | ((param_saved(PARAM_FLAGS) & 1) ? CALL_SICK : 0);
         s_egg = param_saved(PARAM_STAGE) == 0;
     }
     int now = -1;
     if (tg18_power(g_t) && dl_sram_live()) {
         int w = tg18_param_get16(g_t, PARAM_CALLS), st = tg18_param_get16(g_t, PARAM_STAGE);
-        if (w >= 0 && st >= 0) now = (w & 0x0F) | ((st & 0xFF) ? 0 : 0x10);
+        int fl = tg18_param_get16(g_t, PARAM_FLAGS);
+        if (w >= 0 && st >= 0 && fl >= 0) now = (w & 0x0F) | ((st & 0xFF) ? 0 : CALL_EGG) | ((fl & 1) ? CALL_SICK : 0);
     }
     /* an egg can hatch, but nothing untouched turns back into one */
-    if (now >= 0 && now == s_calls_seen) { s_calls = now & 0x0F; s_egg = s_egg && (now & 0x10); }
+    if (now >= 0 && now == s_calls_seen) { s_calls = now & ~CALL_EGG; s_egg = s_egg && (now & CALL_EGG); }
     s_calls_seen = now;
     return s_calls;
 }
@@ -471,19 +505,33 @@ bool ios_t18_run_calls(uint32_t us) {
         bool egg = s_egg;
         int now = calls_look();
         /* a new reason to call, also while it already calls for another one,
-         * or a newborn: it needs something right away */
+         * just got sick, or a newborn: it needs something right away */
         if (before >= 0 && ((now & ~before) || (egg && !s_egg))) called = true;
     }
     return called;
 }
 
-double ios_t18_next_call(double from_secs, double max_secs, double budget_secs, bool (*stop)(void *), void *ctx, double *looked) {
+int ios_t18_stage(void) {
+    if (!g_t || !tg18_power(g_t) || !dl_sram_live()) return 0;
+    int w = tg18_param_get16(g_t, PARAM_STAGE);
+    return w < 0 || (w & 0xFF) > 8 ? 0 : w & 0xFF;
+}
+
+double ios_t18_next_call(double from_secs, double max_secs, double enough_secs, double budget_secs, bool (*stop)(void *), void *ctx, double *looked, double *grew) {
     struct timespec t0, t;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     double call = -1;
     long steps = (long)(max_secs * 2), done = 0;
-    while (g_t && done < steps && call < 0) {
-        if (ios_t18_run_calls(500000) && done / 2.0 >= from_secs) call = done / 2.0;
+    int stage = 0, seen = 0;
+    double grown = -1;
+    while (g_t && done < steps && (call < 0 || (grown < 0 && done / 2.0 < enough_secs))) {
+        if (ios_t18_run_calls(500000) && call < 0 && done / 2.0 >= from_secs) call = done / 2.0;
+        int now = ios_t18_stage();
+        if (now && now == seen) { /* two looks agree */
+            if (stage && now > stage && grown < 0 && done / 2.0 >= from_secs) grown = done / 2.0;
+            stage = now;
+        }
+        if (now) seen = now;
         done++;
         if (done % 8 == 0) {
             clock_gettime(CLOCK_MONOTONIC, &t);
@@ -491,6 +539,7 @@ double ios_t18_next_call(double from_secs, double max_secs, double budget_secs, 
         }
     }
     if (looked) *looked = done / 2.0;
+    if (grew) *grew = grown;
     return call;
 }
 bool ios_t18_power(void) { return g_t && tg18_power(g_t); }
@@ -591,6 +640,19 @@ bool ios_t18_fill_hearts(void) {
     if (param_get8(0x11) < mood) param_set8(0x11, mood);
     param_set8(0x0C, param_get8(0x0C) & ~3);
     return true;
+}
+double ios_t18_fill_hearts_closed(void) {
+    if (!g_t) return -1;
+    double ran = 0;
+    if (!tg18_power(g_t)) {
+        tg18_set_buttons(g_t, 4);
+        tg18_run_us(g_t, 100000);
+        tg18_set_buttons(g_t, 0);
+        ran = 0.1;
+        for (int i = 0; i < 40 && !tg18_power(g_t); i++, ran += 0.05) tg18_run_us(g_t, 50000);
+    }
+    tg18_run_us(g_t, 500000);
+    return ios_t18_fill_hearts() ? ran + 0.5 : -1;
 }
 
 /* ---- downloads: MyMeets "TAMAGO" records into the game's own save ----
@@ -1090,7 +1152,15 @@ uint32_t ios_t18_save_state(uint8_t *buf, uint32_t len) {
     if (!buf) return need;
     if (len < need) return 0;
     wr32(buf, STATE_MAGIC); wr32(buf + 4, core);
-    if (tg18_save_state(g_t, buf + 8, core) < 0) return 0;
+    /* The core doesn't save its clock's speed, and works the time out from
+     * it since a moment up to a second ago: loaded at normal speed, a save
+     * made at 600x came back up to 10 minutes earlier (Dec 2026). Changing
+     * the speed moves that moment to now, so save at normal speed. */
+    int mult = tg18_clock_mult(g_t);
+    tg18_set_clock_mult(g_t, 1);
+    int saved = tg18_save_state(g_t, buf + 8, core);
+    tg18_set_clock_mult(g_t, mult);
+    if (saved < 0) return 0;
     memcpy(buf + 8 + core, t18_sram, T18_SRAM_SIZE);
     return need;
 }
@@ -1151,3 +1221,53 @@ bool ios_t18_flash_load(const uint8_t *buf, uint32_t len) {
     }
     return true;
 }
+
+/* ---- copies of the running toy for a quick connection (link_swap.h) ----
+ * Everything the game can tell apart, but the flash (flash_undo.h keeps its
+ * changes) and the sound. The core's notes of idle rounds check themselves
+ * against the memory each time, so they may stay as they are. */
+extern uint32_t t18_flash_gen;
+typedef struct {
+    uint8_t ir_in[IRQ_SIZE], ir_out[IRQ_SIZE];
+    uint32_t in_h, in_t, out_h, out_t, given[3];
+    int calls, calls_seen;
+    bool egg, touched;
+    uint32_t fill_wait, fill_gap;
+    uint8_t fill[T18_HLE_COPY];
+    int boost;
+    uint8_t written[SECTORS];
+} CopyRest;
+uint32_t ios_t18_copy_size(void) { return tg18_struct_size() + T18_SRAM_SIZE + (uint32_t)sizeof(CopyRest); }
+void ios_t18_copy_save(uint8_t *to, uint32_t frame, uint32_t settled) {
+    if (!g_t) return;
+    memcpy(to, g_t, tg18_struct_size()); to += tg18_struct_size();
+    memcpy(to, t18_sram, T18_SRAM_SIZE); to += T18_SRAM_SIZE;
+    static CopyRest r;
+    memcpy(r.ir_in, s_ir_in, IRQ_SIZE); memcpy(r.ir_out, s_ir_out, IRQ_SIZE);
+    r.in_h = s_in_h; r.in_t = s_in_t; r.out_h = s_out_h; r.out_t = s_out_t;
+    memcpy(r.given, s_given, sizeof s_given);
+    r.calls = s_calls; r.calls_seen = s_calls_seen; r.egg = s_egg; r.touched = s_touched;
+    r.fill_wait = s_fill_wait; r.fill_gap = s_fill_gap; r.boost = g_boost;
+    t18_hle_copy(r.fill, false);
+    memcpy(r.written, g_written, sizeof g_written);
+    memcpy(to, &r, sizeof r);
+    fu_copied(g_t, frame);
+    fu_settled(settled);
+}
+void ios_t18_copy_load(const uint8_t *from, uint32_t frame) {
+    if (!g_t) return;
+    if (fu_back(g_t, g_flash, frame)) t18_flash_gen++;
+    memcpy(g_t, from, tg18_struct_size()); from += tg18_struct_size();
+    memcpy(t18_sram, from, T18_SRAM_SIZE); from += T18_SRAM_SIZE;
+    tg18_copied_back();
+    static CopyRest r;
+    memcpy(&r, from, sizeof r);
+    memcpy(s_ir_in, r.ir_in, IRQ_SIZE); memcpy(s_ir_out, r.ir_out, IRQ_SIZE);
+    s_in_h = r.in_h; s_in_t = r.in_t; s_out_h = r.out_h; s_out_t = r.out_t;
+    memcpy(s_given, r.given, sizeof s_given);
+    s_calls = r.calls; s_calls_seen = r.calls_seen; s_egg = r.egg; s_touched = r.touched;
+    s_fill_wait = r.fill_wait; s_fill_gap = r.fill_gap; g_boost = r.boost;
+    t18_hle_copy(r.fill, true);
+    memcpy(g_written, r.written, sizeof g_written);
+}
+void ios_t18_copy_end(void) { fu_end(); }

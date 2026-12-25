@@ -139,9 +139,10 @@ final class J2MEEngine {
     /// saved, so the next real start does the same catch-up. Returns
     /// whether the pet is calling and its screen, or nil if the game
     /// couldn't get to the pet. The caller holds the J2ME EngineGate.
-    static func checkAttention(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64 = 0) -> (calling: Bool, image: CGImage?)? {
+    /// `at`: that moment instead of now (nextCall).
+    static func checkAttention(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64 = 0, at: Date? = nil) -> (calling: Bool, image: CGImage?)? {
         let layout = J2MELayout(jar: jar)
-        let now = nowMs() + max(0, clockOffsetMs)
+        let now = (at.map { Int64($0.timeIntervalSince1970 * 1000) } ?? nowMs()) + max(0, clockOffsetMs)
         let target = max(now, clockFloorMs ?? now)
         let ok = jar.withUnsafeBytes { j in
             save.withUnsafeBytes { s in
@@ -158,6 +159,72 @@ final class J2MEEngine {
         var px = [UInt32](repeating: 0, count: layout.width * layout.height)
         px.withUnsafeMutableBufferPointer { _ = j2me_frame($0.baseAddress) }
         return (j2me_tm_attention(), makeImage(px, layout: layout))
+    }
+
+    /// NextCallAlerts: when Tamagotchi Monster's attention icon next comes
+    /// on after `start`. A check takes a few hundredths of a second whatever
+    /// the date, so it's asked every five minutes, then narrowed down; an
+    /// unanswered call stays lit for longer than that. Nil for `call`: not
+    /// before `looked`. Nil altogether if `shouldAbort` stopped it.
+    static func nextCall(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64,
+                         after start: Date, until end: Date, wallClockBudget: TimeInterval,
+                         shouldAbort: () -> Bool) -> (call: Date?, looked: Date)? {
+        func isCalling(_ date: Date) -> Bool? {
+            autoreleasepool {
+                checkAttention(jar: jar, save: save, clockFloorMs: clockFloorMs, clockOffsetMs: clockOffsetMs, at: date)?.calling
+            }
+        }
+        let deadline = Date().addingTimeInterval(wallClockBudget)
+        var looked = start
+        guard var was = isCalling(start) else { return nil }
+        while looked < end, Date() < deadline {
+            if shouldAbort() { return nil }
+            let next = looked.addingTimeInterval(300)
+            guard let isOn = isCalling(next) else { break }
+            if isOn, !was {
+                var before = looked, call = next
+                while call.timeIntervalSince(before) > 20 {
+                    let middle = before.addingTimeInterval(call.timeIntervalSince(before) / 2)
+                    if isCalling(middle) == true { call = middle } else { before = middle }
+                }
+                return (call, call)
+            }
+            was = isOn
+            looked = next
+        }
+        return (nil, looked)
+    }
+
+    /// "Fill Every Heart" (HeartsFill): starts the saved game at "now", fills
+    /// the hearts, plays a second so its icon follows, and closes it as a
+    /// phone does, which saves the pet. Nil if nothing was filled (an egg, or
+    /// gone). Caller holds the gate.
+    static func fillHeartsClosed(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64)
+        -> (save: Data, clockMs: Int64, calling: Bool, image: CGImage?)? {
+        let layout = J2MELayout(jar: jar)
+        let now = nowMs() + max(0, clockOffsetMs)
+        let target = max(now, clockFloorMs ?? now)
+        let ok = jar.withUnsafeBytes { j in
+            save.withUnsafeBytes { s in
+                j2me_start(j.bindMemory(to: UInt8.self).baseAddress, UInt32(jar.count),
+                           Int32(layout.width), Int32(layout.height),
+                           s.bindMemory(to: UInt8.self).baseAddress, UInt32(save.count),
+                           target - introHeadStartMs)
+            }
+        }
+        defer { j2me_stop() }
+        guard ok, j2me_tm_skip_intro(target, layout == .big ? 0 : -1), j2me_tm_fill_hearts() else { return nil }
+        for _ in 0..<60 { j2me_run(j2me_now() + 16) }
+        let calling = j2me_tm_attention()
+        var px = [UInt32](repeating: 0, count: layout.width * layout.height)
+        px.withUnsafeMutableBufferPointer { _ = j2me_frame($0.baseAddress) }
+        j2me_destroy()
+        let clockMs = j2me_now()
+        let size = j2me_save(nil, 0)
+        var buffer = [UInt8](repeating: 0, count: Int(size))
+        let written = buffer.withUnsafeMutableBufferPointer { j2me_save($0.baseAddress, size) }
+        guard written > 0 else { return nil }
+        return (Data(buffer), clockMs, calling, makeImage(px, layout: layout))
     }
 
     static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }

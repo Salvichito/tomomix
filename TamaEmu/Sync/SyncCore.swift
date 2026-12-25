@@ -660,5 +660,7 @@ enum SyncPetCodec {
         TamaNames.setName(bundle.name, for: device.id)
         if let theme = bundle.theme { UserDefaults.standard.set(theme, forKey: AppSettings.Keys.theme(for: device)) }
         DevicePauseState.setPaused(bundle.paused, for: device)
+        // It was paused earlier, on the other device: unpausing owes nothing.
+        DevicePauseState.forgetMoment(device)
     }
 }
