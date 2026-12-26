@@ -3,6 +3,7 @@
 #pragma once
 #include <stdint.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -99,7 +100,9 @@ class Game {
   int64_t nextCall() const;   // when it next wants something, or -1
 
   SaveFile s;
-  std::vector<AlbumEntry> album;
+  std::vector<AlbumEntry> album;       // who left (saved)
+  std::vector<AlbumEntry> albumShown;  // what the open album shows: these, after a new kind of grown-up that's still here
+  bool albumShowsAlive = false;        // the first one shown is that grown-up
   std::vector<TomoCharacter> missing;  // forms still to collect
 
   Screen screen = Screen::main;
@@ -132,7 +135,7 @@ class Game {
   std::string needHint() const;
   std::string newStarText() const { return who() + " will go off happily, and a new baby arrives"; }
   std::string welcomeName() const { return named() ? s.name : "your tomomix"; }
-  int albumPages() const { return ((int)(album.size() + missing.size()) + 3) / 4 > 0 ? ((int)(album.size() + missing.size()) + 3) / 4 : 1; }
+  int albumPages() const { return std::max(1, ((int)(albumShown.size() + missing.size()) + 3) / 4); }
   bool clockUnknown() const { return clockLost_; }  // the power was gone and nobody has said what time it is
   int64_t quietMs() const { return now() - lastInput; }
 
@@ -171,7 +174,8 @@ class Game {
   void answerNewStar(bool yes);
   void newStar();
   void archive(bool ending);
-  void countMissing();
+  AlbumEntry entry(bool ending) const;
+  void loadAlbum();
   void togglePause();
   void pressA();
   void pressB();

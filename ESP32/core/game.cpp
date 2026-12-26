@@ -320,6 +320,8 @@ void Game::handle(const std::vector<Event> &events, bool live) {
         break;
       case Event::evolved:
         foodChoiceAfter_ = -1;
+        if (screen == Screen::album)
+          loadAlbum();  // grew up with the album open
         if (live) {
           play({Moment::evolve, false, e.a, e.b});
           beep(Sound::fanfare);
@@ -412,13 +414,8 @@ int Game::starCountdown(int64_t at) const {
   return left <= 0 ? -1 : std::max(1, (int)ceil(left));
 }
 
-void Game::archive(bool ending) {
+AlbumEntry Game::entry(bool ending) const {
   const TomoBrain &b = pet();
-  if (b.phase == TomoBrain::star)
-    return;
-  for (const AlbumEntry &e : album)
-    if (llabs(e.born - b.bornAt) < 1000)
-      return;
   AlbumEntry e;
   e.born = b.bornAt;
   e.left = b.departedAt >= 0 ? b.departedAt : now();
@@ -426,17 +423,34 @@ void Game::archive(bool ending) {
   e.character = b.character;
   e.ending = ending;
   memcpy(e.name, s.name, sizeof e.name);
-  album.insert(album.begin(), e);
+  return e;
+}
+
+void Game::archive(bool ending) {
+  const TomoBrain &b = pet();
+  if (b.phase == TomoBrain::star)
+    return;
+  for (const AlbumEntry &e : album)
+    if (llabs(e.born - b.bornAt) < 1000)
+      return;
+  album.insert(album.begin(), entry(ending));
   if (album.size() > ALBUM_MAX)
     album.resize(ALBUM_MAX);
   board::save("album", album.data(), album.size() * sizeof(AlbumEntry));
 }
 
-void Game::countMissing() {
+// A grown-up of a kind the album doesn't have yet is shown right away, first, while it's still here.
+void Game::loadAlbum() {
+  const TomoBrain &b = pet();
+  albumShown = album;
+  albumShowsAlive = b.phase == TomoBrain::alive && stageOf(b.character) == Stage::adult &&
+                    std::none_of(album.begin(), album.end(), [&](const AlbumEntry &e) { return e.character == b.character; });
+  if (albumShowsAlive)
+    albumShown.insert(albumShown.begin(), entry(false));
   missing.clear();
   for (int c = CHILD_GOOD; c < CHARACTERS; c++) {
     bool kept = c < ADULT_1A && (s.seenForms >> c & 1);
-    for (const AlbumEntry &e : album) kept |= e.character == c;
+    for (const AlbumEntry &e : albumShown) kept |= e.character == c;
     if (!kept)
       missing.push_back((TomoCharacter)c);
   }
@@ -843,7 +857,7 @@ void Game::open(Icon icon) {
       }
       return;
     case Icon::album:
-      countMissing();
+      loadAlbum();
       screen = Screen::album;
       return;
     case Icon::food: screen = Screen::food; break;
