@@ -129,7 +129,7 @@ import java.util.Date
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -> Unit = {}, onSync: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -> Unit = {}, onSync: () -> Unit = {}, onGrowthChart: () -> Unit = {}) {
     val controllers by com.fluorescente.tomomix.core.GamepadInput.controllers.collectAsState()
     @Suppress("UNUSED_VARIABLE") val tick by Settings.changes.collectAsState()
     val selected by Gallery.selected.collectAsState()
@@ -224,6 +224,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         row { Toggle(tr(R.string.sound), null, !tomomix.muted) { tomomix.setMuted(!it); refresh++ } }
                         row { Toggle(tr(R.string.retro_screen), null, Settings.tomoRetro) { Settings.tomoRetro = it } }
                         row { Toggle(tr(R.string.paper_cut), null, Settings.tomoPaper) { Settings.tomoPaper = it } }
+                        row { Row2(tr(R.string.growth_chart), null, chevron = true, onClick = onGrowthChart) }
                         row {
                             Row2(tr(R.string.how_to_play), null, external = true) {
                                 ctxT.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -417,7 +418,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // Display. Only the color screens read Sharp pixels and LCD Screen Effect; the black-and-white
             // screens and Tomomix draw their own look and ignore them.
             val photosHint = tr(R.string.logo_tilt_your_phone_to_see_the_holo_and) + tr(R.string.no_logo_hint) + " " +
-                tr(R.string.photos_videos_clean_saves_just_the_scree) + " " + tr(R.string.bc_display_hint)
+                tr(R.string.photos_videos_clean_saves_just_the_scree) + " " + tr(R.string.copy_frame_hint) + " " + tr(R.string.bc_display_hint)
             val lcd = device?.family?.usesLcdView == true
             // Every device's screen has a glare; Tomomix's only in Retro Screen.
             val hasGlare = device != null && (device.family != Family.TOMOMIX || Settings.tomoRetro)
@@ -434,6 +435,9 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 if (device != null && com.fluorescente.tomomix.core.LiveTranslation.supports(device)) {
                     row { Toggle(tr(R.string.translate_button), null, Settings.showTranslateButton) { Settings.showTranslateButton = it } }
                 }
+                if (com.fluorescente.tomomix.core.Friends.isSetUp) {
+                    row { Toggle(tr(R.string.friends_show_avatar), null, Settings.showFriendsAvatar) { Settings.showFriendsAvatar = it } }
+                }
                 row {
                     var style by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CaptureStyle.current) }
                     Choice(tr(R.string.photos_videos), CaptureStyle.labels, CaptureStyle.ids.indexOf(style).coerceAtLeast(0)) {
@@ -441,7 +445,10 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         CaptureStyle.current = style
                     }
                 }
-                row { Toggle(tr(R.string.copy_pictures_to_clipboard), null, Settings.copyPicturesToClipboard) { Settings.copyPicturesToClipboard = it } }
+                row {
+                    ToggleChoice(tr(R.string.copy_pictures_to_clipboard), Settings.copyPicturesToClipboard, { Settings.copyPicturesToClipboard = it },
+                        CaptureStyle.labels, if (Settings.copyWithFrame) 1 else 0) { Settings.copyWithFrame = it == 1 }
+                }
                 if (lcd) {
                     row { Toggle(tr(R.string.sharp_pixels), null, Settings.sharpPixels) { Settings.sharpPixels = it } }
                     row { Toggle(tr(R.string.lcd_screen_effect), null, Settings.lcdEffect) {
@@ -917,23 +924,52 @@ private fun Choice(
     title: String, options: List<String>, selected: Int,
     icons: List<androidx.compose.ui.graphics.vector.ImageVector>? = null, onSelect: (Int) -> Unit,
 ) {
-    Item(supporting = {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            options.forEachIndexed { i, label ->
-                SegmentedButton(
-                    selected = i == selected, onClick = { onSelect(i) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    icon = {
-                        val ic = icons?.getOrNull(i)
-                        // With icons, each keeps its own (the fill shows which is on);
-                        // without, the usual checkmark on the selected one.
-                        if (ic == null) SegmentedButtonDefaults.Icon(i == selected)
-                        else Icon(ic, null, Modifier.size(SegmentedButtonDefaults.IconSize))
-                    },
-                ) { Text(label, maxLines = 1) }
-            }
+    Item(supporting = { Segments(options, selected, icons, onSelect) }) { Text(title) }
+}
+
+/** The segmented buttons of a [Choice]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Segments(
+    options: List<String>, selected: Int,
+    icons: List<androidx.compose.ui.graphics.vector.ImageVector>? = null, onSelect: (Int) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        options.forEachIndexed { i, label ->
+            SegmentedButton(
+                selected = i == selected, onClick = { onSelect(i) },
+                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                icon = {
+                    val ic = icons?.getOrNull(i)
+                    // With icons, each keeps its own (the fill shows which is on);
+                    // without, the usual checkmark on the selected one.
+                    if (ic == null) SegmentedButtonDefaults.Icon(i == selected)
+                    else Icon(ic, null, Modifier.size(SegmentedButtonDefaults.IconSize))
+                },
+            ) { Text(label, maxLines = 1) }
         }
-    }) { Text(title) }
+    }
+}
+
+/**
+ * A switch with its own choice under it in the same row, shown only while the
+ * switch is on. The switch sits in the title's line (not `trailing`), so the
+ * choice gets the row's full width, like a [Choice].
+ */
+@Composable
+private fun ToggleChoice(
+    title: String, value: Boolean, onChange: (Boolean) -> Unit,
+    options: List<String>, selected: Int, onSelect: (Int) -> Unit,
+) {
+    Item(
+        onClick = { onChange(!value) },
+        supporting = if (value) ({ Segments(options, selected, onSelect = onSelect) }) else null,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).padding(end = 16.dp))
+            Switch(value, onCheckedChange = null)
+        }
+    }
 }
 
 /**

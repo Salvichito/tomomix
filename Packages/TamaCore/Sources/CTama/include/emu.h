@@ -681,6 +681,19 @@ void link_close(Link *l);
 int         disasm_syms_load(const char *path);   /* returns symbols loaded, 0 on failure */
 const char *disasm_sym_for(uint32_t pc);          /* "NAME+0x12", or "" if unknown */
 
+/* random_tap.c (iOS/Android port): the menu's "Random Tap" on a 4U or 4U+. */
+typedef struct {
+    int      frame;            /* 0 = no tap going on */
+    int      wake;             /* frames spent waking the panel first */
+    uint64_t cmds;             /* NFC chip commands so far */
+    int      grew;             /* the frame that number last grew */
+    bool     heard;
+} RandomTap;
+enum { RANDOM_TAP_NOTICED = 1, RANDOM_TAP_MISSED = 2 };
+void random_tap_start(Emu *e, RandomTap *t);
+void random_tap_stop(Emu *e, RandomTap *t);
+int  random_tap_frame(Emu *e, RandomTap *t, uint8_t *mask); /* every frame, before periph_buttons */
+
 /* panel.c */
 struct SDL_Renderer;
 int  panel_hit(int x, int y);   /* window px -> button bit (1=A 2=B 4=C), 0 = nothing */

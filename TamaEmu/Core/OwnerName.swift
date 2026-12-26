@@ -471,7 +471,7 @@ final class RomLanguage {
     @ObservationIgnored private var reading: Set<String> = []
 
     /// Part of the stored answer; raise it when the rules below change.
-    private static let rulesVersion = 4
+    private static let rulesVersion = 5
 
     func mayBeJapanese(_ device: TamaDevice) -> Bool {
         let family = device.family
@@ -510,7 +510,8 @@ final class RomLanguage {
     nonisolated static func isEnglish(_ rom: UnsafeBufferPointer<UInt8>, family: TamaDeviceFamily) -> Bool {
         switch family {
         case .v1:
-            return DeviceCatalog.romFingerprint(rom) == 0xEF93_2FA1 // P1 (English)
+            return rom.count == 0x20000 // Santaclautchi, written in English
+                || DeviceCatalog.romFingerprint(rom) == 0xEF93_2FA1 // P1 (English)
                 || hasEnglishMark(rom)
         case .v3:
             return DeviceCatalog.romFingerprint(rom) == 0x01E1_CFB3 // Connection V3 (US/EU)

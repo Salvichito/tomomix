@@ -30,6 +30,8 @@ enum Family { FAM_CTAMA = 0, FAM_V1 = 1, FAM_T7 = 2, FAM_T18 = 3, FAM_V3 = 4, FA
 #define EV_CALL    2  /* the Tama just started calling for attention */
 #define EV_CLOCK   4  /* the app set the toy's clock by itself (V3) */
 #define EV_SAVED   8  /* the once-a-minute save is on disk (nSavedSecs) */
+#define EV_TAP_MISSED    16  /* "Random Tap": the toy didn't notice */
+#define EV_TAP_NONE_LEFT 32  /* "Random Tap": a Friends has used up today's bumps */
 
 typedef struct Eng Eng;
 bool catch_up_look(Eng *e, int stage, double at, bool called);
@@ -57,6 +59,8 @@ struct Eng {
     int req_nav_count;
     int req_points;                /* -1 none */
     bool req_hearts;               /* "Fill Hearts" */
+    bool req_tap;                  /* "Random Tap" (4U, 4U+, Friends) */
+    int tap_event;                 /* its EV_TAP_* to tell, live thread only */
     uint8_t req_name[32];
     int req_name_len;              /* 0 none */
     int req_name_kind;             /* 0 owner, 1 pet (V3) */

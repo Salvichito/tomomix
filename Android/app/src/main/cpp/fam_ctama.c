@@ -19,6 +19,7 @@ typedef struct {
     uint32_t last[PANEL_W * PANEL_H];
     Link *link;
     int wake_hold, wake_rest; /* see fc_frame */
+    RandomTap tap;            /* random_tap.c */
     TonePcm *sound;
     unsigned tones;           /* emu->tone_ev_w already handed to sound */
     int sample_rate;
@@ -145,6 +146,12 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (!mask && awake && !e->link_on && (!m->lcd.sleep_out || !m->lcd.disp_on) && !c->wake_hold && !c->wake_rest) c->wake_hold = 9;
     if (c->wake_hold) { mask |= 4; if (--c->wake_hold == 0) c->wake_rest = 120; }
     else if (c->wake_rest) c->wake_rest--;
+    pthread_mutex_lock(&e->req_lock);
+    bool tap = e->req_tap; e->req_tap = false;
+    pthread_mutex_unlock(&e->req_lock);
+    if (e->link_on) random_tap_stop(m, &c->tap);
+    else if (tap) random_tap_start(m, &c->tap);
+    if (random_tap_frame(m, &c->tap, &mask) == RANDOM_TAP_MISSED) e->tap_event = EV_TAP_MISSED;
     periph_buttons(m, mask);
     fc_link_sync(e);
     if (c->link) {

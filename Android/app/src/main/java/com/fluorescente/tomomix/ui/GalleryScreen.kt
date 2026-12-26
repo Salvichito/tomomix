@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +39,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Inventory2
@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.FastForward
@@ -112,6 +113,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -138,6 +140,7 @@ fun GalleryScreen(
     onImport: () -> Unit,
     onAddTomomix: () -> Unit,
     onLink: () -> Unit,
+    onFriends: () -> Unit,
     onRecord: (PageController) -> Unit,
     onPremium: () -> Unit,
 ) {
@@ -311,13 +314,19 @@ fun GalleryScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilledTonalIconButton(onClick = onSettings, colors = glassIconColors()) {
-                        Icon(Icons.Rounded.Settings, tr(R.string.settings))
+                    val friends = com.fluorescente.tomomix.core.Friends
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilledTonalIconButton(onClick = onSettings, colors = glassIconColors()) {
+                            Icon(Icons.Rounded.Settings, tr(R.string.settings))
+                        }
+                        if (friends.isSetUp && Settings.showFriendsAvatar) FriendsBarButton(onFriends)
                     }
-                    PageDotsRow(owned.size + missing.size, pager.currentPage, hollowFrom = owned.size) { switcher = true }
+                    // A friend's invitation needs the room for a moment.
+                    if (friends.capsule == null || !friends.isSetUp) PageDotsRow(owned.size + missing.size, pager.currentPage, hollowFrom = owned.size) { switcher = true }
+                    else if (!Settings.showFriendsAvatar) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { FriendsBarButton(onFriends) }
                     // A "Needs ROM" page has no device to act on yet.
                     if (pager.currentPage >= owned.size) Box(Modifier.size(48.dp))
-                    else OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink,
+                    else OverflowMenu(current, controller, state.paused, state.linkPeer, onImport, onAddTomomix, onLink, onFriends,
                         onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
                         onCard = { cardFor = controller as? TamaController },
                         onMarriage = { marriageFor = controller as? TamaController },
@@ -350,11 +359,10 @@ fun GalleryScreen(
                     onPicture = { pc ->
                         scope.launch {
                             val picture = Media.savePicture(ctx, d, pc)
-                            val copied = picture != null && Settings.copyPicturesToClipboard && Media.copyPicture(ctx, picture)
                             // Android 13 and up shows its own preview of what was copied; older versions show nothing.
                             snackbar.showSnackbar(when {
                                 picture == null -> tr(R.string.couldn_t_save_the_picture)
-                                copied && android.os.Build.VERSION.SDK_INT < 33 -> tr(R.string.picture_saved_and_copied)
+                                picture.copied && android.os.Build.VERSION.SDK_INT < 33 -> tr(R.string.picture_saved_and_copied)
                                 else -> tr(R.string.picture_saved_to_photos)
                             })
                         }
@@ -390,7 +398,7 @@ internal fun glassIconColors() = IconButtonDefaults.filledTonalIconButtonColors(
 @Composable
 private fun OverflowMenu(
     device: TamaDevice, c: PageController, paused: Boolean, linkPeer: String?, onImport: () -> Unit, onAddTomomix: () -> Unit,
-    onLink: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit, onCard: () -> Unit,
+    onLink: () -> Unit, onFriends: () -> Unit, onReorder: () -> Unit, onFigure: () -> Unit, onCard: () -> Unit,
     onMarriage: () -> Unit, onMixingMeets: () -> Unit, onPremium: () -> Unit,
     archivedCount: Int = 0, onShowArchived: () -> Unit = {},
 ) {
@@ -403,7 +411,9 @@ private fun OverflowMenu(
     val tomomix = c as? TomomixController
     val premium = Premium.isPremium
     Box {
+        val news = com.fluorescente.tomomix.core.Friends.hasNews
         FilledTonalIconButton(onClick = { open = true }, colors = glassIconColors()) { Icon(Icons.Rounded.MoreHoriz, tr(R.string.more)) }
+        if (news && !Settings.showFriendsAvatar) FriendsDot(Modifier.align(Alignment.TopEnd))
         DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
             DropdownMenuItem(
                 text = { Text(if (paused) tr(R.string.resume) else tr(R.string.pause)) },
@@ -432,6 +442,11 @@ private fun OverflowMenu(
             if (tc != null && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
                 text = { Text(if (linkPeer == null) tr(R.string.connect) else tr(R.string.connection)) }, leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
                 onClick = { open = false; onLink() },
+            )
+            if (tc != null && device.modelID in listOf("4u", "4u-plain", "tamagotchi-friends")) DropdownMenuItem(
+                text = { Text(tr(R.string.random_tap)) }, leadingIcon = { Icon(Icons.Rounded.Nfc, null) },
+                enabled = !paused && linkPeer == null,
+                onClick = { open = false; tc.randomTap() },
             )
             if (tc != null && com.fluorescente.tomomix.core.Figures.supports(device)) DropdownMenuItem(
                 text = { Text(tr(R.string.figure)) }, leadingIcon = { Icon(Icons.Rounded.Extension, null) },
@@ -469,6 +484,12 @@ private fun OverflowMenu(
                 text = { Text(tr(R.string.game_menu)) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) },
                 enabled = !paused,
                 onClick = { open = false; tc.tapKey(3) },
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(com.fluorescente.tomomix.core.Friends.title) }, leadingIcon = { Icon(Icons.Rounded.Group, null) },
+                trailingIcon = if (news) { { FriendsDot() } } else null,
+                onClick = { open = false; onFriends() },
             )
             HorizontalDivider()
             DropdownMenuItem(text = { Text(tr(R.string.add_a_device)) }, leadingIcon = { Icon(Icons.Rounded.Add, null) },
@@ -628,9 +649,12 @@ private fun Page(
     var pageBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Box(Modifier.fillMaxSize()
         .then(if (browserTop != null) Modifier.onGloballyPositioned { pageBounds = it.boundsInWindow() } else Modifier)) {
-    if (sensor) Box(Modifier.fillMaxSize().pointerInput(live) {
-        detectTapGestures { tapShell() }
-    })
+    // The page's empty space: hold it to fast-forward, tap it to tap the
+    // shell. Listens here and on the content below, which covers this. Not
+    // while Mixing Meets, a connection too, is open.
+    val claim = remember { TouchClaim() }
+    val emptySpace = if (c is TamaController && browserTop == null) Modifier.emptySpaceTouches(c, claim, onTap = { tapShell() }, onPremium = onPremium) else Modifier
+    if (c is TamaController) Box(Modifier.fillMaxSize().then(emptySpace))
     // Safe drawing = status and navigation bars (gesture or 3-button, on
     // whichever side they are) plus the display cutout. Side by side, the
     // top bar floats over the page, so the page takes the top inset too.
@@ -743,7 +767,7 @@ private fun Page(
                     if (device.family == Family.PIX) {
                         PixShutter(c, isCurrent && !state.loading && !state.paused)
                     }
-                    Box {
+                    Box(Modifier.claimsTouches(claim)) {
                         EmulatedScreen(device, c, state, side, onPremium)
                         if (LiveTranslation.supports(device)) TranslationBubble(device, Modifier.align(Alignment.TopCenter))
                     }
@@ -762,7 +786,7 @@ private fun Page(
                 when (c) {
                     is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) }, size = buttonSize)
                     is TamaController -> if (device.family == Family.PIX) {
-                        PixPads(c, buttonSize, isCurrent && !state.loading && !state.paused)
+                        PixPads(c, buttonSize, isCurrent && !state.loading && !state.paused, onTouch = { claim.id = it })
                     } else if (device.family == Family.SMART) {
                         ButtonPad(enabled = !state.loading || state.paused,
                             onPress = { button -> when (button) {
@@ -813,15 +837,14 @@ private fun Page(
                 }
             }
         }
-        val tapLayer = if (sensor) Modifier.pointerInput(live) { detectTapGestures { tapShell() } } else Modifier
         if (half != null) {
             // Each part centered in its half, the fold left empty.
-            if (half.across) Column(Modifier.fillMaxSize().then(tapLayer)) {
+            if (half.across) Column(Modifier.fillMaxSize().then(emptySpace)) {
                 Box(Modifier.fillMaxWidth().height(half.firstEnd.coerceAtLeast(0.dp)).padding(top = half.band),
                     contentAlignment = Alignment.Center) { screen() }
                 Spacer(Modifier.height(half.gap))
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { column() }
-            } else Row(Modifier.fillMaxSize().padding(top = half.band).then(tapLayer)) {
+            } else Row(Modifier.fillMaxSize().padding(top = half.band).then(emptySpace)) {
                 Box(Modifier.fillMaxHeight().width(half.firstEnd.coerceAtLeast(0.dp)), contentAlignment = Alignment.Center) { screen() }
                 Spacer(Modifier.width(half.gap))
                 Box(Modifier.fillMaxHeight().weight(1f), contentAlignment = Alignment.Center) { column() }
@@ -833,10 +856,10 @@ private fun Page(
         Column(
             Modifier.fillMaxWidth().padding(bottom = if (landscape || browser) 0.dp else captureBand)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(min = maxHeight - if (landscape || browser) 0.dp else captureBand)
-                // The scroll container covers the page, so the shell's tap
-                // sensor listens here (taps on the screen and buttons are
-                // theirs and never reach it).
-                .then(tapLayer),
+                // The scroll container covers the page, so the empty space
+                // listens here (touches on the screen and buttons are
+                // theirs and don't count).
+                .then(emptySpace),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             if (landscape) {
@@ -1078,6 +1101,69 @@ private class ScreenSpot {
     fun onScreen(p: Offset): Offset = coords?.takeIf { it.isAttached }?.localToRoot(p) ?: p
 }
 
+/** The last touch that began on the toy's screen or pads, so the empty space around them leaves it alone. */
+private class TouchClaim { var id: PointerId? = null }
+
+/** Children hear a touch before their parents, so the claim is in place when [emptySpaceTouches] looks. */
+private fun Modifier.claimsTouches(claim: TouchClaim): Modifier = pointerInput(claim) {
+    awaitEachGesture { claim.id = awaitFirstDown(requireUnconsumed = false).id }
+}
+
+/** How long a finger rests on the empty space before it fast-forwards. Same as iOS. */
+private const val EMPTY_SPACE_HOLD_MS = 500L
+
+/**
+ * The empty part of a play page, around the screen and the buttons, which
+ * keep their own touches. Held in place for half a second it fast-forwards
+ * until the finger lifts (Premium, like holding the screen), except while
+ * connected to another Tama. A quick tap is [onTap], the shell's tap sensor;
+ * a hold never is. Swipes are left to the pager. iOS: EmptySpaceHold.
+ */
+@Composable
+private fun Modifier.emptySpaceTouches(c: TamaController, claim: TouchClaim, onTap: () -> Unit, onPremium: () -> Unit): Modifier {
+    val tap by rememberUpdatedState(onTap)
+    val openPremium by rememberUpdatedState(onPremium)
+    return pointerInput(c, claim) {
+        awaitEachGesture {
+            // The buttons consume theirs.
+            val down = awaitFirstDown()
+            if (claim.id == down.id) return@awaitEachGesture
+            val slop = viewConfiguration.touchSlop
+            // true = a tap, false = a swipe or someone else's touch, null = still held in place.
+            val released: Boolean? = withTimeoutOrNull(EMPTY_SPACE_HOLD_MS) {
+                var result: Boolean? = null
+                while (result == null) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    result = when {
+                        change == null || change.isConsumed -> false
+                        (change.position - down.position).getDistance() > slop -> false
+                        !change.pressed -> { change.consume(); true }
+                        else -> null
+                    }
+                }
+                result
+            }
+            if (released == true) tap()
+            if (released != null) return@awaitEachGesture
+
+            val now = c.state.value
+            if (now.paused || now.loading || now.error != null || now.linkPeer != null) return@awaitEachGesture
+            if (!Premium.isPremium) { openPremium(); return@awaitEachGesture }
+            c.beginFastForward()
+            try {
+                // Consumed, so a finger that drifts neither turns the page nor stops it.
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) break
+                }
+            } finally {
+                c.endFastForward()
+            }
+        }
+    }
+}
+
 /**
  * Swipe up anywhere on the play page opens All Devices (from 2 devices, not
  * only once the grid button shows; iOS: SwipeUpGesture). It only watches,
@@ -1103,6 +1189,8 @@ private fun Modifier.swipeUpToOpen(enabled: Boolean, smart: Boolean, onSwipe: ()
                 if (!change.pressed) break
                 last = change.position
             }
+            // A finger that drifted up while holding to fast-forward isn't a swipe.
+            if (Gallery.current()?.state?.value?.fastForward == true) return@awaitEachGesture
             val up = down.position.y - last.y
             if (up > need && up > 2 * kotlin.math.abs(last.x - down.position.x)) onSwipe()
         }

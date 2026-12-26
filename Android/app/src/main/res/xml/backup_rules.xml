@@ -6,4 +6,5 @@
     <!-- The Gemini key stays on this device (iOS keeps it out of iCloud too). -->
     <exclude domain="sharedpref" path="secrets.xml" />
     <exclude domain="sharedpref" path="sync.xml" />
+    <exclude domain="sharedpref" path="friends.xml" />
 </full-backup-content>

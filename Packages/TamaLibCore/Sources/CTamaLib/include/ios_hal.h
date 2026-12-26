@@ -37,6 +37,10 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model);
  * twice-a-second check, so most clock-confirm and menu presses were lost;
  * with both it hatches (~4.9 min) and every 0.08 s press registers. */
 #define IOS_HAL_MODEL_GENJINTCH         6
+/* The fan-made Santaclautchi (Rurounik's 128 KB program, not a dump of the
+ * 1998 toy): the P1's LCD wiring, the bank extension its size needs
+ * (cpu_bank_ext in cpu.c), and the program timer at the speed it selects. */
+#define IOS_HAL_MODEL_SANTACLAUTCH      7
 
 /* One emulated instruction. Paced to real time internally by TamaLib
  * itself (via sleep_until), same as a real device's clock. */
@@ -154,6 +158,11 @@ int ios_hal_stage(void);
  * changing nothing, for a toy whose clock isn't known or whose clock RAM
  * doesn't hold a valid time yet (never set). */
 bool ios_hal_set_clock(int hour, int minute, int second);
+
+/* The date, on the one toy here that keeps one (Santaclautchi: its Advent
+ * calendar follows it). False, changing nothing, on the others and while its
+ * date was never set. */
+bool ios_hal_set_date(int year, int month, int day);
 
 /* Fills hunger and happiness (Digimon: strength), and ends the call for
  * empty ones where that is known. Call between steps, on the thread that

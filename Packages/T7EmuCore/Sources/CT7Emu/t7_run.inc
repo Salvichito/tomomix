@@ -37,7 +37,15 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
 #endif
   uint32_t chk = 1, b3 = (g_rom_bank_id == 3 && !g_t7_static_off);   /* look at IRQs / IR hooks only when something changed */
 #ifdef T7_IDLE
+  g_t7_main_seen = 0; g_t7_run_stop = 0;
   uint32_t wpc = 0x10000u;             /* iOS port: pc of a bit-wait loop just branched to (chk bit 2) */
+#endif
+
+#ifdef T7_IDLE
+/* iOS port: a jump to one of the toy's drawing loops (chk bit 3, see t7_draw.c) */
+#define DRAW_LOOP() do { if (pc >= 0xC000u && g_t7_draw_at[pc - 0xC000u]) chk |= 8u; } while (0)
+#else
+#define DRAW_LOOP() ((void)0)
 #endif
 
 #define T7R_SAVE() do { CPU.pc = (uint16_t)pc; CPU.a = (uint8_t)a; CPU.x = (uint8_t)x; CPU.y = (uint8_t)y; CPU.s = (uint8_t)sp; \
@@ -96,6 +104,9 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
   while (cyc < budget) {
     if (b3 && (pc == 0x60C4 || pc == 0x7926)) { T7R_SAVE(); ir_hooks(); T7R_LOAD(); }
     if (chk) {
+#ifdef T7_IDLE
+      if (g_t7_run_stop) break;          /* before an IRQ is taken: the video event may come first */
+#endif
 #ifdef T7_STOP
       /* test12: halted (STOP): the cycles up to the end or the next sound event pass without instructions; any
        * IRQ request wakes the CPU (taken only when the I flag allows, as on the chip) */
@@ -117,6 +128,9 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
           int idx = __builtin_clz(pending << 16);
           PUSH(pc >> 8); PUSH(pc & 0xFF); PUSH(PACKP());
           pc = g_irq_vectors[idx]; fi = 1;
+#ifdef T7_IDLE
+          g_t7_main_seen = 0;
+#endif
 #ifdef T7_BLIT_CACHE
           if (g_bm.on) { if (g_bm.irq++ == 0) g_bm.irq0 = (int32_t)cyc; }   /* its cycles up to the RTI do not count */
 #endif
@@ -162,6 +176,20 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
             if (son && (snd -= (int32_t)s) <= 0) { g_snd_next = snd; t7_snd_service(); snd = g_snd_next; }
             chk = 1; continue;
           }
+        }
+      }
+      /* iOS port (Dec 2026, both apps): the toy's drawing loops, whole passes at once (t7_draw.c). Same memory, registers and
+       * cycles as interpreting them, and never past the end of the run or the next sound event. */
+      if ((chk & 8u) && !fd && pc >= 0xC000u && g_t7_draw_at[pc - 0xC000u]) {
+        uint32_t room = budget - cyc;
+        if (son) { if (snd <= 1) room = 0; else if ((uint32_t)snd - 1u < room) room = (uint32_t)snd - 1u; }
+        t7_draw_regs dr = { pc, a, x, y, sp, (nzn & 0x80u) | (nzz ? 1u : 0u), fc, fv };
+        uint32_t s = t7_draw_run(&dr, room, cyc, !son);
+        if (s) {
+          pc = dr.pc; a = dr.a; x = dr.x; y = dr.y; sp = dr.s; fc = dr.fc; fv = dr.fv; NZ(dr.nz);
+          cyc += s;
+          if (son) snd -= (int32_t)s;
+          chk = 1; continue;
         }
       }
 #endif
@@ -247,7 +275,7 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
     case 0x68: a = PULL(); NZ(a); break;
     case 0x08: PUSH(PACKP() | 0x10u); break;
     case 0x28: UNPACKP(PULL()); chk = 1; break;
-    case 0x4C: pc = A_ABS(); break;
+    case 0x4C: pc = A_ABS(); DRAW_LOOP(); break;
     case 0x6C: pc = A_IND(); break;
 #ifdef T7_JSR_HLE
     case 0x20: { uint32_t _t = A_ABS(); uint32_t _r = (pc - 1) & 0xFFFF;
@@ -284,7 +312,7 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
       }
       PUSH(_r >> 8); PUSH(_r & 0xFF); pc = _t; } break;
 #else
-    case 0x20: { uint32_t _t = A_ABS(); uint32_t _r = (pc - 1) & 0xFFFF; PUSH(_r >> 8); PUSH(_r & 0xFF); pc = _t; } break;
+    case 0x20: { uint32_t _t = A_ABS(); uint32_t _r = (pc - 1) & 0xFFFF; PUSH(_r >> 8); PUSH(_r & 0xFF); pc = _t; DRAW_LOOP(); } break;
 #endif
     case 0x60: { uint32_t _l = PULL(); uint32_t _h = PULL(); pc = ((_l | (_h << 8)) + 1) & 0xFFFF;
 #ifdef T7_BLIT_CACHE
@@ -308,10 +336,11 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
                { uint32_t _l = RD(0xFFFE); uint32_t _h = RD(0xFFFF); pc = _l | (_h << 8); } fi = 1; break;
     case 0x10: BR(!(nzn & 0x80u)); break; case 0x30: BR(nzn & 0x80u); break;
     case 0x50: BR(!fv); break; case 0x70: BR(fv); break;
-    case 0x90: BR(!fc); break; case 0xB0: BR(fc); break;
+    case 0x90: BR(!fc); if (!fc) DRAW_LOOP(); break; case 0xB0: BR(fc); break;
 #ifdef T7_IDLE
     case 0xD0: BR(nzz != 0);
       if (nzz && RD((pc + 4) & 0xFFFF) == 0xD0 && RD((pc + 5) & 0xFFFF) == 0xFA && RD(pc) == 0xA5 && RD((pc + 2) & 0xFFFF) == 0x29) { wpc = pc; chk |= 4u; }
+      if (nzz) DRAW_LOOP();
       break;
 #else
     case 0xD0: BR(nzz != 0); break;
@@ -333,6 +362,7 @@ uint32_t T7_HOT t7_cpu_run(uint32_t budget)
   T7R_SAVE();
   return cyc;
 }
+#undef DRAW_LOOP
 #undef T7R_SAVE
 #undef T7R_LOAD
 #undef RD

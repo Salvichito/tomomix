@@ -29,6 +29,9 @@ statically-linked package under the same GPLv3 terms:
   P2, Angel, Morino, Digimon V1/V2), under its own license, GPL-2.0-or-later.
   With per-model fixes ported from V1Emu by mameise
   ([mameise/Paramix-Studio](https://github.com/mameise/Paramix-Studio), GPL-3.0-or-later).
+  The Santaclautchi support (a 128 KB program written by Rurounik, not included)
+  follows [TamaNest](https://github.com/WavieGotchi/TamaNest) by WavieGotchi and
+  Rurounik, GPL-3.0, whose chip code builds on BrickEmuPy by azya52 (CC0).
   See [`Packages/TamaLibCore/CREDITS.md`](Packages/TamaLibCore/CREDITS.md).
 - [`Packages/T7EmuCore/`](Packages/T7EmuCore/) vendors T7Emu by mameise, from
   [mameise/Paramix-Studio](https://github.com/mameise/Paramix-Studio) (Tama-Go,
@@ -60,8 +63,8 @@ statically-linked package under the same GPLv3 terms:
 The eight main menu icons on the P1-era screen (food, light, game, medicine,
 bathroom, status, training, attention) are original drawings made for TamaEmu.
 The other menu icons used by other first-gen models
-([`P1IconAffection`, `P1IconBattle`, `P1IconCall`, `P1IconHappiness`, `P1IconPraise`,
-`P1IconPredator`, `P1IconRehearsal`](TamaEmu/Resources/Assets.xcassets/))
+([`P1IconAffection`, `P1IconBattle`, `P1IconCall`, `P1IconChristmasTree`, `P1IconGift`, `P1IconHappiness`, `P1IconPraise`,
+`P1IconPredator`, `P1IconRehearsal`, `P1IconTV`](TamaEmu/Resources/Assets.xcassets/))
 are from [Tabler Icons](https://github.com/tabler/tabler-icons) (filled set),
 Copyright (c) 2020-2024 Paweł Kuna, used under the MIT License:
 

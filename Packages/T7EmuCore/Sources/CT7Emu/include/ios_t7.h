@@ -30,6 +30,8 @@ bool ios_t7_is_friends(void);
  * firing the video IRQ/NMI at the real rate internally. Returns the actual
  * number of cycles consumed (may differ slightly from the request). */
 uint32_t ios_t7_step_frame(void);
+/* n frames at once, for catch-up: the same result, faster. */
+uint32_t ios_t7_step_frames(uint32_t n);
 
 void ios_t7_reset(void);
 
@@ -86,6 +88,12 @@ bool ios_t7_set_clock(int hour, int minute, int second);
 /* Fills hunger and happiness and ends a hungry or unhappy call. Call between
  * frames. */
 void ios_t7_fill_hearts(void);
+
+/* "Random Tap" (Friends only, t7_tap.c): presses its way to a bump and plays the other toy; any button of the player's
+ * stops it. The result is told once, some seconds later. Not while linked. Stepping thread only. */
+enum { IOS_T7_TAP_DONE = 1, IOS_T7_TAP_MISSED = 2, IOS_T7_TAP_NONE_LEFT = 3 };   /* 0: nothing to tell */
+void ios_t7_random_tap(uint32_t seed);
+int ios_t7_random_tap_result(void);
 
 /* The emulated 4 KB I2C EEPROM -- the Tama's own game save (character,
  * growth stage, stats). Same split as real hardware: this is what

@@ -30,6 +30,11 @@ object TomoCareSettings {
         get() = prefs.getString("tomomix.difficulty", null)?.let { s -> Difficulty.entries.firstOrNull { it.name == s } } ?: Difficulty.classic
         set(v) { prefs.edit().putString("tomomix.difficulty", v.name).apply() }
 
+    /** Settings > Growth Chart: the characters turned over so far. */
+    var chartRevealed: Set<String>
+        get() = prefs.getStringSet("tomomix.chartRevealed", null)?.toSet() ?: emptySet()
+        set(v) { prefs.edit().putStringSet("tomomix.chartRevealed", v).apply() }
+
     fun paced(minutes: Int) = maxOf(1, Math.round(minutes * difficulty.pace).toInt())
 }
 

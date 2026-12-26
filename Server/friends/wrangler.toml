@@ -1,0 +1,34 @@
+# Tomomix Friends. See README.md.
+name = "friends"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "FRIENDS"
+database_name = "tomomix-friends"
+# Filled in once, from `npx wrangler d1 create tomomix-friends`.
+database_id = "80dc430f-6283-483e-bc0f-3cd37c1a0201"
+migrations_dir = "migrations"
+
+[[durable_objects.bindings]]
+name = "PLAYERS"
+class_name = "Player"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Player"]
+
+# Once a day: clear out what expired, and mail reports that didn't go out.
+[triggers]
+crons = ["17 9 * * *"]
+
+[vars]
+# "0" switches Friends off for everyone (the apps go quiet, pets are not
+# affected). Can be flipped in the Cloudflare dashboard without a deploy.
+FRIENDS_ON = "1"
+REVIEW_URL = "https://friends-review.tomomix-relay.workers.dev"
+APPLE_APP_ID = "8TJ5X76J45.com.fluorescente.TamaEmu"
+ANDROID_PACKAGE = "com.fluorescente.tomomix"
+ANDROID_CERT_SHA256 = "6B:E2:FF:A8:E6:17:57:0D:59:23:8C:12:0F:47:6F:61:FC:15:31:DC:A8:A5:C2:D6:56:04:E8:57:96:02:80:6C,1E:34:AA:E1:1A:B4:24:84:31:35:53:89:4C:82:08:FE:D2:33:22:5C:6D:EA:DB:D8:43:C1:DF:6E:0B:49:05:25"
+APP_STORE_URL = "https://apps.apple.com/app/id6837785217"
+PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.fluorescente.tomomix"

@@ -52,6 +52,25 @@ object OnlineLink {
     private val _pending = MutableStateFlow<Invite?>(null)
     val pending: StateFlow<Invite?> = _pending.asStateFlow()
 
+    /** Set when this connection is with someone from the friends list: the name to show for them, and, on the inviting
+     *  side, the accepted invitation that waits for this room's code ([Friends]). */
+    @Volatile var friendName: String? = null
+        private set
+    @Volatile var friendInvite: String? = null
+        private set
+    /** Both phones are there already, so connecting takes seconds or fails. */
+    private val friendTimeout = Runnable {
+        val friend = friendName ?: return@Runnable
+        if (_phase.value is Phase.Connected || _phase.value is Phase.Reconnecting) return@Runnable
+        stop()
+        _notice.value = tr(R.string.friends_x_failed, friend)
+    }
+    private fun expect(friend: String?, invite: String?) {
+        friendName = friend
+        friendInvite = invite
+        if (friend != null) main.postDelayed(friendTimeout, 30_000)
+    }
+
     /** The Tama this connection is for. */
     var controller: TamaController? = null
         private set
@@ -205,19 +224,22 @@ object OnlineLink {
     /** MainActivity onStop: don't burn retries while in the background. */
     fun appBackgrounded() { inForeground = false }
 
-    fun inviteFriend(c: TamaController) {
+    /** With [friend] and [invite], for an accepted Friends invitation. */
+    fun inviteFriend(c: TamaController, friend: String? = null, invite: String? = null) {
         if (_phase.value is Phase.Connected) return
         stop()
+        expect(friend, invite)
         controller = c
         _notice.value = null
         _phase.value = Phase.Opening
         open("ws/new?resume=1&back=1")
     }
 
-    fun join(text: String, c: TamaController) {
+    fun join(text: String, c: TamaController, friend: String? = null) {
         val code = normalizedCode(text) ?: return
         if (_phase.value is Phase.Connected) return
         stop()
+        expect(friend, null)
         controller = c
         _notice.value = null
         _phase.value = Phase.Joining(code)
@@ -237,6 +259,9 @@ object OnlineLink {
         main.removeCallbacks(retry)
         main.removeCallbacks(giveUp)
         main.removeCallbacks(noPong)
+        main.removeCallbacks(friendTimeout)
+        friendName = null
+        friendInvite = null
         pongDue = false
         canReturn = false
         roomCode = null
@@ -298,7 +323,8 @@ object OnlineLink {
         sentHello = true
         // "lk":"t1" = this app can take turns (link_port.h turn mode), as iOS. A string: older iOS apps read the hello as all strings.
         // "sw":"1" = this app can connect the quick way (link_swap.h). Raise it if its messages ever change.
-        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.title).put("lk", "t1").put("sw", "1").toString().toByteArray()
+        // The toy's own name, never the player's name for it.
+        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.modelTitle).put("lk", "t1").put("sw", "1").toString().toByteArray()
         ws.send((byteArrayOf(HELLO) + body).toByteString())
     }
 
@@ -346,13 +372,14 @@ object OnlineLink {
             sendHello(ws)
             val info = runCatching { JSONObject(String(body)) }.getOrNull()
             val theirs = info?.optString("dev").orEmpty()
-            val title = info?.optString("title")?.takeIf { it.isNotEmpty() } ?: tr(R.string.a_different_device)
+            // Older apps send the player's own name for it: go by the model.
+            val title = Catalog.findModel(theirs)?.modelTitle ?: tr(R.string.a_different_device)
             if (!NearbyLink.canLink(c.device.modelID, theirs)) {
                 stop()
                 _notice.value = tr(R.string.your_friend_is_on_x_which_can_t_connect, title, c.device.title)
                 return
             }
-            val name = tr(R.string.your_friend_s_x, title)
+            val name = friendName ?: tr(R.string.your_friend_s_x, title)
             main.removeCallbacks(giveUp)
             main.post { reconnectAttempts = 0 }
             _phase.value = Phase.Connected(name, theirs)

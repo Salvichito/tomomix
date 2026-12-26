@@ -14,8 +14,6 @@ struct NearbyLinkView: View {
     let onLinkChange: (TamaDevice, LinkPort?, String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(PurchaseManager.self) private var purchases
-    @State private var showingPaywall = false
     @State private var showingJoin = false
     @State private var typedCode = ""
 
@@ -31,6 +29,9 @@ struct NearbyLinkView: View {
                     connected(to: name, peerDeviceID: online.peerDeviceID) { online.end() }
                 case .reconnecting(let name):
                     reconnecting(to: name) { online.end() }
+                case .waitingForFriend where online.friendName != nil:
+                    // From the friends list: nothing to share, they're on their way.
+                    waitingOnline
                 case .waitingForFriend(let code):
                     waitingForFriend(code: code)
                 case .opening, .joining, .connecting:
@@ -67,9 +68,6 @@ struct NearbyLinkView: View {
         .onChange(of: online.hasPendingInvite) { _, pending in
             if pending { answerOnlineInvite() }
         }
-        .sheet(isPresented: $showingPaywall) {
-            PaywallView()
-        }
         .alert("Join with Code", isPresented: $showingJoin) {
             TextField("ABCDEF", text: $typedCode)
                 .textInputAutocapitalization(.characters)
@@ -91,12 +89,8 @@ struct NearbyLinkView: View {
     }
 
     /// One connection at a time: going online stops looking nearby.
-    /// Inviting is Premium; answering a friend's invite is free.
+    /// Inviting and answering are both free.
     private func inviteOnline() {
-        guard purchases.isPremium else {
-            showingPaywall = true
-            return
-        }
         if !session.isConnected { session.end() }
         let device = device
         let onLinkChange = onLinkChange
@@ -131,15 +125,7 @@ struct NearbyLinkView: View {
             Button {
                 inviteOnline()
             } label: {
-                HStack {
-                    Label("Invite a Friend…", systemImage: "globe")
-                    if !purchases.isPremium {
-                        Spacer()
-                        Text("Premium")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Label("Invite a Friend…", systemImage: "globe")
             }
             Button {
                 typedCode = ""
@@ -165,7 +151,11 @@ struct NearbyLinkView: View {
                 .controlSize(.large)
                 .padding(.bottom, 8)
         } description: {
-            Text(online.phase == .opening ? String(localized: "Making an invite…") : String(localized: "Connecting over the internet…"))
+            if let friend = online.friendName {
+                Text("Connecting to \(friend)…")
+            } else {
+                Text(online.phase == .opening ? String(localized: "Making an invite…") : String(localized: "Connecting over the internet…"))
+            }
         } actions: {
             Button("Cancel", role: .cancel) { online.end() }
         }

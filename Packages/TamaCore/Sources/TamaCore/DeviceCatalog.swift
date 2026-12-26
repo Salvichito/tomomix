@@ -160,6 +160,9 @@ private let v1Devices: [TamaDevice] = [
     TamaDevice(id: "digimon-v1", title: "Digital Monster Ver. 1", romSize: 16384, family: .v1),
     TamaDevice(id: "digimon-v2", title: "Digital Monster Ver. 2", romSize: 16384, family: .v1),
     TamaDevice(id: "digimon-v3", title: "Digital Monster Ver. 3", romSize: 16384, family: .v1),
+    // Rurounik's own 128 KB program for the same chip, not a dump of the 1998
+    // toy (see IOS_HAL_MODEL_SANTACLAUTCH). The only .v1 ROM of this size.
+    TamaDevice(id: "santaclautchi", title: "Santaclautchi", romSize: 131072, family: .v1),
 ]
 
 /// Known `.v1` ROM dumps by content fingerprint (`DeviceCatalog.romFingerprint`)
@@ -181,6 +184,7 @@ private let v1ROMFingerprints: [UInt32: String] = [
     0x58200E73: "digimon-v1",
     0x55DF2A89: "digimon-v2",
     0xD32D442C: "digimon-v3",
+    0x9F36140C: "santaclautchi", // R53
 ]
 
 /// Same reasoning as `v1Devices` -- T7Emu (via T7EmuCore) speaks neither

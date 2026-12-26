@@ -39,6 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,7 +61,7 @@ private val PixPadReach = 28.dp
 private const val PixHoldMs = 300L
 
 @Composable
-internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Boolean) {
+internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Boolean, onTouch: (PointerId) -> Unit = {}) {
     val haptic = LocalHapticFeedback.current
     var contact by remember { mutableIntStateOf(-1) }
     Box(contentAlignment = Alignment.Center) {
@@ -71,6 +72,8 @@ internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Bo
         if (enabled) Box(Modifier.matchParentSize().requiredHeight(pad.button + PixPadReach * 2).pointerInput(controller) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                // Around the pads too: not the page's empty space.
+                onTouch(down.id)
                 val reach = PixPadReach.toPx()
                 // Taps and slides start on the pads themselves.
                 val onPads = down.position.y in reach..(size.height - reach)

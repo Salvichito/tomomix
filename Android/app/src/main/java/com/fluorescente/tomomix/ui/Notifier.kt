@@ -8,6 +8,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.net.Uri
+import android.provider.Settings as SystemSettings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -24,15 +27,38 @@ import com.fluorescente.tomomix.data.Settings
  * on screen is already being looked at, so an alert there is just noise.
  */
 object Notifier {
-    private const val CALLS = "calls"
+    /** Before the app had its own tune (up to 1.16). */
+    private const val OLD_CALLS = "calls"
+    private const val CALLS = "calls.tune"
     private const val REMINDERS = "reminders"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        // Android never lets an app change a channel's sound, so our own tune
+        // needs a new channel. It takes over what the player had chosen for the
+        // old one: alerts turned off stay off, a sound they picked stays theirs.
+        val old = nm.getNotificationChannel(OLD_CALLS)
         nm.createNotificationChannel(
-            NotificationChannel(CALLS, tr(R.string.calls_for_attention), NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = tr(R.string.when_a_device_needs_you_while_the_app_is) },
+            NotificationChannel(CALLS, tr(R.string.calls_for_attention), old?.importance ?: NotificationManager.IMPORTANCE_HIGH)
+                .apply {
+                    description = tr(R.string.when_a_device_needs_you_while_the_app_is)
+                    if (old == null || old.sound == SystemSettings.System.DEFAULT_NOTIFICATION_URI) {
+                        // By name: the system keeps this address, and resource
+                        // numbers can change from one version to the next.
+                        setSound(
+                            Uri.parse("android.resource://${ctx.packageName}/raw/alert_tune"),
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build(),
+                        )
+                    } else {
+                        setSound(old.sound, old.audioAttributes)
+                    }
+                    if (old != null) enableVibration(old.shouldVibrate())
+                },
         )
+        if (old != null) nm.deleteNotificationChannel(OLD_CALLS)
         nm.createNotificationChannel(
             NotificationChannel(REMINDERS, tr(R.string.check_in_reminders), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = tr(R.string.a_gentle_nudge_to_visit_your_devices) },

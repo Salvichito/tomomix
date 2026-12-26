@@ -1,0 +1,16 @@
+# The private review page for reports. A Worker of its own so Cloudflare
+# Access can guard all of it. See README.md.
+name = "friends-review"
+main = "src/review.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "FRIENDS"
+database_name = "tomomix-friends"
+# The same id as in wrangler.toml.
+database_id = "80dc430f-6283-483e-bc0f-3cd37c1a0201"
+
+[[durable_objects.bindings]]
+name = "PLAYERS"
+class_name = "Player"
+script_name = "friends"

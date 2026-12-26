@@ -57,6 +57,12 @@ enum NotificationScheduler {
     /// it can open the app on that Tama's page.
     static let deviceIDKey = "deviceID"
 
+    /// Our own tune, for anything a pet does. The check-in reminder isn't
+    /// from a pet and keeps the phone's sound.
+    static var alertTune: UNNotificationSound {
+        UNNotificationSound(named: UNNotificationSoundName("AlertTune.wav"))
+    }
+
     /// Must run before any notification could possibly be fired while
     /// the app is in the foreground — call once, as early as possible.
     static func configure() {
@@ -114,7 +120,7 @@ enum NotificationScheduler {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Your \(device.title) is growing up!")
         content.body = String(localized: "Come see who they became.")
-        content.sound = .default
+        content.sound = alertTune
         content.userInfo = [deviceIDKey: device.id]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: grownIdentifier(device), content: content, trigger: trigger))
     }
@@ -123,7 +129,7 @@ enum NotificationScheduler {
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Your \(deviceTitle) is calling")
         content.body = String(localized: "It needs your attention.")
-        content.sound = .default
+        content.sound = alertTune
         content.userInfo = [deviceIDKey: deviceID]
 
         let request = UNNotificationRequest(

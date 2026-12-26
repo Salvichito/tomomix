@@ -1,6 +1,7 @@
 import AVFoundation
 import CTama
 import Foundation
+import Observation
 import TamaCore
 
 enum EmulatorError: Error, LocalizedError {
@@ -57,6 +58,18 @@ final class EmulatorEngine {
     private func currentFastForwardMultiplier() -> Double {
         fastForwardLock.lock(); defer { fastForwardLock.unlock() }
         return fastForwardMultiplier
+    }
+
+    /// ⋯ "Random Tap" (4U, 4U+): touches something with NFC. Applied by the
+    /// emulator thread at the next frame. Not while linked. Safe from any thread.
+    func randomTap() {
+        linkLock.lock(); pendingTap = true; linkLock.unlock()
+    }
+    private var pendingTap = false
+
+    private func takeTapRequest() -> Bool {
+        linkLock.lock(); defer { pendingTap = false; linkLock.unlock() }
+        return pendingTap
     }
 
     // MARK: - Connecting to another Tama
@@ -864,6 +877,7 @@ final class EmulatorEngine {
         var targetSecs = emu.pointee.emu_secs
         var wakeHold = 0
         var wakeRest = 0
+        var tap = RandomTap() // random_tap.c
         var tones = emu.pointee.tone_ev_w
         let autoSave = AutoSave()
 
@@ -938,6 +952,13 @@ final class EmulatorEngine {
             } else if wakeRest > 0 {
                 wakeRest -= 1
             }
+            let tapRequest = takeTapRequest()
+            if currentRequestedLinkPort() != nil {
+                random_tap_stop(emu, &tap)
+            } else if tapRequest {
+                random_tap_start(emu, &tap)
+            }
+            if random_tap_frame(emu, &tap, &mask) == RANDOM_TAP_MISSED { RandomTapNews.post(.missed) }
             periph_buttons(emu, mask)
             // The stepping runs in batches inside C (cpu_run_frame), not
             // one instruction at a time from here: per-instruction
@@ -1017,5 +1038,30 @@ final class EmulatorEngine {
         }
         quick.end()
         stoppedSemaphore.signal()
+    }
+}
+
+/// What a "Random Tap" (⋯ on 4U, 4U+ and Friends) has to tell the player when
+/// nothing plays. The gallery shows `message` and clears it.
+@MainActor
+@Observable
+final class RandomTapNews {
+    static let shared = RandomTapNews()
+    var message: String?
+
+    enum Outcome: Sendable { case missed, noneLeft }
+
+    nonisolated static func supports(_ modelID: String) -> Bool {
+        ["4u", "4u-plain", "tamagotchi-friends"].contains(modelID)
+    }
+
+    /// From an emulator thread.
+    nonisolated static func post(_ outcome: Outcome) {
+        Task { @MainActor in
+            shared.message = switch outcome {
+            case .missed: String(localized: "Nothing happened. Your pet has to be awake, healthy and on its home screen.")
+            case .noneLeft: String(localized: "No bumps left today. This device allows 5 a day, and gets 5 more in the morning.")
+            }
+        }
     }
 }

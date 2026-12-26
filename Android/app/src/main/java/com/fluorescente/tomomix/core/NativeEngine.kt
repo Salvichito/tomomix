@@ -43,6 +43,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun setClock(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) = nSetClock(handle, y, mo, d, h, mi, s)
     fun setPoints(v: Int) = nSetPoints(handle, v)
     fun fillHearts() = nFillHearts(handle)
+    /** 4U, 4U+ and Friends, on the running core: [EV_TAP_MISSED] or [EV_TAP_NONE_LEFT] later if nothing plays. */
+    fun randomTap() = nRandomTap(handle)
     /** Fills a booted core that isn't started, at once ([HeartsFill]); [save] it after. Seconds it
      *  ran for that, -1 if nothing was filled (don't save), -2 if it's still behind on time away. */
     fun fillHeartsClosed(): Double = nFillHeartsClosed(handle)
@@ -107,6 +109,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSetClock(h: Long, y: Int, mo: Int, d: Int, hh: Int, mi: Int, s: Int): Boolean
     private external fun nSetPoints(h: Long, v: Int): Boolean
     private external fun nFillHearts(h: Long): Boolean
+    private external fun nRandomTap(h: Long)
     private external fun nFillHeartsClosed(h: Long): Double
     private external fun nSetClockShift(h: Long, secs: Long)
     private external fun nSetName(h: Long, bytes: ByteArray, kind: Int): Boolean
@@ -133,6 +136,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         const val EV_CALL = 2
         const val EV_CLOCK = 4
         const val EV_SAVED = 8
+        const val EV_TAP_MISSED = 16
+        const val EV_TAP_NONE_LEFT = 32
         @JvmStatic external fun nSetVolume(v: Float)
         @JvmStatic external fun nSmartSkipFades(on: Boolean)
         /** Smart motion sensor (g, gravity included), held shake, and microphone loudness 0..1. */

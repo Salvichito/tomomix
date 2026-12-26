@@ -1,0 +1,44 @@
+import SwiftUI
+import TamaCore
+
+/// Friends' ties to the play screen, kept out of TamaGalleryView: when the
+/// player is online and with which Tama, the sheet, and an accepted
+/// invitation turning into a connection.
+struct FriendsOnGallery: ViewModifier {
+    @Binding var showing: Bool
+    let current: TamaDevice?
+    let nearby: NearbyLinkSession
+    let online: OnlineLinkSession
+    /// Friends wants the screen, or an invitation was accepted.
+    let onOpen: () -> Void
+    let onLink: (FriendsManager.LinkStep) -> Void
+
+    @State private var friends = FriendsManager.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showing) { FriendsView(current: current) }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                switch phase {
+                case .active: friends.appOpened()
+                case .background: friends.appLeft()
+                default: break
+                }
+            }
+            .onChange(of: current?.modelID, initial: true) { _, model in friends.pageShown(model) }
+            .onChange(of: nearby.isConnected || online.isLinked, initial: true) { _, busy in friends.connected(busy) }
+            .onChange(of: friends.link) { _, step in
+                guard let step else { return }
+                friends.link = nil
+                onLink(step)
+            }
+            .onChange(of: online.phase) { _, phase in
+                guard case .waitingForFriend(let code) = phase, let invite = online.friendInvite else { return }
+                Task { await friends.opened(room: code, for: invite) }
+            }
+            .onChange(of: friends.pendingNumber) { _, number in
+                if number != nil, !showing { onOpen() }
+            }
+    }
+}

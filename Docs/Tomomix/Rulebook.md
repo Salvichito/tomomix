@@ -292,7 +292,7 @@ This never ends: every grown-up can be sent off this way. The grown-up's name, a
 
 **The album.** Change
 
-The **Album** icon (a book) opens every tomomix that has left, newest first, on top of the screen. **4 a page (2 × 2)**. Each one shows:
+The **Album** icon (a book) opens every tomomix that has left (and a new kind of grown-up that's still here, see below), newest first, on top of the screen. **4 a page (2 × 2)**. Each one shows:
 
 | Shows | How |
 |---|---|
@@ -304,7 +304,7 @@ The **Album** icon (a book) opens every tomomix that has left, newest first, on 
 
 Turn pages by **swiping**, by **tapping** the right half (next) or the left half (previous) of the album, or with **A / B** (next page, back to the first after the last). **C**, the Album icon or a tap outside the album closes it. Every tomomix that leaves goes in: sent off with a new star, reached its ending, or a grown-up replaced with "Send a New Shooting Star" from the ⋯ menu. A baby, child or teen replaced from the ⋯ menu doesn't.
 
-**Forms still to collect.** After the tomomixis that left, the album shows a dark **silhouette** with "???" for every form not collected yet, a goal for completionists. A **grown-up** form (1A–3D) is collected once a tomomix of that kind has **left and is in the album**. A **child or teen** form is collected as soon as the player has **seen** it (it doesn't need to leave at that stage); seen forms are remembered for good on the phone. The baby has no silhouette. A collected form's silhouette is gone. Change
+**Forms still to collect.** After the tomomixis that left, the album shows a dark **silhouette** with "???" for every form not collected yet, a goal for completionists. A **grown-up** form (1A–3D) is collected **the moment a tomomix grows into it**: if the album has none of that kind yet, the one that's alive is shown first, in color, with its name, its age so far and the day it was born (no badge, no last day, and it can't be removed). When it leaves, that becomes its normal album entry. A **child or teen** form is collected as soon as the player has **seen** it (it doesn't need to leave at that stage); seen forms are remembered for good on the phone. The baby has no silhouette. A collected form's silhouette is gone. Change
 
 ## 13. Our choices for the unknowns
 
@@ -393,6 +393,7 @@ Hunger and happiness have 4 steps; discipline has 10, so it fills more slowly.
 **Tomomix Settings:**
 
 - **Names:** the tomomix's and the player's, editable any time.
+- **Growth Chart:** all 18 characters, baby to adult, with the care and discipline mistakes that lead to each one (§11) and how long each stage lasts. They start as silhouettes; tapping one shows its look, tapping again hides it, and Reveal All / Hide All does them all. What was revealed is remembered.
 - **Sound & Haptics:** Sound on/off (same as A + C), and the app-wide Volume, Haptics and Respect Silent Mode (shared with the other Tamas).
 - **Screen:** Appearance (light / dark / automatic, app-wide); Ambient Background, always on ("included free with Tomomix"); Retro Screen (big pixels at 128 across, the same scan lines and glass sheen as the other Tamas; icons and menus stay sharp); **Paper Cut** (on by default): characters and things in the scene look cut out of paper, with a thin white edge and a soft colored shadow. The room's plant and the meadow's hills, bushes and flowers get soft shadows too, and the room loses its white veil. Effects (hearts, sparkles, thought bubble, the frog's cloud), the shooting stars and the ghost in the ending stay as they are.
 - **Care:**

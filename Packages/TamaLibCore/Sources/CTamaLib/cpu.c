@@ -273,6 +273,28 @@ u32_t cpu_wire_activity(void)
 	return wire_activity;
 }
 
+/* iOS port: the bank extension of the fan-made Santaclautchi (Rurounik's
+ * "TNX128", as defined in TamaNest's epson6200.h; see CREDITS.md). On for
+ * that program only. The real chip reaches 8K words; this program has 64K,
+ * in eight windows of 8K. Two PSETs in a row, the first one naming page
+ * 0x18-0x1F, pick a window and then a page in it for the jump or call that
+ * follows. pc then takes 16 bits and np 8 (always pc >> 8), and a return
+ * address also remembers its 4K bank, which the program itself never sees:
+ * TamaNest keeps it in the unused half of the stack's RAM byte, this core
+ * in bank_tags, one per stack address. */
+int cpu_bank_ext = 0;
+static u8_t bank_tags[256];
+static u8_t op_extra_cycles = 0; /* of the second PSET of a pair */
+
+#define PC_AFTER(p)				(cpu_bank_ext ? (((p) & 0xF000) | (((p) + 1) & 0xFFF)) : (((p) + 1) & 0x1FFF))
+#define NP_OF(p)				(((p) >> 8) & (cpu_bank_ext ? 0xFF : 0x1F))
+#define IS_PSET(op)				(((op) & 0xFE0) == 0xE40)
+
+u8_t * cpu_get_bank_tags(void)
+{
+	return bank_tags;
+}
+
 /* Interrupts (in priority order) */
 static interrupt_t interrupts[INT_SLOT_NUM] = {
 	{0x0, 0x0, 0, 0x0C}, // Prog timer
@@ -476,7 +498,7 @@ void cpu_set_input_pin(pin_t pin, pin_state_t state)
 	X(clk_timer_128hz_timestamp) X(clk_timer_256hz_timestamp) X(prog_timer_timestamp) \
 	X(prog_timer_enabled) X(prog_timer_data) X(prog_timer_rld) X(tick_counter) X(ref_ts) \
 	X(cpu_halted) X(cpu_frequency) X(scaled_cycle_accumulator) X(ts_remainder) \
-	X(bz_shot_end) X(bz_shot) X(previous_cycles)
+	X(bz_shot_end) X(bz_shot) X(previous_cycles) X(bank_tags)
 
 u32_t cpu_snapshot_size(void)
 {
@@ -506,9 +528,23 @@ void cpu_sync_ref_timestamp(void)
 	ref_ts = g_hal->get_timestamp();
 }
 
+/* iOS port: registers the Santaclautchi's program also uses to keep numbers
+ * in (serial data, output ports) or reads back; the chip returns what was
+ * written. Its values are in I/O memory, which saves carry. */
+static bool_t bank_ext_plain_io(u12_t n)
+{
+	return cpu_bank_ext && (n == REG_SERIAL_IF_DATA_L || n == REG_SERIAL_IF_DATA_H
+		|| (n >= REG_R00_R03_OUTPUT_PORT && n <= REG_R30_R33_OUTPUT_PORT)
+		|| n == REG_LCD_CONTRAST || n == REG_PROG_TIMER_CLK_SEL);
+}
+
 static u4_t get_io(u12_t n)
 {
 	u4_t tmp;
+
+	if (bank_ext_plain_io(n)) {
+		return GET_IO_MEMORY(memory, n);
+	}
 
 	switch (n) {
 		case REG_CLK_INT_FACTOR_FLAGS:
@@ -684,6 +720,10 @@ static u4_t get_io(u12_t n)
 
 static void set_io(u12_t n, u4_t v)
 {
+	if (bank_ext_plain_io(n)) {
+		return; /* set_memory() has kept it */
+	}
+
 	switch (n) {
 		case REG_CLOCK_INT_MASKS:
 			/* Clock timer interrupt masks */
@@ -925,6 +965,9 @@ static void set_memory(u12_t n, u4_t v)
 	if (n < MEM_RAM_SIZE) {
 		/* RAM */
 		SET_RAM_MEMORY(memory, n, v);
+		if (n < 256) {
+			bank_tags[n] = 0; /* iOS port: see cpu_bank_ext */
+		}
 		g_hal->log(LOG_MEMORY, "RAM              - ");
 	} else if (n >= MEM_DISPLAY1_ADDR && n < (MEM_DISPLAY1_ADDR + MEM_DISPLAY1_SIZE)) {
 		/* Display Memory 1 */
@@ -1024,8 +1067,47 @@ static void set_rq(u12_t rq, u4_t v)
 }
 
 /* Instructions */
+/* iOS port: the address the call at `at` goes to (see cpu_bank_ext). A call
+ * stays in its own 4K bank unless a pair of PSETs came right before it. */
+static u13_t bank_ext_call_target(u13_t at, u8_t page, u8_t step)
+{
+	u12_t first = g_program[(at & 0xF000) | ((at - 2) & 0xFFF)];
+	u12_t second = g_program[(at & 0xF000) | ((at - 1) & 0xFFF)];
+
+	if (IS_PSET(first) && (first & 0x1F) >= 0x18 && IS_PSET(second)) {
+		return (np << 8) | step;
+	}
+	return (at & 0xF000) | (page << 8) | step;
+}
+
+/* iOS port: the bank of the return address about to be popped, in place. */
+static u13_t pop_pc_bank(void)
+{
+	u13_t bank;
+
+	if (!cpu_bank_ext) {
+		return PCB << 12;
+	}
+	bank = bank_tags[sp] << 12;
+	bank_tags[sp] = 0;
+	return bank;
+}
+
 static void op_pset_cb(u8_t arg0, u8_t arg1)
 {
+	if (cpu_bank_ext) {
+		u12_t next = g_program[next_pc];
+
+		if (arg0 >= 0x18 && IS_PSET(next)) {
+			/* Both at once, so no save can fall between them */
+			np = ((arg0 - 0x18) << 5) | (next & 0x1F);
+			next_pc = PC_AFTER(next_pc);
+			op_extra_cycles = 5;
+		} else {
+			np = ((pc >> 8) & 0xE0) | arg0;
+		}
+		return;
+	}
 	np = arg0;
 }
 
@@ -1069,29 +1151,43 @@ static void op_jpba_cb(u8_t arg0, u8_t arg1)
 
 static void op_call_cb(u8_t arg0, u8_t arg1)
 {
-	pc = (pc + 1) & 0x1FFF; // This does not actually change the PC register
+	u13_t at = pc;
+
+	pc = PC_AFTER(pc); // This does not actually change the PC register
 	SET_M((sp - 1) & 0xFF, PCP);
 	SET_M((sp - 2) & 0xFF, PCSH);
 	SET_M((sp - 3) & 0xFF, PCSL);
 	sp = (sp - 3) & 0xFF;
-	next_pc = TO_PC(PCB, NPP, arg0);
+	if (cpu_bank_ext) {
+		bank_tags[sp] = pc >> 12;
+		next_pc = bank_ext_call_target(at, NPP, arg0);
+	} else {
+		next_pc = TO_PC(PCB, NPP, arg0);
+	}
 	call_depth++;
 }
 
 static void op_calz_cb(u8_t arg0, u8_t arg1)
 {
-	pc = (pc + 1) & 0x1FFF; // This does not actually change the PC register
+	u13_t at = pc;
+
+	pc = PC_AFTER(pc); // This does not actually change the PC register
 	SET_M((sp - 1) & 0xFF, PCP);
 	SET_M((sp - 2) & 0xFF, PCSH);
 	SET_M((sp - 3) & 0xFF, PCSL);
 	sp = (sp - 3) & 0xFF;
-	next_pc = TO_PC(PCB, 0, arg0);
+	if (cpu_bank_ext) {
+		bank_tags[sp] = pc >> 12;
+		next_pc = bank_ext_call_target(at, 0, arg0);
+	} else {
+		next_pc = TO_PC(PCB, 0, arg0);
+	}
 	call_depth++;
 }
 
 static void op_ret_cb(u8_t arg0, u8_t arg1)
 {
-	next_pc = M(sp) | (M((sp + 1) & 0xFF) << 4) | (M((sp + 2) & 0xFF) << 8) | (PCB << 12);
+	next_pc = M(sp) | (M((sp + 1) & 0xFF) << 4) | (M((sp + 2) & 0xFF) << 8) | pop_pc_bank();
 	sp = (sp + 3) & 0xFF;
 	if (call_depth > 0) {
 		call_depth--;
@@ -1100,9 +1196,9 @@ static void op_ret_cb(u8_t arg0, u8_t arg1)
 
 static void op_rets_cb(u8_t arg0, u8_t arg1)
 {
-	next_pc = M(sp) | (M((sp + 1) & 0xFF) << 4) | (M((sp + 2) & 0xFF) << 8) | (PCB << 12);
+	next_pc = M(sp) | (M((sp + 1) & 0xFF) << 4) | (M((sp + 2) & 0xFF) << 8) | pop_pc_bank();
 	sp = (sp + 3) & 0xFF;
-	next_pc = (next_pc + 1) & 0x1FFF;
+	next_pc = PC_AFTER(next_pc);
 	if (call_depth > 0) {
 		call_depth--;
 	}
@@ -1110,7 +1206,7 @@ static void op_rets_cb(u8_t arg0, u8_t arg1)
 
 static void op_retd_cb(u8_t arg0, u8_t arg1)
 {
-	next_pc = M(sp) | (M((sp + 1) & 0xFF) << 4) | (M((sp + 2) & 0xFF) << 8) | (PCB << 12);
+	next_pc = M(sp) | (M((sp + 1) & 0xFF) << 4) | (M((sp + 2) & 0xFF) << 8) | pop_pc_bank();
 	sp = (sp + 3) & 0xFF;
 	SET_M(x, arg0 & 0xF);
 	SET_M(((x + 1) & 0xFF) | (XP << 8), (arg0 >> 4) & 0xF);
@@ -1999,8 +2095,15 @@ static void process_interrupts(void)
 			SET_M((sp - 3) & 0xFF, PCSL);
 			sp = (sp - 3) & 0xFF;
 			CLEAR_I();
-			np = TO_NP(NBP, 1);
-			pc = TO_PC(PCB, 1, interrupts[i].vector);
+			if (cpu_bank_ext) {
+				/* Always handled in the first bank */
+				bank_tags[sp] = pc >> 12;
+				np = TO_NP(0, 1);
+				pc = TO_PC(0, 1, interrupts[i].vector);
+			} else {
+				np = TO_NP(NBP, 1);
+				pc = TO_PC(PCB, 1, interrupts[i].vector);
+			}
 			call_depth++;
 			cpu_halted = 0;
 
@@ -2214,6 +2317,8 @@ void cpu_reset(void)
 	cpu_halted = 0;
 	scaled_cycle_accumulator = 0;
 	ts_remainder = 0;
+	memset(bank_tags, 0, sizeof(bank_tags));
+	op_extra_cycles = 0;
 	for (int s = 0; s < INT_SLOT_NUM; s++) {
 		interrupts[s].factor_flag_reg = 0;
 		interrupts[s].mask_reg = 0;
@@ -2313,7 +2418,7 @@ int cpu_step(void)
 			return 1;
 		}
 
-		next_pc = (pc + 1) & 0x1FFF;
+		next_pc = PC_AFTER(pc);
 
 		/* Display the operation along with the current state of the processor */
 		print_state(i, op, pc);
@@ -2337,11 +2442,21 @@ int cpu_step(void)
 
 		/* Prepare for the next instruction */
 		pc = next_pc;
-		previous_cycles = ops[i].cycles;
+		previous_cycles = ops[i].cycles + op_extra_cycles;
+		op_extra_cycles = 0;
 
 		if (i != 0) {
 			/* OP code is not PSET, reset NP */
-			np = (pc >> 8) & 0x1F;
+			np = NP_OF(pc);
+		}
+
+		/* iOS port: EI (and any other SET of the I flag) is matched by the
+		 * SET entry above it in ops[], so the EI test below never applied and
+		 * an interrupt could land between EI and HALT. The Santaclautchi's
+		 * handlers return with interrupts off, so it then slept forever (its
+		 * TV screen, 2026-12-26). Kept to that toy: the others play as before. */
+		if (cpu_bank_ext && (op & 0xFF8) == 0xF48) {
+			i = 58;
 		}
 	} else {
 		/* Wait at least once for the duration of a HALT and as long as required

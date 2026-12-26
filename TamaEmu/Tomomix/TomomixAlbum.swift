@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The album (book icon): every tomomix that's left, newest first. A
 /// grown-up one goes when the player catches it a new star (it hops off
-/// happily); any other leaves at its ending (§12). Kept in its own file
+/// happily); any other leaves at its ending (§12). A grown-up of a kind the
+/// player never had is shown from the moment it grows up. Kept in its own file
 /// next to the save, so a new star, a restore or an import never touch it.
 enum TomomixAlbum {
     struct Entry: Codable, Identifiable, Equatable {
@@ -103,9 +104,19 @@ enum TomomixAlbum {
         UserDefaults.standard.set(seen, forKey: seenKey)
     }
 
+    /// The tomomix that's alive, as an entry, when it's a grown-up of a kind the album doesn't
+    /// have yet: shown first right away, instead of its silhouette. Never saved; the real entry
+    /// is added when it leaves.
+    static func newGrownUp(_ brain: TomoBrain, name: String?, in entries: [Entry], at date: Date) -> Entry? {
+        guard brain.phase == .alive, brain.character.stage == .adult,
+              !entries.contains(where: { $0.character == brain.character }) else { return nil }
+        return Entry(id: brain.birthTime, character: brain.character, name: name ?? "",
+                     from: brain.birthTime, to: date, ageYears: brain.ageYears, farewell: .newStar)
+    }
+
     /// Forms not collected yet, shown as silhouettes after the album's
-    /// tomomixis: a grown-up until one of that kind has left (it's in the
-    /// album), a child or teen until the player has seen it. Not the baby.
+    /// tomomixis: a grown-up until there's one of that kind in `entries`
+    /// (left, or alive: newGrownUp), a child or teen until the player has seen it. Not the baby.
     static func missing(_ entries: [Entry]) -> [TomoCharacter] {
         let seen = Set(UserDefaults.standard.stringArray(forKey: seenKey) ?? [])
         let kept = Set(entries.map(\.character))
@@ -126,6 +137,8 @@ struct TomoAlbumView: View {
     let entries: [TomomixAlbum.Entry]
     /// Forms still to collect, shown as silhouettes after the entries.
     var missing: [TomoCharacter] = []
+    /// The first entry is the tomomix that's alive (TomomixAlbum.newGrownUp).
+    var firstIsAlive = false
     let page: Int
     let onPage: (Int) -> Void
     /// Long-press "Remove from Album…" (asks first).
@@ -161,9 +174,10 @@ struct TomoAlbumView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
                         ForEach(shown, id: \.self) { i in
                             if i < entries.count {
-                                cell(entries[i], width: w / 2, height: cellH)
+                                let alive = firstIsAlive && i == 0
+                                cell(entries[i], alive: alive, width: w / 2, height: cellH)
                                     .contextMenu {
-                                        if onRemove != nil {
+                                        if onRemove != nil, !alive {
                                             Button("Remove from Album…", systemImage: "trash", role: .destructive) { removing = entries[i] }
                                         }
                                     }
@@ -211,7 +225,8 @@ struct TomoAlbumView: View {
     }
 
     /// One tomomix: its picture on the left; name, age and dates beside it.
-    private func cell(_ e: TomomixAlbum.Entry, width: CGFloat, height: CGFloat) -> some View {
+    /// One that's still alive has no badge and no last day yet.
+    private func cell(_ e: TomomixAlbum.Entry, alive: Bool, width: CGFloat, height: CGFloat) -> some View {
         let picture = min(height * 0.8, width * 0.44)
         // Zoomed so the drawing itself (not its empty square) fills the spot.
         let box = TomoArt.imageName(e.character, .idle, 1).flatMap { TomoArt.inkBounds($0) }
@@ -225,7 +240,9 @@ struct TomoAlbumView: View {
                 .overlay(alignment: .topTrailing) {
                     // How it left: its star (off happily), or a little moon (its ending).
                     Group {
-                        if e.farewell == .newStar, let star = TomoArt.item("tomo-star-fallen") {
+                        if alive {
+                            EmptyView()
+                        } else if e.farewell == .newStar, let star = TomoArt.item("tomo-star-fallen") {
                             Image(star).resizable().scaledToFit()
                         } else {
                             Image(systemName: "moon.fill").resizable().scaledToFit()
@@ -242,7 +259,7 @@ struct TomoAlbumView: View {
                 Text("Age \(e.ageYears)")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .opacity(0.7)
-                Text(Self.dates(e.from, e.to))
+                Text(alive ? Self.since(e.from) : Self.dates(e.from, e.to))
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .lineLimit(2).minimumScaleFactor(0.6)
                     .opacity(0.55)
@@ -273,6 +290,12 @@ struct TomoAlbumView: View {
         }
         .padding(.leading, 10)
         .frame(width: width, height: height)
+    }
+
+    /// "Mar 3 –", for one that's still here.
+    static func since(_ from: Date) -> String {
+        let day = dates(from, from)
+        return "\(day) –"
     }
 
     /// "Mar 3 –" / "Mar 21" on two lines, with the years only when it

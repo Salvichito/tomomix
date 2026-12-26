@@ -232,6 +232,8 @@ struct DeviceNameLabel: View {
                 .foregroundStyle(Color(uiColor: .pageDotOther))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                // Counts as empty space (EmptySpaceHold).
+                .allowsHitTesting(false)
         }
     }
 }

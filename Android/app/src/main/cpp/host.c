@@ -336,6 +336,8 @@ static void *run_loop(void *arg) {
         if (called) events |= EV_CALL;
         if (clock_set) events |= EV_CLOCK;
         if (autosave(e)) events |= EV_SAVED;
+        events |= e->tap_event;
+        e->tap_event = 0;
         if (events) notify(e, env, mid, events);
 
         /* One sleep per frame, to an absolute deadline. */
@@ -721,6 +723,15 @@ JNIEXPORT jboolean JNICALL FN(nFillHearts)(JNIEnv *env, jobject self, jlong h) {
     e->req_hearts = true;
     pthread_mutex_unlock(&e->req_lock);
     return JNI_TRUE;
+}
+
+/* "Random Tap": the 4U touches an NFC spot (random_tap.c), a Friends bumps a
+ * pretend friend (t7_tap.c). Not while connected to another toy. */
+JNIEXPORT void JNICALL FN(nRandomTap)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    pthread_mutex_lock(&e->req_lock);
+    e->req_tap = true;
+    pthread_mutex_unlock(&e->req_lock);
 }
 
 /* "Fill Every Heart": fills a booted pet that isn't on screen, to be saved

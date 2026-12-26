@@ -171,6 +171,8 @@ class TomomixController : PageController {
     var albumEntries: List<TomomixAlbum.Entry> = emptyList(); private set
     /** Forms still to collect, shown as silhouettes in the album. */
     var albumMissing: List<TomoCharacter> = emptyList(); private set
+    /** The album's first tomomix is the one alive now, a grown-up never had before. */
+    var albumShowsAlive = false; private set
     var prompt: Prompt? = null; private set
     var endingHintUntil: Long? = null; private set
     var frozenAt: Long? = null; private set
@@ -591,6 +593,7 @@ class TomomixController : PageController {
             }
             is TomoBrain.Event.Evolved -> {
                 foodChoiceAfterMoment = null
+                if (screen is Screen.Album) loadAlbum()   // grew up with the album open
                 if (live) {
                     play(TomoMoment.Kind.Evolve(e.from, e.to))
                     beep(Sound.fanfare)
@@ -819,9 +822,7 @@ class TomomixController : PageController {
                 return
             }
             Icon.album -> {
-                TomomixAlbum.markSeen(brain.character)
-                albumEntries = TomomixAlbum.load()
-                albumMissing = TomomixAlbum.missing(albumEntries)
+                loadAlbum()
                 screen = Screen.Album(0); return
             }
             Icon.food -> screen = Screen.Food(0)
@@ -953,9 +954,19 @@ class TomomixController : PageController {
     /** The player took a tomomix out of the album (long-press, after asking). */
     fun removeFromAlbum(entry: TomomixAlbum.Entry) {
         TomomixAlbum.remove(entry)
-        albumEntries = TomomixAlbum.load()
-        albumMissing = TomomixAlbum.missing(albumEntries)
+        loadAlbum()
         changed()
+    }
+
+    /** Reads what the album shows: who left, a new kind of grown-up that's alive now (first),
+     *  and the silhouettes still to collect. */
+    private fun loadAlbum() {
+        TomomixAlbum.markSeen(brain.character)
+        val left = TomomixAlbum.load()
+        val alive = TomomixAlbum.newGrownUp(brain, petName, left, simNow)
+        albumEntries = listOfNotNull(alive) + left
+        albumShowsAlive = alive != null
+        albumMissing = TomomixAlbum.missing(albumEntries)
     }
 
     fun turnAlbum(page: Int) {

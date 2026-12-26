@@ -118,6 +118,8 @@ final class TomomixViewModel {
     private(set) var albumEntries: [TomomixAlbum.Entry] = []
     /// Forms still to collect, shown as silhouettes in the album.
     private(set) var albumMissing: [TomoCharacter] = []
+    /// The album's first tomomix is the one alive now, a grown-up never had before.
+    private(set) var albumShowsAlive = false
     /// The last growing-up (its `brain.evolvedAt`) already shown or let
     /// go, so a missed one is replayed at most once.
     @ObservationIgnored private var evolutionShown: Date?
@@ -579,6 +581,7 @@ final class TomomixViewModel {
                 beep(.birth)
             case .evolved(let from, let to):
                 foodChoiceAfterMoment = nil
+                if case .album = screen { loadAlbum() }   // grew up with the album open
                 if live {
                     play(.evolve(from: from, to: to))
                     beep(.fanfare)
@@ -838,9 +841,7 @@ final class TomomixViewModel {
             screen = .newStar(choice: 0)
             return
         case .album:
-            TomomixAlbum.markSeen(brain.character)
-            albumEntries = TomomixAlbum.load()
-            albumMissing = TomomixAlbum.missing(albumEntries)
+            loadAlbum()
             screen = .album(page: 0)
             return
         case .food: screen = .food(choice: 0)
@@ -997,8 +998,19 @@ final class TomomixViewModel {
     /// The player took a tomomix out of the album (long-press, after asking).
     func removeFromAlbum(_ entry: TomomixAlbum.Entry) {
         TomomixAlbum.remove(entry)
-        albumEntries = TomomixAlbum.load()
-        albumMissing = TomomixAlbum.missing(albumEntries)
+        loadAlbum()
+    }
+
+    /// Reads what the album shows: who left, a new kind of grown-up
+    /// that's alive now (first), and the silhouettes still to collect.
+    private func loadAlbum() {
+        TomomixAlbum.markSeen(brain.character)
+        var entries = TomomixAlbum.load()
+        let alive = TomomixAlbum.newGrownUp(brain, name: petName, in: entries, at: simNow)
+        if let alive { entries.insert(alive, at: 0) }
+        albumEntries = entries
+        albumShowsAlive = alive != nil
+        albumMissing = TomomixAlbum.missing(entries)
     }
 
     func turnAlbum(to page: Int) {
@@ -1781,7 +1793,7 @@ enum TomomixNotifications {
             let n = turn[call.1, default: start]
             turn[call.1] = n + 1
             content.body = message(for: call.1, turn: n, pet: pet, player: player)
-            content.sound = .default
+            content.sound = NotificationScheduler.alertTune
             content.userInfo = [NotificationScheduler.deviceIDKey: DeviceCatalog.tomomix.id]
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
             center.add(UNNotificationRequest(identifier: "\(prefix)\(index)", content: content, trigger: trigger))
@@ -1791,7 +1803,7 @@ enum TomomixNotifications {
             let content = UNMutableNotificationContent()
             content.title = pet ?? "Tomomix"
             content.body = growUpMessage(to: growUp.1, pet: pet, player: player)
-            content.sound = .default
+            content.sound = NotificationScheduler.alertTune
             content.userInfo = [NotificationScheduler.deviceIDKey: DeviceCatalog.tomomix.id]
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
             center.add(UNNotificationRequest(identifier: growID, content: content, trigger: trigger))

@@ -885,8 +885,12 @@ int ios_hal_start(const uint16_t *program, uint32_t program_words, int model)
 	cpu_kmask_fix = (model == IOS_HAL_MODEL_DIGIMON || model == IOS_HAL_MODEL_MOTHRA
 	                 || model == IOS_HAL_MODEL_GENJINTCH);
 	cpu_prog_timer_sel_fix = (model == IOS_HAL_MODEL_TAMAOTCH || model == IOS_HAL_MODEL_MOTHRA
-	                          || model == IOS_HAL_MODEL_GENJINTCH);
+	                          || model == IOS_HAL_MODEL_GENJINTCH || model == IOS_HAL_MODEL_SANTACLAUTCH);
 	cpu_wire_enabled = (model == IOS_HAL_MODEL_DIGIMON);
+	cpu_bank_ext = (model == IOS_HAL_MODEL_SANTACLAUTCH);
+	if (cpu_bank_ext && program_words < 0x10000) {
+		return 1;
+	}
 	s_link_valid = false;
 
 	tamalib_register_hal(&s_hal);
@@ -1147,6 +1151,15 @@ bool ios_hal_fill_hearts(void)
 	case IOS_HAL_MODEL_YASASHII:         hunger = 0x031; happy = 0x032; break;
 	case IOS_HAL_MODEL_TAMAOTCH:         hunger = 0x1E0; happy = 0x1E1; break;
 	case IOS_HAL_MODEL_DIGIMON:          hunger = 0x03E; happy = 0x03D; break;
+	case IOS_HAL_MODEL_SANTACLAUTCH:
+		/* Addresses from TamaNest (classic_eztools.h, santa_policy.h; Rurounik
+		 * and WavieGotchi). Not before Santa has come (0x002 reaches 11) or
+		 * once he's gone (0x069, 0x066; mode 12 is his farewell). */
+		if (s_ram_get(0x002) != 11 || !s_ram_get(0x069) || s_ram_get(0x066) || s_ram_get(0x005) == 12
+		    || s_ram_get(0x008) > 4 || s_ram_get(0x009) > 4) return false;
+		s_ram_put(0x008, 4);
+		s_ram_put(0x009, 4);
+		return true;
 	default: return false;
 	}
 	bool calling = s_ram_get(hunger) == 0 || s_ram_get(happy) == 0;
@@ -1267,9 +1280,52 @@ int ios_hal_stage(void)
 	}
 }
 
+/* The Santaclautchi's clock: 0x00C-0x011 hold hour, minute and second (24 h)
+ * and 0x0C0-0x0C5 month, day and year, each as two digits, tens first. */
+#define SANTA_CLOCK 0x00C
+#define SANTA_DATE  0x0C0
+
+static int s_santa_pair(u12_t n)
+{
+	u4_t tens = s_ram_get(n), ones = s_ram_get(n + 1);
+	return tens > 9 || ones > 9 ? -1 : tens * 10 + ones;
+}
+
+static void s_santa_put(u12_t n, int value)
+{
+	s_ram_put(n, (u4_t)(value / 10));
+	s_ram_put(n + 1, (u4_t)(value % 10));
+}
+
+/* Set by the player and past the date and time screens (mode 1)? */
+static bool s_santa_clock_valid(void)
+{
+	int h = s_santa_pair(SANTA_CLOCK), m = s_santa_pair(SANTA_CLOCK + 2), s = s_santa_pair(SANTA_CLOCK + 4);
+	int mo = s_santa_pair(SANTA_DATE), d = s_santa_pair(SANTA_DATE + 2), y = s_santa_pair(SANTA_DATE + 4);
+	return h >= 0 && h < 24 && m >= 0 && m < 60 && s >= 0 && s < 60
+	       && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 0 && s_ram_get(0x005) != 1;
+}
+
+bool ios_hal_set_date(int year, int month, int day)
+{
+	if (s_model != IOS_HAL_MODEL_SANTACLAUTCH || year < 0 || month < 1 || month > 12 || day < 1 || day > 31
+	    || !s_santa_clock_valid()) return false;
+	s_santa_put(SANTA_DATE, month);
+	s_santa_put(SANTA_DATE + 2, day);
+	s_santa_put(SANTA_DATE + 4, year % 100);
+	return true;
+}
+
 bool ios_hal_set_clock(int hour, int minute, int second)
 {
 	if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return false;
+	if (s_model == IOS_HAL_MODEL_SANTACLAUTCH) {
+		if (!s_santa_clock_valid()) return false;
+		s_santa_put(SANTA_CLOCK, hour);
+		s_santa_put(SANTA_CLOCK + 2, minute);
+		s_santa_put(SANTA_CLOCK + 4, second);
+		return true;
+	}
 	int kind;
 	u12_t b;
 	switch (s_model) {
@@ -1378,6 +1434,10 @@ uint64_t ios_hal_error_count(void)
 
 #define IOS_HAL_STATE_VERSION 1
 
+/* Santaclautchi only, at the end of its saves: the bank of every return
+ * address on the stack (cpu_bank_ext in cpu.c), two to a byte. */
+#define BANK_TAG_BYTES 128
+
 static uint32_t s_cursor_put_u8(uint8_t *buf, uint32_t pos, uint32_t cap, uint8_t v)
 {
 	if (pos < cap) {
@@ -1433,7 +1493,8 @@ uint32_t ios_hal_state_size(void)
 	 * MEM_BUFFER_SIZE memory + LCD bits + icons + tone_on(1) +
 	 * tone_freq_dhz(4) + saved elapsed_us(4) */
 	return 4 + 6 + 5 + 40 + 3 + 4 + (INT_SLOT_NUM * 4) + 1 + MEM_BUFFER_SIZE
-		+ (IOS_HAL_LCD_WIDTH * IOS_HAL_LCD_HEIGHT) + IOS_HAL_ICON_COUNT + 1 + 4 + 4;
+		+ (IOS_HAL_LCD_WIDTH * IOS_HAL_LCD_HEIGHT) + IOS_HAL_ICON_COUNT + 1 + 4 + 4
+		+ (cpu_bank_ext ? BANK_TAG_BYTES : 0);
 }
 
 uint32_t ios_hal_save_state(uint8_t *out_buffer, uint32_t out_capacity)
@@ -1490,6 +1551,12 @@ uint32_t ios_hal_save_state(uint8_t *out_buffer, uint32_t out_capacity)
 	pos = s_cursor_put_u8(out_buffer, pos, out_capacity, s_tone_on ? 1 : 0);
 	pos = s_cursor_put_u32(out_buffer, pos, out_capacity, s_tone_freq_dhz);
 	pos = s_cursor_put_u32(out_buffer, pos, out_capacity, s_get_timestamp());
+	if (cpu_bank_ext) {
+		const u8_t *tags = cpu_get_bank_tags();
+		for (int i = 0; i < BANK_TAG_BYTES; i++) {
+			pos = s_cursor_put_u8(out_buffer, pos, out_capacity, (uint8_t)(tags[2 * i] | tags[2 * i + 1] << 4));
+		}
+	}
 
 	return pos;
 }
@@ -1560,6 +1627,14 @@ bool ios_hal_load_state(const uint8_t *data, uint32_t len)
 	pos = s_cursor_get_u8(data, pos, len, &u8); s_tone_on = u8 ? true : false;
 	pos = s_cursor_get_u32(data, pos, len, &s_tone_freq_dhz);
 	pos = s_cursor_get_u32(data, pos, len, &saved_elapsed_us);
+	if (cpu_bank_ext) {
+		u8_t *tags = cpu_get_bank_tags();
+		for (int i = 0; i < BANK_TAG_BYTES; i++) {
+			pos = s_cursor_get_u8(data, pos, len, &u8);
+			tags[2 * i] = u8 & 0xF;
+			tags[2 * i + 1] = u8 >> 4;
+		}
+	}
 
 	/* Rebase the HAL's clock so ios_hal_elapsed_us() continues from
 	 * saved_elapsed_us instead of the near-0 value ios_hal_start() just

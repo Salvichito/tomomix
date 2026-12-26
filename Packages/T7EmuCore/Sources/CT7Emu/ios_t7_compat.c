@@ -209,6 +209,11 @@ void t7_bump_give(const uint8_t *in32);
 uint32_t t7_bump_activity(void);
 void t7_bump_reset(void);
 
+/* "Random Tap" (t7_tap.c). */
+void t7_tap_reset(void);
+void t7_tap_cancel(void);
+void t7_tap_frame(void);
+
 /* See ios_t7_step_frame. */
 static int64_t s_cycle_debt = 0;   /* cycles run beyond what was owed so far */
 static uint32_t s_frac = 0;        /* 0..59: sixtieths of a cycle owed */
@@ -222,6 +227,7 @@ bool ios_t7_start(const uint8_t *romBytes, uint32_t romLen)
   if (!t7_init()) return false;
   t7_set_friends_acc(0);
   t7_bump_reset();
+  t7_tap_reset();
   /* Sound starts off: catch-up runs without it. With the sound hardware on,
    * the melody sequencer's timer IRQ fires 512 times a second even in
    * silence, which defeats T7_IDLE (Tama-Go catch-up ~1800x -> ~200x real
@@ -363,15 +369,23 @@ static void friends_melody_timer(void)
 
 uint32_t ios_t7_step_frame(void)
 {
-  s_frame_count++;
+  return ios_t7_step_frames(1);
+}
+
+/* n frames at once, with the same result as n calls of ios_t7_step_frame. For catch-up: the core's skips stop at the
+ * end of every call. */
+uint32_t ios_t7_step_frames(uint32_t n)
+{
+  s_frame_count += n;
   friends_melody_timer();
-  int64_t want = T7_CLOCK_RATE / 60;
-  s_frac += T7_CLOCK_RATE % 60;
-  if (s_frac >= 60) { s_frac -= 60; want++; }
+  s_frac += n * (T7_CLOCK_RATE % 60);
+  int64_t want = (int64_t)n * (T7_CLOCK_RATE / 60) + s_frac / 60;
+  s_frac %= 60;
   want -= s_cycle_debt;
   if (want < 1) { s_cycle_debt = -want; return 0; }   /* already ran this frame's share */
   uint32_t spent = t7_step_cycles((uint32_t)want);
   s_cycle_debt = (int64_t)spent - want;
+  t7_tap_frame();   /* before the apps take the message the game sent */
   __atomic_thread_fence(__ATOMIC_RELEASE);   /* audio samples visible to the audio thread */
   return spent;
 }
@@ -385,7 +399,7 @@ void ios_t7_set_button(int btn, bool pressed)
 {
   static uint8_t mask = 0;
   uint8_t bit = (btn == 0) ? T7_BTN_A : (btn == 1) ? T7_BTN_B : (btn == 2) ? T7_BTN_C : 0;
-  if (pressed) mask |= bit; else mask &= ~bit;
+  if (pressed) { mask |= bit; t7_tap_cancel(); } else mask &= ~bit;
   t7_set_buttons(mask);
 }
 

@@ -320,6 +320,7 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
                     awaitFirstDown(requireUnconsumed = false).consume()
                     pressed = true
                     if (Settings.haptics) haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+                    com.fluorescente.tomomix.core.Friends.touched()
                     onPress()
                     try {
                         waitForUpOrCancellation()?.consume()
@@ -368,7 +369,7 @@ fun Modifier.buttonDisc(tint: Color?, dark: Boolean, pressed: Boolean = false): 
  * away into shade, a glossy highlight and a lit top rim. Pressed, the
  * shading flips so the cap looks pushed in.
  */
-private fun Modifier.buttonDome(pressed: Boolean): Modifier = drawWithContent {
+internal fun Modifier.buttonDome(pressed: Boolean): Modifier = drawWithContent {
     drawContent()
     val r = size.minDimension / 2
     val w = size.width; val h = size.height

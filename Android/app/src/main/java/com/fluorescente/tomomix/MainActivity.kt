@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
                 // Everyone else catches up meanwhile (iOS ForegroundCatchUp).
                 com.fluorescente.tomomix.core.ForegroundCatchUp.start(Gallery.current()?.device)
                 com.fluorescente.tomomix.core.OnlineLink.appForegrounded()
+                com.fluorescente.tomomix.core.Friends.appOpened()
                 com.fluorescente.tomomix.core.NearbyLink.appForegrounded()
                 com.fluorescente.tomomix.core.ReminderWorker.cancel(this@MainActivity)
                 com.fluorescente.tomomix.widget.WidgetTicker.stop(this@MainActivity)
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
             override fun onStop(owner: LifecycleOwner) {
                 GamepadInput.releaseAll()
                 com.fluorescente.tomomix.core.OnlineLink.appBackgrounded()
+                com.fluorescente.tomomix.core.Friends.appLeft()
                 com.fluorescente.tomomix.core.Sync.stopBeats()
                 Gallery.setForeground(false)
                 com.fluorescente.tomomix.core.ForegroundCatchUp.stopAll()
@@ -137,12 +139,12 @@ class MainActivity : ComponentActivity() {
 
                 // Controllers play only on the gallery; elsewhere they move around the app.
                 GamepadInput.playing = screen == "gallery" && importStep == null && linkFor == null && recordFor == null && !showPremium
-                BackHandler(screen == "controller" || screen == "sync") { screen = "settings" }
-                BackHandler(screen == "settings") { screen = "gallery" }
+                BackHandler(screen == "controller" || screen == "sync" || screen == "growth") { screen = "settings" }
+                BackHandler(screen == "settings" || screen == "friends") { screen = "gallery" }
                 AnimatedContent(
                     screen,
                     transitionSpec = {
-                        if (targetState == "settings" && initialState == "gallery" || targetState == "controller" || targetState == "sync") (slideInHorizontally(tween(320)) { it } + fadeIn()) togetherWith fadeOut(tween(200))
+                        if (targetState == "settings" && initialState == "gallery" || targetState == "controller" || targetState == "sync" || targetState == "growth" || targetState == "friends") (slideInHorizontally(tween(320)) { it } + fadeIn()) togetherWith fadeOut(tween(200))
                         else fadeIn(tween(200)) togetherWith (slideOutHorizontally(tween(320)) { it } + fadeOut())
                     },
                     label = "nav",
@@ -153,14 +155,18 @@ class MainActivity : ComponentActivity() {
                             onPremium = ::openPremium,
                             onController = { screen = "controller" },
                             onSync = { screen = "sync" },
+                            onGrowthChart = { screen = "growth" },
                         )
                         "controller" -> ControllerScreen(onBack = { screen = "settings" })
                         "sync" -> com.fluorescente.tomomix.ui.SyncScreen(onBack = { screen = "settings" })
+                        "friends" -> com.fluorescente.tomomix.ui.FriendsScreen(Gallery.current()?.device, onBack = { screen = "gallery" })
+                        "growth" -> com.fluorescente.tomomix.ui.GrowthChartScreen(onBack = { screen = "settings" })
                         else -> GalleryScreen(
                             onSettings = { screen = "settings" },
                             onImport = openPicker,
                             onAddTomomix = { Gallery.addTomomix(); askNotifications() },
                             onLink = { linkFor = Gallery.current() },
+                            onFriends = { screen = "friends" },
                             onRecord = { recordFor = it },
                             onPremium = ::openPremium,
                         )
@@ -211,7 +217,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                linkFor?.let { LinkSheet(it, onPremium = { linkFor = null; openPremium() }) { linkFor = null } }
+                FriendsEffects(onOpen = { linkFor = null; recordFor = null; screen = "friends" }) { controller ->
+                    recordFor = null
+                    screen = "gallery"
+                    linkFor = controller
+                }
+                linkFor?.let { LinkSheet(it) { linkFor = null } }
                 recordFor?.let { RecordSheet(it) { recordFor = null } }
             }
         }
@@ -240,7 +251,8 @@ class MainActivity : ComponentActivity() {
     private fun openInviteLink(intent: Intent?) {
         val uri = intent?.data ?: return
         intent.data = null
-        if (com.fluorescente.tomomix.core.OnlineLink.handleDevRelay(uri)) return
+        if (com.fluorescente.tomomix.core.OnlineLink.handleDevRelay(uri) || com.fluorescente.tomomix.core.Friends.handleDevLink(uri)) return
+        com.fluorescente.tomomix.core.Friends.numberIn(uri)?.let { com.fluorescente.tomomix.core.Friends.pendingNumber = it; return }
         com.fluorescente.tomomix.core.OnlineLink.invite(uri)?.let { com.fluorescente.tomomix.core.OnlineLink.receivedInvite(it) }
     }
 
@@ -253,5 +265,37 @@ class MainActivity : ComponentActivity() {
         val id = intent?.getStringExtra(EXTRA_DEVICE) ?: return
         intent.removeExtra(EXTRA_DEVICE)
         if (Gallery.owned.value.any { it.id == id }) Gallery.select(id)
+    }
+}
+
+/** Friends' ties to the play screen (iOS FriendsOnGallery): what is being played, a tapped friend link, and an accepted
+ *  invitation turning into a connection. */
+@androidx.compose.runtime.Composable
+private fun FriendsEffects(onOpen: () -> Unit, onConnect: (PageController) -> Unit) {
+    val friends = com.fluorescente.tomomix.core.Friends
+    val online = com.fluorescente.tomomix.core.OnlineLink
+    val nearby = com.fluorescente.tomomix.core.NearbyLink
+    val selected by Gallery.selected.collectAsState()
+    LaunchedEffect(selected) { friends.pageShown(Gallery.current()?.device?.modelID) }
+    val phase by online.phase.collectAsState()
+    val near by nearby.phase.collectAsState()
+    val busy = phase is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected || phase is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting ||
+        near is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected
+    LaunchedEffect(busy) { friends.connected(busy) }
+    LaunchedEffect(phase) {
+        val code = (phase as? com.fluorescente.tomomix.core.OnlineLink.Phase.WaitingForFriend)?.code
+        val invite = online.friendInvite
+        if (code != null && invite != null) friends.opened(code, invite)
+    }
+    LaunchedEffect(friends.pendingNumber) { if (friends.pendingNumber != null) onOpen() }
+    LaunchedEffect(friends.link) {
+        val step = friends.link ?: return@LaunchedEffect
+        friends.link = null
+        if (Gallery.owned.value.none { it.id == step.deviceId }) return@LaunchedEffect
+        Gallery.select(step.deviceId)
+        val controller = Gallery.current() as? com.fluorescente.tomomix.core.TamaController ?: return@LaunchedEffect
+        nearby.stop()
+        if (step.code == null) online.inviteFriend(controller, step.friend, step.invite) else online.join(step.code, controller, step.friend)
+        onConnect(controller)
     }
 }

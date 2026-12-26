@@ -7,6 +7,7 @@
 #include "t7_internal.h"
 #include "t7_eeprom.h"
 #include "t7_sound.h"
+#include "t7_draw.h"
 #ifdef T7_FASTRUN
 uint32_t t7_cpu_run(uint32_t budget);
 #endif
@@ -85,6 +86,7 @@ bool t7_init(void)
 
   if (!t7_load_static_rom()) return false;
   t7_idle_check();
+  t7_draw_check();
   t7_set_rom_bank(0);
   t7_eeprom_init();      // load save data from persist
   t7_cpu_reset();
@@ -231,6 +233,10 @@ static uint32_t s_friends_accumulator = 0;
 /* iOS port: the Tama-Go's tick is the video IRQ itself, and its minigame clocks count 32 of them per
  * second like Friends' do, so it gets Friends' rate. Separate change: set to VIDEO_PERIOD_CYCLES to undo. */
 #define TAMAGO_VIDEO_CYCLES FRIENDS_TICK_CYCLES
+/* iOS port (Dec 2026, both apps): does the video event do anything now? Friends never lets it in ($3071 bit 5, $3076
+ * bit 1; the bump does for a moment). While it doesn't, runs aren't cut there 60 times a second, so the skips in
+ * t7_run.inc and t7_draw.c get further; t7_io_write ends the run (g_t7_run_stop) when the game lets it in. */
+static inline bool video_on(void) { return (g_cpureg[0x71] & 0x20) || (g_cpureg[0x76] & 0x02); }
 uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
 {
   if (!g_initialised) return 0;
@@ -240,7 +246,8 @@ uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
     uint32_t step = target_cycles - spent;
     uint32_t to_video = video_period - s_video_accumulator;
     uint32_t to_tbh   = TBH_RATE - s_tbh_accumulator;
-    if (to_video < step) step = to_video;
+    const bool video = video_on();
+    if (video && to_video < step) step = to_video;
     if (to_tbh   < step) step = to_tbh;
     if (g_t7_static_off) {
       uint32_t to_tick = FRIENDS_TICK_CYCLES - s_friends_accumulator;
@@ -265,9 +272,12 @@ uint32_t T7_HOT t7_step_cycles(uint32_t target_cycles)
     spent += did;
     s_video_accumulator += did;
     if (s_video_accumulator >= video_period) {
-      s_video_accumulator -= video_period;
-      t7_fire_irq(10);
-      t7_fire_nmi(6);
+      s_video_accumulator %= video_period;
+      /* let in by the run's last instruction (an STA abs, 4 cycles): only if it came due during it */
+      if (video || s_video_accumulator < 4) {
+        t7_fire_irq(10);
+        t7_fire_nmi(6);
+      }
     }
     if (g_t7_static_off) {
       s_friends_accumulator += did;

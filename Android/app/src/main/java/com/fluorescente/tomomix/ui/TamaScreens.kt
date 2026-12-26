@@ -81,7 +81,11 @@ private val ICON_LABELS = mapOf(
     "call" to R.string.icon_call,
     "meal" to R.string.icon_meal,
     "happiness" to R.string.icon_happiness,
-    "affection" to R.string.icon_affection
+    "affection" to R.string.icon_affection,
+    "presents" to R.string.icon_presents,
+    "call Santa" to R.string.icon_call_santa,
+    "Advent calendar" to R.string.icon_advent_calendar,
+    "TV" to R.string.icon_tv
 )
 
 object IconProfiles {
@@ -113,6 +117,10 @@ object IconProfiles {
     private val genjintch = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
         "game" to R.drawable.p1_icon_game, "toilet" to R.drawable.p1_icon_bathroom, "praise" to R.drawable.p1_icon_praise,
         "medicine" to R.drawable.p1_icon_medicine, "lights" to R.drawable.p1_icon_light, "attention" to R.drawable.p1_icon_attention))
+    // Santaclautchi: "call Santa" brings him back when he runs away; the TV shows the Tamagotchi waiting for him.
+    private val santaclautchi = grid(listOf("status" to R.drawable.p1_icon_status, "food" to R.drawable.p1_icon_food,
+        "game" to R.drawable.p1_icon_game, "presents" to R.drawable.p1_icon_gift, "call Santa" to R.drawable.p1_icon_call,
+        "Advent calendar" to R.drawable.p1_icon_christmas_tree, "TV" to R.drawable.p1_icon_tv, "attention" to R.drawable.p1_icon_attention))
     // Yasashii: six lit care buttons on the screen (lamp bit, button pin).
     private val yasashii = listOf(
         Triple("meal", R.drawable.p1_icon_food, 1 to 7), Triple("happiness", R.drawable.p1_icon_happiness, 2 to 6),
@@ -125,6 +133,7 @@ object IconProfiles {
     fun v1(id: String): List<IconSlot> = when (id) {
         "angel" -> angel; "morino" -> morino; "umino" -> umino; "genjintch" -> genjintch; "tamaotch" -> tamaotch
         "mothra" -> mothra; "yasashii" -> yasashii; "digimon-v1", "digimon-v2", "digimon-v3" -> digimon
+        "santaclautchi" -> santaclautchi
         else -> original
     }
 
@@ -132,7 +141,7 @@ object IconProfiles {
 
     fun tappableLights(id: String): Int? =
         if (id in listOf("p1", "angel", "morino", "umino", "genjintch", "tamaotch", "mothra",
-            "digimon-v1", "digimon-v2", "digimon-v3")) 7 else null
+            "digimon-v1", "digimon-v2", "digimon-v3", "santaclautchi")) 7 else null
 
     fun isTappable(light: Int, id: String): Boolean {
         val n = tappableLights(id) ?: return false

@@ -150,8 +150,10 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.sharpPixels) private var sharpPixels = true
     @AppStorage(AppSettings.Keys.smartSkipFades) private var smartSkipFades = false
     @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
+    @AppStorage(AppSettings.Keys.showFriendsAvatar) private var showFriendsAvatar = true
     @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
     @AppStorage(AppSettings.Keys.copyPicturesToClipboard) private var copyPicturesToClipboard = true
+    @AppStorage(AppSettings.Keys.copyWithFrame) private var copyWithFrame = false
     /// This device's Button Colors, for the row's summary.
     @AppStorage private var buttonColorA: String
     @AppStorage private var buttonColorB: String
@@ -415,6 +417,7 @@ struct SettingsView: View {
                 Toggle("Sound", isOn: Binding(get: { !tomomix.muted }, set: { tomomix.setMuted(!$0) }))
                 Toggle("Retro Screen", isOn: $tomoRetro)
                 Toggle("Paper Cut", isOn: $tomoPaper)
+                NavigationLink("Growth Chart") { TomoGrowthChartView() }
                 Link("How to Play", destination: URL(string: "https://salvichito.github.io/tomomix/how-to-play/")!)
             } else {
                 // Its own name, so two of the same model are easy to tell
@@ -637,7 +640,7 @@ struct SettingsView: View {
             allDevicesHeader
         } footer: {
             if !purchases.isPremium {
-                Text("Unlocks more than one device, archiving, Sync, inviting a friend online, Ambient Background and color themes, extra app icons, hiding the logo, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
+                Text("Unlocks more than one device, archiving, Sync, Ambient Background and color themes, extra app icons, hiding the logo, Live Translation, Fast-Forward, photo/video capture, the points hacks and widgets. Premium helps cover the costs of running and maintaining this app, while supporting its continued development. It's completely optional, but every bit of support helps. Thank you!")
             }
         }
     }
@@ -1123,12 +1126,29 @@ struct SettingsView: View {
             if #available(iOS 27.0, *), RomLanguage.shared.mayBeJapanese(device) {
                 Toggle("Translate Button", isOn: $showTranslateButton)
             }
+            if FriendsManager.shared.isSetUp {
+                Toggle("Show Friends Avatar", isOn: $showFriendsAvatar)
+            }
             Picker("Photos & Videos", selection: $captureStyleRaw) {
                 ForEach(CaptureStyle.allCases) { style in
                     Text(style.label).tag(style.rawValue)
                 }
             }
-            Toggle("Copy Pictures to Clipboard", isOn: $copyPicturesToClipboard)
+            // The copy's own Clean / With Tomomix Frame choice sits inside
+            // its switch's row, looking like the Photos & Videos menu above.
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Copy Pictures to Clipboard", isOn: $copyPicturesToClipboard)
+                if copyPicturesToClipboard {
+                    Picker("Copy Pictures to Clipboard", selection: $copyWithFrame) {
+                        ForEach(CaptureStyle.allCases) { style in
+                            Text(style.label).tag(style == .framed)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .tint(.secondary)
+                }
+            }
             // Only the color screens (LCDView) read these two; the B&W
             // screens and Tomomix draw their own look and ignore them.
             if target.usesLCDView {
@@ -1158,6 +1178,7 @@ struct SettingsView: View {
         } header: {
             InfoHeader("Display") {
                 Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
+                Text("Copy Pictures to Clipboard has its own choice, just for the copied picture.")
                 Text("Turn off Camera & Video Buttons or Translate Button to hide them from the play screen.")
                 if target.usesLCDView {
                     Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")

@@ -204,6 +204,24 @@ extension WatchMirrorable {
         }
     }
 
+    /// Whether holding the empty space may fast-forward now: only while the
+    /// Tama is running, caught up and not connected to another one.
+    var canHoldToFastForward: Bool {
+        guard !watchIsLoading else { return false }
+        return switch self {
+        case let m as PlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as V1PlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as T7PlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as T18PlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as V3PlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as MixPlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as SmartPlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as PixPlayViewModel: m.engineIsLive && m.linkPeerName == nil
+        case let m as J2MEPlayViewModel: m.engineIsLive
+        default: false
+        }
+    }
+
     /// Default: the extra buttons do nothing on this kind of Tama.
     func gamepadExtra(_ extra: GamepadExtra) {
         if let v1 = self as? V1PlayViewModel, extra == .top {

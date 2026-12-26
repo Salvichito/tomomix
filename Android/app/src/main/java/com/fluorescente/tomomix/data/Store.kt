@@ -119,6 +119,11 @@ object Settings {
         get() = tracked { prefs.getBoolean("showCaptureButtons", true) }
         set(v) { prefs.edit { putBoolean("showCaptureButtons", v) }; bump() }
 
+    /** Settings > Display: the friends list's avatar on the play screen (there only once Friends is set up). */
+    var showFriendsAvatar: Boolean
+        get() = tracked { prefs.getBoolean("showFriendsAvatar", true) }
+        set(v) { prefs.edit { putBoolean("showFriendsAvatar", v) }; bump() }
+
     var showTranslateButton: Boolean
         get() = tracked { prefs.getBoolean("showTranslateButton", true) }
         set(v) { prefs.edit { putBoolean("showTranslateButton", v) }; bump() }
@@ -127,6 +132,11 @@ object Settings {
     var copyPicturesToClipboard: Boolean
         get() = tracked { prefs.getBoolean("copyPicturesToClipboard", true) }
         set(v) { prefs.edit { putBoolean("copyPicturesToClipboard", v) }; bump() }
+
+    /** Settings > Display: the copied picture gets the Tomomix frame too (iOS: same, off by default: just the screen). */
+    var copyWithFrame: Boolean
+        get() = tracked { prefs.getBoolean("copyWithFrame", false) }
+        set(v) { prefs.edit { putBoolean("copyWithFrame", v) }; bump() }
 
     /** Settings > Button Colors (iOS ButtonColor): each device keeps one pick per button, 0 = A, 1 = B, 2 = C, like its theme. */
     /** The preset picked for a button, or null when it has a Custom color (stored as "#RRGGBB", as on iOS). */

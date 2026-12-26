@@ -22,16 +22,8 @@ struct V1PageView: View {
         pageContent
             // Tapping the "shell" -- anywhere on the page that isn't the
             // screen or a button -- taps the toy's tap sensor (Angel,
-            // Morino, Umino). The screen and buttons sit on top and keep
-            // their own touches.
+            // Morino, Umino): see EmptySpaceHold, behind every page.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if V1IconProfile.hasTapSensor(viewModel.selectedDevice.modelID) {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { viewModel.tapSensor() }
-                }
-            }
             .sheet(isPresented: $showingPaywall) {
                 PaywallView()
             }

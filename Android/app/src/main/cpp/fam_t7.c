@@ -70,15 +70,17 @@ static double f7_catchup(Eng *e, double secs, double budget, bool *called) {
     double deadline = now_secs() + budget;
     long target = (long)(secs * 60), f = 0;
     while (f < target) {
-        ios_t7_step_frame();
-        f++;
+        /* Half a second at once: the core skips ahead further that way. */
+        long n = target - f < 30 ? target - f : 30;
+        ios_t7_step_frames((uint32_t)n);
+        f += n;
         if (f % 30 == 0) {
             bool a = ios_t7_attention_on(), sick = ios_t7_is_sick();
             if (t->att_known && ((a && !t->att) || (sick && !t->sick))) *called = true;
             t->att = a; t->sick = sick; t->att_known = true;
             if (catch_up_look(e, ios_t7_stage(), f / 60.0, *called)) break;
         }
-        if (f % 16 == 0 && (now_secs() >= deadline || e->stop)) break;
+        if (now_secs() >= deadline || e->stop) break;
     }
     return f / 60.0;
 }
@@ -99,6 +101,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     int light = e->req_nav_light; e->req_nav_light = -1;
     int points = e->req_points; e->req_points = -1;
     bool hearts = e->req_hearts; e->req_hearts = false;
+    bool tap = e->req_tap; e->req_tap = false;
     int nlen = e->req_name_len; uint8_t name[32]; memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
     pthread_mutex_unlock(&e->req_lock);
     if (light >= 0) icon_nav_start(&t->nav, (uint8_t)light, 9, us);
@@ -111,6 +114,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     t->last_mask = mask;
     if (points >= 0) write_points(points);
     if (hearts) ios_t7_fill_hearts();
+    if (tap && !e->link_on) ios_t7_random_tap(arc4random());
     for (int i = 0; i < nlen; i++) t7_ram_write((uint16_t)(0x308 + i), name[i]);
     uint8_t *fig; uint32_t flen;
     if (take_figure(e, &fig, &flen)) {
@@ -136,6 +140,9 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     ios_t7_step_frame();
     t->frames++;
     e->live_secs += 1.0 / 60;
+    int tapped = ios_t7_random_tap_result();
+    if (tapped == IOS_T7_TAP_MISSED) e->tap_event = EV_TAP_MISSED;
+    if (tapped == IOS_T7_TAP_NONE_LEFT) e->tap_event = EV_TAP_NONE_LEFT;
     uint32_t activity = ios_t7_link_activity();
     if (activity != t->link_activity) { t->link_activity = activity; t->link_listening = t->frames; }
     if (e->link_on) {

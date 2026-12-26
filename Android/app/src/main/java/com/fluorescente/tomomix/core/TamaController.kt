@@ -333,6 +333,8 @@ class TamaController(device: TamaDevice) : PageController {
         }
         if (events and NativeEngine.EV_CALL != 0) Notifier.calling(device)
         if (events and NativeEngine.EV_SAVED != 0) markCaughtUp(e.savedSeconds())
+        if (events and NativeEngine.EV_TAP_MISSED != 0) postMessage(tr(R.string.random_tap_missed))
+        if (events and NativeEngine.EV_TAP_NONE_LEFT != 0) postMessage(tr(R.string.random_tap_none_left))
     }
 
     /** A save holding this much live play ([NativeEngine.liveSeconds]) is on disk. */
@@ -470,6 +472,8 @@ class TamaController(device: TamaDevice) : PageController {
 
     fun setPoints(value: Int) = poke { it.setPoints(value) }
     fun fillHearts() = poke { it.fillHearts() }
+    /** ⋯ "Random Tap": what the toy does when it touches something, with no friend around. */
+    fun randomTap() { engine?.randomTap() }
     fun setName(bytes: ByteArray, kind: Int = 0) = poke { it.setName(bytes, kind) }
 
     // --- Gotchi Figures (Tama-Go) ---

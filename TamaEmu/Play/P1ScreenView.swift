@@ -156,6 +156,7 @@ struct P1ScreenView: View {
         case "status": String(localized: "a11y.p1.status", defaultValue: "Status")
         case "training", "discipline": String(localized: "a11y.p1.discipline", defaultValue: "Discipline")
         case "attention": String(localized: "a11y.p1.attention", defaultValue: "Attention")
+        case "presents", "call Santa", "Advent calendar", "TV": String(localized: String.LocalizationValue(label))
         default: label.capitalized
         }
     }
@@ -514,6 +515,17 @@ struct V1IconProfile {
         ("lights", "P1IconLight"), ("attention", "P1IconAttention")
     ])
 
+    /// Santaclautchi: A steps lights 0-6 and B opens each (measured headless
+    /// 2026-12-26). What they do is from the Tamagotchi Wiki: "call Santa"
+    /// brings him back when he runs away, and the TV shows the Tamagotchi
+    /// that is waiting for him.
+    static let santaclautchi = grid([
+        ("status", "P1IconStatus"), ("food", "P1IconFood"),
+        ("game", "P1IconGame"), ("presents", "P1IconGift"),
+        ("call Santa", "P1IconCall"), ("Advent calendar", "P1IconChristmasTree"),
+        ("TV", "P1IconTV"), ("attention", "P1IconAttention")
+    ])
+
     /// Yasashii: no screen icons at all. Per its manual, six lit care
     /// buttons sit around the LCD -- meal, happiness, affection above it;
     /// toilet, lights, status below -- with small select/cancel buttons
@@ -553,7 +565,7 @@ struct V1IconProfile {
     /// ICON_NAV_B_RETRY): 200/201 headless over all three ROMs.
     static func tappableMenuLights(for deviceID: String) -> Int? {
         ["p1", "angel", "morino", "umino", "genjintch", "tamaotch", "mothra",
-         "digimon-v1", "digimon-v2", "digimon-v3"].contains(deviceID) ? 7 : nil
+         "digimon-v1", "digimon-v2", "digimon-v3", "santaclautchi"].contains(deviceID) ? 7 : nil
     }
 
     /// Whether one icon can be tapped. Morino's "? box" (light 4) is only
@@ -595,7 +607,8 @@ struct V1IconProfile {
         "yasashii": yasashii,
         "digimon-v1": digimon,
         "digimon-v2": digimon,
-        "digimon-v3": digimon
+        "digimon-v3": digimon,
+        "santaclautchi": santaclautchi
     ]
 
     static func forDevice(_ id: String) -> V1IconProfile {

@@ -1,0 +1,21 @@
+{
+  "name": "tomomix-friends",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply FRIENDS --local && wrangler dev --ip 0.0.0.0 --port 8788 --var RECOVERY_KEY:local-only --var TEST_CLOCK:1",
+    "db": "wrangler d1 migrations apply FRIENDS --remote",
+    "deploy": "wrangler deploy",
+    "deploy:review": "wrangler deploy -c review.toml",
+    "reports": "wrangler secret put REPORT_EMAIL && wrangler secret put REPORT_EMAIL -c review.toml && wrangler secret put RESEND_KEY",
+    "test": "node test/friends-test.mjs",
+    "test:playing": "node test/playing-test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  },
+  "dependencies": {
+    "naughty-words": "^1.2.0",
+    "obscenity": "^0.4.6"
+  }
+}

@@ -134,7 +134,16 @@ object TomomixAlbum {
         prefs.edit().putStringSet(seenKey, seen + character.name).apply()
     }
 
-    /** Forms not collected yet, shown as silhouettes after the album's tomomixis: a grown-up until one of that kind has left (it's in the album), a child or teen until the player has seen it. Not the baby. */
+    /** The tomomix that's alive, as an entry, when it's a grown-up of a kind the album doesn't have
+     *  yet: shown first right away, instead of its silhouette. Never saved; the real entry is
+     *  added when it leaves. */
+    fun newGrownUp(brain: TomoBrain, name: String?, entries: List<Entry>, at: Long): Entry? {
+        if (brain.phase != TomoBrain.Phase.alive || brain.character.stage != TomoCharacter.Stage.adult) return null
+        if (entries.any { it.character == brain.character }) return null
+        return Entry(brain.birthTime, brain.character, name ?: "", brain.birthTime, at, brain.ageYears, Entry.Farewell.newStar)
+    }
+
+    /** Forms not collected yet, shown as silhouettes after the album's tomomixis: a grown-up until there's one of that kind in [entries] (left, or alive: newGrownUp), a child or teen until the player has seen it. Not the baby. */
     fun missing(entries: List<Entry>): List<TomoCharacter> {
         val seen = prefs.getStringSet(seenKey, emptySet()) ?: emptySet()
         val kept = entries.map { it.character }.toSet()

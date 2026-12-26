@@ -51,12 +51,15 @@ object Catalog {
         TamaDevice("digimon-v1", "Digital Monster Ver. 1", 16384, Family.V1),
         TamaDevice("digimon-v2", "Digital Monster Ver. 2", 16384, Family.V1),
         TamaDevice("digimon-v3", "Digital Monster Ver. 3", 16384, Family.V1),
+        // Rurounik's own 128 KB program for the same chip, not a dump of the 1998 toy.
+        TamaDevice("santaclautchi", "Santaclautchi", 131072, Family.V1),
     )
     private val v1Fingerprints = mapOf(
         0x1A03E02AL to "p1", 0xEF932FA1L to "p1", 0xF0A58E57L to "p1", 0xD1BF093BL to "angel",
         0x4E0B9922L to "morino", 0x0809B7FAL to "umino", 0x02E0C792L to "genjintch",
         0x5E1091E3L to "tamaotch", 0x9EBAAAF8L to "mothra", 0xDFEA1952L to "yasashii",
         0x58200E73L to "digimon-v1", 0x55DF2A89L to "digimon-v2", 0xD32D442CL to "digimon-v3",
+        0x9F36140CL to "santaclautchi",
     )
     private val t7 = listOf(
         TamaDevice("tamago", "Tama-Go", 640 * 1024, Family.T7),

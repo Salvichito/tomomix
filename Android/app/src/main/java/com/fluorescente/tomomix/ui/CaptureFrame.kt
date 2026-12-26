@@ -109,7 +109,11 @@ class CaptureFrame private constructor(
 
         /** The frame for [c]'s page when Settings asks for one, else null. */
         fun forCurrentStyle(ctx: Context, c: PageController, sample: Bitmap?): CaptureFrame? =
-            if (CaptureStyle.current == CaptureStyle.FRAMED) runCatching { build(ctx, c, sample) }.getOrNull() else null
+            forStyle(CaptureStyle.current, ctx, c, sample)
+
+        /** The frame for [c]'s page when [style] is the framed one, else null. */
+        fun forStyle(style: String, ctx: Context, c: PageController, sample: Bitmap?): CaptureFrame? =
+            if (style == CaptureStyle.FRAMED) runCatching { build(ctx, c, sample) }.getOrNull() else null
 
         private fun build(ctx: Context, c: PageController, sample: Bitmap?): CaptureFrame {
             val device = c.device

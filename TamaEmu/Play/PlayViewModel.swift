@@ -187,6 +187,9 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         startEngine()
     }
 
+    /// ⋯ "Random Tap" (4U, 4U+).
+    func randomTap() { engine?.randomTap() }
+
     /// Plugs this Tama's infrared into a connection to another Tama, or
     /// unplugs it (nil). Takes effect right away if the Tama is running,
     /// otherwise the next time it starts.
@@ -429,9 +432,37 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     }
 
     /// Downloads go straight into the running Tama's memory so it doesn't
-    /// have to restart, which needs it loaded -- not paused, not still
-    /// loading.
-    var canChangeDownloads: Bool { engine != nil }
+    /// have to restart, or, while paused, into its saved game. Only a Tama
+    /// that is still loading can't take them.
+    var canChangeDownloads: Bool { !isLoading && (engine != nil || isPaused) }
+
+    /// Backs this Tama up, then lets `body` change its flash image: the
+    /// running game's, or, while paused, the saved one's (it stays paused).
+    /// Nil if the save couldn't be opened.
+    private func editDownloads<T>(_ body: (UnsafeMutableBufferPointer<UInt8>) -> T) -> T? {
+        let device = selectedDevice
+        let paths = SavePaths(device: device)
+        var result: T?
+        if engine != nil {
+            pauseEngine { engine in
+                // A way back to exactly how the Tama was before this.
+                engine.save()
+                paths.makeBackup(reason: .beforeDownloads)
+                result = engine.editFlash(body)
+            }
+            return result
+        }
+        guard canChangeDownloads else { return nil }
+        let gate = EngineGate.gate(for: device)
+        guard gate.acquire(timeout: 5) else { return nil }
+        defer { gate.release() }
+        // Paused: loading it owes no time and runs nothing.
+        guard let saved = try? EmulatorEngine(device: device, savePaths: paths, isPaused: true) else { return nil }
+        paths.makeBackup(reason: .beforeDownloads)
+        result = saved.editFlash(body)
+        saved.save()
+        return result
+    }
 
     var downloadFilesHint: String {
         String(localized: "Choose download files (.jpg or .bin) made for the \(selectedDevice.title). For a set that comes in several parts, select all the parts together. \(selectedDevice.title) is backed up first.")
@@ -460,7 +491,6 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// Installs download files (.jpg/.bin) picked by the user. Each file
     /// gets its own result; one bad file doesn't stop the others.
     func installDownloads(from urls: [URL]) -> [DownloadInstallResult] {
-        guard engine != nil else { return [] }
         // Copy everything into the app first: the picked files are only
         // readable through their security scope, and the installer opens
         // them by plain path.
@@ -489,32 +519,23 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         guard !local.isEmpty else { return unreadable }
 
         let id = selectedDevice.modelID
-        let paths = SavePaths(device: selectedDevice)
-        var results: [DownloadInstallResult] = []
-        pauseEngine { engine in
-            // A way back to exactly how the Tama was before this.
-            engine.save()
-            paths.makeBackup(reason: .beforeDownloads)
-            results = engine.editFlash { DownloadStore.install(deviceID: id, image: $0, files: local) }
-        }
+        let results = editDownloads { DownloadStore.install(deviceID: id, image: $0, files: local) }
+            ?? local.map {
+                DownloadInstallResult(
+                    fileName: $0.lastPathComponent, itemName: "", categoryLabel: nil,
+                    failure: String(localized: "\(selectedDevice.title) couldn't be opened.")
+                )
+            }
         return results + unreadable
     }
 
     /// Erases one download slot. Returns false if nothing was changed.
     @discardableResult
     func removeDownload(_ slot: DownloadSlot) -> Bool {
-        guard engine != nil else { return false }
         let id = selectedDevice.modelID
-        let paths = SavePaths(device: selectedDevice)
-        var removed = false
-        pauseEngine { engine in
-            engine.save()
-            paths.makeBackup(reason: .beforeDownloads)
-            removed = engine.editFlash {
-                DownloadStore.free(deviceID: id, image: $0, kind: slot.kind, index: slot.index)
-            }
-        }
-        return removed
+        return editDownloads {
+            DownloadStore.free(deviceID: id, image: $0, kind: slot.kind, index: slot.index)
+        } ?? false
     }
 
     // MARK: - Backups

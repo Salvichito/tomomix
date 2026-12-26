@@ -43,11 +43,6 @@ struct PaywallView: View {
                         systemImage: "arrow.triangle.2.circlepath"
                     )
                     featureRow(
-                        "Invite a Friend Online",
-                        subtitle: "Connect your pet with a friend's over the internet.",
-                        systemImage: "globe"
-                    )
-                    featureRow(
                         "Ambient Background & Colors",
                         subtitle: "Use your pet’s screen colors as a backdrop, or pick another color theme.",
                         systemImage: "sparkles"

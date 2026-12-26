@@ -12,7 +12,9 @@ struct TamaGalleryView: View {
     /// Settings > Display: users can hide the bottom bar's buttons.
     @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
     @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
+    @AppStorage(AppSettings.Keys.showFriendsAvatar) private var showFriendsAvatar = true
     @AppStorage(AppSettings.Keys.copyPicturesToClipboard) private var copyPicturesToClipboard = true
+    @AppStorage(AppSettings.Keys.copyWithFrame) private var copyWithFrame = false
 
     @State private var showingSettings = false
     @State private var showingFigureImporter = false
@@ -31,6 +33,8 @@ struct TamaGalleryView: View {
     /// Same, for a friend far away (invite link or code, via our relay).
     @State private var onlineLink = OnlineLinkSession()
     @State private var showingNearbyLink = false
+    @State private var friends = FriendsManager.shared
+    @State private var showingFriends = false
     @State private var showingMarriage = false
     @State private var showingSmartCards = false
     @State private var showingMixingMeets = false
@@ -57,6 +61,9 @@ struct TamaGalleryView: View {
     @State private var mixingSheetSize: CGSize?
     @State private var windowBottom: CGFloat = 0
     @State private var pagerWidth: CGFloat = 0
+    /// The iPhone Duo, closed or open sideways, puts the bars' buttons in a
+    /// column down one edge, which insets only that side of the page.
+    @State private var sideButtons = false
 
     /// First Tama is always free; anything past that needs Premium.
     /// Pulled out of the `.alert` call itself — inlined there, this
@@ -175,6 +182,8 @@ struct TamaGalleryView: View {
         .sheet(isPresented: $showingArchived) {
             ArchivedDevicesView(gallery: gallery)
         }
+        .modifier(FriendsOnGallery(showing: $showingFriends, current: selectedDevice, nearby: nearbyLink, online: onlineLink,
+                                   onOpen: { afterSheets { showingFriends = true } }, onLink: connectToFriend))
         .onChange(of: gallery.selectedPage) { old, new in
             if let old, old != new, let oldDevice = gallery.device(withID: old) {
                 gallery.pageDidDisappear(oldDevice)
@@ -217,7 +226,11 @@ struct TamaGalleryView: View {
         // Same route as a tapped notification, so cold launch, coming
         // forward and already-open all behave the same way.
         .onOpenURL { url in
-            if OnlineLinkSession.handleDevRelayLink(url) { return }
+            if OnlineLinkSession.handleDevRelayLink(url) || FriendsClient.handleDevLink(url) { return }
+            if let number = FriendsClient.number(from: url) {
+                friends.pendingNumber = number
+                return
+            }
             if let invite = OnlineLinkSession.invite(from: url) {
                 onlineLink.receivedInvite(invite)
                 return
@@ -231,6 +244,11 @@ struct TamaGalleryView: View {
             guard let message else { return }
             toast = message
             SyncManager.shared.banner = nil
+        }
+        .onChange(of: RandomTapNews.shared.message) { _, message in
+            guard let message else { return }
+            toast = message
+            RandomTapNews.shared.message = nil
         }
         .onChange(of: NotificationRouter.shared.pendingDeviceID) { _, _ in
             if scenePhase == .active { showNotifiedDevice() }
@@ -312,6 +330,61 @@ struct TamaGalleryView: View {
         }
     }
 
+    /// Runs `then` once no sheet of the gallery's is in the way.
+    private func afterSheets(_ then: @escaping () -> Void) {
+        let open = showingFriends || showingSettings || showingSwitcher || showingArchived || showingPaywall || showingNearbyLink
+            || showingMarriage || showingSmartCards || showingMixingMeets || gallery.showingReorder
+        showingFriends = false
+        showingSettings = false
+        showingSwitcher = false
+        showingArchived = false
+        showingPaywall = false
+        showingNearbyLink = false
+        showingMarriage = false
+        showingSmartCards = false
+        showingMixingMeets = false
+        gallery.showingReorder = false
+        guard open else { return then() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            then()
+        }
+    }
+
+    /// A friend's invitation was accepted, by them or here: connect the
+    /// chosen Tama, then show Connect with what to press.
+    private func connectToFriend(_ step: FriendsManager.LinkStep) {
+        let id: TamaDevice.ID
+        switch step {
+        case .host(_, let device, _), .join(_, let device, _): id = device
+        }
+        guard let device = gallery.device(withID: id) else { return }
+        afterSheets {
+            nearbyLink.end()
+            gallery.selectedPage = device.id
+            let changed: (LinkPort?, String?) -> Void = { setLink(on: device, port: $0, peerName: $1) }
+            switch step {
+            case .host(let invite, _, let friend): onlineLink.inviteFriend(for: device, friend: friend, invite: invite, onLinkChange: changed)
+            case .join(let code, _, let friend): onlineLink.join(code: code, for: device, friend: friend, onLinkChange: changed)
+            }
+            showingNearbyLink = true
+        }
+    }
+
+    /// A connection made, paused or ended, handed to that Tama.
+    private func setLink(on device: TamaDevice, port: LinkPort?, peerName: String?) {
+        switch device.family {
+        case .t7: gallery.t7ViewModel(for: device).setLink(port: port, peerName: peerName)
+        case .v3: gallery.v3ViewModel(for: device).setLink(port: port, peerName: peerName)
+        case .t18: gallery.t18ViewModel(for: device).setLink(port: port, peerName: peerName)
+        case .v1: gallery.v1ViewModel(for: device).setLink(port: port, peerName: peerName)
+        case .mix: gallery.mixViewModel(for: device).setLink(port: port, peerName: peerName)
+        case .smart: gallery.smartViewModel(for: device).setLink(port: port, peerName: peerName)
+        case .pix: gallery.pixViewModel(for: device).setLink(port: port, peerName: peerName)
+        default: gallery.viewModel(for: device).setLink(port: port, peerName: peerName)
+        }
+    }
+
     @ViewBuilder
     private func pageView(for device: TamaDevice) -> some View {
         switch device.family {
@@ -372,11 +445,19 @@ struct TamaGalleryView: View {
     }
 
     private func saveScreenshot(_ captured: CGImage?) {
-        guard let captured, let cgImage = framedIfChosen(captured) else {
+        let saveStyle = CaptureStyle.current
+        guard let captured, let cgImage = styled(captured, saveStyle) else {
             toast = String(localized: "Couldn't capture the screen.")
             return
         }
         let uiImage = UIImage(cgImage: cgImage)
+        // The copy has its own choice: just the screen unless Settings adds
+        // the frame. Drawn now, so both show the same moment.
+        let copyStyle: CaptureStyle = copyWithFrame ? .framed : .clean
+        var copyImage: UIImage?
+        if copyPicturesToClipboard {
+            copyImage = copyStyle == saveStyle ? uiImage : UIImage(cgImage: styled(captured, copyStyle) ?? captured)
+        }
         requestPhotoAddAccess { granted in
             guard granted else {
                 toast = String(localized: "Tomomix needs permission to add photos. Enable it in Settings.")
@@ -390,8 +471,8 @@ struct TamaGalleryView: View {
                         toast = error?.localizedDescription ?? String(localized: "Couldn't save the screenshot.")
                         return
                     }
-                    if copyPicturesToClipboard {
-                        UIPasteboard.general.image = uiImage
+                    if let copyImage {
+                        UIPasteboard.general.image = copyImage
                         toast = String(localized: "Saved to Photos and copied.")
                     } else {
                         toast = String(localized: "Saved to Photos.")
@@ -401,16 +482,17 @@ struct TamaGalleryView: View {
         }
     }
 
-    /// The Tomomix frame for the page on screen, when Settings → Photos &
-    /// Videos asks for one (nil means the plain screen). See CaptureFrame.
-    private func captureFrame(sample: CGImage?) -> CaptureFrame? {
-        guard CaptureStyle.current == .framed, let device = selectedDevice else { return nil }
+    /// The Tomomix frame for the page on screen, when `style` (Settings →
+    /// Photos & Videos) asks for one (nil means the plain screen). See
+    /// CaptureFrame.
+    private func captureFrame(sample: CGImage?, style: CaptureStyle = .current) -> CaptureFrame? {
+        guard style == .framed, let device = selectedDevice else { return nil }
         let tomomix = device.family == .tomomix ? gallery.tomomixViewModel() : nil
         return CaptureFrame(device: device, sample: sample, isPremium: purchases.isPremium, tomomix: tomomix)
     }
 
-    private func framedIfChosen(_ screen: CGImage) -> CGImage? {
-        guard let frame = captureFrame(sample: screen) else { return screen }
+    private func styled(_ screen: CGImage, _ style: CaptureStyle) -> CGImage? {
+        guard let frame = captureFrame(sample: screen, style: style) else { return screen }
         return frame.compose(screen)
     }
 
@@ -485,6 +567,18 @@ struct TamaGalleryView: View {
 
     @ToolbarContentBuilder
     private func topBar<PlayItems: View>(@ViewBuilder playItems: () -> PlayItems) -> some ToolbarContent {
+        if friends.isSetUp, showFriendsAvatar, !sideButtons || friends.capsule != nil {
+            // With the buttons down the side, only an invitation's message
+            // comes here: that column is too narrow for its text.
+            ToolbarItem(placement: .topBarLeading) {
+                FriendsBarButton { showingFriends = true }
+            }
+        } else if friends.isSetUp, !showFriendsAvatar, friends.capsule != nil {
+            // The avatar is hidden: just the message, by the menu, for a moment.
+            ToolbarItem(placement: sideButtons ? .topBarLeading : .topBarTrailing) {
+                FriendsBarButton { showingFriends = true }
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 showingSettings = true
@@ -496,6 +590,13 @@ struct TamaGalleryView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Section { playItems() }
+                Section {
+                    Button {
+                        showingFriends = true
+                    } label: {
+                        Label(friends.title, systemImage: friends.hasNews ? "person.2.badge.plus" : "person.2")
+                    }
+                }
                 Section {
                     Button {
                         requestAddTama()
@@ -538,7 +639,19 @@ struct TamaGalleryView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
+                    .overlay(alignment: .topTrailing) {
+                        if friends.hasNews, !showFriendsAvatar { FriendsDot().offset(x: 7, y: -7) }
+                    }
             }
+        }
+        // Buttons down the side (iPhone Duo): the avatar goes under ⋯, on
+        // its own. Only icons go into that column unless they ask to.
+        if #available(iOS 27.1, *), friends.isSetUp, showFriendsAvatar, sideButtons {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                FriendsBarButton(showsMessage: false) { showingFriends = true }
+            }
+            .axisBehavior(.verticalPreferred)
         }
     }
 
@@ -685,12 +798,24 @@ struct TamaGalleryView: View {
         }
     }
 
+    /// ⋯ "Random Tap": what the toy does when it touches something, with no friend around.
+    @ViewBuilder
+    private func randomTapButton(device: TamaDevice, isPaused: Bool, peerName: String?, _ tap: @escaping () -> Void) -> some View {
+        if RandomTapNews.supports(device.modelID) {
+            Button(action: tap) {
+                Label("Random Tap", systemImage: "wave.3.right")
+            }
+            .disabled(isPaused || peerName != nil)
+        }
+    }
+
     @ToolbarContentBuilder
     private func t7ToolbarContent(viewModel: T7PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
+            randomTapButton(device: viewModel.selectedDevice, isPaused: viewModel.isPaused, peerName: viewModel.linkPeerName) { viewModel.randomTap() }
             if viewModel.supportsFigures {
                 figureMenu(viewModel: viewModel)
             }
@@ -911,6 +1036,7 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
+            randomTapButton(device: viewModel.selectedDevice, isPaused: viewModel.isPaused, peerName: viewModel.linkPeerName) { viewModel.randomTap() }
             if EmulatorEngine.supportsPoints(viewModel.selectedDevice.modelID) {
                 fillHeartsButton { viewModel.applyToEngine { $0.fillHearts() } }
                 setPointsButton
@@ -1116,25 +1242,7 @@ struct TamaGalleryView: View {
                 }
                 .sheet(isPresented: $showingNearbyLink) {
                     if let device = selectedDevice {
-                        NearbyLinkView(session: nearbyLink, online: onlineLink, device: device) { linkedDevice, port, peerName in
-                            if linkedDevice.family == .t7 {
-                                gallery.t7ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            } else if linkedDevice.family == .v3 {
-                                gallery.v3ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            } else if linkedDevice.family == .t18 {
-                                gallery.t18ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            } else if linkedDevice.family == .v1 {
-                                gallery.v1ViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            } else if linkedDevice.family == .mix {
-                                gallery.mixViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            } else if linkedDevice.family == .smart {
-                                gallery.smartViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            } else if linkedDevice.family == .pix {
-                                gallery.pixViewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            } else {
-                                gallery.viewModel(for: linkedDevice).setLink(port: port, peerName: peerName)
-                            }
-                        }
+                        NearbyLinkView(session: nearbyLink, online: onlineLink, device: device, onLinkChange: setLink(on:port:peerName:))
                     }
                 }
                 // A connected Tama that gets deleted takes its connection
@@ -1263,6 +1371,7 @@ struct TamaGalleryView: View {
         pageArea = g.area
         windowBottom = g.windowBottom
         pagerWidth = g.size.width
+        if #available(iOS 27.1, *) { sideButtons = g.oneSide > 40 }
         guard g.size.width > 0, g.size.height > 0 else { return }
         let ratio = g.size.width / g.size.height
         if !sideBySide, ratio > 1.05 { sideBySide = true }
@@ -1310,6 +1419,9 @@ struct TamaGalleryView: View {
             )) {
                 ForEach(gallery.ownedDevices) { device in
                     pageView(for: device)
+                        // Hold the empty space: fast-forward (not while
+                        // Mixing Meets, a connection too, is open).
+                        .background { if !showingMixingMeets { EmptySpaceHold(gallery: gallery, device: device) } }
                         // Its own Button Colors.
                         .environment(\.buttonColorDeviceID, device.id)
                         // While a synced pet is on another device.
@@ -1335,7 +1447,8 @@ struct TamaGalleryView: View {
                     size: proxy.size,
                     windowBottom: proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom,
                     area: CGSize(width: proxy.size.width - proxy.safeAreaInsets.leading - proxy.safeAreaInsets.trailing,
-                                 height: proxy.size.height - proxy.safeAreaInsets.top - proxy.safeAreaInsets.bottom)
+                                 height: proxy.size.height - proxy.safeAreaInsets.top - proxy.safeAreaInsets.bottom),
+                    oneSide: abs(proxy.safeAreaInsets.trailing - proxy.safeAreaInsets.leading)
                 )
             } action: { updatePlayLayout($0) }
             // From 5 devices the dots are drawn by hand (below), with the
@@ -1522,4 +1635,6 @@ private struct PagerGeometry: Equatable {
     /// plus the bars and home-indicator band below it).
     var windowBottom: CGFloat
     var area: CGSize
+    /// How much more one side is inset than the other.
+    var oneSide: CGFloat
 }

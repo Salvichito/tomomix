@@ -123,6 +123,7 @@ private struct ButtonView: View {
                     .onChanged { _ in
                         guard !isPressed else { return }
                         isPressed = true
+                        FriendsManager.shared.touched()
                         onPress(button)
                     }
                     .onEnded { _ in
@@ -139,6 +140,7 @@ private struct ButtonView: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction {
                 guard isEnabled else { return }
+                FriendsManager.shared.touched()
                 onPress(button)
                 onRelease(button)
             }

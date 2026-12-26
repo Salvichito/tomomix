@@ -155,6 +155,9 @@ final class T7PlayViewModel: SaveBackupHost {
     }
     private var heartsAwaitEngine = false
 
+    /// ⋯ "Random Tap" (Friends).
+    func randomTap() { engine?.randomTap() }
+
     /// Settings → Your Name. Same timing as setPoints.
     func setOwnerName(_ bytes: [UInt8]) {
         if let engine {

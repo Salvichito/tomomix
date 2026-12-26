@@ -50,6 +50,19 @@ marked with an `// iOS port:` comment at the change site.
    length (0xF74 bit 3: 62.5 ms, else 31.25 ms), its read-back while it sounds, and not starting
    again before it ends follow V1Emu 1.7.7 (`V1_BZ_HW`).
 
+5. **`cpu_bank_ext`: 64K-word programs (Santaclautchi).** Off for every other toy. A real chip
+   addresses 8K words; Rurounik's "TNX128" extension uses two `PSET`s in a row, the first with
+   0x18-0x1F, to pick one of eight 8K-word windows for the next jump or call. With it on, the
+   program counter is 16 bits wide, a return address remembers its bank (`bank_tags`, also in the
+   saved state) and interrupts are handled in the first bank. Written from the behaviour of
+   `main/classic/epson6200.h` in [TamaNest](https://github.com/WavieGotchi/TamaNest) by
+   **WavieGotchi** and **Rurounik** (GPL-3.0), whose chip code builds on
+   [BrickEmuPy](https://github.com/azya52/BrickEmuPy) by **azya52** (CC0).
+
+6. **No interrupt between `EI` and the next instruction, for the same toy.** Upstream means to do
+   this, but `EI` is matched by the general `SET` entry first, so its check never applied. The
+   Santaclautchi slept forever when an interrupt landed between `EI` and `HALT`.
+
 ## `hw.c` / `include/hw.h`
 
 1. **Per-model LCD wiring (`hw_set_model`, `HW_MODEL_*`).** Upstream wires every ROM like a P1.
@@ -74,4 +87,5 @@ TamaLIB and your OS or SDK"), not upstream source, and carries no GPL obligation
 GPLv3 the rest of this repository is already under.
 
 The addresses in `ios_hal_fill_hearts()` (`hal_ios.c`, "Fill Hearts") come from V1Emu's FULL CARE
-table.
+table. The Santaclautchi's, and those of its clock and date, come from TamaNest
+(`main/classic/santa_policy.h` and `classic_eztools.h`).

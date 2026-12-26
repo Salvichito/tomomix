@@ -42,7 +42,8 @@ struct DownloadsView: View {
                 if canChange {
                     Text(viewModel.downloadFilesHint)
                 } else {
-                    Text("\(device.title) is paused. Resume it to add or remove downloads.")
+                    // Paused is fine; only a Tama that is still loading has to wait.
+                    Text("Catching up…")
                 }
             }
 
@@ -79,6 +80,7 @@ struct DownloadsView: View {
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: reload)
+        .onChange(of: canChange) { reload() }
         .fileImporter(
             isPresented: $showingPicker,
             allowedContentTypes: [.jpeg, .data],

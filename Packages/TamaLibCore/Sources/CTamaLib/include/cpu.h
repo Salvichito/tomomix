@@ -33,6 +33,7 @@
 /* iOS port: see cpu.c. */
 extern int cpu_kmask_fix;
 extern int cpu_prog_timer_sel_fix;
+extern int cpu_bank_ext;
 
 #include "hal.h"
 
@@ -222,6 +223,9 @@ void cpu_set_input_pin(pin_t pin, pin_state_t state);
 /* iOS port: last value written to output port R0x-R3x (index 0-3) or
  * I/O port P0x-P3x (index 4-7). 0xF before the ROM writes one. */
 u4_t cpu_get_out_port(u8_t index);
+
+/* iOS port: the 256 return-address banks of cpu_bank_ext, for saves. */
+u8_t * cpu_get_bank_tags(void);
 
 /* iOS port: the Digimon's battle wire (P20), see cpu.c. Ticks are the
  * core's own 32,768 Hz tick counter. */

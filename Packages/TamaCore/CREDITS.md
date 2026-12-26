@@ -53,6 +53,9 @@ as audio samples, each note at the moment and for the length the firmware played
 hunger and happiness comes from the FULL CARE tables in
 [mameise/Paramix-Studio](https://github.com/mameise/Paramix-Studio) (GPL-3.0-or-later).
 
+`random_tap.c` ("Random Tap" on the 4U and 4U+) is a new file too. It holds the store NFC point
+that upstream's `pn512.c` already has against the toy for four seconds.
+
 `cpu.c`/`include/emu.h` also gain (Dec 2026):
 
 - `cpu_run_frame_awake()`, for Stay awake and Settings → Speed. It does what upstream's front

@@ -450,7 +450,9 @@ private fun AlbumView(m: TomomixController, page: Int) {
                 for (row in shown.chunked(2)) Row(Modifier.weight(1f)) {
                     for (i in row) {
                         // Long-press: "Remove from the album?" (iOS: its context menu).
-                        if (i < entries.size) AlbumCell(entries[i], Modifier.weight(1f).pointerInput(entries[i].id) {
+                        // Not the one that's still alive.
+                        if (i == 0 && m.albumShowsAlive) AlbumCell(entries[i], Modifier.weight(1f), alive = true)
+                        else if (i < entries.size) AlbumCell(entries[i], Modifier.weight(1f).pointerInput(entries[i].id) {
                             detectTapGestures(onLongPress = { removing = entries[i] })
                         })
                         else AlbumSilhouette(missing[i - entries.size], Modifier.weight(1f))
@@ -465,19 +467,21 @@ private fun AlbumView(m: TomomixController, page: Int) {
     }
 }
 
+/** One tomomix. One that's still [alive] has no badge and no last day yet. */
 @Composable
-private fun AlbumCell(e: TomomixAlbum.Entry, modifier: Modifier) {
+private fun AlbumCell(e: TomomixAlbum.Entry, modifier: Modifier, alive: Boolean = false) {
     Row(modifier.fillMaxHeight().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp)) {
             TomoArt.imageName(e.character, TomoPose.idle, 1)?.let { Image(painterResource(TomoArt.id(it)), e.character.label, Modifier.fillMaxSize()) }
-            if (e.farewell == TomomixAlbum.Entry.Farewell.newStar) TomoArt.item("tomo-star-fallen")?.let {
+            if (alive) Unit
+            else if (e.farewell == TomomixAlbum.Entry.Farewell.newStar) TomoArt.item("tomo-star-fallen")?.let {
                 Image(painterResource(TomoArt.id(it)), null, Modifier.size(14.dp).align(Alignment.TopEnd))
             } else Icon(Icons.Rounded.DarkMode, null, tint = INK.copy(alpha = 0.35f), modifier = Modifier.size(14.dp).align(Alignment.TopEnd))
         }
         Column(Modifier.padding(start = 8.dp)) {
             Text(e.name.ifEmpty { "Tomomix" }, style = tomoStyle(15f), color = INK, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(tr(R.string.age_x, e.ageYears), style = tomoStyle(12f), color = INK.copy(alpha = 0.7f))
-            Text(albumDates(e.from, e.to), style = tomoStyle(11f), color = INK.copy(alpha = 0.55f), maxLines = 2)
+            Text(if (alive) "${albumDates(e.from, e.from)} –" else albumDates(e.from, e.to), style = tomoStyle(11f), color = INK.copy(alpha = 0.55f), maxLines = 2)
         }
     }
 }

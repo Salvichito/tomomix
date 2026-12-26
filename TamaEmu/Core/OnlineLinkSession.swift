@@ -65,6 +65,28 @@ final class OnlineLinkSession: NSObject {
     }
 
     var isActive: Bool { phase != .idle }
+    /// Connected, or waiting for one of the two phones to come back.
+    var isLinked: Bool { isConnected || isReconnecting }
+
+    /// Set when this connection is with someone from the friends list: the
+    /// name to show for them, and, on the inviting side, the accepted
+    /// invitation that waits for this room's code (FriendsManager).
+    private(set) var friendName: String?
+    private(set) var friendInvite: String?
+    private var friendTimeout: Task<Void, Never>?
+
+    private func expect(friend: String?, invite: String?) {
+        friendName = friend
+        friendInvite = invite
+        guard let friend else { return }
+        // Both phones are there already, so this takes seconds or fails.
+        friendTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled, let self, !self.isLinked else { return }
+            self.teardown()
+            self.notice = String(localized: "Couldn't connect to \(friend). Try again.")
+        }
+    }
 
     private var isReconnecting: Bool { Self.isReconnecting(phase) }
     private static func isReconnecting(_ phase: Phase) -> Bool {
@@ -238,9 +260,12 @@ final class OnlineLinkSession: NSObject {
     }
 
     /// "Invite a Friend" in the Connect sheet: get a code to share.
-    func inviteFriend(for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+    /// With `friend` and `invite`, for an accepted Friends invitation.
+    func inviteFriend(for device: TamaDevice, friend: String? = nil, invite: String? = nil,
+                      onLinkChange: @escaping (LinkPort?, String?) -> Void) {
         guard !isConnected else { return }
         teardown()
+        expect(friend: friend, invite: invite)
         self.device = device
         self.onLinkChange = onLinkChange
         notice = nil
@@ -249,9 +274,10 @@ final class OnlineLinkSession: NSObject {
     }
 
     /// "Join with Code", or a tapped invite link.
-    func join(code: String, for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+    func join(code: String, for device: TamaDevice, friend: String? = nil, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
         guard !isConnected, let code = Self.normalizedCode(code) else { return }
         teardown()
+        expect(friend: friend, invite: nil)
         self.device = device
         self.onLinkChange = onLinkChange
         notice = nil
@@ -392,7 +418,8 @@ final class OnlineLinkSession: NSObject {
         // older apps read the hello as [String: String].
         // "sw":"1" = it can connect the quick way (LinkPort.isQuick). Raise it
         // if the messages of link_swap.c ever change.
-        let hello = ["dev": device.modelID, "title": device.title, "lk": "t1", "sw": "1"]
+        // The toy's own name, never the player's name for it.
+        let hello = ["dev": device.modelID, "title": device.modelTitle, "lk": "t1", "sw": "1"]
         guard let body = try? JSONSerialization.data(withJSONObject: hello) else { return }
         var message = Data([Self.helloMessage])
         message.append(body)
@@ -403,14 +430,15 @@ final class OnlineLinkSession: NSObject {
         guard phase == .connecting || isReconnecting, let socket, let device else { return }
         let info = (try? JSONSerialization.jsonObject(with: body)) as? [String: String] ?? [:]
         let theirDevice = info["dev"] ?? ""
-        let title = info["title"] ?? String(localized: "a different device")
+        // Older apps send the player's own name for it: go by the model.
+        let title = DeviceCatalog.findModel(theirDevice)?.modelTitle ?? String(localized: "a different device")
         guard NearbyLinkSession.canLink(device.modelID, theirDevice) else {
             teardown()
             notice = String(localized: "Your friend is on \(title), which can't connect with your \(device.title).")
             return
         }
         peerDeviceID = theirDevice
-        let name = String(localized: "your friend's \(title)")
+        let name = friendName ?? String(localized: "your friend's \(title)")
 
         // Take turns only if both apps can (see LinkPort.takesTurns).
         let turns = LinkPort.alwaysTakesTurns(for: device.modelID)
@@ -532,6 +560,10 @@ final class OnlineLinkSession: NSObject {
         let wasConnected = isConnected || isReconnecting
         giveUpTask?.cancel()
         giveUpTask = nil
+        friendTimeout?.cancel()
+        friendTimeout = nil
+        friendName = nil
+        friendInvite = nil
         pongDue = false
         canReturn = false
         roomCode = nil

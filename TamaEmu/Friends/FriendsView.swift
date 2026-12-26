@@ -1,0 +1,676 @@
+import SwiftUI
+import TamaCore
+
+/// ⋯ > Friends: the list, or setting it up the first time. Optional, free,
+/// and without accounts (see FriendsManager).
+struct FriendsView: View {
+    /// The Tama on screen, suggested when inviting.
+    let current: TamaDevice?
+
+    @State private var friends = FriendsManager.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var adding = false
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if friends.key == nil {
+                    FriendsSetupView()
+                } else if let state = friends.state {
+                    switch state.me.status {
+                    case "suspended": suspended
+                    case "rename": FriendsRenameView()
+                    default:
+                        if state.me.disabled { DisabledFriendsView() } else { list(state) }
+                    }
+                } else {
+                    loading
+                }
+            }
+            .navigationTitle("Friends")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close")
+                }
+                if friends.isOn {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { adding = true } label: { Image(systemName: "person.badge.plus") }
+                            .accessibilityLabel("Add a Friend")
+                    }
+                }
+            }
+            .navigationDestination(isPresented: $adding) { AddFriendView() }
+        }
+        // Set up, removed, switched off: whatever was open doesn't fit anymore.
+        .id([friends.key != nil, friends.isOn])
+        // While the list is open it follows who comes and goes.
+        .task {
+            if friends.pendingNumber != nil, friends.isOn { adding = true }
+            while !Task.isCancelled {
+                await friends.refresh()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .onChange(of: friends.pendingNumber) { _, number in
+            if number != nil, friends.isOn { adding = true }
+        }
+        // A friend link tapped before there was a profile.
+        .onChange(of: friends.isOn) { _, on in
+            adding = on && friends.pendingNumber != nil
+        }
+        .onDisappear { friends.clearOutcome(); friends.notice = nil; friends.pendingNumber = nil }
+    }
+
+    private var loading: some View {
+        ContentUnavailableView {
+            if friends.isOffline { Label("You're offline", systemImage: "wifi.slash") } else { ProgressView() }
+        } description: {
+            if friends.isOffline { Text("Connect to the internet to see your friends.") }
+        }
+    }
+
+    private var suspended: some View {
+        List {
+            Section {
+                Text("This profile can't use Friends because it broke the community rules. Your pets and the rest of Tomomix aren't affected.")
+            }
+            Section { DeleteFriendsProfileButton() }
+        }
+    }
+
+    private func list(_ state: FriendsState) -> some View {
+        List {
+            Section {
+                NavigationLink { MyFriendsProfileView() } label: {
+                    HStack(spacing: 12) {
+                        FriendAvatarView(avatar: state.me.avatar, size: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(state.me.nickname).font(.headline)
+                            Text(state.me.shownNumber).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            if state.me.appearOffline {
+                                Text("Appearing offline").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                if friends.isOffline {
+                    Label("You're offline. Connect to the internet to see your friends' activity.", systemImage: "wifi.slash")
+                } else if let outcome = friends.outcome {
+                    Text(outcome)
+                }
+            }
+
+            if friends.codeToSave {
+                Section {
+                    NavigationLink { FriendsRecoveryView() } label: { Label("Save Your Recovery Code", systemImage: "key") }
+                } footer: {
+                    Text("If you ever lose this device, it brings back your profile and your friends.")
+                }
+            }
+
+            if !friends.received.isEmpty {
+                Section("Invitations") {
+                    ForEach(friends.received) { ReceivedInviteRow(open: $0, current: current) }
+                }
+            }
+
+            if !state.incoming.isEmpty {
+                Section("Friend Requests") {
+                    ForEach(state.incoming) { IncomingRequestRow(person: $0) }
+                }
+            }
+
+            Section("My Friends") {
+                if state.friends.isEmpty {
+                    VStack(spacing: 12) {
+                        Text("No friends here yet. Add someone with their friend number, or share yours.")
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.secondary)
+                        Button("Add a Friend") { adding = true }.buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                }
+                ForEach(state.friends) { person in
+                    NavigationLink { FriendDetailView(person: person, current: current) } label: {
+                        FriendRow(person: person, current: current)
+                    }
+                }
+            }
+
+            if !state.outgoing.isEmpty {
+                Section("Sent Requests") {
+                    ForEach(state.outgoing) { person in
+                        HStack(spacing: 12) {
+                            FriendAvatarView(avatar: person.avatar, size: 40)
+                            Text(person.name)
+                            Spacer()
+                            FriendsButton("Cancel") { try await friends.dropRequest(person) }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Pieces
+
+/// A button for a call to the server: it waits, and says what went wrong
+/// right there.
+struct FriendsButton: View {
+    let title: LocalizedStringKey
+    var role: ButtonRole?
+    let action: () async throws -> Void
+    @State private var working = false
+    @State private var problem: String?
+
+    init(_ title: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping () async throws -> Void) {
+        self.title = title
+        self.role = role
+        self.action = action
+    }
+
+    var body: some View {
+        Button(role: role) {
+            working = true
+            Task {
+                do { try await action() } catch { problem = (error as? FriendsError)?.text }
+                working = false
+            }
+        } label: {
+            Text(title).opacity(working ? 0 : 1).overlay { if working { ProgressView() } }
+        }
+        .disabled(working)
+        .alert(problem ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        }
+    }
+}
+
+/// "Playing Tamagotchi P's", with its dot.
+struct FriendStatusText: View {
+    let person: FriendPerson
+
+    private var toy: String? { person.model.flatMap { DeviceCatalog.findModel($0)?.modelTitle } }
+
+    var body: some View {
+        // An old list can't say who is online now.
+        let state = FriendsManager.shared.isOffline ? .offline : (person.state ?? .offline)
+        HStack(spacing: 5) {
+            Circle()
+                .fill(state == .online ? Color.green : state == .busy ? .orange : .gray.opacity(0.5))
+                .frame(width: 8, height: 8)
+            Group {
+                switch (state, toy) {
+                case (.offline, let toy?): Text("Last played \(toy)")
+                case (.offline, nil): Text("Offline")
+                case (.busy, let toy?): Text("Busy · \(toy)")
+                case (.busy, nil): Text("Busy")
+                case (.online, let toy?): Text("Playing \(toy)")
+                case (.online, nil): Text("Online")
+                }
+            }
+            .lineLimit(1)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+}
+
+struct FriendRow: View {
+    let person: FriendPerson
+    let current: TamaDevice?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            FriendAvatarView(avatar: person.avatar, size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.name).lineLimit(1)
+                FriendStatusText(person: person)
+            }
+            Spacer(minLength: 8)
+            InviteFriendButton(person: person, current: current)
+        }
+    }
+}
+
+/// Invite, the countdown while it's open, or the wait after one.
+struct InviteFriendButton: View {
+    let person: FriendPerson
+    let current: TamaDevice?
+    @State private var friends = FriendsManager.shared
+    @State private var choosing = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            if let sent = friends.sent, sent.invite.friend?.id == person.id {
+                Button("Cancel (\(sent.secondsLeft)s)") { Task { await friends.cancelInvite() } }
+                    .accessibilityLabel("Cancel Invitation")
+            } else if friends.cooldown(for: person) > 0 {
+                Button("Connect (\(friends.cooldown(for: person))s)") {}.disabled(true)
+            } else if person.state == .online, !friends.isOffline {
+                Button("Connect") { choosing = true }
+                    .disabled(friends.busy || friends.sent != nil || FriendsManager.fitting(nil).isEmpty)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .monospacedDigit()
+        .buttonStyle(.bordered)
+        .sheet(isPresented: $choosing) {
+            ChooseTamaView(title: "Invite \(person.name)", action: "Send Invitation", devices: FriendsManager.fitting(nil), current: current) {
+                try await friends.invite(person, with: $0)
+            }
+        }
+    }
+}
+
+struct ReceivedInviteRow: View {
+    let open: FriendsManager.OpenInvite
+    let current: TamaDevice?
+    @State private var friends = FriendsManager.shared
+    @State private var reviewing = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let friend = open.invite.friend { FriendAvatarView(avatar: friend.avatar, size: 44) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(open.name) wants to connect").lineLimit(2)
+                if friends.isAnswering {
+                    HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Connecting…") }
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text("\(open.secondsLeft) seconds left").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 8)
+            if !friends.isAnswering {
+                Button("Decline") { Task { await friends.decline(open) } }.buttonStyle(.bordered)
+                Button("Review") { reviewing = true }.buttonStyle(.borderedProminent)
+            }
+        }
+        .sheet(isPresented: $reviewing) {
+            ChooseTamaView(title: "Connect with \(open.name)", action: "Accept",
+                           devices: FriendsManager.fitting(open.invite.model), current: current,
+                           note: open.invite.model.flatMap { DeviceCatalog.findModel($0)?.modelTitle }.map { String(localized: "\(open.name) is playing \($0).") }) {
+                try await friends.accept(open, with: $0)
+            }
+        }
+    }
+}
+
+/// Which of my Tamas connects. Only this player sees the list.
+struct ChooseTamaView: View {
+    let title: LocalizedStringKey
+    let action: LocalizedStringKey
+    let devices: [TamaDevice]
+    let current: TamaDevice?
+    var note: String?
+    let onPick: (TamaDevice) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: TamaDevice.ID?
+
+    var body: some View {
+        let pick = devices.first { $0.id == picked } ?? devices.first { $0.id == current?.id } ?? devices.first
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(devices) { device in
+                        Button { picked = device.id } label: {
+                            HStack {
+                                Text(device.title).foregroundStyle(Color.primary)
+                                Spacer()
+                                if device.id == pick?.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
+                        }
+                        .accessibilityAddTraits(device.id == pick?.id ? .isSelected : [])
+                    }
+                } header: {
+                    Text("Play with")
+                } footer: {
+                    if let note { Text(note) }
+                }
+                Section {
+                    FriendsButton(action) {
+                        guard let pick else { return }
+                        try await onPick(pick)
+                        dismiss()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .disabled(pick == nil)
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct IncomingRequestRow: View {
+    let person: FriendPerson
+    @State private var friends = FriendsManager.shared
+
+    var body: some View {
+        HStack(spacing: 12) {
+            FriendAvatarView(avatar: person.avatar, size: 44)
+            Text(person.name).lineLimit(1)
+            Spacer(minLength: 8)
+            FriendsButton("Accept") { try await friends.accept(person) }.buttonStyle(.borderedProminent)
+            Menu {
+                Button("Decline") { Task { try? await friends.dropRequest(person) } }
+                BlockAndReportItems.Trigger(person: person)
+            } label: {
+                Image(systemName: "ellipsis.circle").imageScale(.large)
+            }
+            .accessibilityLabel("More")
+        }
+        .modifier(BlockAndReportItems(person: person))
+    }
+}
+
+struct FriendDetailView: View {
+    let person: FriendPerson
+    let current: TamaDevice?
+    @State private var friends = FriendsManager.shared
+    @State private var removing = false
+    @Environment(\.dismiss) private var dismiss
+
+    /// Follows the list while it's open.
+    private var now: FriendPerson { friends.state?.friends.first { $0.id == person.id } ?? person }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 8) {
+                    FriendAvatarView(avatar: now.avatar, size: 96)
+                    Text(now.name).font(.title2.bold())
+                    FriendStatusText(person: now)
+                    InviteFriendButton(person: now, current: current)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+            Section {
+                Button("Remove Friend", role: .destructive) { removing = true }
+                BlockAndReportItems.Trigger(person: now)
+            }
+        }
+        .navigationTitle(now.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(BlockAndReportItems(person: now))
+        .confirmationDialog("Remove \(now.name) from your friends?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Remove Friend", role: .destructive) { Task { try? await friends.unfriend(person) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They won't be told.")
+        }
+        .onChange(of: friends.state?.friends.contains { $0.id == person.id }) { _, still in if still == false { dismiss() } }
+    }
+}
+
+/// Block and report, the same for a friend and for a request. The buttons
+/// (Trigger) may sit in a menu; the questions hang on the row or the page.
+struct BlockAndReportItems: ViewModifier {
+    let person: FriendPerson
+    @State private var friends = FriendsManager.shared
+    @State private var asked = BlockAndReport.shared
+
+    private func showing(_ step: BlockAndReport.Step) -> Binding<Bool> {
+        Binding(get: { asked.step == step && asked.person == person.id }, set: { if !$0, asked.step == step { asked.step = nil } })
+    }
+
+    struct Trigger: View {
+        let person: FriendPerson
+        var body: some View {
+            Button("Block Player…", role: .destructive) { BlockAndReport.shared.ask(.block, person) }
+            Button("Report…", role: .destructive) { BlockAndReport.shared.ask(.report, person) }
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Block \(person.name)?", isPresented: showing(.block), titleVisibility: .visible) {
+                Button("Block Player", role: .destructive) { block() }
+                Button("Block Player and Change My Friend Number", role: .destructive) { block(changeNumber: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You won't be friends anymore, and they can't send you requests or invitations. They won't be told.")
+            }
+            .confirmationDialog("Report \(person.name)", isPresented: showing(.report), titleVisibility: .visible) {
+                Button("Inappropriate nickname") { report("nickname") }
+                Button("Harassment or repeated invitations") { report("harassment") }
+                Button("Other") { report("other") }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("What is wrong?")
+            }
+            .alert("Report submitted. Thank you for helping keep Tomomix safe.", isPresented: showing(.thanks)) {
+                Button("Block Player", role: .destructive) { block() }
+                Button("Done", role: .cancel) {}
+            }
+            .alert(asked.problem ?? "", isPresented: showing(.problem)) { Button("OK") {} }
+    }
+
+    private func block(changeNumber: Bool = false) {
+        Task {
+            do { try await friends.block(person, changeNumber: changeNumber) } catch { asked.failed(error, person) }
+        }
+    }
+
+    private func report(_ reason: String) {
+        Task {
+            do { try await friends.report(person, reason: reason); asked.ask(.thanks, person) } catch { asked.failed(error, person) }
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class BlockAndReport {
+    static let shared = BlockAndReport()
+    enum Step { case block, report, thanks, problem }
+    var step: Step?
+    private(set) var person: String?
+    private(set) var problem: String?
+
+    func ask(_ step: Step, _ person: FriendPerson) {
+        self.person = person.id
+        // A menu or a dialog has to close first.
+        Task { try? await Task.sleep(for: .milliseconds(350)); self.step = step }
+    }
+
+    func failed(_ error: Error, _ person: FriendPerson) {
+        problem = (error as? FriendsError)?.text
+        ask(.problem, person)
+    }
+}
+
+struct AddFriendView: View {
+    @State private var friends = FriendsManager.shared
+    @State private var text = ""
+    @State private var result: String?
+
+    var body: some View {
+        List {
+            Section {
+                TextField("1234-5678", text: $text)
+                    .keyboardType(.numberPad)
+                    .font(.title2.monospacedDigit())
+                    .onChange(of: text) { _, new in
+                        let shown = Self.shown(new)
+                        if shown != new { text = shown }
+                    }
+                FriendsButton("Send Friend Request") {
+                    result = nil
+                    let made = try await friends.add(number: text)
+                    text = ""
+                    result = made ? String(localized: "You're now friends!") : String(localized: "Request sent. They'll be in your list once they accept.")
+                }
+                .disabled(FriendsClient.digits(text) == nil)
+            } header: {
+                Text("Your friend's number")
+            } footer: {
+                if let result { Text(result).foregroundStyle(.green) } else { Text("Your friend finds it at the top of their Friends screen.") }
+            }
+            if let me = friends.state?.me { Section("Or share yours") { MyFriendNumber(me: me) } }
+        }
+        .navigationTitle("Add a Friend")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: takePending)
+        .onChange(of: friends.pendingNumber) { _, _ in takePending() }
+    }
+
+    private func takePending() {
+        guard let number = friends.pendingNumber else { return }
+        friends.pendingNumber = nil
+        text = Self.shown(number)
+    }
+
+    private static func shown(_ typed: String) -> String {
+        let digits = String(typed.filter { $0.isASCII && $0.isNumber }.prefix(8))
+        return digits.count > 4 ? "\(digits.prefix(4))-\(digits.dropFirst(4))" : digits
+    }
+}
+
+/// The number to give out: as text, a link and a QR code.
+struct MyFriendNumber: View {
+    let me: FriendsState.Me
+    @State private var copied = false
+    @State private var code: UIImage?
+
+    var body: some View {
+        let link = FriendsClient.link(to: me.number)
+        VStack(spacing: 14) {
+            Text(me.shownNumber).font(.title.bold().monospacedDigit()).textSelection(.enabled)
+            // Its place is kept while it's drawn, so the page opens at once.
+            Group {
+                if let code { Image(uiImage: code).interpolation(.none).resizable().scaledToFit() } else { Color.clear }
+            }
+            .frame(width: 170, height: 170)
+            .padding(12)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .accessibilityElement()
+            .accessibilityLabel("QR code with your friend link")
+            .task(id: link) {
+                let text = link.absoluteString
+                code = await Task.detached(priority: .userInitiated) { QRCode.image(text) }.value
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        Button {
+            UIPasteboard.general.string = me.shownNumber
+            copied = true
+        } label: {
+            Label(copied ? "Copied" : "Copy Number", systemImage: copied ? "checkmark" : "doc.on.doc")
+        }
+        ShareLink(item: link, message: Text("Add me as a friend in Tomomix! My friend number is \(me.shownNumber).")) {
+            Label("Share Link…", systemImage: "square.and.arrow.up")
+        }
+    }
+}
+
+enum QRCode {
+    /// Slow the first time (Core Image starts up): not on the main thread.
+    nonisolated static func image(_ text: String) -> UIImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(text.utf8), forKey: "inputMessage")
+        guard let output = filter.outputImage, let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}
+
+/// The avatar on the play screen (top left), which widens for a moment
+/// when a friend invites.
+struct FriendsBarButton: View {
+    /// Off where there is only room for the avatar.
+    var showsMessage = true
+    let action: () -> Void
+    @State private var friends = FriendsManager.shared
+
+    private var message: String? { showsMessage ? friends.capsule : nil }
+
+    var body: some View {
+        if let me = friends.state?.me {
+            let avatar = friends.received.last?.invite.friend?.avatar ?? me.avatar
+            Button(action: action) {
+                HStack(spacing: 8) {
+                    face(avatar)
+                        .overlay(alignment: .topTrailing) {
+                            if message == nil { FriendsBadge() }
+                        }
+                    if let text = message {
+                        Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+                            .foregroundStyle(textColor(on: avatar))
+                    }
+                }
+                .padding(.trailing, message == nil ? 0 : 6)
+            }
+            .modifier(FaceGlass(color: FriendAvatarParts.color(avatar.color)))
+            .animation(.snappy, value: message)
+            .accessibilityLabel(friends.capsule ?? friends.title)
+            .accessibilityValue(friends.hasNews ? Text("New activity") : Text(verbatim: ""))
+        }
+    }
+
+    /// On Liquid Glass the button itself is the face's color, so only the
+    /// features are drawn, as large as the button; before, a round avatar.
+    @ViewBuilder
+    private func face(_ avatar: FriendAvatar) -> some View {
+        if #available(iOS 26.0, *) {
+            FriendAvatarView(avatar: avatar, size: 46, faceOnly: true).frame(width: 30, height: 30)
+        } else {
+            FriendAvatarView(avatar: avatar, size: 30)
+        }
+    }
+
+    private func textColor(on avatar: FriendAvatar) -> Color {
+        guard #available(iOS 26.0, *) else { return .primary }
+        return avatar.color == "brown" ? .white : Color(red: 0.11, green: 0.09, blue: 0.24)
+    }
+}
+
+private struct FaceGlass: ViewModifier {
+    let color: Color
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glassProminent).tint(color)
+        } else {
+            content
+        }
+    }
+}
+
+/// On the avatar: how many friends are online, in green. Red when a request
+/// or an invitation waits, with or without someone online.
+private struct FriendsBadge: View {
+    private let friends = FriendsManager.shared
+
+    var body: some View {
+        let count = friends.onlineCount ?? 0
+        if count > 0 {
+            Text(verbatim: "\(count)")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 17, minHeight: 17)
+                .background(friends.hasNews ? Color.red : Color(red: 0.08, green: 0.55, blue: 0.24), in: .capsule)
+                .fixedSize()
+                .offset(x: 7, y: -7)
+        } else if friends.hasNews {
+            FriendsDot()
+        }
+    }
+}
+
+struct FriendsDot: View {
+    var body: some View { Circle().fill(.red).frame(width: 9, height: 9) }
+}

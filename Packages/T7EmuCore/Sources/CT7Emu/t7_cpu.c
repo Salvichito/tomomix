@@ -21,6 +21,7 @@
  */
 
 #include "t7_internal.h"
+#include "t7_draw.h"
 
 // Pebble's default -Os is wrong for this file — every static-inline op_*
 // and addressing-mode helper benefits from -O2 unrolling/inlining. We

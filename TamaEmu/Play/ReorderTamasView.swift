@@ -552,7 +552,8 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         layout {
             if !wide && !compact {
                 Spacer(minLength: 0)
-                if !logoHidden { ShellLogo() }
+                // Counts as empty space (EmptySpaceHold).
+                if !logoHidden { ShellLogo().allowsHitTesting(false) }
             }
             screen
                 .transformEnvironment(\.playLayout) { $0.logoPlacedByPage = true }
@@ -569,7 +570,7 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
                 // The page dots stay at the bottom of the pager in both
                 // modes, as iOS has them; this column is the logo, name and
                 // buttons.
-                if wide && showLogo { ShellLogo() }
+                if wide && showLogo { ShellLogo().allowsHitTesting(false) }
                 controls
             }
             .transformEnvironment(\.playLayout) { $0.compactForBrowser = compact }

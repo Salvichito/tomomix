@@ -232,7 +232,7 @@ final class NearbyLinkSession: NSObject {
 
         let advertiser = MCNearbyServiceAdvertiser(
             peer: myPeerID,
-            discoveryInfo: ["dev": device.modelID, "title": device.title],
+            discoveryInfo: ["dev": device.modelID, "title": device.modelTitle],
             serviceType: Self.serviceType
         )
         advertiser.delegate = self
@@ -321,7 +321,7 @@ final class NearbyLinkSession: NSObject {
         self.session = session
         let advertiser = MCNearbyServiceAdvertiser(
             peer: myPeerID,
-            discoveryInfo: ["dev": device.modelID, "title": device.title, "again": me],
+            discoveryInfo: ["dev": device.modelID, "title": device.modelTitle, "again": me],
             serviceType: Self.serviceType
         )
         advertiser.delegate = self
@@ -465,7 +465,7 @@ final class NearbyLinkSession: NSObject {
         let peer = Peer(
             id: peerID,
             name: peerID.displayName,
-            deviceTitle: info?["title"] ?? String(localized: "Unknown device"),
+            deviceTitle: DeviceCatalog.findModel(theirDevice)?.modelTitle ?? String(localized: "Unknown device"),
             isCompatible: compatible
         )
         peers.removeAll { $0.id == peerID }

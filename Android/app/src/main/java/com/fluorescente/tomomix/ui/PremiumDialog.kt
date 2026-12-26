@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,7 +71,6 @@ fun PremiumDialog(activity: ComponentActivity, onDismiss: () -> Unit) {
             Feature(Icons.AutoMirrored.Rounded.ViewList, tr(R.string.more_than_one_device), tr(R.string.premium_sub_devices))
             Feature(Icons.Rounded.Archive, tr(R.string.archive), tr(R.string.premium_sub_archive))
             Feature(Icons.Rounded.Sync, tr(R.string.sync), tr(R.string.premium_sub_sync))
-            Feature(Icons.Rounded.Public, tr(R.string.invite_a_friend_online), tr(R.string.premium_sub_online))
             Feature(Icons.Rounded.Gradient, tr(R.string.ambient_background_colors), tr(R.string.premium_sub_ambient))
             Feature(Icons.Rounded.Apps, tr(R.string.app_icons), tr(R.string.premium_sub_app_icons))
             Feature(Icons.Rounded.VisibilityOff, tr(R.string.hide_the_logo), tr(R.string.premium_sub_no_logo))

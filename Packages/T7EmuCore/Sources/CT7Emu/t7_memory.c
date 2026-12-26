@@ -178,6 +178,7 @@ volatile uint32_t t7_snd_write_seq  = 0;
 volatile uint8_t  t7_snd_last_addr  = 0;
 volatile uint8_t  t7_snd_last_val   = 0;
 
+uint8_t  g_t7_run_stop = 0;
 uint32_t g_t7_static_off = 0;
 uint8_t  g_t7_banks = 20;
 /* Tamagotchi Friends: the ROM file holds 16 KB more at the start. Bank 0 begins at 0x4000 (static
@@ -439,6 +440,17 @@ void T7_HOT t7_io_write(uint16_t addr, uint8_t value)
     case 0x12: io_write_porta(reg, value);    break;
     case 0x15: io_write_portb(reg, value);    break;
     case 0x16: io_write_portb(reg, value);    break;
+#ifdef T7_IDLE
+    case 0x71:                                     /* iOS port: see video_on in t7.c */
+    case 0x76:
+      if (value & ~g_cpureg[reg] & (reg == 0x71 ? 0x20 : 0x02)) g_t7_run_stop = 1;
+      if (ir_trace_armed) spi_log(1, reg, value);
+      g_cpureg[reg] = value;
+#ifdef T7_SND_LAZY
+      if (g_snd_on && reg == 0x71) t7_snd_io_write(reg, value);
+#endif
+      break;
+#endif
     case 0x73: io_write_int_flag(reg, value); break;
     case 0x74: io_write_int_flag(reg, value); break;
     default:

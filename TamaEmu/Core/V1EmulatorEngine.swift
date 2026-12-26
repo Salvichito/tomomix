@@ -315,8 +315,10 @@ final class V1EmulatorEngine {
             // still in its own clock-setting screen. The core refuses for
             // a clock that was never set.
             if let clockTime {
-                let now = Calendar.current.dateComponents([.hour, .minute, .second], from: clockTime)
+                // Gregorian: the toy's calendar, whatever the phone's is.
+                let now = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute, .second], from: clockTime)
                 _ = ios_hal_set_clock(Int32(now.hour ?? 0), Int32(now.minute ?? 0), Int32(now.second ?? 0))
+                _ = ios_hal_set_date(Int32(now.year ?? 0), Int32(now.month ?? 0), Int32(now.day ?? 0))
             }
         }
 
@@ -755,6 +757,8 @@ extension V1EmulatorEngine {
     /// catch-up, peek) agrees without having to be told. An unknown dump
     /// gets the plain P1 wiring, which is what this core always used.
     static func model(for romWords: [UInt16]) -> Int32 {
+        // Any version of it: no other first-gen ROM is this big.
+        if romWords.count == 0x10000 { return IOS_HAL_MODEL_SANTACLAUTCH }
         let bytes = romWords.lazy.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }
         switch DeviceCatalog.v1DeviceID(forROM: bytes) {
         case "umino": return IOS_HAL_MODEL_ICON_PER_SEGMENT

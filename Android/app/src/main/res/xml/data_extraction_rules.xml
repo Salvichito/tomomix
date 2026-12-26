@@ -7,6 +7,7 @@
         <exclude domain="sharedpref" path="secrets.xml" />
         <!-- Sync: this device's own id and bookkeeping; a restored phone joins again. -->
         <exclude domain="sharedpref" path="sync.xml" />
+        <exclude domain="sharedpref" path="friends.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="tomomix" />
@@ -14,5 +15,6 @@
         <exclude domain="sharedpref" path="secrets.xml" />
         <!-- Sync: this device's own id and bookkeeping; a restored phone joins again. -->
         <exclude domain="sharedpref" path="sync.xml" />
+        <exclude domain="sharedpref" path="friends.xml" />
     </device-transfer>
 </data-extraction-rules>

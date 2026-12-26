@@ -293,6 +293,9 @@ final class GalleryViewModel {
         GamepadInput.shared.show(page)
     }
 
+    /// The page EmptySpaceHold fast-forwards.
+    func mirrorablePage(for device: TamaDevice) -> any WatchMirrorable { page(for: device) }
+
     private func page(for device: TamaDevice) -> EngineLifecycle & WatchMirrorable {
         switch device.family {
         case .ctama: return viewModel(for: device)

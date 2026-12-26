@@ -113,6 +113,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.android.billingclient:billing-ktx:9.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    // Draws the friend link's QR code (Friends).
+    implementation("com.google.zxing:core:3.5.4")
     testImplementation("junit:junit:4.13.2")
 
     // The app has no fragments itself: Google Play services (nearby, billing) asks for the 2019

@@ -165,6 +165,11 @@ final class T7EmulatorEngine {
         pointsLock.lock(); pendingHearts = true; pointsLock.unlock()
     }
     private var pendingHearts = false
+    /// ⋯ "Random Tap" (Friends): bumps a pretend friend (t7_tap.c). Same timing as points.
+    func randomTap() {
+        pointsLock.lock(); pendingTap = true; pointsLock.unlock()
+    }
+    private var pendingTap = false
 
     /// Owner name (Tama-Go): 8 bytes at work RAM $0308, see OwnerName.
     /// Applied by the stepping thread between frames. Safe from any thread.
@@ -487,6 +492,8 @@ final class T7EmulatorEngine {
             if let pointsRequest { Self.writePoints(pointsRequest) }
             pointsLock.lock(); let heartsRequest = pendingHearts; pendingHearts = false; pointsLock.unlock()
             if heartsRequest { ios_t7_fill_hearts() }
+            pointsLock.lock(); let tapRequest = pendingTap; pendingTap = false; pointsLock.unlock()
+            if tapRequest, !linked { ios_t7_random_tap(UInt32.random(in: .min ... .max)) }
             pointsLock.lock(); let nameRequest = pendingName; pendingName = nil; pointsLock.unlock()
             if let nameRequest {
                 for (i, b) in nameRequest.enumerated() { t7_ram_write(UInt16(0x308 + i), b) }
@@ -495,6 +502,9 @@ final class T7EmulatorEngine {
             if !deliverLinkInput() { break }
             _ = ios_t7_step_frame()
             liveFramesStepped += 1
+            let tapped = ios_t7_random_tap_result()
+            if tapped == IOS_T7_TAP_MISSED { RandomTapNews.post(.missed) }
+            if tapped == IOS_T7_TAP_NONE_LEFT { RandomTapNews.post(.noneLeft) }
             collectLinkOutput()
             if speed > 1 {
                 // Settings → Speed: the extra frames, stopping early once
@@ -642,8 +652,10 @@ extension T7EmulatorEngine {
         var lastAttentionOn: Bool?
         var lastSick: Bool?
         while frame < targetFrames {
-            _ = ios_t7_step_frame()
-            frame += 1
+            // Half a second at once: the core skips ahead further that way.
+            let frames = min(30, targetFrames - frame)
+            _ = ios_t7_step_frames(UInt32(frames))
+            frame += frames
             // A call stays lit for minutes, so twice a second can't miss one.
             if onCallDetected != nil, frame % 30 == 0 {
                 let attentionOn = ios_t7_attention_on()
@@ -655,8 +667,7 @@ extension T7EmulatorEngine {
                 lastSick = sick
             }
             if frame % 30 == 0, watch?.look(stage: ios_t7_stage(), at: Double(frame) / 60) == true { break }
-            if frame % 16 == 0,
-               DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
+            if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {
                 break
             }
         }

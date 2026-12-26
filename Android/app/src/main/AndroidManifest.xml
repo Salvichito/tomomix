@@ -8,6 +8,8 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- Live Translation: the screen goes to Google Gemini with the player's own key. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Friends: reconnect as soon as the internet is back. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Connect Nearby (two phones, two Tamas): Nearby Connections. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -51,6 +53,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="relay.tomomix-relay.workers.dev" android:pathPrefix="/j/" />
+            </intent-filter>
+            <!-- A friend link (Friends): a filter of its own, so one server's
+                 trouble can't keep the other's links from opening here. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="friends.tomomix-relay.workers.dev" android:pathPrefix="/f/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -175,5 +185,10 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/tama_widget" />
         </receiver>
+        <!-- Lets other apps paste a copied picture that isn't the one saved to Photos (Media.clipboardFile). -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.copied"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/copied_pictures" />
+        </provider>
     </application>
 </manifest>

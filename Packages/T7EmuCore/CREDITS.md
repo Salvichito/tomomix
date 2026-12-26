@@ -77,6 +77,18 @@ is listed here and marked with an `// iOS port:` comment at the change site:
   from the ROM ($A4E2-$A939); the message format agrees with Natalie Silvanovich's, Mr Blinky's and Adam Laurie's
   published captures of real toys.
 
+- `t7_draw.c`, `t7_draw.h` (new, this port's own), `t7_run.inc`, `t7.c`, `t7_memory.c` (2026-12-25, `T7_IDLE`): faster
+  catch-up, mostly for Friends, with the same result bit by bit. (1) The toy's drawing loops are done natively, whole
+  passes at a time. (2) About a minute after the last button a content toy writes 7 to `$3001` (stop) at the end of every
+  main loop pass; the core doesn't stop there, so it ran thousands of empty passes a second. Passes that begin in the
+  state the last one began in are now passed over (the random bytes get what they would have added). (3) Runs aren't cut
+  at the 60 Hz video event while the game doesn't let it in, and `ios_t7_step_frames()` runs many frames at once.
+  Checked headless against the version before, whole saves compared: random presses, sound on and off, both ROMs, and an
+  8-hour Friends night (73 s before, 3.6 s after, on a Mac).
+
+- `t7_tap.c` (new, this port's own, 2026-12-26): "Random Tap" on Friends. Presses its way to a BFF BUMP or VISIT BUMP
+  and sends what a second toy would. Message contents taken from two emulated toys bumping each other.
+
 Build switches (Package.swift, not code changes): `T7_VIDEO_CYCLES`, `T7_FASTRUN`,
 `T7_IDLE`, the timing/speed subset of upstream's own Paradise build flags.
 

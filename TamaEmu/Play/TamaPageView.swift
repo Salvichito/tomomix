@@ -274,6 +274,74 @@ struct ScreenPress: UIGestureRecognizerRepresentable {
     }
 }
 
+/// The empty part of a play page, behind the screen and the buttons, which
+/// keep their own touches. Held in place for half a second it fast-forwards
+/// until the finger lifts (Premium, like holding the screen). A quick tap
+/// taps the shell of the toys that feel it (Angel, Morino, Umino); a hold
+/// never does. Swipes are left to the pager. Tomomix has no fast-forward.
+/// Android: emptySpaceTouches in GalleryScreen.kt.
+struct EmptySpaceHold: View {
+    let gallery: GalleryViewModel
+    let device: TamaDevice
+
+    @Environment(PurchaseManager.self) private var purchases
+    @State private var showingPaywall = false
+    @State private var holdTask: Task<Void, Never>?
+    /// Held long enough to count as a hold, whatever came of it.
+    @State private var held = false
+    @State private var fastForwarding = false
+
+    /// Longer than on the screen, where a finger never rests by accident.
+    private static let holdThreshold: Duration = .milliseconds(500)
+
+    var body: some View {
+        if device.family != .tomomix {
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(
+                    ScreenPress(
+                        onChanged: { if $0.isTapLike { begin() } else { holdTask?.cancel() } },
+                        onEnded: { end(tap: $0.isTapLike) }
+                    )
+                )
+                .onDisappear { end(tap: false) }
+                .sheet(isPresented: $showingPaywall) {
+                    PaywallView()
+                }
+        }
+    }
+
+    private func begin() {
+        guard holdTask == nil else { return }
+        holdTask = Task {
+            try? await Task.sleep(for: Self.holdThreshold)
+            guard !Task.isCancelled else { return }
+            held = true
+            let page = gallery.mirrorablePage(for: device)
+            guard page.canHoldToFastForward else { return }
+            guard purchases.isPremium else {
+                showingPaywall = true
+                return
+            }
+            fastForwarding = true
+            page.gamepadFastForward(true)
+        }
+    }
+
+    private func end(tap: Bool) {
+        holdTask?.cancel()
+        holdTask = nil
+        if fastForwarding {
+            gallery.mirrorablePage(for: device).gamepadFastForward(false)
+        } else if tap && !held && device.family == .v1 {
+            // Does nothing on the toys without a tap sensor.
+            gallery.v1ViewModel(for: device).tapSensor()
+        }
+        fastForwarding = false
+        held = false
+    }
+}
+
 /// The "Paused" square shown over the screen while a Tama is paused.
 /// Same look as Tomomix's, shared by every model's page.
 struct PausedBadge: View {

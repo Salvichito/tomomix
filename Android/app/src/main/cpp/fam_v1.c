@@ -63,6 +63,7 @@ static uint32_t fnv1a32(const uint8_t *b, uint32_t n) {
 }
 
 static int model_for(const uint8_t *rom, uint32_t len) {
+    if (len == 0x20000) return IOS_HAL_MODEL_SANTACLAUTCH; /* no other first-gen ROM is this big */
     switch (fnv1a32(rom, len)) {
     case 0x0809B7FA: return IOS_HAL_MODEL_ICON_PER_SEGMENT; /* umino */
     case 0x02E0C792: return IOS_HAL_MODEL_GENJINTCH;
@@ -343,7 +344,9 @@ static bool f1_sound_busy(Eng *e) { return tone_pcm_busy(V1P(e)->sound); }
 static bool f1_set_clock(Eng *e, int y, int mo, int d, int h, int mi, int s) {
     V1 *v = V1P(e);
     if (v->batched) unbatch(e, v);
-    return ios_hal_set_clock(h, mi, s);
+    if (!ios_hal_set_clock(h, mi, s)) return false;
+    ios_hal_set_date(y, mo, d); /* Santaclautchi only */
+    return true;
 }
 
 static uint16_t f1_lights(Eng *e) {
