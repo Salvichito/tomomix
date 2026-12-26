@@ -7,7 +7,7 @@
     "db": "wrangler d1 migrations apply FRIENDS --remote",
     "deploy": "wrangler deploy",
     "deploy:review": "wrangler deploy -c review.toml",
-    "reports": "wrangler secret put REPORT_EMAIL && wrangler secret put REPORT_EMAIL -c review.toml && wrangler secret put RESEND_KEY",
+    "reports": "wrangler secret put REPORT_EMAIL && wrangler secret put RESEND_KEY",
     "test": "node test/friends-test.mjs",
     "test:playing": "node test/playing-test.mjs"
   },

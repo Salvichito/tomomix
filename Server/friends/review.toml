@@ -1,5 +1,5 @@
-# The private review page for reports. A Worker of its own so Cloudflare
-# Access can guard all of it. See README.md.
+# The private review page for reports. A Worker of its own, so nothing of it
+# is on the server the apps use. See README.md.
 name = "friends-review"
 main = "src/review.js"
 compatibility_date = "2026-12-01"

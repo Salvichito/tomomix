@@ -51,10 +51,11 @@ never be committed.
 Reports are kept either way. To hear about them and act on them:
 
 1. **The page.** Put the same `database_id` in `review.toml` and run
-   `npm run deploy:review`. In the Cloudflare dashboard, open the
-   `friends-review` Worker > Access > Protect this Worker behind Access >
-   All traffic, and choose Cloudflare account. The page refuses everyone
-   until that is on, and anyone but the address in step 2 after.
+   `npm run deploy:review`, then give it a password (any user name works
+   with it). It refuses everyone until it has one:
+
+       openssl rand -hex 16 | tee ~/.tomomix/friends-review-key | npx wrangler secret put REVIEW_KEY -c review.toml
+
 2. **The email.** Make a free account at resend.com with the address that
    should get the emails (without a domain of your own, Resend only sends
    there) and create an API key. Then `npm run reports` asks for both and

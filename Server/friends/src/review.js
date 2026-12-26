@@ -1,14 +1,15 @@
 // The owner's page for reports: what was reported, and four buttons.
-// Cloudflare Access asks who you are before this runs. Without Access, or
-// signed in as anyone but the owner, it refuses, so a mistake in its
-// settings can't open the door.
+// The browser asks for the password (REVIEW_KEY, any user name) and can
+// remember it. Without that secret the page refuses everyone.
 import { tellFriends } from "./player.js";
 
 const DAY = 86400000;
 
 export default {
-  async fetch(request, env, ctx) {
-    if (!(await isOwner(env, ctx))) return new Response("Not signed in", { status: 403 });
+  async fetch(request, env) {
+    if (!(await isOwner(request, env))) {
+      return new Response("Not signed in", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Tomomix reports", charset="UTF-8"' } });
+    }
     const url = new URL(request.url);
     if (request.method === "POST") {
       if (request.headers.get("Origin") !== url.origin) return new Response("Forbidden", { status: 403 });
@@ -20,14 +21,14 @@ export default {
   },
 };
 
-async function isOwner(env, ctx) {
-  if (!ctx.access || !env.REPORT_EMAIL) return false;
-  try {
-    const { email } = (await ctx.access.getIdentity()) ?? {};
-    return typeof email === "string" && email.toLowerCase() === env.REPORT_EMAIL.trim().toLowerCase();
-  } catch {
-    return false;
-  }
+async function isOwner(request, env) {
+  const [kind, sent] = (request.headers.get("Authorization") || "").split(" ");
+  if (!env.REVIEW_KEY || kind !== "Basic" || !sent) return false;
+  let given;
+  try { given = atob(sent); } catch { return false; }
+  // Hashed first: the same length, whatever was typed.
+  const hash = (text) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.trim()));
+  return crypto.subtle.timingSafeEqual(await hash(given.slice(given.indexOf(":") + 1)), await hash(env.REVIEW_KEY));
 }
 
 async function act(form, env) {
