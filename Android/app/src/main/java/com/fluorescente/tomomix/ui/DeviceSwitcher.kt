@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideogameAsset
@@ -166,7 +167,13 @@ fun DeviceSwitcherSheet(
     onRefresh: (DeviceRefresh.Reason) -> Unit = {},
     onFillHearts: () -> Unit = {},
     onPremium: () -> Unit = {},
+    /** "⏸ All" / "▶ All", last: ▶ when every pet is paused. iOS: same. */
+    allPaused: Boolean = false,
+    onPauseAll: () -> Unit = {},
+    onResumeAll: () -> Unit = {},
 ) {
+    // What Pause All / Resume All just did, until the drawer reopens; also redraws the cards' pause marks.
+    var pausedNow by remember { mutableStateOf<Boolean?>(null) }
     var frames by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
     val pictures by DeviceRefresh.pictures.collectAsState()
     val working by DeviceRefresh.working.collectAsState()
@@ -208,7 +215,7 @@ fun DeviceSwitcherSheet(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                items(devices, key = { it.id }) { d ->
+                items(devices, key = { it.id + "/" + pausedNow }) { d ->
                     SwitcherCard(d, frames[d.id], d.id == selectedId, d.id in calling, d.id in working) { onPick(d) }
                 }
                 items(missing, key = { "sync-missing:" + it.device.id }) { m ->
@@ -223,6 +230,15 @@ fun DeviceSwitcherSheet(
                             Text(tr(R.string.archived_count, archivedCount), Modifier.padding(start = 8.dp))
                         }
                         FillHeartsButton(onFillHearts, onPremium)
+                        val paused = pausedNow ?: allPaused
+                        val pauseLabel = tr(if (paused) R.string.resume_all else R.string.pause_all)
+                        OutlinedButton(
+                            { if (paused) onResumeAll() else onPauseAll(); pausedNow = !paused },
+                            Modifier.semantics { contentDescription = pauseLabel },
+                        ) {
+                            Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, Modifier.size(18.dp))
+                            Text(tr(R.string.all_short), Modifier.padding(start = 8.dp))
+                        }
                     }
                 }
             }
@@ -238,13 +254,15 @@ private fun FillHeartsButton(onFill: () -> Unit, onPremium: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { HeartsFillStatus.dismiss() } }
     val premium = Premium.isPremium
-    OutlinedButton({ if (premium) confirm = true else onPremium() }, enabled = !filling) {
+    val label = tr(if (premium) R.string.fill_every_heart else R.string.fill_every_heart_premium)
+    OutlinedButton(
+        { if (premium) confirm = true else onPremium() },
+        Modifier.semantics { if (!filling) contentDescription = label },
+        enabled = !filling,
+    ) {
         if (filling) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         else Icon(if (premium) Icons.Rounded.Favorite else Icons.Rounded.Star, null, Modifier.size(18.dp))
-        Text(
-            tr(if (filling) R.string.filling_hearts else if (premium) R.string.fill_every_heart else R.string.fill_every_heart_premium),
-            Modifier.padding(start = 8.dp),
-        )
+        Text(tr(if (filling) R.string.filling_hearts else R.string.all_short), Modifier.padding(start = 8.dp))
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },

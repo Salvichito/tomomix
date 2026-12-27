@@ -1001,6 +1001,9 @@
     <string name="no_logo_hint">Nessun logo fa parte di Premium. Foto e video salvati Con cornice Tomomix mantengono un piccolo logo.</string>
     <string name="fill_every_heart">Riempi tutti i cuori</string>
     <string name="fill_every_heart_premium">Riempi tutti i cuori (Premium)</string>
+    <string name="all_short">Tutti</string>
+    <string name="pause_all">Metti tutti in pausa</string>
+    <string name="resume_all">Riprendi tutti</string>
     <string name="filling_hearts">Riempimento dei cuori…</string>
     <string name="dont_be_lazy">Niente pigrizia!</string>
     <string name="fill_every_heart_msg">Riempie fame e felicità su tutti i dispositivi non archiviati. Ma i tuoi animaletti preferiscono di gran lunga le tue cure.</string>

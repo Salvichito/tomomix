@@ -144,8 +144,15 @@ struct DeviceSwitcherView: View {
     var isPremium = true
     var onFillHearts: () -> Void = {}
     var onPremium: () -> Void = {}
+    /// "⏸ All" / "▶ All", last: ▶ when every device is paused.
+    var allPaused = false
+    var onPauseAll: () -> Void = {}
+    var onResumeAll: () -> Void = {}
 
     @State private var confirmingHearts = false
+    /// What Pause All / Resume All just did, until the drawer reopens
+    /// (pause state isn't observable); also redraws the cards' pause marks.
+    @State private var pausedNow: Bool?
     private let hearts = HeartsFillStatus.shared
     @State private var frames: [TamaDevice.ID: UIImage] = [:]
     private let refresh = DeviceRefresh.shared
@@ -181,6 +188,7 @@ struct DeviceSwitcherView: View {
                     }
                     .padding(.vertical, 16)
                     .padding(.horizontal, side)
+                    .id(pausedNow)
                     // Side by side where both fit on one line.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) { bottomButtons }
@@ -249,11 +257,21 @@ struct DeviceSwitcherView: View {
                     Text("Filling Hearts…")
                 }
             } else {
-                Label(isPremium ? String(localized: "Fill Every Heart") : String(localized: "Fill Every Heart (Premium)"),
+                Label(String(localized: "All", comment: "Short button text after an icon: the heart fills every pet's hearts, pause/play pauses or resumes every pet"),
                       systemImage: isPremium ? "heart.fill" : "star.fill")
             }
         }
         .disabled(hearts.isRunning)
+        .accessibilityLabel(isPremium ? String(localized: "Fill Every Heart") : String(localized: "Fill Every Heart (Premium)"))
+        let paused = pausedNow ?? allPaused
+        Button {
+            if paused { onResumeAll() } else { onPauseAll() }
+            pausedNow = !paused
+        } label: {
+            Label(String(localized: "All", comment: "Short button text after an icon: the heart fills every pet's hearts, pause/play pauses or resumes every pet"),
+                  systemImage: paused ? "play.fill" : "pause.fill")
+        }
+        .accessibilityLabel(paused ? String(localized: "Resume All") : String(localized: "Pause All"))
     }
 
     /// Who didn't get their hearts, and why.

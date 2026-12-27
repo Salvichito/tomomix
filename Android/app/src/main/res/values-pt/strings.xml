@@ -1001,6 +1001,9 @@
     <string name="no_logo_hint">Sem logotipo faz parte do Premium. Fotos e vídeos salvos Com moldura Tomomix mantêm um logotipo pequeno.</string>
     <string name="fill_every_heart">Encher todos os corações</string>
     <string name="fill_every_heart_premium">Encher todos os corações (Premium)</string>
+    <string name="all_short">Todos</string>
+    <string name="pause_all">Pausar todos</string>
+    <string name="resume_all">Retomar todos</string>
     <string name="filling_hearts">Enchendo corações…</string>
     <string name="dont_be_lazy">Nada de preguiça!</string>
     <string name="fill_every_heart_msg">Isto enche a fome e a felicidade em todos os dispositivos que não estão arquivados. Mas os bichinhos preferem mil vezes os seus cuidados.</string>

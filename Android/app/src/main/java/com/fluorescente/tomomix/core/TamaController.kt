@@ -144,6 +144,16 @@ class TamaController(device: TamaDevice) : PageController {
         }
     }
 
+    /** "Resume All" in the Devices drawer, for a page that isn't live: unpaused the way togglePause
+     *  unpauses (the paused stretch is skipped), without starting its engine, which its page
+     *  starts when it's opened. iOS: resumeOffScreen in each PlayViewModel. */
+    fun resumeOffScreen() {
+        if (!_state.value.paused || engine != null || startJob?.isActive == true) return
+        Settings.skipPause(device.id)
+        Settings.setPaused(device.id, false)
+        _state.update { it.copy(paused = false) }
+    }
+
     fun pixGesture(code: Int) {
         if (device.family == Family.PIX && engine != null && !_state.value.paused && !_state.value.loading)
             NativeEngine.nPixGesture(code)

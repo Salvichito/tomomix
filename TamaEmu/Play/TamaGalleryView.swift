@@ -1302,7 +1302,10 @@ struct TamaGalleryView: View {
                         onPremium: {
                             paywallAfterSwitcher = true
                             showingSwitcher = false
-                        }
+                        },
+                        allPaused: gallery.everyDevicePaused,
+                        onPauseAll: { gallery.pauseAll() },
+                        onResumeAll: { gallery.resumeAll() }
                     )
                 }
                 .confirmationDialog(

@@ -808,6 +808,62 @@ final class GalleryViewModel {
         WidgetSharedState.publishOwnedDevices(ownedDevices)
     }
 
+    // MARK: - Pause All / Resume All
+
+    /// Every device on the pages is paused: the drawer offers Resume All.
+    var everyDevicePaused: Bool {
+        !ownedDevices.isEmpty && ownedDevices.allSatisfy { isPaused($0) }
+    }
+
+    private func isPaused(_ device: TamaDevice) -> Bool {
+        device.family == .tomomix ? tomomixViewModel().paused : DevicePauseState.isPaused(device)
+    }
+
+    /// Devices drawer → Pause All: each one paused as its ⋯ Pause would.
+    /// Archived ones are already paused. Android: Gallery.pauseAll.
+    func pauseAll() {
+        for device in ownedDevices where !isPaused(device) { pause(device) }
+    }
+
+    /// Devices drawer → Resume All. The page on screen resumes as its ⋯
+    /// Resume would; the others only have their time start again, and
+    /// start running when they're opened. Android: Gallery.resumeAll.
+    func resumeAll() {
+        for device in ownedDevices where isPaused(device) {
+            if device.id == selectedPage || device.family == .tomomix {
+                resumeOnScreen(device)
+            } else {
+                switch device.family {
+                case .ctama: viewModel(for: device).resumeOffScreen()
+                case .v1: v1ViewModel(for: device).resumeOffScreen()
+                case .t7: t7ViewModel(for: device).resumeOffScreen()
+                case .t18: t18ViewModel(for: device).resumeOffScreen()
+                case .v3: v3ViewModel(for: device).resumeOffScreen()
+                case .mix: mixViewModel(for: device).resumeOffScreen()
+                case .smart: smartViewModel(for: device).resumeOffScreen()
+                case .pix: pixViewModel(for: device).resumeOffScreen()
+                case .j2me: j2meViewModel(for: device).resumeOffScreen()
+                case .tomomix: break
+                }
+            }
+        }
+    }
+
+    private func resumeOnScreen(_ device: TamaDevice) {
+        switch device.family {
+        case .ctama: let vm = viewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .v1: let vm = v1ViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .t7: let vm = t7ViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .t18: let vm = t18ViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .v3: let vm = v3ViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .mix: let vm = mixViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .smart: let vm = smartViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .pix: let vm = pixViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .j2me: let vm = j2meViewModel(for: device); if vm.isPaused { vm.togglePause() }
+        case .tomomix: let vm = tomomixViewModel(); if vm.paused { vm.togglePause() }
+        }
+    }
+
     /// Pauses a device the same way its ⋯ Pause does (which also saves it).
     private func pause(_ device: TamaDevice) {
         switch device.family {

@@ -1001,6 +1001,9 @@
     <string name="no_logo_hint">Sans logo fait partie de Premium. Les photos et vidéos enregistrées Avec cadre Tomomix gardent un petit logo.</string>
     <string name="fill_every_heart">Remplir tous les cœurs</string>
     <string name="fill_every_heart_premium">Remplir tous les cœurs (Premium)</string>
+    <string name="all_short">Tous</string>
+    <string name="pause_all">Tout mettre en pause</string>
+    <string name="resume_all">Tout reprendre</string>
     <string name="filling_hearts">Remplissage des cœurs…</string>
     <string name="dont_be_lazy">Quelle flemme !</string>
     <string name="fill_every_heart_msg">La faim et le bonheur seront remplis sur tous les appareils qui ne sont pas archivés. Mais tes compagnons préfèrent de loin que tu t\'occupes d\'eux.</string>

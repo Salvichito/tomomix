@@ -197,6 +197,26 @@ open class GalleryCore(private val host: GalleryHost) {
         persist()
     }
 
+    // Pause All / Resume All
+
+    /** Every pet on the pages is paused: the drawer offers Resume All. iOS: GalleryViewModel.everyDevicePaused. */
+    fun everyDevicePaused(): Boolean = _owned.value.isNotEmpty() && _owned.value.all { controller(it).state.value.paused }
+
+    /** Devices drawer → Pause All: each one paused as its ⋯ Pause would. Archived ones already are. */
+    fun pauseAll() {
+        for (d in _owned.value) controller(d).let { if (!it.state.value.paused) it.togglePause() }
+    }
+
+    /** Devices drawer → Resume All. The live page resumes as its ⋯ Resume would; the others only
+     *  have their time start again, and start running when they're opened. iOS: GalleryViewModel.resumeAll. */
+    fun resumeAll() {
+        for (d in _owned.value) {
+            val c = controller(d)
+            if (!c.state.value.paused) continue
+            if (live == d.id || c !is TamaController) c.togglePause() else c.resumeOffScreen()
+        }
+    }
+
     // Archive (Premium)
 
     /** Puts a pet away: pauses it (its clock stops, like Pause in ⋯, which also saves it) and

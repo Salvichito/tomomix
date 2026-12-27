@@ -72,6 +72,17 @@ final class V3PlayViewModel: SaveBackupHost {
 
     /// Tapping the screen, or Pause/Resume in the ⋯ menu. Unpausing owes
     /// nothing for the time paused and leaves the clock where it was.
+    /// "Resume All" in the Devices drawer, for a page that isn't on screen:
+    /// unpaused the way togglePause() unpauses (the paused stretch is
+    /// skipped), without starting its engine, which its page starts when
+    /// it's opened. Android: Gallery.resumeAll.
+    func resumeOffScreen() {
+        guard isPaused, engine == nil else { return }
+        if !isLoading { SavePaths(device: selectedDevice).skipPause() }
+        isPaused = false
+        DevicePauseState.setPaused(false, for: selectedDevice)
+    }
+
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)

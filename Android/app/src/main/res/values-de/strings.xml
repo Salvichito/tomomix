@@ -1001,6 +1001,9 @@
     <string name="no_logo_hint">Kein Logo gehört zu Premium. Fotos und Videos, die Mit Tomomix-Rahmen gespeichert werden, behalten ein kleines Logo.</string>
     <string name="fill_every_heart">Alle Herzen füllen</string>
     <string name="fill_every_heart_premium">Alle Herzen füllen (Premium)</string>
+    <string name="all_short">Alle</string>
+    <string name="pause_all">Alle pausieren</string>
+    <string name="resume_all">Alle fortsetzen</string>
     <string name="filling_hearts">Herzen werden gefüllt…</string>
     <string name="dont_be_lazy">Sei nicht so faul!</string>
     <string name="fill_every_heart_msg">Damit werden Hunger und Glück auf jedem Gerät gefüllt, das nicht archiviert ist. Aber deine Haustiere möchten viel lieber von dir umsorgt werden.</string>

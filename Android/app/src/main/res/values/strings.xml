@@ -1001,6 +1001,9 @@
     <string name="no_logo_hint">No Logo is part of Premium. Pictures and videos saved With Tomomix Frame keep a small logo.</string>
     <string name="fill_every_heart">Fill Every Heart</string>
     <string name="fill_every_heart_premium">Fill Every Heart (Premium)</string>
+    <string name="all_short">All</string>
+    <string name="pause_all">Pause All</string>
+    <string name="resume_all">Resume All</string>
     <string name="filling_hearts">Filling Hearts…</string>
     <string name="dont_be_lazy">Don\'t be lazy!</string>
     <string name="fill_every_heart_msg">This fills hunger and happiness on every device that isn\'t archived. But your pets would much rather be looked after by you.</string>

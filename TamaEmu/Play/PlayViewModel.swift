@@ -121,6 +121,17 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// screen (nothing else has a way to trigger it), so it's safe to
     /// directly stop/restart this instance's own engine rather than asking
     /// the gallery whether this page is "the visible one."
+    /// "Resume All" in the Devices drawer, for a page that isn't on screen:
+    /// unpaused the way togglePause() unpauses (the paused stretch is
+    /// skipped), without starting its engine, which its page starts when
+    /// it's opened. Android: Gallery.resumeAll.
+    func resumeOffScreen() {
+        guard isPaused, engine == nil else { return }
+        if !isLoading { SavePaths(device: selectedDevice).skipPause() }
+        isPaused = false
+        DevicePauseState.setPaused(false, for: selectedDevice)
+    }
+
     func togglePause() {
         isPaused.toggle()
         DevicePauseState.setPaused(isPaused, for: selectedDevice)

@@ -1001,6 +1001,9 @@
     <string name="no_logo_hint">「ロゴなし」はPremiumの機能です。「Tomomixフレーム付き」で保存した写真とビデオには小さなロゴが残ります。</string>
     <string name="fill_every_heart">みんなのハートを満タンに</string>
     <string name="fill_every_heart_premium">みんなのハートを満タンに（Premium）</string>
+    <string name="all_short">すべて</string>
+    <string name="pause_all">すべて一時停止</string>
+    <string name="resume_all">すべて再開</string>
     <string name="filling_hearts">ハートを満タンにしています…</string>
     <string name="dont_be_lazy">なまけちゃダメ！</string>
     <string name="fill_every_heart_msg">アーカイブしていないすべてのデバイスで、おなかとごきげんが満タンになります。でもペットたちは、あなたにお世話してもらうほうがずっとうれしいはずです。</string>

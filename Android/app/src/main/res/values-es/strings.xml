@@ -1001,6 +1001,9 @@
     <string name="no_logo_hint">Sin logo es parte de Premium. Las fotos y videos guardados Con marco de Tomomix conservan un logo pequeño.</string>
     <string name="fill_every_heart">Llenar todos los corazones</string>
     <string name="fill_every_heart_premium">Llenar todos los corazones (Premium)</string>
+    <string name="all_short">Todos</string>
+    <string name="pause_all">Pausar todos</string>
+    <string name="resume_all">Reanudar todos</string>
     <string name="filling_hearts">Llenando corazones…</string>
     <string name="dont_be_lazy">¡Nada de pereza!</string>
     <string name="fill_every_heart_msg">Esto llena el hambre y la felicidad en todos los dispositivos que no estén archivados. Pero tus mascotas prefieren mil veces que las cuides tú.</string>
