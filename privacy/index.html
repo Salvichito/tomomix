@@ -24,7 +24,7 @@
 <main>
   <section>
     <div class="wrap prose">
-      <p><strong>The short version:</strong> Tomomix has no accounts or ads, and I don't run my own analytics. Your pet saves only reach my server if you turn on Sync, and then they're encrypted on your device first, so I can't read them. The sections below explain the optional features that use the network.</p>
+      <p><strong>The short version:</strong> Tomomix has no accounts or ads, and I don't run my own analytics. Your pet saves only reach my server if you turn on Sync, and then they're encrypted on your device first, so I can't read them. If you create a Friends profile, your nickname, avatar and friends list are stored on my server. The sections below explain the optional features that use the network.</p>
 
       <h2>Local storage and Android backup</h2>
       <p>Tomomix stores your pets, save files, backups, imported files, settings, and any screenshots or videos you make on your device. If you enable Android system backup, Android may also back up your pet saves and settings to your Google Account. Imported firmware is excluded from the Android cloud backup. You can manage system backups in Android Settings.</p>
@@ -49,6 +49,11 @@
 
       <h3>Playing with a friend online</h3>
       <p>When you invite a friend or join an invite, your two devices connect through the Tomomix server (run on Cloudflare). It passes gameplay data, your pet's model and the name you gave it from one device to the other. It keeps the invite code, and any messages waiting for a device to return, only until the invite or connection ends. Like any website, the server sees your IP address while you're connected. No account is needed.</p>
+      <h3>Friends</h3>
+      <p>Friends is off until you create a profile. It needs no account, email or phone number. The Tomomix friends server (run on Cloudflare) stores the nickname and avatar you choose, your friend number, your friends, requests and blocked players, the names and types of your linked devices, whether you're online, and the model of the toy you're playing or last played. Your pets, saves and the names you give your toys are never sent to it.</p>
+      <p>People you're friends with see your nickname, avatar, status and toy model. People you send a request to see your nickname and avatar. If you turn on Appear Offline, friends see you as offline.</p>
+      <p>If someone reports a player, the server keeps the reported nickname, the reason and how many invitations that player sent the reporter, and I get an email about it through Resend. Handled reports are deleted after 30 days, and the history of my decisions after 90. Your IP address is used only to limit repeated attempts, in scrambled form, and is removed within two days.</p>
+      <p>You can delete everything at any time in <strong>Friends &gt; My Profile &gt; Delete Profile</strong>, or without the app at <a href="https://friends.tomomix-relay.workers.dev/delete">friends.tomomix-relay.workers.dev/delete</a> with your recovery code. Only the old friend number is kept, so it's never given to someone else.</p>
       <h3>Mixing Meets (Meets and On pets)</h3>
       <p>Mixing Meets is a fan website that I don't run. If you open it from the app, you're using that site directly: it gets the account details you enter there and the data your pet exchanges with it, and its own rules apply.</p>
 
@@ -59,7 +64,7 @@
       <p>Notifications about your pets are created on your device. You can turn them off anytime in your device's Settings.</p>
 
       <h2>Children</h2>
-      <p>I don't ask for personal information from children. The Google Play services diagnostics described above apply when Connect Nearby is used on Android with Usage &amp; diagnostics enabled.</p>
+      <p>Friends asks for a nickname, and its rules ask players not to put personal information in it. There is no chat. The Google Play services diagnostics described above apply when Connect Nearby is used on Android with Usage &amp; diagnostics enabled.</p>
 
       <h2>Changes</h2>
       <p>If this policy changes, I'll update this page and the date at the top.</p>
