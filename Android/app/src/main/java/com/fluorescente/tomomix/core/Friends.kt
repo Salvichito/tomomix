@@ -221,7 +221,7 @@ object Friends {
     fun numberIn(uri: Uri?): String? = when {
         uri == null -> null
         uri.scheme == "tomomix" && uri.host == "friend" -> uri.getQueryParameter("number")
-        uri.host == Uri.parse(server).host -> uri.pathSegments.takeIf { it.size == 2 && it[0] == "f" }?.get(1)
+        uri.host == Uri.parse(server).host || uri.host == Uri.parse(SERVER).host -> uri.pathSegments.takeIf { it.size == 2 && it[0] == "f" }?.get(1)
         else -> null
     }?.let(::digits)
 

@@ -953,6 +953,9 @@
     <string name="bc_white">Bianco</string>
     <string name="bc_black">Nero</string>
     <string name="button_colors">Colori dei tasti</string>
+    <string name="button_style">Stile dei tasti</string>
+    <string name="button_style_soft">Morbido</string>
+    <string name="button_style_toy">Giocattolo</string>
     <string name="camera_video_buttons">Tasti foto e video</string>
     <string name="translate_button">Tasto Traduci</string>
     <string name="bc_custom">Personalizzato</string>
@@ -1186,6 +1189,7 @@
     <string name="friends_r_other">Altro</string>
     <string name="friends_report_what">Cosa non va?</string>
     <string name="friends_report_thanks">Segnalazione inviata. Grazie per aiutarci a mantenere Tomomix sicuro.</string>
+    <string name="friends_add_this">Aggiungere questo amico?</string>
     <string name="friends_send_request">Invia richiesta di amicizia</string>
     <string name="friends_now_friends">Ora siete amici!</string>
     <string name="friends_request_sent">Richiesta inviata. Comparirà nella tua lista quando accetta.</string>

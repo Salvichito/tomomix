@@ -1,5 +1,6 @@
 package com.fluorescente.tomomix.ui
 
+import androidx.compose.ui.graphics.toArgb
 import com.fluorescente.tomomix.R
 import com.fluorescente.tomomix.core.tr
 import android.graphics.Bitmap
@@ -266,7 +267,8 @@ fun ButtonPad(
             }
             RoundButton(enabled && b !in disabledButtons, labels.getOrElse(i) { "" }, size.button, { onPress(b) }, { onRelease(b) }, hint, icons.getOrNull(i),
                 // Premium, like themes: a lapsed pick stays stored and shows as glass.
-                LocalButtonColorDevice.current?.takeIf { Premium.isPremium }?.let { Settings.buttonArgb(it, b) }?.let { Color(it) })
+                LocalButtonColorDevice.current?.takeIf { Premium.isPremium }?.let { Settings.buttonArgb(it, b) }?.let { Color(it) },
+                LocalButtonColorDevice.current?.let { Settings.buttonGloss(it) } ?: com.fluorescente.tomomix.data.ButtonGloss.SOFT)
         }
     }
 }
@@ -285,16 +287,20 @@ data class ButtonPadSize(val button: Dp, val spacing: Dp) {
 }
 
 @Composable
-private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit, hint: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, tint: Color? = null) {
+private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: () -> Unit, onRelease: () -> Unit, hint: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, tint: Color? = null, gloss: com.fluorescente.tomomix.data.ButtonGloss = com.fluorescente.tomomix.data.ButtonGloss.SOFT) {
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
+    // The Toy cap sinks into its own hole, so the disc itself stays put and
+    // needs no shadow under it.
+    val toy = tint != null && gloss == com.fluorescente.tomomix.data.ButtonGloss.TOY
+    val scale by animateFloatAsState(if (pressed && !toy) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
     val dark = isAppDark()
     Box(
         Modifier
             .size(diameter)
             .scale(scale)
             .drawBehind {
+                if (toy) return@drawBehind
                 // Soft contact shadow under the disc.
                 drawCircle(
                     Brush.radialGradient(listOf(Color.Black.copy(alpha = if (pressed) 0.10f else 0.18f), Color.Transparent),
@@ -302,7 +308,7 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
                     radius = size.width * 0.62f, center = Offset(size.width / 2, size.height / 2 + 4.dp.toPx()),
                 )
             }
-            .buttonDisc(tint, dark, pressed)
+            .buttonDisc(tint, dark, pressed, gloss)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             // TalkBack: one labeled button that presses and releases once per
             // double-tap (its synthesized touch can't be relied on for that).
@@ -341,7 +347,13 @@ private fun RoundButton(enabled: Boolean, label: String, diameter: Dp, onPress: 
  * One A/B/C disc's face: frosted white, or filled with its Button Colors
  * pick (Settings > Display). Shared by the play screen and the picker.
  */
-fun Modifier.buttonDisc(tint: Color?, dark: Boolean, pressed: Boolean = false): Modifier = this
+fun Modifier.buttonDisc(tint: Color?, dark: Boolean, pressed: Boolean = false,
+    gloss: com.fluorescente.tomomix.data.ButtonGloss = com.fluorescente.tomomix.data.ButtonGloss.SOFT): Modifier = if (tint != null && gloss == com.fluorescente.tomomix.data.ButtonGloss.TOY) drawBehind {
+    drawIntoCanvas {
+        val r = size.minDimension / 2
+        drawToyCap(it.nativeCanvas, size.width / 2, size.height / 2, r, tint.toArgb(), pressed)
+    }
+} else this
     // A colored cap sits up off the backdrop: a soft glow of its own color
     // under it (lower and tighter while pressed).
     .then(if (tint == null) Modifier else Modifier.drawBehind {
@@ -364,10 +376,71 @@ fun Modifier.buttonDisc(tint: Color?, dark: Boolean, pressed: Boolean = false): 
     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.06f))), CircleShape)
 
 /**
- * What makes a colored button read as a rounded, pressable cap rather than
- * a flat disc (iOS ButtonDome): light from the top left, the edge turning
- * away into shade, a glossy highlight and a lit top rim. Pressed, the
- * shading flips so the cap looks pushed in.
+ * The Toy look (iOS ButtonToyCap, same numbers): a molded plastic cap
+ * sitting in a snug dark hole, after a photo of real toy buttons: soft
+ * shade from above, light gathered on the lower edge and two small glints
+ * near the bottom. Pressed, the cap sinks while the hole stays put. Shared
+ * by the play screen, the picker and framed captures.
+ */
+internal fun drawToyCap(c: android.graphics.Canvas, cx: Float, cy: Float, r: Float, argb: Int, pressed: Boolean = false) {
+    if (r <= 0f) return
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    fun black(a: Float) = (a * 255).toInt() shl 24
+    fun white(a: Float) = black(a) or 0xFFFFFF
+    fun disc(y: Float, radius: Float, shader: android.graphics.Shader) {
+        paint.shader = shader
+        c.drawCircle(0f, y, radius, paint)
+    }
+    val clamp = android.graphics.Shader.TileMode.CLAMP
+    fun radial(y: Float, radius: Float, colors: IntArray, stops: FloatArray) = android.graphics.RadialGradient(0f, y, radius, colors, stops, clamp)
+    fun vertical(colors: IntArray, stops: FloatArray) = android.graphics.LinearGradient(0f, -r, 0f, r, colors, stops, clamp)
+
+    // A near-white cap is toned down a little, or its glints wouldn't show.
+    val red = argb shr 16 and 0xFF; val green = argb shr 8 and 0xFF; val blue = argb and 0xFF
+    val face = if (minOf(red, green, blue) > 227)
+        android.graphics.Color.rgb((red * 0.911f).toInt(), (green * 0.927f).toInt(), (blue * 0.931f).toInt())
+    else argb or (0xFF shl 24)
+    val isDark = 0.299f * red + 0.587f * green + 0.114f * blue < 64f
+
+    c.save()
+    c.translate(cx, cy)
+    // The hole: a faint shadow and a dark seam, heavier at the top.
+    disc(r * 0.05f, r * 1.10f, radial(r * 0.05f, r * 1.10f, intArrayOf(black(0.22f), black(0.16f), black(0f)), floatArrayOf(0f, 0.9f, 1f)))
+    disc(-r * 0.024f, r * 1.035f, vertical(intArrayOf(black(0.72f), black(0.50f), black(0.16f)), floatArrayOf(0f, 0.55f, 1f)))
+    if (pressed) c.scale(0.95f, 0.95f)
+    paint.shader = null
+    paint.color = face
+    c.drawCircle(0f, 0f, r, paint)
+    paint.color = android.graphics.Color.BLACK
+    // Soft shade from above, deeper when pushed in.
+    disc(0f, r, vertical(
+        if (pressed) intArrayOf(black(0.24f), black(0.10f), black(0.06f), black(0.05f)) else intArrayOf(black(0.13f), black(0.03f), black(0f), black(0f)),
+        floatArrayOf(0f, 0.32f, 0.55f, 1f)))
+    // Light gathered on the lower edge.
+    disc(0f, r, radial(-r * 0.10f, r * 1.12f,
+        intArrayOf(white(0f), white(0f), white(if (pressed) 0.12f else if (isDark) 0.20f else 0.38f)), floatArrayOf(0f, 0.72f, 1f)))
+    // The edge rolling away.
+    disc(0f, r, radial(0f, r, intArrayOf(black(0f), black(0f), black(0.20f)), floatArrayOf(0f, 0.9f, 1f)))
+    // Two small reflections near the edge, degrees clockwise from the right.
+    fun glint(degrees: Float, length: Float, strength: Float) {
+        c.save()
+        c.rotate(degrees)
+        c.translate(r * 0.76f, 0f)
+        c.scale(0.42f, 1f)
+        disc(0f, r * length, radial(0f, r * length, intArrayOf(white(strength), white(strength * 0.75f), white(0f)), floatArrayOf(0f, 0.3f, 1f)))
+        c.restore()
+    }
+    glint(155.8f, 0.25f, if (pressed) 0.45f else 0.95f)
+    glint(28.6f, 0.22f, if (pressed) 0.35f else 0.80f)
+    c.restore()
+}
+
+/**
+ * The Soft look: what makes a colored button read as a rounded, pressable
+ * cap rather than a flat disc (iOS ButtonDome): light from the top left,
+ * the edge turning away into shade and a lit top rim. Pressed, the shading
+ * flips so the cap looks pushed in. No glossy highlight on the upper half:
+ * Salvador found it ugly (2026-12-27).
  */
 internal fun Modifier.buttonDome(pressed: Boolean): Modifier = drawWithContent {
     drawContent()
@@ -378,10 +451,6 @@ internal fun Modifier.buttonDome(pressed: Boolean): Modifier = drawWithContent {
     drawCircle(Brush.radialGradient(
         0f to Color.White.copy(alpha = if (pressed) 0f else 0.10f), 0.45f to Color.Transparent,
         1f to Color.Black.copy(alpha = if (pressed) 0.14f else 0.26f), center = lit, radius = r * 1.56f), r, Offset(w / 2, h / 2))
-    // Glossy highlight on the upper half.
-    val hw = w * 0.62f; val hh = h * 0.40f; val top = h / 2 - h * 0.19f - hh / 2
-    drawOval(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (pressed) 0.18f else 0.55f), Color.White.copy(alpha = 0f)), top, top + hh),
-        Offset((w - hw) / 2, top), androidx.compose.ui.geometry.Size(hw, hh))
     // Lit top rim, shaded bottom rim (reversed when pressed).
     val stroke = maxOf(1.dp.toPx(), r * 0.06f)
     drawCircle(Brush.verticalGradient(

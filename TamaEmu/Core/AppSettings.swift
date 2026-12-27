@@ -53,7 +53,10 @@ enum AppSettings {
         static func buttonColor(_ letter: String, for deviceID: String) -> String {
             "settings.buttonColor.\(deviceID).\(letter)"
         }
-        /// Bumped on every Button Colors change, so ButtonPad (whose
+        /// Settings > Button Colors > Button Style: a ButtonGloss raw value,
+        /// one per device for all its buttons.
+        static func buttonStyle(for deviceID: String) -> String { "settings.buttonStyle.\(deviceID)" }
+        /// Bumped on every Button Colors or Button Style change, so ButtonPad (whose
         /// device is only known from the environment) redraws.
         static let buttonColorChanges = "settings.buttonColor.changes"
 

@@ -21,7 +21,9 @@ struct FriendsOnGallery: ViewModifier {
             .sheet(isPresented: $showing) { FriendsView(current: current) }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 switch phase {
-                case .active: friends.appOpened()
+                case .active:
+                    friends.appOpened()
+                    openForLink(phase)
                 case .background: friends.appLeft()
                 default: break
                 }
@@ -37,8 +39,12 @@ struct FriendsOnGallery: ViewModifier {
                 guard case .waitingForFriend(let code) = phase, let invite = online.friendInvite else { return }
                 Task { await friends.opened(room: code, for: invite) }
             }
-            .onChange(of: friends.pendingNumber) { _, number in
-                if number != nil, !showing { onOpen() }
-            }
+            .onChange(of: friends.pendingNumber) { openForLink(scenePhase) }
+    }
+
+    /// A friend link opened the app. The link comes before the app is in
+    /// front, too early for a sheet, so it waits for that.
+    private func openForLink(_ phase: ScenePhase) {
+        if phase == .active, friends.pendingNumber != nil, !showing { onOpen() }
     }
 }

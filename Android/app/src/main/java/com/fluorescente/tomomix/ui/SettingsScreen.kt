@@ -112,6 +112,7 @@ import com.fluorescente.tomomix.core.TamaController
 import com.fluorescente.tomomix.core.TamaDevice
 import com.fluorescente.tomomix.data.AppTheme
 import com.fluorescente.tomomix.data.ButtonColor
+import com.fluorescente.tomomix.data.ButtonGloss
 import com.fluorescente.tomomix.data.Backups
 import com.fluorescente.tomomix.data.SaveBackup
 import com.fluorescente.tomomix.data.GlobalClock
@@ -1068,13 +1069,27 @@ private fun ButtonColorPicker(device: TamaDevice, theme: AppTheme, onPremium: ()
     val targets = if (target >= 0) listOf(target) else listOf(0, 1, 2)
     // The highlighted swatch: the chosen button's, or the one all share.
     val selected = targets.map { picks[it] }.distinct().singleOrNull()
+    val gloss = Settings.buttonGloss(deviceId)
     var customOpen by remember { mutableStateOf(false) }
     if (customOpen) CustomButtonColorDialog(
+        gloss = gloss,
         initial = targets.firstNotNullOfOrNull { Settings.buttonCustom(deviceId, it) } ?: 0xFFFF8CBF.toInt(),
         onDismiss = { customOpen = false },
     ) { argb -> targets.forEach { Settings.setButtonCustom(deviceId, it, argb) }; customOpen = false }
     Item(supporting = {
         Column {
+            // Button Style only changes colored buttons, so it's there only once one is colored.
+            if (picks.any { it != ButtonColor.GLASS.id }) {
+                Text(tr(R.string.button_style), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
+                    ButtonGloss.entries.forEachIndexed { i, g ->
+                        SegmentedButton(
+                            selected = g == gloss, onClick = { Settings.setButtonGloss(deviceId, g) },
+                            shape = SegmentedButtonDefaults.itemShape(i, ButtonGloss.entries.size),
+                        ) { Text(g.label, maxLines = 1) }
+                    }
+                }
+            }
             val options = listOf(tr(R.string.bc_all), "A", "B", "C")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 options.forEachIndexed { i, label ->
@@ -1083,7 +1098,7 @@ private fun ButtonColorPicker(device: TamaDevice, theme: AppTheme, onPremium: ()
                         shape = SegmentedButtonDefaults.itemShape(i, options.size),
                         icon = {
                             if (i == 0) SegmentedButtonDefaults.Icon(target == -1)
-                            else Box(Modifier.size(14.dp).buttonDisc(Settings.buttonArgb(deviceId, i - 1)?.takeIf { premium }?.let { Color(it) }, dark))
+                            else Box(Modifier.size(14.dp).buttonDisc(Settings.buttonArgb(deviceId, i - 1)?.takeIf { premium }?.let { Color(it) }, dark, gloss = gloss))
                         },
                     ) { Text(label, maxLines = 1) }
                 }
@@ -1110,7 +1125,7 @@ private fun ButtonColorPicker(device: TamaDevice, theme: AppTheme, onPremium: ()
                                         if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                                         RoundedCornerShape(16.dp)),
                             ) { if (theme == AppTheme.PHOTO) PhotoBackdrop(deviceId, dark) }
-                            Box(Modifier.size(36.dp).buttonDisc(choice.argb?.let { Color(it) }, dark))
+                            Box(Modifier.size(36.dp).buttonDisc(choice.argb?.let { Color(it) }, dark, gloss = gloss))
                             if (locked) Icon(Icons.Rounded.Lock, null, tint = Color.White,
                                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(4.dp))
                         }
@@ -1140,7 +1155,7 @@ private fun ButtonColorPicker(device: TamaDevice, theme: AppTheme, onPremium: ()
                             // A rainbow ring says "any color", around the current Custom color.
                             Box(Modifier.size(46.dp).border(4.dp, Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green,
                                 Color.Cyan, Color.Blue, Color.Magenta, Color.Red)), CircleShape))
-                            Box(Modifier.size(32.dp).buttonDisc(custom?.let { Color(it) }, dark))
+                            Box(Modifier.size(32.dp).buttonDisc(custom?.let { Color(it) }, dark, gloss = gloss))
                             if (!premium) Icon(Icons.Rounded.Lock, null, tint = Color.White,
                                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(4.dp))
                         }
@@ -1159,7 +1174,7 @@ private fun ButtonColorPicker(device: TamaDevice, theme: AppTheme, onPremium: ()
  * has none): hue, saturation and brightness sliders over a live preview disc.
  */
 @Composable
-private fun CustomButtonColorDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+private fun CustomButtonColorDialog(gloss: ButtonGloss, initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
     var hue by remember { mutableStateOf(start[0]) }
     var sat by remember { mutableStateOf(start[1]) }
@@ -1171,7 +1186,7 @@ private fun CustomButtonColorDialog(initial: Int, onDismiss: () -> Unit, onPick:
         title = { Text(tr(R.string.bc_custom)) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(64.dp).buttonDisc(Color(argb), dark))
+                Box(Modifier.size(64.dp).buttonDisc(Color(argb), dark, gloss = gloss))
                 Spacer(Modifier.height(16.dp))
                 @Composable fun SliderRow(label: String, v: Float, range: ClosedFloatingPointRange<Float>, track: List<Color>, set: (Float) -> Unit) {
                     Column(Modifier.fillMaxWidth()) {

@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material3.AlertDialog
@@ -297,19 +298,31 @@ internal fun AddFriend() {
         val text = if (d.length > 4) d.take(4) + "-" + d.drop(4) else d
         return TextFieldValue(text, TextRange(text.length))
     }
-    LaunchedEffect(Friends.pendingNumber) { Friends.pendingNumber?.let { field = shown(it); Friends.pendingNumber = null } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    /** The number came with a link: only that friend matters then. */
+    var scanned by remember { mutableStateOf(false) }
+    LaunchedEffect(Friends.pendingNumber) {
+        Friends.pendingNumber?.let { field = shown(it); result = null; scanned = true; Friends.pendingNumber = null }
+    }
+    suspend fun send() {
+        val now = Friends.add(field.text)
+        if (!scanned) field = TextFieldValue()
+        result = tr(if (now) R.string.friends_now_friends else R.string.friends_request_sent)
+    }
+    if (scanned) FriendsCard {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(if (result == null) Icons.Rounded.PersonAdd else Icons.Rounded.CheckCircle, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(result ?: tr(R.string.friends_add_this), style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(field.text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            if (result == null) FriendsButton(tr(R.string.friends_send_request), Modifier.fillMaxWidth()) { send() }
+        }
+    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FriendsCard {
             OutlinedTextField(field, { new -> field = if (new.text == field.text) new else shown(new.text); result = null }, Modifier.fillMaxWidth(),
                 label = { Text(tr(R.string.friends_their_number)) }, placeholder = { Text("1234-5678") }, singleLine = true,
                 textStyle = MaterialTheme.typography.titleLarge, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Hint(result ?: tr(R.string.friends_where_number), Modifier.padding(vertical = 8.dp),
                 color = if (result != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            FriendsButton(tr(R.string.friends_send_request), Modifier.fillMaxWidth(), enabled = Friends.digits(field.text) != null) {
-                val now = Friends.add(field.text)
-                field = TextFieldValue()
-                result = tr(if (now) R.string.friends_now_friends else R.string.friends_request_sent)
-            }
+            FriendsButton(tr(R.string.friends_send_request), Modifier.fillMaxWidth(), enabled = Friends.digits(field.text) != null) { send() }
         }
         FriendsHeading(tr(R.string.friends_share_yours))
         Friends.state?.me?.let { FriendsCard { MyNumber(it) } }

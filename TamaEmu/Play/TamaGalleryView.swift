@@ -239,6 +239,10 @@ struct TamaGalleryView: View {
             NotificationRouter.shared.pendingDeviceID = id
             if scenePhase == .active { showNotifiedDevice() }
         }
+        // A scanned or tapped https link can also arrive this way.
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let number = activity.webpageURL.flatMap(FriendsClient.number) { friends.pendingNumber = number }
+        }
         // "Brought Tomo over from …" and the like.
         .onChange(of: SyncManager.shared.banner) { _, message in
             guard let message else { return }

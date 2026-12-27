@@ -2,6 +2,8 @@ package com.fluorescente.tomomix.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -169,10 +172,11 @@ fun FriendsScreen(current: TamaDevice?, onBack: () -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
         },
+        bottomBar = { RequestBanner(page) },
     ) { pad ->
         // A list of its own per page, so each one starts at the top.
         androidx.compose.runtime.key(page) {
-            LazyColumn(Modifier.fillMaxSize().padding(pad).imePadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            LazyColumn(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (page) {
                     FriendsPage.Home -> home(current, open)
@@ -459,25 +463,70 @@ private fun ReceivedInvite(open: Friends.OpenInvite, current: TamaDevice?) {
 
 @Composable
 private fun IncomingRequest(p: FriendPerson) {
-    var menu by remember { mutableStateOf(false) }
-    val asking = remember { mutableStateOf<Asking?>(null) }
-    val call = rememberFriendsCall()
     FriendsCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FriendAvatarView(p.avatar)
             Text(p.name, Modifier.weight(1f).padding(horizontal = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             FriendsButton(tr(R.string.friends_accept)) { Friends.accept(p) }
-            Box {
-                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, tr(R.string.more)) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text(tr(R.string.friends_decline)) }, { menu = false; call.run { Friends.dropRequest(p) } })
-                    DropdownMenuItem({ Text(tr(R.string.friends_block_ask)) }, { menu = false; asking.value = Asking.BLOCK })
-                    DropdownMenuItem({ Text(tr(R.string.friends_report_ask)) }, { menu = false; asking.value = Asking.REPORT })
+            RequestMenu(p)
+        }
+    }
+}
+
+/** The other answers to a request. */
+@Composable
+private fun RequestMenu(p: FriendPerson) {
+    var menu by remember { mutableStateOf(false) }
+    val asking = remember { mutableStateOf<Asking?>(null) }
+    val call = rememberFriendsCall()
+    Box {
+        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, tr(R.string.more)) }
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem({ Text(tr(R.string.friends_decline)) }, { menu = false; call.run { Friends.dropRequest(p) } })
+            DropdownMenuItem({ Text(tr(R.string.friends_block_ask)) }, { menu = false; asking.value = Asking.BLOCK })
+            DropdownMenuItem({ Text(tr(R.string.friends_report_ask)) }, { menu = false; asking.value = Asking.REPORT })
+        }
+    }
+    BlockAndReport(p, asking)
+}
+
+/** On the pages with one's own QR code (iOS RequestBanner): the request of the friend who just scanned it, answered right there. */
+@Composable
+private fun RequestBanner(page: FriendsPage) {
+    // Being accepted: kept once it's gone from the list.
+    var accepted by remember { mutableStateOf<FriendPerson?>(null) }
+    var done by remember { mutableStateOf(false) }
+    LaunchedEffect(done) { if (done) { delay(3_000); accepted = null; done = false } }
+    // Stays until answered: a newer request, listed first, must not slip under a finger that's about to accept this one.
+    var shown by remember { mutableStateOf<String?>(null) }
+    val incoming = Friends.state?.incoming.orEmpty()
+    val next = accepted ?: incoming.firstOrNull { it.id == shown } ?: incoming.firstOrNull()
+    LaunchedEffect(next?.id) { shown = next?.id }
+    val person = next?.takeIf { page == FriendsPage.Add || page == FriendsPage.Profile }
+    // Kept while it closes.
+    var last by remember { mutableStateOf(person) }
+    LaunchedEffect(person) { if (person != null) last = person }
+    AnimatedVisibility(person != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+        val p = person ?: last ?: return@AnimatedVisibility
+        Surface(Modifier.navigationBarsPadding().imePadding().padding(16.dp, 8.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp) {
+            androidx.compose.runtime.key(p.id) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FriendAvatarView(p.avatar)
+                        Text(if (done) tr(R.string.friends_now_friends) else tr(R.string.friends_x_asked, p.name),
+                            Modifier.weight(1f).padding(horizontal = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!done) RequestMenu(p)
+                    }
+                    if (!done) FriendsButton(tr(R.string.friends_accept), Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        accepted = p
+                        try { Friends.accept(p); done = true } finally { if (!done) accepted = null }
+                    }
                 }
             }
         }
     }
-    BlockAndReport(p, asking)
 }
 
 internal enum class Asking { BLOCK, REPORT, THANKS }

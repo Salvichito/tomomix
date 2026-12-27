@@ -155,6 +155,9 @@ object Settings {
     fun setButtonCustom(deviceId: String, button: Int, argb: Int) {
         prefs.edit { putString(buttonKey(deviceId, button), "#%06X".format(argb and 0xFFFFFF)) }; bump()
     }
+    /** Button Colors > Button Style (iOS ButtonGloss): one per device, for all its colored buttons. */
+    fun buttonGloss(deviceId: String): ButtonGloss = tracked { ButtonGloss.fromId(prefs.getString("buttonStyle.$deviceId", null)) }
+    fun setButtonGloss(deviceId: String, g: ButtonGloss) { prefs.edit { putString("buttonStyle.$deviceId", g.id) }; bump() }
     private fun buttonKey(deviceId: String, button: Int) = "buttonColor.$deviceId." + when (button) { 0 -> "a"; 1 -> "b"; else -> "c" }
 
     var sharpPixels: Boolean
@@ -346,6 +349,18 @@ enum class ButtonColor(val id: String, @androidx.annotation.StringRes private va
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: GLASS
+    }
+}
+
+/** How a colored button is drawn (Settings > Display > Button Colors > Button Style). Same ids as iOS. */
+enum class ButtonGloss(val id: String, @androidx.annotation.StringRes private val labelRes: Int) {
+    SOFT("soft", R.string.button_style_soft),
+    TOY("toy", R.string.button_style_toy);
+
+    val label: String get() = tr(labelRes)
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: SOFT
     }
 }
 

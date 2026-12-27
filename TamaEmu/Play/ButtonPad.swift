@@ -35,6 +35,11 @@ struct ButtonPad: View {
         return deviceID.flatMap { ButtonColor.storedColor(for: button, deviceID: $0) }
     }
 
+    private var gloss: ButtonGloss {
+        _ = colorChanges
+        return deviceID.map { ButtonGloss.stored(deviceID: $0) } ?? .soft
+    }
+
     var body: some View {
         // Several glass shapes side by side belong in one container: it
         // gives the three a single shared backdrop sample, so they always
@@ -70,7 +75,7 @@ struct ButtonPad: View {
     private var row: some View {
         HStack(spacing: ButtonPad.gap) {
             ForEach(buttons, id: \.self) { button in
-                ButtonView(button: button, onPress: onPress, onRelease: onRelease, smartPaused: smartPaused, tint: tint(button))
+                ButtonView(button: button, onPress: onPress, onRelease: onRelease, smartPaused: smartPaused, tint: tint(button), gloss: gloss)
                     .disabled(smartPaused == true && button != .a)
             }
         }
@@ -85,6 +90,11 @@ private struct ButtonView: View {
     let smartPaused: Bool?
     /// Settings > Display > Button Colors; nil is the plain glass.
     let tint: Color?
+    /// Settings > Display > Button Style, for a colored button.
+    let gloss: ButtonGloss
+
+    /// The Toy cap sinks into its own hole, so the disc itself stays put.
+    private var sinksInPlace: Bool { tint != nil && gloss == .toy && !ButtonGloss.systemGlass }
 
     private var label: String {
         guard let smartPaused else { return Self.name(button) }
@@ -111,9 +121,9 @@ private struct ButtonView: View {
         // touch); this way the look can never affect input on any OS.
         Color.clear
             .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
-            .background { ButtonDisc(tint: tint, pressed: isPressed).allowsHitTesting(false) }
+            .background { ButtonDisc(tint: tint, pressed: isPressed, gloss: gloss).allowsHitTesting(false) }
             .contentShape(Circle())
-            .scaleEffect(isPressed ? 0.9 : 1)
+            .scaleEffect(isPressed && !sinksInPlace ? 0.9 : 1)
             .animation(.easeOut(duration: 0.08), value: isPressed)
             .sensoryFeedback(trigger: isPressed) { _, new in
                 hapticsEnabled && new ? .impact(weight: .light) : nil
@@ -190,6 +200,8 @@ struct ButtonDisc: View {
     let tint: Color?
     /// A held button: its dome looks pushed in (shading flips).
     var pressed: Bool = false
+    /// Which colored look to draw below iOS 27.
+    var gloss: ButtonGloss = .soft
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
@@ -210,6 +222,9 @@ struct ButtonDisc: View {
                     .fill(.clear)
                     .glassEffect(isEnabled ? .regular : .clear, in: Circle())
             }
+        } else if let tint, gloss == .toy {
+            ButtonToyCap(tint: tint, pressed: pressed)
+                .opacity(isEnabled ? 1 : 0.45)
         } else {
             Circle()
                 .fill(tint.map { AnyShapeStyle(LinearGradient(colors: [$0.opacity(0.95), $0.opacity(0.78)], startPoint: .top, endPoint: .bottom)) }
@@ -232,10 +247,10 @@ struct ButtonDisc: View {
     }
 }
 
-/// What makes a colored button read as a rounded, pressable cap rather
-/// than a flat disc, drawn over its glass: light falling from the top
-/// left, the edge turning away into shade, a soft glossy highlight and a
-/// lit top rim. Pressed, the shading flips so the cap looks pushed in.
+/// The Soft look: what makes a colored button read as a rounded, pressable
+/// cap rather than a flat disc: light falling from the top left, the edge
+/// turning away into shade and a lit top rim. No glossy highlight on the
+/// upper half: Salvador found it ugly (2026-12-27). Pressed, the shading flips so the cap looks pushed in.
 /// Plain gradients, so it also draws off-screen (framed captures).
 struct ButtonDome: View {
     var pressed: Bool = false
@@ -250,12 +265,6 @@ struct ButtonDome: View {
                     center: pressed ? UnitPoint(x: 0.55, y: 0.62) : UnitPoint(x: 0.40, y: 0.32),
                     startRadiusFraction: 0, endRadiusFraction: 0.78
                 ))
-                // Glossy highlight on the upper half; dimmer when pushed in.
-                Ellipse()
-                    .fill(LinearGradient(colors: [.white.opacity(pressed ? 0.18 : 0.55), .white.opacity(0)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: side * 0.62, height: side * 0.40)
-                    .offset(y: -side * 0.19)
                 // Lit top rim, shaded bottom rim (reversed when pressed).
                 Circle().strokeBorder(
                     LinearGradient(colors: pressed ? [.black.opacity(0.22), .white.opacity(0.35)]
@@ -294,6 +303,125 @@ struct ButtonDomeShadow: View {
         }
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.08), value: pressed)
+    }
+}
+
+/// The Toy look: a molded plastic cap sitting in a snug dark hole, after a
+/// photo of real toy buttons: soft shade from above, light gathered on the
+/// lower edge and two small glints near the bottom. Pressed, the cap sinks
+/// while the hole stays put. Plain gradients, so it also draws off-screen
+/// (framed captures). Same numbers as Android's drawToyCap.
+struct ButtonToyCap: View {
+    let tint: Color
+    var pressed: Bool = false
+
+    /// The cap's color, and how strongly its lower edge catches light. A
+    /// near-white cap is toned down a little, or its glints wouldn't show.
+    private var face: (color: Color, shoulder: Double) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(tint).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let nearWhite = min(r, g, b) > 0.89
+        let isDark = 0.299 * r + 0.587 * g + 0.114 * b < 0.25
+        return (nearWhite ? Color(red: r * 0.911, green: g * 0.927, blue: b * 0.931) : tint, isDark ? 0.20 : 0.38)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let r = min(geo.size.width, geo.size.height) / 2
+            ZStack {
+                // The hole: a faint shadow and a dark seam, heavier at the top.
+                Circle().fill(RadialGradient(
+                    stops: [.init(color: .black.opacity(0.22), location: 0), .init(color: .black.opacity(0.16), location: 0.9),
+                            .init(color: .black.opacity(0), location: 1)],
+                    center: .center, startRadius: 0, endRadius: r * 1.10
+                ))
+                .frame(width: r * 2.20, height: r * 2.20)
+                .offset(y: r * 0.05)
+                Circle().fill(LinearGradient(
+                    stops: [.init(color: .black.opacity(0.72), location: 0), .init(color: .black.opacity(0.50), location: 0.55),
+                            .init(color: .black.opacity(0.16), location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+                .frame(width: r * 2.07, height: r * 2.07)
+                .offset(y: -r * 0.024)
+                cap(r)
+                    .frame(width: r * 2, height: r * 2)
+                    .scaleEffect(pressed ? 0.95 : 1)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.08), value: pressed)
+    }
+
+    private func cap(_ r: CGFloat) -> some View {
+        let face = self.face
+        return ZStack {
+            Circle().fill(face.color)
+            // Soft shade from above, deeper when pushed in.
+            Circle().fill(LinearGradient(
+                stops: [.init(color: .black.opacity(pressed ? 0.24 : 0.13), location: 0),
+                        .init(color: .black.opacity(pressed ? 0.10 : 0.03), location: 0.32),
+                        .init(color: .black.opacity(pressed ? 0.06 : 0), location: 0.55),
+                        .init(color: .black.opacity(pressed ? 0.05 : 0), location: 1)],
+                startPoint: .top, endPoint: .bottom
+            ))
+            // Light gathered on the lower edge.
+            Circle().fill(RadialGradient(
+                stops: [.init(color: .white.opacity(0), location: 0), .init(color: .white.opacity(0), location: 0.72),
+                        .init(color: .white.opacity(pressed ? 0.12 : face.shoulder), location: 1)],
+                center: UnitPoint(x: 0.5, y: 0.45), startRadius: 0, endRadius: r * 1.12
+            ))
+            // The edge rolling away.
+            Circle().fill(RadialGradient(
+                stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black.opacity(0), location: 0.9),
+                        .init(color: .black.opacity(0.20), location: 1)],
+                center: .center, startRadius: 0, endRadius: r
+            ))
+            glint(r, angle: 2.72, length: 0.25, strength: pressed ? 0.45 : 0.95)
+            glint(r, angle: 0.5, length: 0.22, strength: pressed ? 0.35 : 0.80)
+        }
+    }
+
+    /// One small reflection near the edge, `angle` radians clockwise from
+    /// the right.
+    private func glint(_ r: CGFloat, angle: Double, length: CGFloat, strength: Double) -> some View {
+        Circle()
+            .fill(RadialGradient(
+                stops: [.init(color: .white.opacity(strength), location: 0), .init(color: .white.opacity(strength * 0.75), location: 0.3),
+                        .init(color: .white.opacity(0), location: 1)],
+                center: .center, startRadius: 0, endRadius: r * length
+            ))
+            .frame(width: r * length * 2, height: r * length * 2)
+            .scaleEffect(x: 0.42, y: 1)
+            .offset(x: r * 0.76)
+            .rotationEffect(.radians(angle))
+    }
+}
+
+/// Settings > Display > Button Colors > Button Style: how a colored button
+/// is drawn, one pick per device for all its buttons. Same ids as Android's
+/// ButtonGloss. On iOS 27+ the buttons are Liquid Glass instead, so only
+/// framed captures use it there.
+enum ButtonGloss: String, CaseIterable, Identifiable {
+    case soft, toy
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .soft: String(localized: "button.style.soft", defaultValue: "Soft")
+        case .toy: String(localized: "button.style.toy", defaultValue: "Toy")
+        }
+    }
+
+    /// Whether the system draws the buttons (Liquid Glass), not us.
+    static var systemGlass: Bool {
+        if #available(iOS 27.0, *) { return true } else { return false }
+    }
+
+    static func stored(deviceID: String) -> ButtonGloss {
+        UserDefaults.standard.string(forKey: AppSettings.Keys.buttonStyle(for: deviceID)).flatMap(ButtonGloss.init(rawValue:)) ?? .soft
     }
 }
 
@@ -403,6 +531,7 @@ struct ButtonColorPickerView: View {
     @AppStorage private var colorA: String
     @AppStorage private var colorB: String
     @AppStorage private var colorC: String
+    @AppStorage private var gloss: ButtonGloss
     @AppStorage(AppSettings.Keys.buttonColorChanges) private var colorChanges = 0
 
     init(theme: AppTheme, deviceID: String) {
@@ -411,6 +540,7 @@ struct ButtonColorPickerView: View {
         _colorA = AppStorage(wrappedValue: ButtonColor.glass.rawValue, ButtonColor.key(for: .a, deviceID: deviceID))
         _colorB = AppStorage(wrappedValue: ButtonColor.glass.rawValue, ButtonColor.key(for: .b, deviceID: deviceID))
         _colorC = AppStorage(wrappedValue: ButtonColor.glass.rawValue, ButtonColor.key(for: .c, deviceID: deviceID))
+        _gloss = AppStorage(wrappedValue: .soft, AppSettings.Keys.buttonStyle(for: deviceID))
     }
     /// Which button the grid colors; nil is all three.
     @State private var target: InputController.Button?
@@ -434,6 +564,12 @@ struct ButtonColorPickerView: View {
         default: colorC = raw
         }
         colorChanges &+= 1
+    }
+
+    /// Button Style only changes colored buttons, and Liquid Glass (iOS
+    /// 27+) has no use for it, so it's there only when it does something.
+    private var showsStyle: Bool {
+        !ButtonGloss.systemGlass && Self.buttons.contains { ButtonColor.color(raw: raw($0)) != nil }
     }
 
     /// The buttons the grid colors right now.
@@ -467,6 +603,19 @@ struct ButtonColorPickerView: View {
         ScrollView {
             VStack(spacing: 16) {
                 preview
+                if showsStyle {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Button Style")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Picker("Button Style", selection: $gloss) {
+                            ForEach(ButtonGloss.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .onChange(of: gloss) { colorChanges &+= 1 }
+                    }
+                }
                 Picker("Button", selection: $target) {
                     Text("All").tag(InputController.Button?.none)
                     ForEach(Self.buttons, id: \.self) { button in
@@ -506,7 +655,7 @@ struct ButtonColorPickerView: View {
                         Button {
                             target = target == button ? nil : button
                         } label: {
-                            ButtonDisc(tint: ButtonColor.color(raw: raw(button)))
+                            ButtonDisc(tint: ButtonColor.color(raw: raw(button)), gloss: gloss)
                                 .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
                                 .overlay {
                                     Circle()
@@ -592,7 +741,7 @@ struct ButtonColorPickerView: View {
                 ThemeBackground(theme: theme, deviceID: deviceID, showsAmbientIcon: false)
                     .frame(height: 64)
                     .overlay {
-                        ButtonDisc(tint: choice.color)
+                        ButtonDisc(tint: choice.color, gloss: gloss)
                             .frame(width: 40, height: 40)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

@@ -953,6 +953,9 @@
     <string name="bc_white">ホワイト</string>
     <string name="bc_black">ブラック</string>
     <string name="button_colors">ボタンの色</string>
+    <string name="button_style">ボタンのスタイル</string>
+    <string name="button_style_soft">ソフト</string>
+    <string name="button_style_toy">おもちゃ</string>
     <string name="camera_video_buttons">カメラ・ビデオボタン</string>
     <string name="translate_button">翻訳ボタン</string>
     <string name="bc_custom">カスタム</string>
@@ -1186,6 +1189,7 @@
     <string name="friends_r_other">その他</string>
     <string name="friends_report_what">どのような問題ですか?</string>
     <string name="friends_report_thanks">報告を送信しました。Tomomixの安全を守るご協力ありがとうございます。</string>
+    <string name="friends_add_this">この人をフレンドに追加しますか?</string>
     <string name="friends_send_request">フレンド申請を送る</string>
     <string name="friends_now_friends">フレンドになりました!</string>
     <string name="friends_request_sent">申請を送信しました。承認されるとリストに表示されます。</string>

@@ -371,6 +371,7 @@ struct MyFriendsProfileView: View {
         }
         .navigationTitle("My Profile")
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(RequestBanner())
         .confirmationDialog(title(asking), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                             titleVisibility: .visible, presenting: asking) { question in
             switch question {

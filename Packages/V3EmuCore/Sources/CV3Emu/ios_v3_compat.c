@@ -326,8 +326,9 @@ void ios_v3_set_pet_name(const uint8_t codes[5]) {
 bool ios_v3_clock_running(void) {
     if (!g_rom) return false;
     // Uratama already displays 12 while stopped. Setup and Load both
-    // change $6E from 0 to 4 when the game starts running.
-    if (g_ura && ram(0x6E)[0] != 4) return false;
+    // turn on bit 2 of $6E when the game starts running. The other bits
+    // are the game's own (bit 1 = the clock shows 24 hours).
+    if (g_ura && !(ram(0x6E)[0] & 4)) return false;
     uint8_t h = clock_digits()[4];
     return h >= 1 && h <= 12;
 }

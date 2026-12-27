@@ -99,6 +99,7 @@ struct CaptureFrame {
             ambientSample: theme == .ambient ? sample : nil,
             title: device.title,
             buttonTints: (device.family == .v1 ? V1IconProfile.padButtons(for: device.modelID) : [.a, .b, .c]).map { isPremium ? ButtonColor.storedColor(for: $0, deviceID: device.id) : nil },
+            buttonGloss: ButtonGloss.stored(deviceID: device.id),
             screen: CGRect(origin: screenOrigin, size: screen),
             corner: corner,
             logoTop: top,
@@ -208,6 +209,8 @@ private struct CaptureFrameLayout {
     let title: String
     /// One per button, left to right: its Button Colors pick (nil = glass).
     let buttonTints: [Color?]
+    /// How the colored ones are drawn.
+    let buttonGloss: ButtonGloss
     let screen: CGRect
     let corner: CGFloat
     let logoTop: CGFloat
@@ -235,10 +238,16 @@ private struct CaptureFrameLayout {
                 .position(x: canvas.width / 2, y: nameTop + nameHeight / 2)
             HStack(spacing: ButtonPad.gap) {
                 ForEach(buttonTints.indices, id: \.self) { i in
-                    FrostedShape(shape: Circle(), tint: buttonTints[i])
-                        .overlay { if buttonTints[i] != nil { ButtonDome() } }
-                        .background { if let tint = buttonTints[i] { ButtonDomeShadow(tint: tint) } }
-                        .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
+                    Group {
+                        if let tint = buttonTints[i], buttonGloss == .toy {
+                            ButtonToyCap(tint: tint)
+                        } else {
+                            FrostedShape(shape: Circle(), tint: buttonTints[i])
+                                .overlay { if buttonTints[i] != nil { ButtonDome() } }
+                                .background { if let tint = buttonTints[i] { ButtonDomeShadow(tint: tint) } }
+                        }
+                    }
+                    .frame(width: ButtonPad.buttonSide, height: ButtonPad.buttonSide)
                 }
             }
             .position(x: canvas.width / 2, y: buttonsTop + ButtonPad.buttonSide / 2)

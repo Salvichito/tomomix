@@ -10,6 +10,8 @@ struct FriendsView: View {
     @State private var friends = FriendsManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
+    /// Goes up when a friend link leaves the page that was open.
+    @State private var restarts = 0
 
     var body: some View {
         NavigationStack {
@@ -44,7 +46,7 @@ struct FriendsView: View {
             .navigationDestination(isPresented: $adding) { AddFriendView() }
         }
         // Set up, removed, switched off: whatever was open doesn't fit anymore.
-        .id([friends.key != nil, friends.isOn])
+        .id("\(friends.key != nil) \(friends.isOn) \(restarts)")
         // While the list is open it follows who comes and goes.
         .task {
             if friends.pendingNumber != nil, friends.isOn { adding = true }
@@ -54,7 +56,9 @@ struct FriendsView: View {
             }
         }
         .onChange(of: friends.pendingNumber) { _, number in
-            if number != nil, friends.isOn { adding = true }
+            guard number != nil, friends.isOn, !adding else { return }
+            restarts += 1
+            adding = true
         }
         // A friend link tapped before there was a profile.
         .onChange(of: friends.isOn) { _, on in
@@ -165,13 +169,15 @@ struct FriendsView: View {
 struct FriendsButton: View {
     let title: LocalizedStringKey
     var role: ButtonRole?
+    var wide = false
     let action: () async throws -> Void
     @State private var working = false
     @State private var problem: String?
 
-    init(_ title: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping () async throws -> Void) {
+    init(_ title: LocalizedStringKey, role: ButtonRole? = nil, wide: Bool = false, action: @escaping () async throws -> Void) {
         self.title = title
         self.role = role
+        self.wide = wide
         self.action = action
     }
 
@@ -184,6 +190,7 @@ struct FriendsButton: View {
             }
         } label: {
             Text(title).opacity(working ? 0 : 1).overlay { if working { ProgressView() } }
+                .frame(maxWidth: wide ? .infinity : nil)
         }
         .disabled(working)
         .alert(problem ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
@@ -364,15 +371,105 @@ struct IncomingRequestRow: View {
             Text(person.name).lineLimit(1)
             Spacer(minLength: 8)
             FriendsButton("Accept") { try await friends.accept(person) }.buttonStyle(.borderedProminent)
-            Menu {
-                Button("Decline") { Task { try? await friends.dropRequest(person) } }
-                BlockAndReportItems.Trigger(person: person)
-            } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large)
-            }
-            .accessibilityLabel("More")
+            RequestMenu(person: person)
         }
         .modifier(BlockAndReportItems(person: person))
+    }
+}
+
+/// The other answers to a request.
+private struct RequestMenu: View {
+    let person: FriendPerson
+
+    var body: some View {
+        Menu {
+            Button("Decline") { Task { try? await FriendsManager.shared.dropRequest(person) } }
+            BlockAndReportItems.Trigger(person: person)
+        } label: {
+            Image(systemName: "ellipsis.circle").imageScale(.large)
+        }
+        .accessibilityLabel("More")
+    }
+}
+
+/// On the pages with one's own QR code: the request of the friend who just
+/// scanned it, answered right there. VoiceOver hears it from FriendsManager.
+struct RequestBanner: ViewModifier {
+    @State private var friends = FriendsManager.shared
+    /// Being accepted: kept once it's gone from the list.
+    @State private var accepted: FriendPerson?
+    @State private var done = false
+    /// Stays until answered: a newer request, listed first, must not slip
+    /// under a finger that's about to accept this one.
+    @State private var shown: String?
+
+    func body(content: Content) -> some View {
+        let incoming = friends.state?.incoming ?? []
+        let person = accepted ?? incoming.first { $0.id == shown } ?? incoming.first
+        content
+            // Moves up with the keyboard.
+            .safeAreaInset(edge: .bottom) {
+                if let person {
+                    card(person)
+                        .id(person.id)
+                        .transition(.move(edge: .bottom))
+                }
+            }
+            .onChange(of: person?.id, initial: true) { _, id in shown = id }
+            .animation(.smooth, value: person?.id)
+            .animation(.smooth, value: done)
+            .sensoryFeedback(trigger: incoming.map(\.id)) { old, new in
+                AppSettings.hapticsEnabled && !Set(new).isSubset(of: old) ? .success : nil
+            }
+            .task(id: done) {
+                guard done else { return }
+                try? await Task.sleep(for: .seconds(3))
+                accepted = nil
+                done = false
+            }
+    }
+
+    private func card(_ person: FriendPerson) -> some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                FriendAvatarView(avatar: person.avatar, size: 44)
+                Group {
+                    if done { Text("You're now friends!") } else { Text("\(person.name) sent you a friend request") }
+                }
+                .font(.headline)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !done { RequestMenu(person: person) }
+            }
+            if !done {
+                FriendsButton("Accept", wide: true) { try await accept(person) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
+        }
+        .padding(16)
+        .modifier(BannerBackground())
+        .modifier(BlockAndReportItems(person: person))
+        .frame(maxWidth: 500)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private func accept(_ person: FriendPerson) async throws {
+        accepted = person
+        do { try await friends.accept(person) } catch { accepted = nil; throw error }
+        done = true
+    }
+}
+
+private struct BannerBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.regularMaterial, in: shape)
+        }
     }
 }
 
@@ -497,41 +594,78 @@ struct AddFriendView: View {
     @State private var friends = FriendsManager.shared
     @State private var text = ""
     @State private var result: String?
+    /// The number came with a link: only that friend matters then.
+    @State private var scanned = false
 
     var body: some View {
         List {
-            Section {
-                TextField("1234-5678", text: $text)
-                    .keyboardType(.numberPad)
-                    .font(.title2.monospacedDigit())
-                    .onChange(of: text) { _, new in
-                        let shown = Self.shown(new)
-                        if shown != new { text = shown }
-                    }
-                FriendsButton("Send Friend Request") {
-                    result = nil
-                    let made = try await friends.add(number: text)
-                    text = ""
-                    result = made ? String(localized: "You're now friends!") : String(localized: "Request sent. They'll be in your list once they accept.")
-                }
-                .disabled(FriendsClient.digits(text) == nil)
-            } header: {
-                Text("Your friend's number")
-            } footer: {
-                if let result { Text(result).foregroundStyle(.green) } else { Text("Your friend finds it at the top of their Friends screen.") }
-            }
-            if let me = friends.state?.me { Section("Or share yours") { MyFriendNumber(me: me) } }
+            if scanned { found } else { typing }
         }
         .navigationTitle("Add a Friend")
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(RequestBanner())
         .onAppear(perform: takePending)
         .onChange(of: friends.pendingNumber) { _, _ in takePending() }
+    }
+
+    private var found: some View {
+        Section {
+            VStack(spacing: 12) {
+                Image(systemName: result == nil ? "person.badge.plus" : "checkmark.circle.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(result == nil ? Color.accentColor : .green)
+                    .accessibilityHidden(true)
+                if let result {
+                    Text(result).font(.headline).multilineTextAlignment(.center)
+                } else {
+                    Text("Add this friend?").font(.title2.bold())
+                }
+                Text(text).font(.title.bold().monospacedDigit())
+                if result == nil {
+                    FriendsButton("Send Friend Request", action: send)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .padding(.top, 6)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+        }
+    }
+
+    @ViewBuilder
+    private var typing: some View {
+        Section {
+            TextField("1234-5678", text: $text)
+                .keyboardType(.numberPad)
+                .font(.title2.monospacedDigit())
+                .onChange(of: text) { _, new in
+                    let shown = Self.shown(new)
+                    if shown != new { text = shown }
+                }
+            FriendsButton("Send Friend Request", action: send)
+                .disabled(FriendsClient.digits(text) == nil)
+        } header: {
+            Text("Your friend's number")
+        } footer: {
+            if let result { Text(result).foregroundStyle(.green) } else { Text("Your friend finds it at the top of their Friends screen.") }
+        }
+        if let me = friends.state?.me { Section("Or share yours") { MyFriendNumber(me: me) } }
+    }
+
+    private func send() async throws {
+        result = nil
+        let made = try await friends.add(number: text)
+        if !scanned { text = "" }
+        result = made ? String(localized: "You're now friends!") : String(localized: "Request sent. They'll be in your list once they accept.")
     }
 
     private func takePending() {
         guard let number = friends.pendingNumber else { return }
         friends.pendingNumber = nil
         text = Self.shown(number)
+        result = nil
+        scanned = true
     }
 
     private static func shown(_ typed: String) -> String {

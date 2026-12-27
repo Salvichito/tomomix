@@ -159,7 +159,8 @@ class CaptureFrame private constructor(
             val rowW = count * button + (count - 1) * spacing
             for (i in 0 until count) {
                 val x = (W - rowW) / 2 + i * (button + spacing)
-                roundButton(k, RectF(x, buttonsTop, x + button, buttonsTop + button), dark, if (Premium.isPremium) Settings.buttonArgb(device.id, pads[i]) else null)
+                roundButton(k, RectF(x, buttonsTop, x + button, buttonsTop + button), dark, if (Premium.isPremium) Settings.buttonArgb(device.id, pads[i]) else null,
+                    Settings.buttonGloss(device.id))
             }
 
             val over = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
@@ -252,7 +253,8 @@ class CaptureFrame private constructor(
         }
 
         /** One A/B/C disc, as RoundButton draws it. */
-        private fun roundButton(c: Canvas, r: RectF, dark: Boolean, tint: Int? = null) {
+        private fun roundButton(c: Canvas, r: RectF, dark: Boolean, tint: Int? = null, gloss: com.fluorescente.tomomix.data.ButtonGloss) {
+            if (tint != null && gloss == com.fluorescente.tomomix.data.ButtonGloss.TOY) return drawToyCap(c, r.centerX(), r.centerY(), r.width() / 2, tint)
             val cx = r.centerX(); val cy = r.centerY() + 4 * U; val rad = r.width() * 0.62f
             fun withAlpha(color: Int, a: Float) = (color and 0xFFFFFF) or ((a * 255).roundToInt() shl 24)
             // A colored cap's glow of its own color (as buttonDisc).
@@ -272,15 +274,11 @@ class CaptureFrame private constructor(
                 shader = LinearGradient(0f, r.top, 0f, r.bottom, top, bottom, Shader.TileMode.CLAMP)
             })
             if (tint != null) {
-                // The dome (Shell.kt buttonDome): edge shade lit from the top left, then a glossy highlight.
+                // The dome (Shell.kt buttonDome): edge shade lit from the top left.
                 val w = r.width(); val rr = w / 2
                 c.drawOval(r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = RadialGradient(r.left + w * 0.40f, r.top + w * 0.32f, rr * 1.56f,
                         intArrayOf(argb(0.10f, 1), Color.TRANSPARENT, argb(0.26f, 0)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-                })
-                val hw = w * 0.62f; val hh = w * 0.40f; val ht = r.centerY() - w * 0.19f - hh / 2
-                c.drawOval(RectF(r.centerX() - hw / 2, ht, r.centerX() + hw / 2, ht + hh), Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(0f, ht, 0f, ht + hh, argb(0.55f, 1), argb(0f, 1), Shader.TileMode.CLAMP)
                 })
             }
             c.drawOval(RectF(r).apply { inset(0.5f * U, 0.5f * U) }, Paint(Paint.ANTI_ALIAS_FLAG).apply {
