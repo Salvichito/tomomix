@@ -604,9 +604,6 @@ struct FriendsBarButton: View {
             Button(action: action) {
                 HStack(spacing: 8) {
                     face(avatar)
-                        .overlay(alignment: .topTrailing) {
-                            if message == nil { FriendsBadge() }
-                        }
                     if let text = message {
                         Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
                             .foregroundStyle(textColor(on: avatar))
@@ -618,6 +615,10 @@ struct FriendsBarButton: View {
             .animation(.snappy, value: message)
             .accessibilityLabel(friends.capsule ?? friends.title)
             .accessibilityValue(friends.hasNews ? Text("New activity") : Text(verbatim: ""))
+            // On top of the button: inside it, the glass washes it out.
+            .overlay(alignment: .topTrailing) {
+                if message == nil { FriendsBadge().allowsHitTesting(false) }
+            }
         }
     }
 
@@ -664,9 +665,11 @@ private struct FriendsBadge: View {
                 .frame(minWidth: 17, minHeight: 17)
                 .background(friends.hasNews ? Color.red : Color(red: 0.08, green: 0.55, blue: 0.24), in: .capsule)
                 .fixedSize()
+                // As a picture: the toolbar's glass would darken plain text and color.
+                .drawingGroup()
                 .offset(x: 7, y: -7)
         } else if friends.hasNews {
-            FriendsDot()
+            FriendsDot().drawingGroup()
         }
     }
 }

@@ -1051,6 +1051,8 @@
     <string name="friends_unlinked">Dieses Gerät ist nicht mehr mit einem Freunde-Profil verknüpft.</string>
     <string name="friends_x_unavailable">%1$s ist nicht verfügbar.</string>
     <string name="friends_x_cant">%1$s hat kein Tama, das sich mit deinem verbindet.</string>
+    <string name="friends_x_asked">%1$s hat dir eine Freundschaftsanfrage geschickt</string>
+    <string name="friends_x_accepted">%1$s hat deine Freundschaftsanfrage angenommen</string>
     <string name="friends_x_wants">%1$s möchte sich verbinden</string>
     <string name="friends_x_failed">Verbindung mit %1$s hat nicht geklappt. Versuch es noch einmal.</string>
     <string name="friends_nickname">Spitzname</string>

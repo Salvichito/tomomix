@@ -184,7 +184,7 @@ struct FriendsClient {
         var text: String?
         if url.scheme == "tomomix", url.host == "friend" {
             text = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "number" }?.value
-        } else if url.host == server.host {
+        } else if url.host == server.host || url.host == defaultServer.host {
             let path = url.pathComponents
             if path.count == 3, path[1] == "f" { text = path[2] }
         }

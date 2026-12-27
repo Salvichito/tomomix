@@ -172,8 +172,20 @@ object Friends {
         val kept = new.copy(invite = null)
         offline = false
         if (kept == state) return
+        announce(kept)
         state = kept
         prefs.edit { putString("state", json.encodeToString(kept)) }
+    }
+
+    /** Said on the avatar for a moment: a request that came in, or one of ours that was accepted. Not over an
+     *  invitation, which can't wait. */
+    private fun announce(new: FriendsState) {
+        val old = state ?: return
+        if (received.isNotEmpty()) return
+        val asked = new.incoming.firstOrNull { p -> old.incoming.none { it.id == p.id } }
+        val accepted = new.friends.firstOrNull { p -> old.outgoing.any { it.id == p.id } }
+        if (asked != null) show(tr(R.string.friends_x_asked, asked.name), 6000)
+        else if (accepted != null) show(tr(R.string.friends_x_accepted, accepted.name), 6000)
     }
 
     private fun forget() {

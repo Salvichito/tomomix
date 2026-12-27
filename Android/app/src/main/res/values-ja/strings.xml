@@ -1051,6 +1051,8 @@
     <string name="friends_unlinked">このデバイスはフレンドのプロフィールとのリンクが解除されました。</string>
     <string name="friends_x_unavailable">%1$sは現在応答できません。</string>
     <string name="friends_x_cant">%1$sは、あなたのたまと接続できるたまを持っていません。</string>
+    <string name="friends_x_asked">%1$sからフレンド申請が届きました</string>
+    <string name="friends_x_accepted">%1$sがフレンド申請を承認しました</string>
     <string name="friends_x_wants">%1$sが接続したがっています</string>
     <string name="friends_x_failed">%1$sと接続できませんでした。もう一度お試しください。</string>
     <string name="friends_nickname">ニックネーム</string>

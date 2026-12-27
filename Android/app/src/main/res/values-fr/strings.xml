@@ -1051,6 +1051,8 @@
     <string name="friends_unlinked">Cet appareil n\'est plus associé à un profil Amis.</string>
     <string name="friends_x_unavailable">%1$s n\'est pas disponible.</string>
     <string name="friends_x_cant">%1$s n\'a pas de Tama compatible avec le tien.</string>
+    <string name="friends_x_asked">%1$s t\'a envoyé une demande d\'ami</string>
+    <string name="friends_x_accepted">%1$s a accepté ta demande d\'ami</string>
     <string name="friends_x_wants">%1$s veut se connecter</string>
     <string name="friends_x_failed">Impossible de se connecter à %1$s. Réessaie.</string>
     <string name="friends_nickname">Pseudo</string>

@@ -83,8 +83,21 @@ final class FriendsManager {
         new.recovery = nil
         isOffline = false
         guard new != state else { return }
+        announce(new)
         state = new
         UserDefaults.standard.set(try? JSONEncoder().encode(new), forKey: Keys.state)
+    }
+
+    /// Said on the avatar for a moment: a request that came in, or one of
+    /// ours that was accepted. Not over an invitation, which can't wait.
+    private func announce(_ new: FriendsState) {
+        guard let old = state, received.isEmpty else { return }
+        let known = Set(old.incoming.map(\.id)), asked = Set(old.outgoing.map(\.id))
+        if let person = new.incoming.first(where: { !known.contains($0.id) }) {
+            show(String(localized: "\(person.name) sent you a friend request"), for: 6)
+        } else if let person = new.friends.first(where: { asked.contains($0.id) }) {
+            show(String(localized: "\(person.name) accepted your friend request"), for: 6)
+        }
     }
 
     private func forget() {
