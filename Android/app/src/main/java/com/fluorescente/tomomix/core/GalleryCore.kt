@@ -4,6 +4,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * "mary" is saved as "Mary", for anything a player names. The toys that are written small, "iD" and "m!x", stay as they
+ * are. Not while typing: that breaks keyboards that compose letters, like the Japanese one. iOS: TamaNames.capitalized.
+ */
+fun capitalizedName(name: String): String = name.trim().let { n ->
+    if (n.startsWith("iD") || n.startsWith("m!x")) n else n.replaceFirstChar { it.titlecaseChar() }
+}
+
 /** What [GalleryCore] needs from the device it runs on (the app's files and settings, or a test's fakes). */
 interface GalleryHost {
     /** A new page controller for this pet, reading its saved files. */

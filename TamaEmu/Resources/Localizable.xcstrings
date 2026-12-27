@@ -34699,47 +34699,6 @@
         }
       }
     },
-    "Save Your Recovery Code" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sichere deinen Wiederherstellungscode"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarda tu código de recuperación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistre ton code de récupération"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salva il tuo codice di recupero"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "復元コードを保存"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarde o código de recuperação"
-          }
-        }
-      }
-    },
     "Saved %@" : {
       "localizations" : {
         "de" : {
@@ -36328,6 +36287,87 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar avatar de Amigos"
+          }
+        }
+      }
+    },
+    "Save Your Recovery Code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichere deinen Wiederherstellungscode"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda tu código de recuperación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistre ton code de récupération"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva il tuo codice di recupero"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元コードを保存"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarde o código de recuperação"
+          }
+        }
+      }
+    },
+    "If you ever lose this device, it brings back your profile and your friends. You can also find it later in My Profile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falls du dieses Gerät verlierst, holt er dein Profil und deine Freunde zurück. Du findest ihn auch später unter „Mein Profil“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si alguna vez pierdes este dispositivo, recupera tu perfil y tus amigos. También puedes encontrarlo más tarde en Mi perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si tu perds cet appareil, il ramène ton profil et tes amis. Tu peux aussi le retrouver plus tard dans Mon profil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdi questo dispositivo, recupera il tuo profilo e i tuoi amici. Puoi trovarlo anche più tardi in Il mio profilo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスをなくしても、プロフィールとフレンドを取り戻せます。あとで「マイプロフィール」からも確認できます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perder este dispositivo, ele traz de volta o perfil e os amigos. Pode encontrá-lo mais tarde em O meu perfil."
           }
         }
       }

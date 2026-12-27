@@ -8,6 +8,7 @@ import com.fluorescente.tomomix.core.Catalog
 import com.fluorescente.tomomix.core.PageController
 import com.fluorescente.tomomix.core.PageState
 import com.fluorescente.tomomix.core.TamaDevice
+import com.fluorescente.tomomix.core.capitalizedName
 import com.fluorescente.tomomix.data.Backups
 import com.fluorescente.tomomix.data.Paths
 import com.fluorescente.tomomix.widget.WidgetLights
@@ -224,7 +225,7 @@ class TomomixController : PageController {
             get() = com.fluorescente.tomomix.TomomixApp.instance.getSharedPreferences("tomomix", 0).getString("tomomix.playerName", null)
             set(v) { com.fluorescente.tomomix.TomomixApp.instance.getSharedPreferences("tomomix", 0).edit().putString("tomomix.playerName", v).apply() }
 
-        private fun clean(name: String?) = (name ?: "").trim().take(maxNameLength)
+        private fun clean(name: String?) = capitalizedName(name ?: "").take(maxNameLength)
     }
 
     init {

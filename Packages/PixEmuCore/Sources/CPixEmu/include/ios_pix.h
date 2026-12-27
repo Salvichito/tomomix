@@ -64,6 +64,16 @@ bool ios_pix_is_v3(const uint8_t *rom, uint32_t len);
 /* UI thread. 1/2/4 = A/B/C, 5/6 = right/left swipe, 7 = A, B and C at once, 8 = shutter. */
 void ios_pix_gesture(int gesture);
 
+/* UI thread. A finger on the pads, as it moves: x is where along the row it is,
+ * 0 (A's left edge) to 1 (C's right edge), or negative once it lifts. Returns the
+ * pad it is on (0-2), or -1. The toy tells taps, slides and holds apart itself. */
+int ios_pix_touch(float x);
+/* Two more fingers joined it: A, B and C together, until ios_pix_touch(-1). */
+void ios_pix_touch_all(void);
+/* UI thread. The shutter button goes down, or comes up. Held about half a second
+ * in the living room, the toy opens its camera. */
+void ios_pix_shutter(bool down);
+
 /* Sound for live play, same scheme as ios_v3 (a ring the audio thread pulls
  * from, resampled to sample_rate). speed: fast-forward factor; only one in
  * that many frames' sound is kept, so notes keep their pitch. */

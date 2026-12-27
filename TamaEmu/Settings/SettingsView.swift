@@ -398,7 +398,7 @@ struct SettingsView: View {
                     if tomomix.brain.phase == .alive, petName != (tomomix.petName ?? "") { tomomix.rename(pet: petName) }
                 } else {
                     let trimmed = tamaName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if trimmed != (TamaNames.name(for: device.id) ?? "") { onRename(trimmed.isEmpty ? nil : trimmed) }
+                    if trimmed != (TamaNames.name(for: device.id) ?? "") { onRename(trimmed.isEmpty ? nil : TamaNames.capitalized(trimmed)) }
                 }
             }
         }

@@ -1148,6 +1148,8 @@
     <string name="friends_appearing">オフライン表示中</string>
     <string name="friends_offline_text">オフラインです。フレンドの様子を見るには、インターネットに接続してください。</string>
     <string name="friends_save_code">復元コードを保存</string>
+    <string name="friends_save_code_text">このデバイスをなくしても、プロフィールとフレンドを取り戻せます。あとで「マイプロフィール」からも確認できます。</string>
+    <string name="friends_not_now">今はしない</string>
     <string name="friends_save_code_hint">このデバイスをなくしても、プロフィールとフレンドを取り戻せます。</string>
     <string name="friends_invitations">招待</string>
     <string name="friends_requests">フレンド申請</string>

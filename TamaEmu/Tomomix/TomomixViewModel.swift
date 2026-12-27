@@ -283,7 +283,7 @@ final class TomomixViewModel {
     }
 
     private static func clean(_ name: String?) -> String {
-        String((name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxNameLength))
+        String(TamaNames.capitalized(name ?? "").prefix(maxNameLength))
     }
 
     /// The name to show, or a stand-in.

@@ -18,7 +18,6 @@ import android.hardware.camera2.CameraManager
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,6 +26,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -39,10 +40,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.fluorescente.tomomix.R
@@ -57,90 +60,69 @@ import kotlin.math.abs
 import kotlin.math.max
 
 private val PixPadReach = 28.dp
-/** How long a finger rests on a pad before it counts as holding, not tapping. Same as iOS. */
-private const val PixHoldMs = 300L
 
 @Composable
-internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Boolean, onTouch: (PointerId) -> Unit = {}) {
+internal fun PixPads(controller: TamaController, pad: ButtonPadSize, enabled: Boolean, left: Dp, right: Dp,
+                     onTouch: (PointerId) -> Unit = {}) {
     val haptic = LocalHapticFeedback.current
     var contact by remember { mutableIntStateOf(-1) }
     Box(contentAlignment = Alignment.Center) {
         // Retain the normal A/B/C semantics for TalkBack.
         ButtonPad(enabled, { controller.pixGesture(1 shl it) }, {}, size = pad)
-        // It reaches a little above and below the pads, only to count fingers:
-        // three fingertips side by side don't fit in a row one button tall.
-        if (enabled) Box(Modifier.matchParentSize().requiredHeight(pad.button + PixPadReach * 2).pointerInput(controller) {
+        // The pads and a strip around them, across the page (left and right:
+        // how far it goes past the row): a swipe that starts anywhere in it is
+        // the toy's, never the pager's. Next to the pads, only a whole slide
+        // across the row counts. A little above and below, too: three
+        // fingertips side by side don't fit in a row one button tall.
+        // iOS: PixPadSurface.
+        if (enabled) Box(Modifier.matchParentSize().offset(x = (right - left) / 2)
+            .requiredSize(pad.width() + left + right, pad.button + PixPadReach * 2).pointerInput(controller, pad, left, right) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 // Around the pads too: not the page's empty space.
                 onTouch(down.id)
                 val reach = PixPadReach.toPx()
-                // Taps and slides start on the pads themselves.
-                val onPads = down.position.y in reach..(size.height - reach)
+                val width = pad.width().toPx()
+                fun along(x: Float) = ((x - left.toPx()) / width).coerceIn(0f, 1f)
+                val onPads = down.position.y in reach..(size.height - reach) &&
+                    down.position.x in left.toPx()..(left.toPx() + width)
+                // Where a finger that started next to the pads did, until it slides.
+                var outside = if (onPads) -1f else along(down.position.x)
                 if (onPads) down.consume()
-                var origin = down.position.x
-                var latest = origin
-                var slid = false
                 // Three fingers down press all three buttons at once, which the Pix
-                // asks for to end a playdate; the first one's tap no longer counts.
+                // asks for to end a playdate.
                 var allThree = false
-                // A finger resting on a pad holds that button until it lifts
-                // (holding C leaves the petting close-up).
-                var held = -1
-                var waiting = onPads
-                fun endHold() {
-                    waiting = false
-                    if (held >= 0) controller.release(held)
-                    held = -1
+                // The toy's pads follow the finger, as on the real one: it tells
+                // taps, slides and holds apart itself (see ios_pix_touch).
+                fun follow(position: Float) {
+                    val x = along(position)
+                    if (outside >= 0f) {
+                        // From one outer pad's side to the other (ios_pix_touch's bounds).
+                        if (!(outside > 2 / 3f && x < 0.44f) && !(outside < 1 / 3f && x > 0.56f)) return
+                        controller.pixTouch(outside)
+                        outside = -1f
+                    }
+                    contact = controller.pixTouch(x)
                 }
-                val width = size.width.toFloat()
-                fun index(x: Float) = (x * 3 / width).toInt().coerceIn(0, 2)
-                if (onPads) contact = index(origin)
+                if (onPads) follow(down.position.x)
                 if (onPads && Settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                 try {
                     while (true) {
-                        val event = if (waiting) {
-                            val left = PixHoldMs - (SystemClock.uptimeMillis() - down.uptimeMillis)
-                            if (left > 0) withTimeoutOrNull(left) { awaitPointerEvent() } else null
-                        } else awaitPointerEvent()
-                        if (event == null) {
-                            waiting = false
-                            if (abs(latest - origin) < width * 0.20f) {
-                                held = index(origin)
-                                controller.press(held)
-                            }
-                            continue
-                        }
-                        val changes = event.changes
+                        val changes = awaitPointerEvent().changes
                         if (!allThree && changes.count { it.pressed } >= 3) {
                             allThree = true
-                            endHold()
-                            controller.pixGesture(7)
+                            controller.pixTouchAll()
                         }
                         if (allThree) changes.forEach { it.consume() }
                         val change = changes.firstOrNull { it.id == down.id } ?: break
-                        if (!onPads) { if (change.pressed) continue else break }
                         change.consume()
-                        val x = change.position.x
-                        val dx = x - origin
-                        latest = x
-                        contact = index(x)
-                        if (!allThree && abs(dx) >= width * 0.42f) {
-                            endHold()
-                            controller.pixGesture(if (dx > 0) 5 else 6)
-                            origin = x
-                            slid = true
-                        }
-                        if (!change.pressed) {
-                            if (!allThree && !slid && held < 0 && abs(dx) < width * 0.20f &&
-                                change.position.y in (reach - 20.dp.toPx())..(size.height - reach + 20.dp.toPx())) {
-                                controller.pixGesture(1 shl index(origin))
-                            }
-                            break
-                        }
+                        // A quick slide can come as a few points in one event.
+                        change.historical.forEach { follow(it.position.x) }
+                        follow(change.position.x)
+                        if (!change.pressed) break
                     }
                 } finally {
-                    endHold()
+                    controller.pixTouch(-1f)
                     contact = -1
                 }
             }
@@ -222,8 +204,33 @@ internal fun PixShutter(controller: TamaController, enabled: Boolean) {
         if (sensor) IconButton(onClick = { pick() }) {
             Icon(Icons.Rounded.PhotoLibrary, context.getString(R.string.pix_photo))
         }
-        FilledTonalIconButton(onClick = { controller.pixGesture(8) }, enabled = enabled,
-            modifier = Modifier.width(84.dp), colors = glassIconColors()) {
+        // The toy's shutter follows the finger: a tap takes the photo, and holding
+        // it in the living room opens the camera, as on the real one. onClick is
+        // only TalkBack's or a keyboard's. iOS: PixShutterButton.
+        val presses = remember { MutableInteractionSource() }
+        FilledTonalIconButton(onClick = { controller.pixGesture(8) }, enabled = enabled, interactionSource = presses,
+            modifier = Modifier.width(84.dp).pointerInput(controller, enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    // Consumed before the button and the pager see it, so a finger
+                    // that drifts while holding doesn't turn the page.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    down.consume()
+                    val press = PressInteraction.Press(down.position)
+                    presses.tryEmit(press)
+                    controller.pixShutter(true)
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) break
+                        }
+                    } finally {
+                        controller.pixShutter(false)
+                        presses.tryEmit(PressInteraction.Release(press))
+                    }
+                }
+            }, colors = glassIconColors()) {
             Icon(Icons.Rounded.PhotoCamera, context.getString(R.string.pix_shutter))
         }
         if (sensor) when {

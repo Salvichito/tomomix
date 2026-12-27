@@ -123,6 +123,16 @@ public struct TamaDevice: Identifiable, Hashable, Sendable {
 public enum TamaNames {
     private static let defaults = UserDefaults(suiteName: "group.com.fluorescente.TamaEmu")
 
+    /// "mary" is saved as "Mary", for anything a player names. The toys that
+    /// are written small, "iD" and "m!x", stay as they are. Not while typing:
+    /// that breaks keyboards that compose letters, like the Japanese one.
+    public static func capitalized(_ name: String) -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = name.prefix(1).uppercased()
+        guard first.count == 1, !name.hasPrefix("iD"), !name.hasPrefix("m!x") else { return name }
+        return first + name.dropFirst()
+    }
+
     private static func key(_ id: String) -> String { "tamaName." + id }
 
     public static func name(for id: String) -> String? {

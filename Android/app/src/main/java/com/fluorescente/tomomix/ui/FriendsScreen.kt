@@ -31,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.WifiOff
@@ -147,7 +146,13 @@ fun FriendsScreen(current: TamaDevice?, onBack: () -> Unit) {
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { Friends.refresh(); delay(30_000) } }
     }
-    DisposableEffect(Unit) { onDispose { Friends.outcome = null; Friends.notice = null; Friends.pendingNumber = null } }
+    DisposableEffect(Unit) { onDispose { Friends.outcome = null; Friends.notice = null; Friends.pendingNumber = null; Friends.justCreated = false } }
+
+    // A friend link goes first: this waits until that page is closed.
+    if (Friends.justCreated && page != FriendsPage.Add && Friends.pendingNumber == null) {
+        FriendsQuestion(tr(R.string.friends_save_code), tr(R.string.friends_save_code_text), tr(R.string.friends_show_recovery),
+            { Friends.justCreated = false }, no = tr(R.string.friends_not_now)) { open(FriendsPage.Recovery) }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -245,17 +250,6 @@ private fun LazyListScope.list(state: FriendsState, current: TamaDevice?, open: 
             Hint(tr(R.string.friends_offline_text), Modifier.padding(start = 8.dp))
         }
     } else Friends.outcome?.let { item { Hint(it, Modifier.padding(horizontal = 4.dp)) } }
-    if (Friends.codeToSave) item {
-        FriendsCard(Modifier.clickable { open(FriendsPage.Recovery) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Key, null)
-                Column(Modifier.padding(start = 14.dp)) {
-                    Text(tr(R.string.friends_save_code), style = MaterialTheme.typography.titleSmall)
-                    Hint(tr(R.string.friends_save_code_hint))
-                }
-            }
-        }
-    }
     if (Friends.received.isNotEmpty()) {
         item { FriendsHeading(tr(R.string.friends_invitations)) }
         items(Friends.received, key = { "i" + it.id }) { ReceivedInvite(it, current) }
@@ -354,7 +348,7 @@ internal fun FriendsButton(text: String, modifier: Modifier = Modifier, enabled:
 
 /** A question with a yes; the yes may call the server. */
 @Composable
-internal fun FriendsQuestion(title: String, text: String?, yes: String, onDismiss: () -> Unit, danger: Boolean = false, onYes: () -> Unit) {
+internal fun FriendsQuestion(title: String, text: String?, yes: String, onDismiss: () -> Unit, danger: Boolean = false, no: String = tr(R.string.cancel), onYes: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -362,7 +356,7 @@ internal fun FriendsQuestion(title: String, text: String?, yes: String, onDismis
         confirmButton = {
             TextButton({ onDismiss(); onYes() }) { Text(yes, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) }
         },
-        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
+        dismissButton = { TextButton(onDismiss) { Text(no) } },
     )
 }
 

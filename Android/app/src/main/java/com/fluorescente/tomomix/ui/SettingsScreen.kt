@@ -101,6 +101,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,6 +111,7 @@ import com.fluorescente.tomomix.core.Gallery
 import com.fluorescente.tomomix.core.NativeEngine
 import com.fluorescente.tomomix.core.TamaController
 import com.fluorescente.tomomix.core.TamaDevice
+import com.fluorescente.tomomix.core.capitalizedName
 import com.fluorescente.tomomix.data.AppTheme
 import com.fluorescente.tomomix.data.ButtonColor
 import com.fluorescente.tomomix.data.ButtonGloss
@@ -586,7 +588,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         }
         "tamaName" -> if (device != null) TextPrompt(tr(R.string.name), Settings.tamaName(device.id) ?: "", KeyboardType.Text, { dialog = null },
             placeholder = device.defaultTitle, allowBlank = true, maxLength = 32) { v ->
-            Gallery.rename(device, v); dialog = null
+            Gallery.rename(device, capitalizedName(v)); dialog = null
         }
         "petName" -> TextPrompt(tr(R.string.your_tomomix), tomo?.petName ?: "", KeyboardType.Text, { dialog = null }) { v ->
             tomo?.renamePet(v); dialog = null
@@ -1372,7 +1374,7 @@ private fun TextPrompt(
         dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
         title = { Text(title) },
         text = {
-            OutlinedTextField(v, { v = it.take(maxLength) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type),
+            OutlinedTextField(v, { v = it.take(maxLength) }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, keyboardType = type),
                 placeholder = placeholder?.let { p -> { Text(p) } })
         },
     )

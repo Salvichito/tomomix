@@ -159,6 +159,26 @@ class TamaController(device: TamaDevice) : PageController {
             NativeEngine.nPixGesture(code)
     }
 
+    /** See [NativeEngine.nPixTouch]. */
+    fun pixTouch(x: Float): Int {
+        // A lifted finger always gets through, so a pad is never left pressed.
+        if (device.family != Family.PIX || engine == null) return -1
+        if (x >= 0 && (_state.value.paused || _state.value.loading)) return -1
+        return NativeEngine.nPixTouch(x)
+    }
+
+    fun pixTouchAll() {
+        if (device.family == Family.PIX && engine != null && !_state.value.paused && !_state.value.loading)
+            NativeEngine.nPixTouchAll()
+    }
+
+    /** See [NativeEngine.nPixShutter]. */
+    fun pixShutter(down: Boolean) {
+        // Letting go always gets through, so the shutter is never left pressed.
+        if (device.family == Family.PIX && engine != null && (!down || (!_state.value.paused && !_state.value.loading)))
+            NativeEngine.nPixShutter(down)
+    }
+
     /** The screen quarter under the finger (1..4), or 0 when it lifts. */
     fun smartTouch(quarter: Int) {
         // A lifted finger always gets through, so a pad is never left pressed.

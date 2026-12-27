@@ -95,6 +95,9 @@ object FriendAvatarParts {
         ),
     )
 
+    /** Where a new profile starts, so nobody has to choose to look different. */
+    fun random() = FriendAvatar(colors.keys.random(), eyes.keys.random(), noses.keys.random(), mouths.keys.random())
+
     /** Back to front: the nose goes over the eyes. */
     fun layers(avatar: FriendAvatar): List<Layer> {
         fun pick(parts: Map<String, List<Layer>>, name: String) = parts[name] ?: parts.values.first()

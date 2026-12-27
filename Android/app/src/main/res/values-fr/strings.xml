@@ -1148,6 +1148,8 @@
     <string name="friends_appearing">Tu apparais hors ligne</string>
     <string name="friends_offline_text">Tu es hors ligne. Connecte-toi à Internet pour voir l\'activité de tes amis.</string>
     <string name="friends_save_code">Enregistre ton code de récupération</string>
+    <string name="friends_save_code_text">Si tu perds cet appareil, il ramène ton profil et tes amis. Tu peux aussi le retrouver plus tard dans Mon profil.</string>
+    <string name="friends_not_now">Plus tard</string>
     <string name="friends_save_code_hint">Si tu perds cet appareil, il ramène ton profil et tes amis.</string>
     <string name="friends_invitations">Invitations</string>
     <string name="friends_requests">Demandes d\'ami</string>

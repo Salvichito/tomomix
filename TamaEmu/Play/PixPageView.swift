@@ -158,16 +158,24 @@ private struct PixButtons: View {
     @Environment(\.isEnabled) private var enabled
     @AppStorage(AppSettings.Keys.hapticsEnabled) private var haptics = true
     @State private var contact: Int?
+    @Environment(\.playLayout) private var layout
+
+    /// How far the strip reaches past the row: to the page's edges (what
+    /// falls outside the page gets no touches), or just short of the screen
+    /// when that is on the left.
+    private var besideRow: (left: CGFloat, right: CGFloat) {
+        let far = max(24, layout.area.width / 2)
+        return (layout.besideScreen ? 24 : far, far)
+    }
 
     var body: some View {
         ButtonPad(onPress: { viewModel.pressButton($0) }, onRelease: { viewModel.releaseButton($0) })
             .allowsHitTesting(false)
             .overlay {
-                PixPadLayer(contact: $contact, send: viewModel.gesture) { pad, down in
-                    guard let button = InputController.Button(rawValue: pad) else { return }
-                    if down { viewModel.pressButton(button) } else { viewModel.releaseButton(button) }
-                }
+                PixPadLayer(contact: $contact, beside: besideRow, touch: viewModel.touch, touchAll: viewModel.touchAll)
                     .padding(.vertical, -PixPadSurface.reach)
+                    .padding(.leading, -besideRow.left)
+                    .padding(.trailing, -besideRow.right)
                     .allowsHitTesting(enabled)
                     .accessibilityHidden(true)
             }
@@ -187,50 +195,56 @@ private struct PixButtons: View {
 
 private struct PixPadLayer: UIViewRepresentable {
     @Binding var contact: Int?
-    let send: (Int) -> Void
-    let hold: (Int, Bool) -> Void
+    let beside: (left: CGFloat, right: CGFloat)
+    let touch: (Float?) -> Int?
+    let touchAll: () -> Void
     func makeUIView(context: Context) -> PixPadSurface { PixPadSurface() }
     func updateUIView(_ view: PixPadSurface, context: Context) {
         view.contact = { contact = $0 }
-        view.send = send
-        view.hold = hold
+        view.beside = beside
+        view.touch = touch
+        view.touchAll = touchAll
     }
-    static func dismantleUIView(_ view: PixPadSurface, coordinator: ()) { view.endHold() }
+    static func dismantleUIView(_ view: PixPadSurface, coordinator: ()) { _ = view.touch?(nil) }
 }
 
-/// Capture only drags starting on the pads, so the pager still works elsewhere.
-/// Crossing half the row sends one complete slide. Reversing can send another.
-/// A finger resting on a pad holds that button until it lifts (holding C
-/// leaves the petting close-up).
+/// The pads and a strip around them, across the page: a swipe that starts
+/// anywhere in it is the toy's, never the pager's, which works elsewhere.
+/// Next to the pads, only a whole slide across the row counts.
+/// Android: PixPads.
+/// The toy's pads follow the finger, as on the real one: it tells taps, slides
+/// and holds apart itself (see ios_pix_touch).
 /// Three fingers down press all three buttons at once, which the Pix asks for
 /// to end a playdate.
 final class PixPadSurface: UIView {
     /// How far above and below the pads it still counts fingers: three
     /// fingertips side by side don't fit in a row one button tall.
     static let reach: CGFloat = 28
+    /// How far it goes left and right of the row.
+    var beside: (left: CGFloat, right: CGFloat) = (0, 0)
+    /// The row of pads itself.
+    var pads: CGRect {
+        CGRect(x: beside.left, y: Self.reach, width: max(1, bounds.width - beside.left - beside.right),
+               height: max(1, bounds.height - 2 * Self.reach))
+    }
     var contact: ((Int?) -> Void)?
-    var send: ((Int) -> Void)?
-    /// A pad (0-2) held down, or let go.
-    var hold: ((Int, Bool) -> Void)?
-    /// How long a finger rests before it counts as holding, not tapping.
-    private static let holdDelay: TimeInterval = 0.3
-    private var holdTimer: Timer?
-    private var heldPad: Int?
-    private var origin: CGFloat = 0
-    private var latest: CGFloat = 0
-    private var slid = false
-    /// Three fingers came down: the first one's tap or slide no longer counts.
-    private var allThree = false
+    /// Where along the row the finger is, 0...1, or nil once it lifts; tells
+    /// which pad (0-2) that is.
+    var touch: ((Float?) -> Int?)?
+    var touchAll: (() -> Void)?
+    private var shown: Int?
+    private var tracking = false
+    /// Where a finger that started next to the pads did, until it slides.
+    private var outside: Float?
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         let fingers = PixFingerCounter(target: nil, action: nil)
         fingers.cancelsTouchesInView = false
-        fingers.onFirst = { [weak self] in self?.allThree = false }
-        fingers.onThird = { [weak self] in
-            self?.allThree = true
-            self?.endHold()
-            self?.send?(7)
+        fingers.onThird = { [weak self] in self?.touchAll?() }
+        fingers.onLast = { [weak self] in
+            guard let self, !self.tracking else { return }
+            self.move(to: nil)
         }
         addGestureRecognizer(fingers)
         let gesture = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
@@ -242,81 +256,55 @@ final class PixPadSurface: UIView {
     }
     required init?(coder: NSCoder) { nil }
 
-    private func waitForHold(_ pad: Int) {
-        endHold()
-        let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.beginHold(pad) }
-        }
-        holdTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
-    }
-    private func beginHold(_ pad: Int) {
-        holdTimer = nil
-        guard !slid, !allThree, abs(latest - origin) < bounds.width * 0.20 else { return }
-        heldPad = pad
-        hold?(pad, true)
-    }
-    /// Lets go of a held pad, or stops waiting for one.
-    func endHold() {
-        holdTimer?.invalidate()
-        holdTimer = nil
-        if let pad = heldPad { hold?(pad, false) }
-        heldPad = nil
+    private func move(to x: Float?) {
+        let pad = touch?(x)
+        if pad != shown { shown = pad; contact?(pad) }
     }
 
     @objc private func track(_ gesture: UILongPressGestureRecognizer) {
         let point = gesture.location(in: self)
-        let width = max(1, bounds.width)
-        let pad = { (x: CGFloat) in min(2, max(0, Int(x * 3 / width))) }
-        latest = point.x
+        let row = pads
+        let x = Float(min(1, max(0, (point.x - row.minX) / row.width)))
         switch gesture.state {
         case .began:
-            slid = false
-            origin = point.x
-            contact?(pad(origin))
-            waitForHold(pad(origin))
-        case .changed, .ended:
-            let dx = point.x - origin
-            if !allThree && abs(dx) >= width * 0.42 {
-                endHold()
-                send?(dx > 0 ? 5 : 6)
-                origin = point.x
-                slid = true
-            }
-            if gesture.state == .ended {
-                if !allThree && !slid && heldPad == nil && abs(dx) < width * 0.20 && bounds.insetBy(dx: -12, dy: Self.reach - 20).contains(point) {
-                    send?(1 << pad(origin))
-                }
-                endHold()
-                contact?(nil)
-            } else {
-                contact?(pad(point.x))
-            }
+            tracking = true
+            outside = row.contains(point) ? nil : x
+            follow(x)
+        case .changed:
+            follow(x)
         default:
-            endHold()
-            contact?(nil)
+            // A quick slide can still be moving as it lifts.
+            if gesture.state == .ended { follow(x) }
+            tracking = false
+            outside = nil
+            move(to: nil)
         }
     }
-}
 
-extension PixPadSurface: UIGestureRecognizerDelegate {
-    /// Taps and slides start on the pads themselves, not in the extra reach.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        bounds.insetBy(dx: 0, dy: Self.reach).contains(touch.location(in: self))
+    private func follow(_ x: Float) {
+        if let start = outside {
+            // From one outer pad's side to the other (ios_pix_touch's bounds).
+            guard (start > 2 / 3 && x < 0.44) || (start < 1 / 3 && x > 0.56) else { return }
+            outside = nil
+            move(to: start)
+        }
+        move(to: x)
     }
 }
 
-/// Tells when the first and the third finger come down. Only counts: it never
+extension PixPadSurface: UIGestureRecognizerDelegate {}
+
+/// Tells when the third finger comes down and the last one lifts. Only counts: it never
 /// recognizes anything, so it doesn't get in the way of the other gestures. A
 /// recognizer sees each touch at once; the pager can hold a view's back.
 private final class PixFingerCounter: UIGestureRecognizer {
-    var onFirst: (() -> Void)?
     var onThird: (() -> Void)?
+    var onLast: (() -> Void)?
     private var down = Set<UITouch>()
     private var told = false
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if down.isEmpty { told = false; onFirst?() }
+        if down.isEmpty { told = false }
         down.formUnion(touches)
         if down.count >= 3, !told { told = true; onThird?() }
     }
@@ -324,11 +312,38 @@ private final class PixFingerCounter: UIGestureRecognizer {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
     private func lifted(_ touches: Set<UITouch>) {
         down.subtract(touches)
-        if down.isEmpty { state = .failed }
+        if down.isEmpty { onLast?(); state = .failed }
     }
     override func reset() { down.removeAll() }
     override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+}
+
+/// The toy's shutter follows the finger: a tap takes the photo, and holding it
+/// in the living room opens the camera, as on the real one. Android: PixShutter.
+private struct PixShutterButton: View {
+    let viewModel: PixPlayViewModel
+    @Environment(\.isEnabled) private var isEnabled
+    /// @GestureState resets itself when the touch ends or is taken away, so
+    /// the shutter is never left pressed.
+    @GestureState private var pressing = false
+
+    var body: some View {
+        Image(systemName: "camera.fill")
+            .frame(width: 84, height: 34)
+            .background(.regularMaterial, in: Capsule())
+            .opacity(!isEnabled ? 0.45 : pressing ? 0.6 : 1)
+            .contentShape(Capsule())
+            .gesture(DragGesture(minimumDistance: 0).updating($pressing) { _, state, _ in state = true })
+            .onChange(of: pressing) { _, down in viewModel.shutter(down) }
+            .onChange(of: isEnabled) { _, enabled in if !enabled { viewModel.shutter(false) } }
+            .onDisappear { viewModel.shutter(false) }
+            .accessibilityElement()
+            .accessibilityLabel("Shutter")
+            .accessibilityAddTraits(.isButton)
+            // VoiceOver presses it as a whole tap.
+            .accessibilityAction { viewModel.gesture(8) }
+    }
 }
 
 private struct PixShutter: View {
@@ -358,13 +373,8 @@ private struct PixShutter: View {
                 }
                 .accessibilityLabel("Choose photo")
             }
-            Button { viewModel.gesture(8) } label: {
-                Image(systemName: "camera.fill")
-                    .frame(width: 84, height: 34)
-                    .background(.regularMaterial, in: Capsule())
-            }
-            .accessibilityLabel("Shutter")
-            .disabled(viewModel.isLoading || viewModel.isPaused)
+            PixShutterButton(viewModel: viewModel)
+                .disabled(viewModel.isLoading || viewModel.isPaused)
             if viewModel.cameraActive {
                 if !Self.hasCamera {
                     // Keeps the shutter centered against the photo button.

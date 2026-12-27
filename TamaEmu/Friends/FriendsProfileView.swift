@@ -9,6 +9,7 @@ struct NicknameField: View {
     var body: some View {
         HStack {
             TextField("Nickname", text: $nickname)
+                .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .onChange(of: nickname) { _, new in if new.count > 16 { nickname = String(new.prefix(16)) } }
             Text(verbatim: "\(nickname.count)/16").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -96,7 +97,7 @@ struct FriendsSetupView: View {
 
 struct CreateFriendsProfileView: View {
     @State private var friends = FriendsManager.shared
-    @State private var avatar = FriendAvatar.first
+    @State private var avatar = FriendAvatarParts.random()
     @State private var nickname = ""
     @State private var agreed = false
 
@@ -360,8 +361,10 @@ struct MyFriendsProfileView: View {
                     Text("Up to 5 devices share this profile. This is separate from Sync.")
                 }
                 Section {
-                    NavigationLink("Recovery Code") { FriendsRecoveryView() }
                     NavigationLink("Community Rules") { List { CommunityRules() }.navigationTitle("Community Rules") }
+                    NavigationLink("Recovery Code") { FriendsRecoveryView() }
+                } footer: {
+                    Text("If you ever lose this device, it brings back your profile and your friends.")
                 }
                 Section {
                     Button("Turn Off Friends…") { asking = .off }
@@ -521,7 +524,6 @@ struct FriendsRecoveryView: View {
                 if code == nil {
                     FriendsButton("Show Recovery Code") {
                         code = try await friends.recoveryCode()
-                        friends.codeToSave = false
                     }
                 } else {
                     Text(shown).font(.title3.monospaced()).textSelection(.enabled).privacySensitive()

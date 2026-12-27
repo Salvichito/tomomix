@@ -106,7 +106,6 @@ final class FriendsManager {
         state = nil
         invites = []
         capsule = nil
-        codeToSave = false
         FriendsKey.stored = nil
         UserDefaults.standard.removeObject(forKey: Keys.state)
     }
@@ -151,14 +150,12 @@ final class FriendsManager {
     }
 
     func create(nickname: String, avatar: FriendAvatar) async throws {
-        try await enter("profile", ["nickname": nickname, "avatar": Self.json(avatar), "rules": true])
-        codeToSave = true
+        try await enter("profile", ["nickname": TamaNames.capitalized(nickname), "avatar": Self.json(avatar), "rules": true])
+        justCreated = true
     }
 
-    /// A new profile whose recovery code hasn't been looked at yet.
-    var codeToSave = UserDefaults.standard.bool(forKey: "friends.codeToSave") {
-        didSet { UserDefaults.standard.set(codeToSave, forKey: "friends.codeToSave") }
-    }
+    /// A new profile: the Friends screen mentions the recovery code, once.
+    var justCreated = false
 
     func preview(pairCode: String) async throws -> FriendsAnswer {
         try await FriendsClient(key: newKey).call("GET", "pair/\(pairCode)")
@@ -185,7 +182,7 @@ final class FriendsManager {
 
     func change(nickname: String? = nil, avatar: FriendAvatar? = nil) async throws {
         var body: [String: Any] = [:]
-        if let nickname { body["nickname"] = nickname }
+        if let nickname { body["nickname"] = TamaNames.capitalized(nickname) }
         if let avatar { body["avatar"] = Self.json(avatar) }
         keep(try await ask("PATCH", "me", body, as: FriendsState.self))
         start()

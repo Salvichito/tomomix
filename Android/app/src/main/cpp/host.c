@@ -584,6 +584,18 @@ JNIEXPORT void JNICALL FN(nPixGesture)(JNIEnv *env, jclass cls, jint code) {
     ios_pix_gesture(code);
 }
 
+JNIEXPORT jint JNICALL FN(nPixTouch)(JNIEnv *env, jclass cls, jfloat x) {
+    return ios_pix_touch(x);
+}
+
+JNIEXPORT void JNICALL FN(nPixTouchAll)(JNIEnv *env, jclass cls) {
+    ios_pix_touch_all();
+}
+
+JNIEXPORT void JNICALL FN(nPixShutter)(JNIEnv *env, jclass cls, jboolean down) {
+    ios_pix_shutter(down);
+}
+
 JNIEXPORT void JNICALL FN(nSmartSkipFades)(JNIEnv *env, jclass cls, jboolean on) {
     ios_smart_skip_fades(on);
 }

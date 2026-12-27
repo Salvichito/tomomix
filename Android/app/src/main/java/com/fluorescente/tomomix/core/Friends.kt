@@ -160,7 +160,6 @@ object Friends {
 
     fun load() {
         key = secrets.getString("friendsKey", null)
-        codeToSave = prefs.getBoolean("codeToSave", false)
         if (key != null) state = prefs.getString("state", null)?.let { runCatching { json.decodeFromString<FriendsState>(it) }.getOrNull() }
     }
 
@@ -194,7 +193,6 @@ object Friends {
         state = null
         invites = emptyList()
         capsule = null
-        codeToSave = false
         secrets.edit { remove("friendsKey") }
         prefs.edit { clear() }
     }
@@ -293,15 +291,13 @@ object Friends {
         start()
     }
 
-    /** A new profile whose recovery code hasn't been looked at yet. */
-    var codeToSave by mutableStateOf(false); private set
-    fun codeSeen() { codeToSave = false; prefs.edit { putBoolean("codeToSave", false) } }
-
     suspend fun create(nickname: String, avatar: FriendAvatar) {
-        enter("profile", mapOf("nickname" to nickname, "avatar" to parts(avatar), "rules" to true))
-        codeToSave = true
-        prefs.edit { putBoolean("codeToSave", true) }
+        enter("profile", mapOf("nickname" to capitalizedName(nickname), "avatar" to parts(avatar), "rules" to true))
+        justCreated = true
     }
+
+    /** A new profile: the Friends screen mentions the recovery code, once. */
+    var justCreated by mutableStateOf(false)
 
     suspend fun previewPair(code: String): FoundProfile = read(send(newKey, "GET", "pair/$code", null))
     suspend fun previewRecovery(code: String): FoundProfile = read(send(newKey, "POST", "recover", mapOf("code" to code, "preview" to true) + thisDevice))
@@ -315,7 +311,7 @@ object Friends {
 
     suspend fun change(nickname: String? = null, avatar: FriendAvatar? = null) {
         val body = buildMap<String, Any?> {
-            nickname?.let { put("nickname", it) }
+            nickname?.let { put("nickname", capitalizedName(it)) }
             avatar?.let { put("avatar", parts(it)) }
         }
         keep(read(ask("PATCH", "me", body)))

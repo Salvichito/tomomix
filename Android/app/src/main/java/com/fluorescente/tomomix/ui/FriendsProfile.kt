@@ -50,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,6 +98,7 @@ private fun characters(text: String): List<Int> {
 private fun NicknameField(nickname: String, onChange: (String) -> Unit) {
     OutlinedTextField(nickname, { new -> characters(new).let { onChange(if (it.size > 16) new.take(it[15]) else new) } }, Modifier.fillMaxWidth(),
         label = { Text(tr(R.string.friends_nickname)) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
         supportingText = { Text("${characters(nickname).size}/16", Modifier.fillMaxWidth(), textAlign = TextAlign.End) })
 }
 
@@ -147,7 +149,10 @@ internal fun SetUpFriends(open: (FriendsPage) -> Unit) {
 
 @Composable
 internal fun CreateProfile() {
-    var avatar by remember { mutableStateOf(FriendAvatar()) }
+    // Kept when the phone turns, or the face would change.
+    var avatar by rememberSaveable(stateSaver = listSaver<FriendAvatar, String>({ listOf(it.color, it.eyes, it.nose, it.mouth) }, { FriendAvatar(it[0], it[1], it[2], it[3]) })) {
+        mutableStateOf(FriendAvatarParts.random())
+    }
     var nickname by rememberSaveable { mutableStateOf("") }
     var agreed by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -395,8 +400,11 @@ internal fun MyProfile(open: (FriendsPage) -> Unit) {
             Hint(tr(R.string.friends_devices_hint))
         }
         FriendsCard {
-            FriendsLink(tr(R.string.friends_recovery)) { open(FriendsPage.Recovery) }
             FriendsLink(tr(R.string.friends_rules_link)) { open(FriendsPage.Rules) }
+            FriendsLink(tr(R.string.friends_recovery)) { open(FriendsPage.Recovery) }
+            Hint(tr(R.string.friends_save_code_hint))
+        }
+        FriendsCard {
             FriendsLink(tr(R.string.friends_turn_off_ask)) { asking = "off" }
             DeleteProfileButton()
         }
@@ -485,7 +493,7 @@ internal fun RecoveryCode() {
     // In fours, easier to write down.
     val shown = code?.chunked(4)?.joinToString("-")
     FriendsCard {
-        if (shown == null) FriendsButton(tr(R.string.friends_show_recovery), Modifier.fillMaxWidth()) { code = Friends.recoveryCode(); Friends.codeSeen() }
+        if (shown == null) FriendsButton(tr(R.string.friends_show_recovery), Modifier.fillMaxWidth()) { code = Friends.recoveryCode() }
         else {
             SelectionContainer { Text(shown, style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace)) }
             OutlinedButton({ copy(ctx, shown); copied = true }, Modifier.fillMaxWidth().padding(top = 12.dp)) {

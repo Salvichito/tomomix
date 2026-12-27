@@ -621,6 +621,26 @@ void cpu_reset(Emu *e)
     e->pc = mem_read32(e, e->ttbr);   /* reset vector */
 }
 
+/* iOS/Android port: the P's Jump Rope (Game Center) gives 1.5 s to press B
+ * once per jumping Tama, then from round 7 only 1.0 s, and from round 12
+ * 0.8 s, of which about 0.2 s goes to drawing. A phone also takes a moment
+ * to show the picture and to hear the tap, so rounds that are easy on the
+ * toy were nearly impossible here (Salvador, Dec 2026, against a real P's).
+ * Those rounds get 0.2 s back. Called where the game has just set its
+ * countdown, in 0.1 s ticks. The code bytes are checked, so a build with
+ * something else at this address is left alone. */
+#define PS_ROPE_PC     0x02508F16u
+#define PS_ROPE_STATE  0x16Fu   /* DSTRAM; 3 = the rope is down */
+#define PS_ROPE_TICKS  0x171u   /* DSTRAM; ticks left */
+static void ps_rope_extra_time(Emu *e)
+{
+    static const uint8_t code[10] = { 0xFC, 0xDF, 0x04, 0x1C, 0x24, 0x6C, 0x43, 0x02, 0x40, 0x06 };
+    if (!e->dev.name || strcmp(e->dev.name, "ps") != 0) return;
+    if (memcmp(e->rom + (PS_ROPE_PC - 4 - e->dev.rom_base), code, sizeof code) != 0) return;
+    uint8_t *ticks = &e->dstram[PS_ROPE_TICKS];
+    if (e->dstram[PS_ROPE_STATE] == 3 && (*ticks == 10 || *ticks == 8)) *ticks += 2;
+}
+
 static void cpu_step_impl(Emu *e, uint32_t halt_cycles)
 {
     if (e->stopped) return;
@@ -699,6 +719,7 @@ static void cpu_step_impl(Emu *e, uint32_t halt_cycles)
         e->pc = mem_read32(e, e->ttbr + vec * 4);
         e->pending_irq = 0;
     }
+    if (e->pc == PS_ROPE_PC) ps_rope_extra_time(e);
     step_one(e, 0);
 }
 

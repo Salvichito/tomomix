@@ -10,6 +10,7 @@ struct FriendsView: View {
     @State private var friends = FriendsManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
+    @State private var showingCode = false
     /// Goes up when a friend link leaves the page that was open.
     @State private var restarts = 0
 
@@ -44,9 +45,18 @@ struct FriendsView: View {
                 }
             }
             .navigationDestination(isPresented: $adding) { AddFriendView() }
+            .navigationDestination(isPresented: $showingCode) { FriendsRecoveryView() }
         }
         // Set up, removed, switched off: whatever was open doesn't fit anymore.
         .id("\(friends.key != nil) \(friends.isOn) \(restarts)")
+        // A friend link goes first: this waits until that page is closed.
+        .alert("Save Your Recovery Code", isPresented: Binding(get: { friends.justCreated && !adding && friends.pendingNumber == nil },
+                                                               set: { if !$0 { friends.justCreated = false } })) {
+            Button("Show Recovery Code") { showingCode = true }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("If you ever lose this device, it brings back your profile and your friends. You can also find it later in My Profile.")
+        }
         // While the list is open it follows who comes and goes.
         .task {
             if friends.pendingNumber != nil, friends.isOn { adding = true }
@@ -64,7 +74,7 @@ struct FriendsView: View {
         .onChange(of: friends.isOn) { _, on in
             adding = on && friends.pendingNumber != nil
         }
-        .onDisappear { friends.clearOutcome(); friends.notice = nil; friends.pendingNumber = nil }
+        .onDisappear { friends.clearOutcome(); friends.notice = nil; friends.pendingNumber = nil; friends.justCreated = false }
     }
 
     private var loading: some View {
@@ -104,14 +114,6 @@ struct FriendsView: View {
                     Label("You're offline. Connect to the internet to see your friends' activity.", systemImage: "wifi.slash")
                 } else if let outcome = friends.outcome {
                     Text(outcome)
-                }
-            }
-
-            if friends.codeToSave {
-                Section {
-                    NavigationLink { FriendsRecoveryView() } label: { Label("Save Your Recovery Code", systemImage: "key") }
-                } footer: {
-                    Text("If you ever lose this device, it brings back your profile and your friends.")
                 }
             }
 

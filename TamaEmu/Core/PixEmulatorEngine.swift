@@ -388,6 +388,15 @@ final class PixEmulatorEngine {
 
 extension PixEmulatorEngine {
     func gesture(_ code: Int) { ios_pix_gesture(Int32(code)) }
+    /// A finger along the pads, 0...1, or nil once it lifts; the pad it's on (0-2).
+    @discardableResult
+    func touch(_ x: Float?) -> Int? {
+        let pad = ios_pix_touch(x ?? -1)
+        return pad < 0 ? nil : Int(pad)
+    }
+    func touchAll() { ios_pix_touch_all() }
+    /// The shutter button, down or up. Held, it opens the toy's camera.
+    func shutter(_ down: Bool) { ios_pix_shutter(down) }
 
     /// Skip asleep intervals, running each wake within the caller’s budget.
     static func catchUp(

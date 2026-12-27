@@ -263,8 +263,8 @@ static void update_sensor(void) {
     pthread_mutex_unlock(&camera_lock);
 }
 
-/* Deliver short taps long enough for the firmware to sample them. A slide
- * visits each contact in order, including B even on a very quick flick. */
+/* Whole presses and slides, for the menu and accessibility: held
+ * long enough for the firmware to sample them, a slide visiting each pad. */
 static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t queue[16], held;
 static int head, tail, ticks, action;
@@ -280,6 +280,118 @@ void ios_pix_gesture(int code) {
 }
 void ios_pix_set_buttons(int mask) { held = mask & 7; }
 
+/* A finger on the pads. The toy reads them every 3 frames and counts a slide
+ * once A, B and C (or C, B, A) were each touched on their own, no more than 0.2 s
+ * on B, so the pads follow the finger, each for at least TOUCH_FRAMES however
+ * quick it is. Never one slide made up per stretch moved: a long stroke then
+ * counted twice, which spoiled the games played with slides (Dec 2026).
+ * TOUCH_FRAMES is two reads: the ping pong game wants the first pad read twice,
+ * and with 5 it lost one quick swipe in three. */
+#define TOUCH_FRAMES 6
+#define TOUCH_SLOW 13
+/* A, B and C together: a hand laid over the pads gives a sick pet its medicine,
+ * and the toy only counts it after about 0.6 s. So a quick tap with three
+ * fingers, and the menu item, last long enough too. */
+#define ALL_FRAMES 60
+static uint8_t t_queue[32], t_mask, t_before; /* contacts to come; now; the one before */
+static uint32_t t_head, t_tail, t_ticks;
+static uint8_t t_last;                        /* the last one queued */
+static int t_pad = -1;
+static bool t_moved, t_all;
+static float t_from;
+
+/* Under input_lock. When full, the newest replaces the last, so that a lifted
+ * finger always gets through. */
+static void touch_put(uint8_t mask) {
+    if (mask == t_last) return;
+    if (t_tail - t_head == sizeof t_queue) t_tail--;
+    t_queue[t_tail++ % sizeof t_queue] = t_last = mask;
+}
+int ios_pix_touch(float x) {
+    int pad = t_pad;
+    if (!(x >= 0)) pad = -1;
+    else if (t_pad < 0) {
+        pad = x < 1 / 3.0f ? 0 : x < 2 / 3.0f ? 1 : 2;
+        t_from = x;
+        t_moved = false;
+    } else {
+        /* A tap may wobble. Once it moves, the outer pads reach further in, so
+         * a slide needn't go from edge to edge. */
+        if (x - t_from > 0.10f || t_from - x > 0.10f) t_moved = true;
+        if (t_moved) {
+            if (x < 0.44f) pad = 0;
+            else if (x > 0.56f) pad = 2;
+            else if ((t_pad == 0 && x > 0.50f) || (t_pad == 2 && x < 0.50f)) pad = 1;
+        }
+    }
+    if (pad != t_pad || (pad < 0 && t_all)) {
+        pthread_mutex_lock(&input_lock);
+        if (!t_all) {
+            if (pad >= 0 && t_pad >= 0 && pad + t_pad == 2 && pad != 1) touch_put(2);
+            touch_put(pad < 0 ? 0 : (uint8_t)(1 << pad));
+        } else if (pad < 0) {
+            touch_put(0);
+            t_all = false;
+        }
+        pthread_mutex_unlock(&input_lock);
+        t_pad = pad;
+    }
+    return pad;
+}
+void ios_pix_touch_all(void) {
+    pthread_mutex_lock(&input_lock);
+    t_all = true;
+    touch_put(7);
+    pthread_mutex_unlock(&input_lock);
+}
+static void touch_reset(void) { /* under input_lock */
+    t_head = t_tail = t_ticks = 0;
+    t_mask = t_before = t_last = 0;
+    t_pad = -1;
+    t_moved = t_all = false;
+}
+/* The shutter follows the finger too, each press held long enough for the
+ * firmware to sample it. */
+#define SHUTTER_FRAMES 9
+static bool s_down;
+static int s_left; /* frames this press still has to last */
+void ios_pix_shutter(bool down) {
+    pthread_mutex_lock(&input_lock);
+    if (down && !s_down) s_left = SHUTTER_FRAMES;
+    s_down = down;
+    pthread_mutex_unlock(&input_lock);
+}
+static int shutter_step(void) {
+    pthread_mutex_lock(&input_lock);
+    bool on = s_down || s_left > 0;
+    if (s_left > 0) s_left--;
+    pthread_mutex_unlock(&input_lock);
+    return on ? PIX_SHUTTER : 0;
+}
+
+/* The contact for this frame. */
+static int touch_step(void) {
+    pthread_mutex_lock(&input_lock);
+    if (t_ticks < 1000) t_ticks++;
+    if (t_head != t_tail && t_ticks >= (t_mask == 7 ? ALL_FRAMES : TOUCH_FRAMES)) {
+        uint8_t next = t_queue[t_head % sizeof t_queue];
+        /* Too slow over B for the toy: it sees the slide again, at its pace. */
+        if (t_mask == 2 && t_ticks > TOUCH_SLOW && (t_before | next) == 5) {
+            t_mask = t_before;
+        } else if (t_mask && t_mask == t_before && t_mask != 2) {
+            t_mask = 2;
+        } else {
+            t_before = t_mask;
+            t_mask = next;
+            t_head++;
+        }
+        t_ticks = 0;
+    }
+    int mask = t_mask;
+    pthread_mutex_unlock(&input_lock);
+    return mask;
+}
+
 static int contacts(void) {
     if (!action) {
         pthread_mutex_lock(&input_lock);
@@ -290,9 +402,9 @@ static int contacts(void) {
         }
         pthread_mutex_unlock(&input_lock);
     }
-    if (!action) return held;
+    if (!action) return held | touch_step() | shutter_step();
     bool slide = action == 5 || action == 6;
-    int duration = slide ? 15 : 9;
+    int duration = slide ? 15 : action == 7 ? ALL_FRAMES : 9;
     int value = 0;
     if (ticks < duration)
         value = slide ? (1 << (action == 5 ? ticks / 5 : 2 - ticks / 5)) : action;
@@ -508,6 +620,9 @@ bool ios_pix_start(const uint8_t *rom, uint32_t len) {
     want_hearts = want_points = want_name = 0;
     pthread_mutex_lock(&input_lock);
     head = tail = 0;
+    touch_reset();
+    s_down = false;
+    s_left = 0;
     pthread_mutex_unlock(&input_lock);
     ios_pix_camera_reset();
     update_sensor();

@@ -70,7 +70,8 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     private var engine: EmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
-    private var displayTimer: Timer?
+    private var displayLink: CADisplayLink?
+    private var displayTicker: DisplayTicker?
     /// Bumped by stopEngine() and every startEngine() call — a load that
     /// finishes after being superseded (stopped, paused, restarted again)
     /// checks this before applying its result, so it discards itself
@@ -162,8 +163,9 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         startGeneration += 1  // invalidates any startEngine() load still in flight
         loadCancel?.cancel()
         loadCancel = nil
-        displayTimer?.invalidate()
-        displayTimer = nil
+        displayLink?.invalidate()
+        displayLink = nil
+        displayTicker = nil
         isFastForwarding = false
         // stop() must come first: it blocks until the emulator thread has
         // actually exited, which save() and renderCurrentFrame() both
@@ -361,8 +363,9 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// reset) between stop and save, saves, then restarts it — the common
     /// shape behind both a plain "flush to disk" and `restartTama()`.
     private func pauseEngine(_ between: (EmulatorEngine) -> Void = { _ in }) {
-        displayTimer?.invalidate()
-        displayTimer = nil
+        displayLink?.invalidate()
+        displayLink = nil
+        displayTicker = nil
         guard let engine else { return }
         engine.stop()
         between(engine)
@@ -571,16 +574,21 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     }
 
     private func beginDisplayTimer() {
-        displayTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            // Timer's closure type is nonisolated/Sendable as far as the
-            // compiler knows, but this timer is always created from — and
-            // therefore always fires on — the main actor's run loop, so
-            // this assumption is safe, not just convenient.
-            MainActor.assumeIsolated {
-                guard let self, let frame = self.engine?.latestFrame() else { return }
-                self.setLCDImage(LCDImageBuilder.makeImage(from: frame, width: 128, height: 128))
-            }
+        // In step with the screen, not on a timer of its own: a timer could
+        // fire just after a refresh, so a new picture waited for the next
+        // one. That wait counts in quick games (P's Jump Rope, Dec 2026).
+        // Up to 120 looks a second on screens that can; a picture is only
+        // built when the toy has drawn a new one.
+        displayLink?.invalidate()
+        let ticker = DisplayTicker { [weak self] in
+            guard let self, let frame = self.engine?.latestFrame() else { return }
+            self.setLCDImage(LCDImageBuilder.makeImage(from: frame, width: 128, height: 128))
         }
+        let link = CADisplayLink(target: ticker, selector: #selector(DisplayTicker.tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .default)
+        displayTicker = ticker
+        displayLink = link
     }
 
     /// Loading an engine runs catch-up synchronously inside its init() —
@@ -914,4 +922,13 @@ enum ColorSaveFile {
         let state = stateLength > 0 ? Data(try take(stateLength)) : nil
         return Contents(deviceID: deviceID, romSize: romSize, blocks: blocks, state: state)
     }
+}
+
+/// What the display link calls: it keeps its target alive, so the target is
+/// this and not the view model.
+@MainActor
+private final class DisplayTicker: NSObject {
+    private let onTick: () -> Void
+    init(_ onTick: @escaping () -> Void) { self.onTick = onTick }
+    @objc func tick() { onTick() }
 }

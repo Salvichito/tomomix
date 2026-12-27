@@ -156,6 +156,12 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         /** m!x: wakes a booted core whose screen is off, for a still picture. Never save it afterwards. */
         @JvmStatic external fun nMixDrawForPeek(): Boolean
         @JvmStatic external fun nPixGesture(code: Int)
+        /** A finger along the Pix pads, 0..1, or negative once it lifts; the pad it is on (0..2) or -1. */
+        @JvmStatic external fun nPixTouch(x: Float): Int
+        /** Three fingers: all three pads, until nPixTouch(-1f). */
+        @JvmStatic external fun nPixTouchAll()
+        /** The Pix shutter button, down or up. Held, it opens the toy's camera. */
+        @JvmStatic external fun nPixShutter(down: Boolean)
         @JvmStatic external fun nPixCameraActive(): Boolean
         @JvmStatic external fun nPixCamera(frame: ByteArray?, width: Int, height: Int, rotation: Int, mirror: Boolean)
         @JvmStatic external fun nPixValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean

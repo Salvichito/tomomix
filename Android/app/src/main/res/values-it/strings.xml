@@ -1148,6 +1148,8 @@
     <string name="friends_appearing">Appari offline</string>
     <string name="friends_offline_text">Sei offline. Connettiti a internet per vedere l\'attività dei tuoi amici.</string>
     <string name="friends_save_code">Salva il tuo codice di recupero</string>
+    <string name="friends_save_code_text">Se perdi questo dispositivo, recupera il tuo profilo e i tuoi amici. Puoi trovarlo anche più tardi in Il mio profilo.</string>
+    <string name="friends_not_now">Non ora</string>
     <string name="friends_save_code_hint">Se perdi questo dispositivo, recupera il tuo profilo e i tuoi amici.</string>
     <string name="friends_invitations">Inviti</string>
     <string name="friends_requests">Richieste di amicizia</string>

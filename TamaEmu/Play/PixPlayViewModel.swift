@@ -323,6 +323,22 @@ final class PixPlayViewModel: SaveBackupHost {
         engine?.gesture(code)
     }
 
+    /// See PixEmulatorEngine.touch. A lifted finger always gets through, so a
+    /// pad is never left pressed.
+    func touch(_ x: Float?) -> Int? {
+        if x != nil, isLoading || isPaused { return nil }
+        return engine?.touch(x)
+    }
+    func touchAll() {
+        guard !isLoading, !isPaused else { return }
+        engine?.touchAll()
+    }
+    /// Letting go always gets through, so the shutter is never left pressed.
+    func shutter(_ down: Bool) {
+        if down, isLoading || isPaused { return }
+        engine?.shutter(down)
+    }
+
     func pressButton(_ button: InputController.Button) { engine?.input.press(button) }
     func releaseButton(_ button: InputController.Button) { engine?.input.release(button) }
 

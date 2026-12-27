@@ -100,7 +100,8 @@ struct SwipeUpGesture: UIGestureRecognizerRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            !(touch.view is SmartTouchSurface) && !(touch.view is PixPadSurface)
+            if let pix = touch.view as? PixPadSurface { return !pix.pads.contains(touch.location(in: pix)) }
+            return !(touch.view is SmartTouchSurface)
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -459,6 +460,9 @@ struct PlayLayoutInfo: Equatable {
     /// Set by PlayPageStack in its compact browser layout (screen and
     /// buttons only): the device name steps aside (DeviceNameLabel).
     var compactForBrowser = false
+    /// Set by PlayPageStack: the screen is to the left of the buttons, not
+    /// above them (PixPadLayer).
+    var besideScreen = false
 }
 
 private struct PlayLayoutKey: EnvironmentKey {
@@ -534,6 +538,8 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // buttons) as in the side-by-side layout, each in its own half.
         let split = browser == nil ? fold : nil
         let wide = (browser == nil && info.sideBySide) || browserWide || split != nil
+        // Half open with the fold across, the buttons are under the screen.
+        let beside = split.map { $0.fold.width < $0.fold.height } ?? wide
         let gap: CGFloat = area.width < 700 ? 28 : 48
         // The right column: logo, name, three buttons (~250 pt wide).
         let column: CGFloat = 250
@@ -591,7 +597,10 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
                 if wide && showLogo { ShellLogo().allowsHitTesting(false) }
                 controls
             }
-            .transformEnvironment(\.playLayout) { $0.compactForBrowser = compact }
+            .transformEnvironment(\.playLayout) {
+                $0.compactForBrowser = compact
+                $0.besideScreen = beside
+            }
             .fixedSize(horizontal: false, vertical: compact)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
             if !wide && !compact { Spacer(minLength: 0) }

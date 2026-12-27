@@ -789,7 +789,12 @@ private fun Page(
                 when (c) {
                     is TomomixController -> ButtonPad(enabled = true, onPress = { c.press(it) }, onRelease = { c.release(it) }, size = buttonSize)
                     is TamaController -> if (device.family == Family.PIX) {
-                        PixPads(c, buttonSize, isCurrent && !state.loading && !state.paused, onTouch = { claim.id = it })
+                        // Its strip goes to the page's edges, or just short of
+                        // the screen when that is on the left.
+                        val beside = if (half != null) !half.across else landscape
+                        val far = this@BoxWithConstraints.maxWidth / 2
+                        PixPads(c, buttonSize, isCurrent && !state.loading && !state.paused,
+                            left = if (beside) 16.dp else far, right = far, onTouch = { claim.id = it })
                     } else if (device.family == Family.SMART) {
                         ButtonPad(enabled = !state.loading || state.paused,
                             onPress = { button -> when (button) {

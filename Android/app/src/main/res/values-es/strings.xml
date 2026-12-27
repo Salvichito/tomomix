@@ -1148,6 +1148,8 @@
     <string name="friends_appearing">Apareces sin conexión</string>
     <string name="friends_offline_text">No tienes conexión. Conéctate a internet para ver la actividad de tus amigos.</string>
     <string name="friends_save_code">Guarda tu código de recuperación</string>
+    <string name="friends_save_code_text">Si alguna vez pierdes este dispositivo, recupera tu perfil y tus amigos. También puedes encontrarlo más tarde en Mi perfil.</string>
+    <string name="friends_not_now">Ahora no</string>
     <string name="friends_save_code_hint">Si alguna vez pierdes este dispositivo, recupera tu perfil y tus amigos.</string>
     <string name="friends_invitations">Invitaciones</string>
     <string name="friends_requests">Solicitudes de amistad</string>

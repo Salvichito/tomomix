@@ -85,6 +85,12 @@ enum FriendAvatarParts {
         ]),
     ]
 
+    /// Where a new profile starts, so nobody has to choose to look different.
+    static func random() -> FriendAvatar {
+        FriendAvatar(color: colors.randomElement()!.name, eyes: eyes.randomElement()!.name,
+                     nose: noses.randomElement()!.name, mouth: mouths.randomElement()!.name)
+    }
+
     /// Back to front: the nose goes over the eyes.
     static func layers(_ avatar: FriendAvatar) -> [Layer] {
         func pick(_ parts: [Part], _ name: String) -> [Layer] { (parts.first { $0.name == name } ?? parts[0]).layers }
