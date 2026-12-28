@@ -30,7 +30,10 @@ class FriendScreenLogic {
         /** The sender's toy is transmitting. */
         const val TALKING: Byte = 6
 
-        const val VERSION: Byte = 1
+        // 7 and 8 are LinkSwitch's.
+
+        /** 2: the players can move the connection to other toys ([LinkSwitch]). */
+        const val VERSION: Byte = 2
         const val WORDS = 6
 
         /** Never more than three pictures a second. */
@@ -60,6 +63,9 @@ class FriendScreenLogic {
     /** The friend's app knows all this. */
     var friendHere = false
         private set
+    /** The friend's app can move the connection to another toy, and knows when this one does. */
+    var friendSwitches = false
+        private set
     /** The friend's last picture. */
     var picture: ByteArray? = null
         private set
@@ -77,6 +83,9 @@ class FriendScreenLogic {
     private var cameraUsed = false
     private var cameraOn = false
     private var toldCamera = false
+    /** The toy on this side, and those of this connection whose camera was used. */
+    private var toy = ""
+    private val cameraToys = mutableSetOf<String>()
 
     private var signals = 0L
     private var mine = NEVER
@@ -100,7 +109,7 @@ class FriendScreenLogic {
         if (message.isEmpty()) return
         val value = message.getOrNull(1)?.toInt() ?: 0
         when (message[0]) {
-            HI -> friendHere = true
+            HI -> { friendHere = true; friendSwitches = value >= 2 }
             PICTURE -> { picture = message.copyOfRange(1, message.size); friendCamera = false }
             CAMERA -> { picture = null; friendCamera = true }
             WORD -> if (value in 0 until WORDS) {
@@ -129,6 +138,31 @@ class FriendScreenLogic {
             talking = true
         } else if (talking && now - last > TALK_OVER_MS) talking = false
         if (cameraUsed && !toldCamera && friendHere && friendWatching) { toldCamera = true; tell(CAMERA) }
+    }
+
+    /** This player is on [toy] now, with a port of its own: its signals count from 0. */
+    fun moveTo(toy: String) {
+        if (cameraUsed) cameraToys += this.toy else cameraToys -= this.toy
+        this.toy = toy
+        cameraUsed = toy in cameraToys
+        cameraOn = false
+        forgetSent()
+        lastTry = NEVER
+        newPort()
+    }
+
+    /** The friend is on another toy now: its picture is on the way. */
+    fun friendMoved() {
+        picture = null
+        friendCamera = false
+        newPort()
+    }
+
+    private fun newPort() {
+        signals = 0
+        mine = NEVER
+        theirs = NEVER
+        talking = false
     }
 
     /** Whether to draw this toy's screen for the friend now. [lastUse]: the last time someone pressed anything here. */

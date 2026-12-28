@@ -30,9 +30,11 @@ struct FriendScreenLogic {
         case watching = 5
         /// The sender's toy is transmitting.
         case talking = 6
+        // 7 and 8 are LinkSwitch's.
     }
 
-    static let version: UInt8 = 1
+    /// 2: the players can move the connection to other toys (LinkSwitch).
+    static let version: UInt8 = 2
     static let words = 6
 
     /// Never more than three pictures a second.
@@ -58,6 +60,9 @@ struct FriendScreenLogic {
     private(set) var shown = true
     /// The friend's app knows all this.
     private(set) var friendHere = false
+    /// The friend's app can move the connection to another toy, and knows
+    /// when this one does.
+    private(set) var friendSwitches = false
     /// The friend's last picture.
     private(set) var picture: Data?
     /// The friend's toy used the camera, so there is no picture.
@@ -72,6 +77,9 @@ struct FriendScreenLogic {
     private var cameraUsed = false
     private var cameraOn = false
     private var toldCamera = false
+    /// The toy on this side, and those of this connection whose camera was used.
+    private var toy = ""
+    private var cameraToys: Set<String> = []
 
     private var signals: UInt32 = 0
     private var mine = -TimeInterval.infinity
@@ -96,7 +104,9 @@ struct FriendScreenLogic {
         let rest = Data(message.dropFirst())
         let value = Int(rest.first ?? 0)
         switch kind {
-        case .hi: friendHere = true
+        case .hi:
+            friendHere = true
+            friendSwitches = value >= 2
         case .picture:
             picture = rest
             friendCamera = false
@@ -141,6 +151,31 @@ struct FriendScreenLogic {
             toldCamera = true
             tell(.camera)
         }
+    }
+
+    /// This player is on `toy` now, with a port of its own: its signals count from 0.
+    mutating func move(to toy: String) {
+        if cameraUsed { cameraToys.insert(self.toy) } else { cameraToys.remove(self.toy) }
+        self.toy = toy
+        cameraUsed = cameraToys.contains(toy)
+        cameraOn = false
+        forgetSent()
+        lastTry = -.infinity
+        newPort()
+    }
+
+    /// The friend is on another toy now: its picture is on the way.
+    mutating func friendMoved() {
+        picture = nil
+        friendCamera = false
+        newPort()
+    }
+
+    private mutating func newPort() {
+        signals = 0
+        mine = -.infinity
+        theirs = -.infinity
+        talking = false
     }
 
     /// The friend has none of this toy's pictures yet, or lost sight of them.
