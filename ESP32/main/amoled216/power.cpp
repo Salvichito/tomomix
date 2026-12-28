@@ -24,6 +24,14 @@ static void set(uint8_t reg, uint8_t bits) {
   i2c_master_transmit(chip, d, sizeof d, 100);
 }
 
+static void clear(uint8_t reg, uint8_t bits) {
+  uint8_t v;
+  if (!read(reg, v) || !(v & bits))
+    return;
+  const uint8_t d[] = {reg, (uint8_t)(v & ~bits)};
+  i2c_master_transmit(chip, d, sizeof d, 100);
+}
+
 void begin() {
   if (!ON_BOARD)
     return;
@@ -49,6 +57,7 @@ void begin() {
     chip = nullptr;
   set(0x68, 1);  // look for a battery
   set(0x30, 1);  // measure it
+  clear(0x30, 2);  // not its temperature: there is no sensor for it, and Waveshare warns that charging goes wrong then
   set(0x18, 8);  // and keep count of its charge
   update();
 }
