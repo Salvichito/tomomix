@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -111,12 +112,14 @@ extern "C" void app_main() {
   input::begin();
   sound::begin();
   start();
+  diary::note("started, reason %d", (int)esp_reset_reason());
   if (byTimer)
     game.wake(true);
 
   bool lit = true;
   int64_t litUntil = byTimer ? board::now() + CALL_SECONDS * 1000 : 0, checked = esp_timer_get_time(), reported = checked, drawing = 0;
   int brightness = -1, frames = 0;
+  bool told = false;
   called = false;
   TickType_t at = xTaskGetTickCount();
   esp_task_wdt_add(nullptr);  // stuck for 5 seconds: it starts again by itself
@@ -128,7 +131,8 @@ extern "C" void app_main() {
       if (lit) {
         litUntil = 0;
         feed(e);
-      } else if (e.kind != input::Event::release) {  // this one only turns the screen on
+      } else if (e.kind == input::Event::press) {  // this one only turns the screen on. Not a touch: a dark panel may see fingers that aren't there
+        diary::note("button %c", 'A' + e.button);
         lit = true;
         litUntil = 0;
         game.wake(false);
@@ -138,6 +142,7 @@ extern "C" void app_main() {
     clockMark = game.clockUnknown() ? 0 : CLOCK_IS_RIGHT;
     const int64_t now = board::now();
     if (called && !lit) {
+      diary::note("it called");
       lit = true;
       litUntil = now + CALL_SECONDS * 1000;
     }
@@ -175,6 +180,9 @@ extern "C" void app_main() {
     }
     if (t - reported > 10000000) {
       ESP_LOGI(TAG, "%.1f pictures a second, %.1f ms each, battery %d%%, %u bytes free", frames * 1e6 / (double)(t - reported), (double)drawing / 1000 / std::max(frames, 1), power::percent(), (unsigned)esp_get_free_heap_size());
+      if (!told)
+        diary::tell();
+      told = true;
       reported = t;
       frames = 0;
       drawing = 0;

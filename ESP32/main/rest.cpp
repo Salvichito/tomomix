@@ -59,6 +59,16 @@ bool wokeByTime() {
   return yes;
 }
 
+// Really pressed, and not a flicker on a pin: down in most of 20 looks, over 40 ms.
+static bool keyPressed() {
+  int down = 0;
+  for (int i = 0; i < 20; i++) {
+    down += input::anyKeyDown();
+    vTaskDelay(pdMS_TO_TICKS(2));
+  }
+  return down >= 12;
+}
+
 void waitForKeysUp() {
   while (input::anyKeyDown()) {
     guard::feed();
@@ -79,6 +89,7 @@ void rest(int64_t wakeInMs) {
     const int64_t left = end - esp_timer_get_time();
     if (left <= 0) {
       wokeUp = TIME_CAME;
+      diary::note("its time to call");
       break;
     }
     const int64_t nap = std::min(left, NAP);
@@ -86,8 +97,13 @@ void rest(int64_t wakeInMs) {
       esp_sleep_enable_timer_wakeup((uint64_t)std::max<int64_t>(nap, 10000));
       if (esp_light_sleep_start() != ESP_OK)
         vTaskDelay(pdMS_TO_TICKS(10));
-      if (input::anyKeyDown())
-        break;
+      if (input::anyKeyDown()) {
+        const int first = gpio_get_level(PIN_KEYS[0]) == KEY_PRESSED[0] ? 0 : gpio_get_level(PIN_KEYS[1]) == KEY_PRESSED[1] ? 1 : 2;
+        const bool real = keyPressed();
+        diary::note("%s %c, asleep", real ? "button" : "flicker on button", 'A' + first);
+        if (real)
+          break;
+      }
     } else {
       vTaskDelay(pdMS_TO_TICKS(nap / 1000 + 1));
     }

@@ -138,7 +138,7 @@ void dots(int count, int at, float y) {
 
 void album(const Game &g) {
   card(224, 160);
-  const int kept = (int)g.album.size(), total = kept + (int)g.missing.size(), pages = g.albumPages();
+  const int kept = (int)g.albumShown.size(), total = kept + (int)g.missing.size(), pages = g.albumPages();
   if (!total) {
     text(16, MID, 112, "No one here yet", INK);
     paragraph(13, 142, "Every tomomix that leaves is kept here.", 190, 0.6f);
@@ -152,9 +152,10 @@ void album(const Game &g) {
       text(16, x + 54, y + 6, "???", INK, 0.3f, Align::left);
       continue;
     }
-    const AlbumEntry &e = g.album[(size_t)i];
+    const AlbumEntry &e = g.albumShown[(size_t)i];
     sprite(A_SMALL_BABY + e.character, x + 26, y);
-    if (e.ending) {  // a little moon
+    if (i == 0 && g.albumShowsAlive) {  // still here: no badge
+    } else if (e.ending) {  // a little moon
       disc(x + 48, y - 21, 5, INK, 0.4f);
       disc(x + 50.5f, y - 22.5f, 4, WHITE);
     } else {

@@ -118,9 +118,12 @@ void begin() {
   if (!ON_BOARD)
     return;
 
-  gpio_hold_dis(PIN_LCD_RESET);
-  gpio_set_direction(PIN_LCD_RESET, GPIO_MODE_OUTPUT);
   gpio_set_level(PIN_LCD_RESET, 1);
+  gpio_config_t reset = {};  // not only gpio_set_direction: this pin starts as a debugger's
+  reset.pin_bit_mask = 1ULL << PIN_LCD_RESET;
+  reset.mode = GPIO_MODE_OUTPUT;
+  gpio_config(&reset);
+  gpio_hold_dis(PIN_LCD_RESET);
   vTaskDelay(pdMS_TO_TICKS(10));
   gpio_set_level(PIN_LCD_RESET, 0);
   vTaskDelay(pdMS_TO_TICKS(20));

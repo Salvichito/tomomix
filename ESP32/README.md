@@ -7,7 +7,7 @@ talk to the phone app.
 | Board | Screen | Tried on a real one |
 |---|---|---|
 | Waveshare ESP32-S3-Touch-LCD-1.54 | 240 x 240 | yes |
-| Waveshare ESP32-S3-Touch-AMOLED-2.16 | 480 x 480 | not yet |
+| Waveshare ESP32-S3-Touch-AMOLED-2.16 | 480 x 480 | yes |
 
 ## Install
 

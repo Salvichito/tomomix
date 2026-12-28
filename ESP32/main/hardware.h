@@ -60,6 +60,11 @@ void waitForKeysUp();            // these two are the part of sleeping that both
 [[noreturn]] void rest(int64_t wakeInMs);
 }  // namespace power
 
+namespace diary {
+void note(const char *format, ...) __attribute__((format(printf, 1, 2)));  // why the screen came on
+void tell();                     // the last ones, over USB
+}  // namespace diary
+
 namespace guard {
 void begin();                    // from here on the board starts again by itself...
 void feed();                     // ...when this isn't called for a minute and a half
