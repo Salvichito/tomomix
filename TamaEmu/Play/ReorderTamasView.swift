@@ -561,15 +561,14 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         let left = max(120, info.area.height - 52 - controlsHeight - 3 * stackGap)
         let withLogo = left - ShellLogo.height - stackGap
         let stackedLogo = !logoHidden && (!friendPanel || withLogo >= 250)
-        let limit: CGSize
-        if let split {
-            limit = CGSize(width: max(120, split.first.width - 32), height: max(120, split.first.height - 32))
+        let limit: CGSize = if let split {
+            CGSize(width: max(120, split.first.width - 32), height: max(120, split.first.height - 32))
         } else if compact {
-            limit = CGSize(width: max(80, area.width - 32), height: max(80, area.height - controlsHeight - compactGap))
+            CGSize(width: max(80, area.width - 32), height: max(80, area.height - controlsHeight - compactGap))
         } else if stacked {
-            limit = CGSize(width: .infinity, height: stackedLogo ? withLogo : left)
+            CGSize(width: .infinity, height: stackedLogo ? withLogo : left)
         } else {
-            limit = CGSize(width: max(120, area.width - column - gap - 32), height: max(120, area.height - 24))
+            CGSize(width: max(120, area.width - column - gap - 32), height: max(120, area.height - 24))
         }
         // Scaled as one piece: side by side, split, compact, or under the
         // friend's screen.

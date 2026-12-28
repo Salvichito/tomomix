@@ -1,6 +1,5 @@
 package com.fluorescente.tomomix.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -119,7 +118,7 @@ internal fun FriendScreenPanel(state: FriendScreen.State, modifier: Modifier = M
                 var last by remember { mutableIntStateOf(0) }
                 LaunchedEffect(state.word) { state.word?.let { last = it } }
                 Box(Modifier.align(Alignment.TopEnd).offset(10.dp, (-6).dp)) {
-                    AnimatedVisibility(state.word != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                    androidx.compose.animation.AnimatedVisibility(state.word != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                         Text(tr(FriendScreen.words[state.word ?: last]), color = Color.White, maxLines = 1,
                             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
