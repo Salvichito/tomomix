@@ -6,8 +6,8 @@ package com.fluorescente.tomomix.core
  * Android and is told the time, so two of them can be tested against each
  * other.
  *
- * Both phones see each other's toy while they choose what to play. Once the
- * two toys really talk it hides on both, and either player brings it back.
+ * Both phones see each other's toy until a player hides it. While the two
+ * toys talk the pictures wait, to leave the way free for them.
  *
  * Each message is one of these bytes and what follows it. The carrier puts
  * its own tag in front ([OnlineLink], [NearbyLink]), one that older versions
@@ -127,7 +127,6 @@ class FriendScreenLogic {
         val last = maxOf(mine, theirs)
         if (!talking && now - mine < TALK_MS && now - theirs < TALK_MS) {
             talking = true
-            open(false)
         } else if (talking && now - last > TALK_OVER_MS) talking = false
         if (cameraUsed && !toldCamera && friendHere && friendWatching) { toldCamera = true; tell(CAMERA) }
     }

@@ -8,8 +8,8 @@ import UIKit
 /// the one tested, two against each other). Is told the time and draws
 /// nothing itself.
 ///
-/// Both phones see each other's toy while they choose what to play. Once the
-/// two toys really talk it hides on both, and either player brings it back.
+/// Both phones see each other's toy until a player hides it. While the two
+/// toys talk the pictures wait, to leave the way free for them.
 ///
 /// Each message is a Kind and what follows it. The carrier puts its own tag
 /// in front (OnlineLinkSession, NearbyLinkSession), one that older versions
@@ -134,7 +134,6 @@ struct FriendScreenLogic {
         }
         if !talking, now - mine < Self.talkTime, now - theirs < Self.talkTime {
             talking = true
-            open(false)
         } else if talking, now - max(mine, theirs) > Self.talkOver {
             talking = false
         }
