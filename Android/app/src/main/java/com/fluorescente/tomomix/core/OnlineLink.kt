@@ -24,8 +24,8 @@ import java.util.concurrent.TimeUnit
  * and the relay puts both phones in one room. No accounts, nothing stored.
  *
  * The same as the iOS OnlineLinkSession, message for message, so the two
- * can play together: binary [0x01 + link-port bytes] or [0x02 + hello
- * JSON {dev, title}]; text from the relay {"t":"room","code"[,"key"]} / {"t":"peer"[,"back"]}
+ * can play together: binary [0x01 + link-port bytes], [0x02 + hello
+ * JSON {dev, title}] or [0x05 + FriendScreenLogic bytes]; text from the relay {"t":"room","code"[,"key"]} / {"t":"peer"[,"back"]}
  * / {"t":"seat","key"} / {"t":"away"};
  * the relay closes with 4000 left, 4404 no such code, 4408 expired,
  * 4409 already joined.
@@ -77,6 +77,8 @@ object OnlineLink {
 
     private const val IR: Byte = 1
     private const val HELLO: Byte = 2
+    /** What [FriendScreen] says. Older apps skip it. The same on iOS. */
+    private const val SCREEN: Byte = 5
 
     /** The relay's address (Server/relay, `npm run deploy`). */
     private const val DEFAULT_RELAY = "https://relay.tomomix-relay.workers.dev"
@@ -362,6 +364,7 @@ object OnlineLink {
             val data = bytes.toByteArray()
             when (data[0]) {
                 IR -> controller?.linkReceive(data.copyOfRange(1, data.size))
+                SCREEN -> FriendScreen.receive(data.copyOfRange(1, data.size))
                 HELLO -> hello(webSocket, data.copyOfRange(1, data.size))
             }
         }
@@ -387,7 +390,8 @@ object OnlineLink {
             val turns = info?.optString("lk") == "t1" && c.device.modelID == "ps" && theirs == "ps"
             // The quick way only if both apps can.
             val quick = info?.optString("sw") == "1" && NearbyLink.quick(c.device.modelID, theirs)
-            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, turns, quick)
+            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, turns, quick,
+                say = { ws.send((byteArrayOf(SCREEN) + it).toByteString()) })
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

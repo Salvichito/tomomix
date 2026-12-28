@@ -19,7 +19,8 @@ import TamaCore
 /// the few seconds of an exchange run slower, it doesn't garble it.
 ///
 /// On the wire (identical on Android, see OnlineLink.kt): binary messages
-/// are [0x01 + LinkPort bytes] or [0x02 + hello JSON {dev, title}]; text
+/// are [0x01 + LinkPort bytes], [0x02 + hello JSON {dev, title}] or [0x05 +
+/// FriendScreenLogic bytes]; text
 /// messages come from the relay ({"t":"room","code"}, {"t":"peer"},
 /// {"t":"seat","key"}, {"t":"away"}; see Server/relay/src/index.js).
 @MainActor
@@ -166,6 +167,8 @@ final class OnlineLinkSession: NSObject {
 
     private nonisolated static let infraredMessage: UInt8 = 0x01
     private nonisolated static let helloMessage: UInt8 = 0x02
+    /// What FriendScreen says. Older apps skip it. The same on Android.
+    private nonisolated static let screenMessage: UInt8 = 0x05
 
     private var socket: URLSessionWebSocketTask?
     private var onLinkChange: ((LinkPort?, String?) -> Void)?
@@ -222,6 +225,7 @@ final class OnlineLinkSession: NSObject {
         guard case .connected(let name) = phase else { return }
         portBox.clear()
         phase = .reconnecting(name: name)
+        FriendScreen.shared.stop(lost: true)
         onLinkChange?(nil, name)
         giveUpTask?.cancel()
         giveUpTask = Task { [weak self] in
@@ -350,6 +354,12 @@ final class OnlineLinkSession: NSObject {
                         guard task === self.socket else { return }
                         self.didReceiveHello(body)
                     }
+                } else if first == Self.screenMessage {
+                    let body = Data(data.dropFirst())
+                    Task { @MainActor in
+                        guard task === self.socket else { return }
+                        FriendScreen.shared.receive(body)
+                    }
                 }
             case .success(.string(let text)):
                 if text.contains("\"peer\"") {
@@ -401,6 +411,7 @@ final class OnlineLinkSession: NSObject {
             // Again, after one of the two returned: both start afresh.
             if case .connected(let name) = phase {
                 phase = .reconnecting(name: name)
+                FriendScreen.shared.stop(lost: true)
                 onLinkChange?(nil, name)
             }
             if !isReconnecting { phase = .connecting }
@@ -461,6 +472,10 @@ final class OnlineLinkSession: NSObject {
         reconnectAttempts = 0
         phase = .connected(name: name)
         onLinkChange?(port, name)
+        let screenTag = Self.screenMessage
+        FriendScreen.shared.start(port: port, friendName: friendName) { [socket] data in
+            socket.send(.data(Data([screenTag]) + data)) { _ in }
+        }
     }
 
     private func didClose(code: Int) {
@@ -580,7 +595,10 @@ final class OnlineLinkSession: NSObject {
         sentHello = false
         peerDeviceID = nil
         phase = .idle
-        if wasConnected { onLinkChange?(nil, nil) }
+        if wasConnected {
+            FriendScreen.shared.stop(lost: false)
+            onLinkChange?(nil, nil)
+        }
         onLinkChange = nil
         device = nil
     }

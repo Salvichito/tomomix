@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.WifiOff
@@ -43,6 +44,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -396,7 +398,7 @@ internal fun InviteButton(p: FriendPerson, current: TamaDevice?) {
         p.state == "online" && !Friends.offline ->
             FilledTonalButton({ choosing = true }, enabled = !Friends.busy && sent == null && fits.isNotEmpty()) { Text(tr(R.string.friends_connect)) }
     }
-    if (choosing) ChooseTama(tr(R.string.friends_invite_x, p.name), tr(R.string.friends_send_invitation), fits, current, null, { choosing = false }) {
+    if (choosing) ChooseTama(tr(R.string.friends_invite_x, p.name), tr(R.string.friends_send_invitation), fits, current, { choosing = false }) {
         Friends.invite(p, it)
     }
 }
@@ -404,14 +406,13 @@ internal fun InviteButton(p: FriendPerson, current: TamaDevice?) {
 /** Which of my Tamas connects. Only this player sees the list. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChooseTama(title: String, action: String, devices: List<TamaDevice>, current: TamaDevice?, note: String?, onDismiss: () -> Unit,
+private fun ChooseTama(title: String, action: String, devices: List<TamaDevice>, current: TamaDevice?, onDismiss: () -> Unit,
                        onPick: suspend (TamaDevice) -> Unit) {
     var picked by remember { mutableStateOf<String?>(null) }
     val pick = devices.firstOrNull { it.id == picked } ?: devices.firstOrNull { it.id == current?.id } ?: devices.firstOrNull()
     ModalBottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
-            note?.let { Hint(it, Modifier.padding(top = 4.dp)) }
             FriendsHeading(tr(R.string.friends_play_with))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 devices.forEach { d ->
@@ -430,28 +431,50 @@ private fun ChooseTama(title: String, action: String, devices: List<TamaDevice>,
     }
 }
 
+/** An invitation, answered right on it: ✓ connects at once, with the Tama on screen or the one picked in the line below. */
 @Composable
 private fun ReceivedInvite(open: Friends.OpenInvite, current: TamaDevice?) {
     @Suppress("UNUSED_VARIABLE") val tick = Friends.tick
-    var reviewing by remember { mutableStateOf(false) }
+    val call = rememberFriendsCall()
+    val devices = Friends.fitting(open.invite.model)
+    var picked by remember(open.id) { mutableStateOf<String?>(null) }
+    val pick = devices.firstOrNull { it.id == picked } ?: devices.firstOrNull { it.id == current?.id } ?: devices.firstOrNull()
+    val connecting = Friends.isAnswering || call.working
     FriendsCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             open.invite.friend?.let { FriendAvatarView(it.avatar) }
-            Column(Modifier.padding(start = 14.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(tr(R.string.friends_x_wants, open.name))
-                Hint(if (Friends.isAnswering) tr(R.string.friends_connecting) else tr(R.string.friends_seconds_left, open.secondsLeft))
+                val toy = open.invite.model?.let { Catalog.findModel(it)?.modelTitle }?.let { tr(R.string.friends_playing, it) }
+                Hint(if (connecting) tr(R.string.friends_connecting) else listOfNotNull(toy, tr(R.string.x_seconds_short, open.secondsLeft)).joinToString(" · "))
+            }
+            if (!connecting) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalIconButton({ Friends.decline(open) }) { Icon(Icons.Rounded.Close, tr(R.string.friends_decline)) }
+                FilledIconButton({ pick?.let { call.run { Friends.accept(open, it) } } }, enabled = pick != null) {
+                    Icon(Icons.Rounded.Check, tr(R.string.friends_accept))
+                }
             }
         }
-        if (Friends.isAnswering) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-        else Row(Modifier.align(Alignment.End).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ Friends.decline(open) }) { Text(tr(R.string.friends_decline)) }
-            Button({ reviewing = true }) { Text(tr(R.string.friends_review)) }
+        if (connecting) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+        else if (devices.size > 1) {
+            var choosing by remember { mutableStateOf(false) }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 12.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(R.string.friends_play_with), Modifier.weight(1f))
+                Box {
+                    TextButton({ choosing = true }) {
+                        Text(pick?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.padding(start = 4.dp).size(18.dp))
+                    }
+                    DropdownMenu(choosing, { choosing = false }) {
+                        devices.forEach { d ->
+                            DropdownMenuItem({ Text(d.title) }, { picked = d.id; choosing = false },
+                                trailingIcon = { if (d.id == pick?.id) Icon(Icons.Rounded.Check, null) })
+                        }
+                    }
+                }
+            }
         }
-    }
-    if (reviewing) {
-        val theirs = open.invite.model?.let { Catalog.findModel(it)?.modelTitle }
-        ChooseTama(tr(R.string.friends_connect_with, open.name), tr(R.string.friends_accept), Friends.fitting(open.invite.model), current,
-            theirs?.let { tr(R.string.friends_x_is_playing, open.name, it) }, { reviewing = false }) { Friends.accept(open, it) }
     }
 }
 

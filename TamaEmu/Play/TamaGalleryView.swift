@@ -183,7 +183,8 @@ struct TamaGalleryView: View {
             ArchivedDevicesView(gallery: gallery)
         }
         .modifier(FriendsOnGallery(showing: $showingFriends, current: selectedDevice, nearby: nearbyLink, online: onlineLink,
-                                   onOpen: { afterSheets { showingFriends = true } }, onLink: connectToFriend))
+                                   onOpen: { afterSheets { showingFriends = true } }, onLink: connectToFriend,
+                                   onCard: { if !showingMixingMeets { showingNearbyLink = true } }))
         .onChange(of: gallery.selectedPage) { old, new in
             if let old, old != new, let oldDevice = gallery.device(withID: old) {
                 gallery.pageDidDisappear(oldDevice)
@@ -356,7 +357,7 @@ struct TamaGalleryView: View {
     }
 
     /// A friend's invitation was accepted, by them or here: connect the
-    /// chosen Tama, then show Connect with what to press.
+    /// chosen Tama. Connect shows how it goes, and closes once they are.
     private func connectToFriend(_ step: FriendsManager.LinkStep) {
         let id: TamaDevice.ID
         switch step {
@@ -375,8 +376,23 @@ struct TamaGalleryView: View {
         }
     }
 
+    /// Whose screen the friend sees while connected.
+    private func connectedToy(_ device: TamaDevice) -> any WatchMirrorable {
+        switch device.family {
+        case .t7: gallery.t7ViewModel(for: device)
+        case .v3: gallery.v3ViewModel(for: device)
+        case .t18: gallery.t18ViewModel(for: device)
+        case .v1: gallery.v1ViewModel(for: device)
+        case .mix: gallery.mixViewModel(for: device)
+        case .smart: gallery.smartViewModel(for: device)
+        case .pix: gallery.pixViewModel(for: device)
+        default: gallery.viewModel(for: device)
+        }
+    }
+
     /// A connection made, paused or ended, handed to that Tama.
     private func setLink(on device: TamaDevice, port: LinkPort?, peerName: String?) {
+        FriendScreen.shared.toy = connectedToy(device)
         switch device.family {
         case .t7: gallery.t7ViewModel(for: device).setLink(port: port, peerName: peerName)
         case .v3: gallery.v3ViewModel(for: device).setLink(port: port, peerName: peerName)

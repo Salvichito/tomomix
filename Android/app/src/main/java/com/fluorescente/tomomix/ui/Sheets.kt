@@ -60,6 +60,15 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
             phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting &&
             online.phase.value == com.fluorescente.tomomix.core.OnlineLink.Phase.Idle) ask.launch(link.permissions())
     }
+    // Connected: out of the way, the Tama is what matters now. Opened to look
+    // at a connection (the badge, or the "?" beside the friend's screen), it stays.
+    val connected = phase is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected || onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected
+    val openedConnected = androidx.compose.runtime.remember {
+        connected || phase is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting || onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting
+    }
+    androidx.compose.runtime.LaunchedEffect(connected) {
+        if (connected && !openedConnected) { link.sheetClosed(); onDismiss() }
+    }
     ModalBottomSheet({ link.sheetClosed(); online.sheetClosed(); onDismiss() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
@@ -264,53 +273,53 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
  * NearbyLinkView.steps): each model's connection menu is laid out differently.
  */
 private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
-    val open = tr(R.string.close_this_sheet_on_both_devices_press_a_4)
+    val open = tr(R.string.link_step_on_both_devices_press_a_4)
     val start = tr(R.string.when_both_screens_show_two_hearts_one_of)
     val meetsOn = com.fluorescente.tomomix.core.Catalog.find(deviceId)?.family == com.fluorescente.tomomix.core.Family.T18
     return when {
         deviceId == "tamago" -> listOf(
-            tr(R.string.close_this_sheet_on_both_tama_gos_press),
+            tr(R.string.link_step_on_both_tama_gos_press),
             tr(R.string.choose_tama_go_with_b_then_game_or_visit),
             tr(R.string.when_both_screens_show_stand_by_one_of_y),
         )
         deviceId == "tamagotchi-friends" -> listOf(
-            tr(R.string.close_this_sheet_on_both_friends_press_a),
+            tr(R.string.link_step_on_both_friends_press_a),
             tr(R.string.choose_bff_bump_visit_bump_or_exchange),
             tr(R.string.one_of_you_takes_the_right_half_of_the_heart),
             tr(R.string.within_30_seconds_the_other_takes_the_left_half),
         )
         deviceId == "4u" || deviceId == "4u-plain" -> listOf(
-            tr(R.string.close_this_sheet_only_one_uses_the_menu_4u),
+            tr(R.string.link_step_only_one_uses_the_menu_4u),
             tr(R.string.choose_greeting_or_tamagotchi_4u),
             tr(R.string.the_other_device_joins_by_itself_4u),
             tr(R.string.to_propose_4u),
         )
         deviceId == "connection-v3" -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a_3),
+            tr(R.string.link_step_on_both_devices_press_a_3),
             tr(R.string.choose_v3_to_v3_the_first_option_with_b),
             tr(R.string.when_both_screens_show_standby_one_of_yo),
         )
         deviceId == "uratama" -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a_3), tr(R.string.choose_uratama_the_first_option_with_b), start,
+            tr(R.string.link_step_on_both_devices_press_a_3), tr(R.string.choose_uratama_the_first_option_with_b), start,
         )
         deviceId.startsWith("digimon-") -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a_2),
+            tr(R.string.link_step_on_both_devices_press_a_2),
             tr(R.string.when_both_screens_show_the_battle_screen),
             tr(R.string.watch_the_battle_both_screens_show_who_w),
         )
         meetsOn -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a),
+            tr(R.string.link_step_on_both_devices_press_a),
             tr(R.string.choose_tamagotchi_with_b_then_playdate_g),
             tr(R.string.when_both_screens_show_waiting_one_of_yo),
         )
         deviceId == "mix" -> listOf(open, tr(R.string.choose_mix_the_first_option_with_b), tr(R.string.choose_play_the_first_option_with_b), start)
         deviceId == "smart" -> listOf(
-            tr(R.string.close_this_sheet_smart_connect),
+            tr(R.string.link_step_smart_connect),
             tr(R.string.one_of_you_taps_listen),
             tr(R.string.keep_both_on_screen_smart),
         )
         deviceId.startsWith("pix") -> listOf(
-            tr(R.string.close_this_sheet_pix_playdate),
+            tr(R.string.link_step_pix_playdate),
             tr(R.string.one_of_you_chooses_visit_pix),
             tr(R.string.the_other_chooses_invite_pix),
             tr(R.string.bring_the_visitor_home_pix),

@@ -327,6 +327,7 @@ final class PixPlayViewModel: SaveBackupHost {
     /// pad is never left pressed.
     func touch(_ x: Float?) -> Int? {
         if x != nil, isLoading || isPaused { return nil }
+        FriendScreen.used()
         return engine?.touch(x)
     }
     func touchAll() {

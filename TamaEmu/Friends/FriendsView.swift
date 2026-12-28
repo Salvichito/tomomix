@@ -278,38 +278,90 @@ struct InviteFriendButton: View {
     }
 }
 
+/// An invitation, answered right on it: ✓ connects at once, with the Tama on
+/// screen or the one picked in the line below.
 struct ReceivedInviteRow: View {
     let open: FriendsManager.OpenInvite
     let current: TamaDevice?
     @State private var friends = FriendsManager.shared
-    @State private var reviewing = false
+    @State private var picked: TamaDevice.ID?
+    @State private var working = false
+    @State private var problem: String?
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let friend = open.invite.friend { FriendAvatarView(avatar: friend.avatar, size: 44) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(open.name) wants to connect").lineLimit(2)
-                if friends.isAnswering {
-                    HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Connecting…") }
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        Text("\(open.secondsLeft) seconds left").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        let devices = FriendsManager.fitting(open.invite.model)
+        let pick = devices.first { $0.id == picked } ?? devices.first { $0.id == current?.id } ?? devices.first
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                if let friend = open.invite.friend { FriendAvatarView(avatar: friend.avatar, size: 44) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(open.name) wants to connect").lineLimit(2)
+                    if friends.isAnswering || working {
+                        HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Connecting…") }
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            status.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
                     }
                 }
+                Spacer(minLength: 8)
+                if !friends.isAnswering, !working {
+                    answer("xmark", "Decline", filled: false) { Task { await friends.decline(open) } }
+                    answer("checkmark", "Accept", filled: true) { if let pick { accept(with: pick) } }
+                        .disabled(pick == nil)
+                }
             }
-            Spacer(minLength: 8)
-            if !friends.isAnswering {
-                Button("Decline") { Task { await friends.decline(open) } }.buttonStyle(.bordered)
-                Button("Review") { reviewing = true }.buttonStyle(.borderedProminent)
+            if devices.count > 1, !friends.isAnswering, !working {
+                Divider()
+                HStack {
+                    Text("Play with")
+                    Spacer(minLength: 8)
+                    Menu {
+                        Picker("Play with", selection: Binding(get: { pick?.id }, set: { picked = $0 })) {
+                            ForEach(devices) { Text($0.title).tag(Optional($0.id)) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(pick?.title ?? "").lineLimit(1)
+                            Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        }
+                        .fontWeight(.semibold)
+                    }
+                }
+                .font(.subheadline)
             }
         }
-        .sheet(isPresented: $reviewing) {
-            ChooseTamaView(title: "Connect with \(open.name)", action: "Accept",
-                           devices: FriendsManager.fitting(open.invite.model), current: current,
-                           note: open.invite.model.flatMap { DeviceCatalog.findModel($0)?.modelTitle }.map { String(localized: "\(open.name) is playing \($0).") }) {
-                try await friends.accept(open, with: $0)
-            }
+        .alert(problem ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        }
+    }
+
+    /// "Playing Tama-Go · 53 s".
+    private var status: Text {
+        let left = Text("\(open.secondsLeft) s").accessibilityLabel(Text("\(open.secondsLeft) seconds left"))
+        guard let toy = open.invite.model.flatMap({ DeviceCatalog.findModel($0)?.modelTitle }) else { return left }
+        return Text("\(Text("Playing \(toy)")) · \(left)")
+    }
+
+    private func answer(_ icon: String, _ label: LocalizedStringKey, filled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(filled ? Color.white : .secondary)
+                .frame(width: 42, height: 42)
+                .background(filled ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: Circle())
+        }
+        // Each takes its own taps, not the whole row's.
+        .buttonStyle(.borderless)
+        .accessibilityLabel(label)
+    }
+
+    private func accept(with device: TamaDevice) {
+        working = true
+        Task {
+            do { try await friends.accept(open, with: device) } catch { problem = (error as? FriendsError)?.text }
+            working = false
         }
     }
 }
@@ -320,7 +372,6 @@ struct ChooseTamaView: View {
     let action: LocalizedStringKey
     let devices: [TamaDevice]
     let current: TamaDevice?
-    var note: String?
     let onPick: (TamaDevice) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var picked: TamaDevice.ID?
@@ -342,8 +393,6 @@ struct ChooseTamaView: View {
                     }
                 } header: {
                     Text("Play with")
-                } footer: {
-                    if let note { Text(note) }
                 }
                 Section {
                     FriendsButton(action) {

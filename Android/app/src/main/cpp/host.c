@@ -885,6 +885,10 @@ JNIEXPORT void JNICALL PORT_FN(nRelease)(JNIEnv *env, jclass cls, jlong port) {
     lp_release(p);
 }
 
+JNIEXPORT jlong JNICALL PORT_FN(nTransmitted)(JNIEnv *env, jclass cls, jlong port) {
+    return (jlong)__atomic_load_n(&((LinkPort *)(intptr_t)port)->transmitted, __ATOMIC_RELAXED);
+}
+
 /* What the other side sent. Returns a reply to send back, or null. */
 JNIEXPORT jbyteArray JNICALL PORT_FN(nReceive)(JNIEnv *env, jclass cls, jlong port, jbyteArray msg) {
     jsize n = (*env)->GetArrayLength(env, msg);

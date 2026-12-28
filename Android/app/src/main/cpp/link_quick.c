@@ -50,6 +50,7 @@ bool quick_tick(Eng *e, LinkPort *p, uint8_t mask, bool *called, bool *clock_set
         memcpy(out, e->link_out, (size_t)n);
         e->link_out_len = 0;
         pthread_mutex_unlock(&e->link_lock);
+        if (n > 0) __atomic_add_fetch(&p->transmitted, 1, __ATOMIC_RELAXED);
         ls_end(p->swap, out, n);
         flush(p, false, send, to);
         ran = true;

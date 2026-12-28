@@ -171,6 +171,8 @@ final class NearbyLinkSession: NSObject {
     private nonisolated static let helloMessage: UInt8 = 0x02
     /// Disconnected on purpose: don't wait for this phone to return.
     private nonisolated static let byeMessage: UInt8 = 0x03
+    /// What FriendScreen says. Older apps skip it.
+    private nonisolated static let screenMessage: UInt8 = 0x05
 
     // Reconnecting (Android's NearbyLink does the same). Each phone makes
     // up a token and tells the other once connected. When the connection
@@ -295,6 +297,7 @@ final class NearbyLinkSession: NSObject {
         }
         portBox.clear()
         phase = .reconnecting(name: name)
+        FriendScreen.shared.stop(lost: true)
         onLinkChange?(nil, name)
         giveUpTask?.cancel()
         giveUpTask = Task { [weak self] in
@@ -391,7 +394,10 @@ final class NearbyLinkSession: NSObject {
         knownPeerDevices = [:]
         peerDeviceID = nil
         phase = .idle
-        if wasConnected { onLinkChange?(nil, nil) }
+        if wasConnected {
+            FriendScreen.shared.stop(lost: false)
+            onLinkChange?(nil, nil)
+        }
         onLinkChange = nil
         device = nil
     }
@@ -429,6 +435,10 @@ final class NearbyLinkSession: NSObject {
         peerDeviceID = knownPeerDevices[peerID] ?? peerDeviceID
         phase = .connected(name: peerID.displayName)
         onLinkChange?(port, peerID.displayName)
+        let screenTag = Self.screenMessage
+        FriendScreen.shared.start(port: port) { [session] data in
+            try? session.send(Data([screenTag]) + data, toPeers: [peerID], with: .reliable)
+        }
     }
 
     private func didDisconnect(from peerID: MCPeerID) {
@@ -534,6 +544,11 @@ extension NearbyLinkSession: MCSessionDelegate {
             Task { @MainActor in
                 guard session === self.session else { return }
                 self.didReceiveHello(String(decoding: body, as: UTF8.self))
+            }
+        case Self.screenMessage:
+            Task { @MainActor in
+                guard session === self.session else { return }
+                FriendScreen.shared.receive(body)
             }
         case Self.byeMessage:
             Task { @MainActor in

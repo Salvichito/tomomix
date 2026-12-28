@@ -164,6 +164,7 @@ class TamaController(device: TamaDevice) : PageController {
         // A lifted finger always gets through, so a pad is never left pressed.
         if (device.family != Family.PIX || engine == null) return -1
         if (x >= 0 && (_state.value.paused || _state.value.loading)) return -1
+        FriendScreen.used()
         return NativeEngine.nPixTouch(x)
     }
 
@@ -181,12 +182,13 @@ class TamaController(device: TamaDevice) : PageController {
 
     /** The screen quarter under the finger (1..4), or 0 when it lifts. */
     fun smartTouch(quarter: Int) {
+        FriendScreen.used()
         // A lifted finger always gets through, so a pad is never left pressed.
         if (device.family == Family.SMART && (quarter == 0 || (!_state.value.paused && !_state.value.loading)))
             engine?.smartTouch(quarter)
     }
 
-    fun press(button: Int) { engine?.button(button, true) }
+    fun press(button: Int) { FriendScreen.used(); engine?.button(button, true) }
     fun release(button: Int) { engine?.button(button, false) }
 
     /** A quick press of one input (the input timing holds it long enough). */
@@ -654,9 +656,14 @@ class TamaController(device: TamaDevice) : PageController {
 
     /** Wires this Tama to another phone ([send] = null unplugs it).
      *  [turns]: both apps agreed to take turns (OnlineLink hello, iOS LinkPort.takesTurns).
-     *  [quick]: to connect the quick way (OnlineLink hello, iOS LinkPort.isQuick). */
-    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false, quick: Boolean = false) =
-        swapLink(send?.let { LinkPort(NearbyLink.window(device.modelID, turns, quick), it) }, if (send == null) null else peerName, lost = false)
+     *  [quick]: to connect the quick way (OnlineLink hello, iOS LinkPort.isQuick).
+     *  [say]: carries what [FriendScreen] has to tell the other phone. */
+    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false, quick: Boolean = false,
+                say: ((ByteArray) -> Unit)? = null) {
+        val port = send?.let { LinkPort(NearbyLink.window(device.modelID, turns, quick), it) }
+        swapLink(port, if (send == null) null else peerName, lost = false)
+        if (port != null && say != null) FriendScreen.start(this, port, say)
+    }
 
     /** The other phone dropped out and may return: unplugged meanwhile, its name stays. */
     fun linkLost(peerName: String) = swapLink(null, peerName, lost = true)
@@ -665,6 +672,7 @@ class TamaController(device: TamaDevice) : PageController {
         val old = linkPort
         linkPort = port
         old?.close()
+        if (port == null) FriendScreen.stop(this, lost)
         // On the worker, as everything that touches the engine. A start under
         // way there attaches the newest port itself.
         scope.launch(worker) { engine?.let { attachLink(it) } }

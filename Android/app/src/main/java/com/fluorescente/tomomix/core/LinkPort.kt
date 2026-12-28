@@ -15,6 +15,10 @@ class LinkPort(window: Int, private val out: (ByteArray) -> Unit) {
         if (open) nReceive(handle, bytes)?.let(out)
     }
 
+    /** Counts up whenever this Tama transmits something ([FriendScreenLogic]). */
+    val transmitted: Long
+        @Synchronized get() = if (open) nTransmitted(handle) else 0
+
     /** From the engine's thread. Silent once closed, so nothing of an old
      *  connection reaches the one that replaced it. */
     fun send(bytes: ByteArray) { if (open) out(bytes) }
@@ -33,6 +37,7 @@ class LinkPort(window: Int, private val out: (ByteArray) -> Unit) {
         init { System.loadLibrary("tomomix") }
         @JvmStatic external fun nNew(window: Int): Long
         @JvmStatic external fun nRelease(port: Long)
+        @JvmStatic external fun nTransmitted(port: Long): Long
         @JvmStatic external fun nReceive(port: Long, bytes: ByteArray): ByteArray?
     }
 }

@@ -357,6 +357,7 @@ final class SmartPlayViewModel: SaveBackupHost {
     func touch(_ quarter: Int) {
         // A lifted finger always gets through, so a pad is never left pressed.
         guard quarter == 0 || (!isLoading && !isPaused) else { return }
+        FriendScreen.used()
         engine?.touch(quarter)
     }
 

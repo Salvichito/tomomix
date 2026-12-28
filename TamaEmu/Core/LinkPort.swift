@@ -41,6 +41,16 @@ final class LinkPort: @unchecked Sendable {
     private let lock = NSLock()
     private var sendHandler: (@Sendable (Data) -> Void)?
 
+    /// Counts up whenever this Tama transmits something (FriendScreenLogic).
+    private var transmissions: UInt32 = 0
+    var transmitted: UInt32 {
+        lock.lock(); defer { lock.unlock() }
+        return transmissions
+    }
+    fileprivate func noteTransmitted() {
+        lock.lock(); transmissions &+= 1; lock.unlock()
+    }
+
     /// True from the first transmitted event (either side) until both
     /// have been silent for a while.
     private var talking = false
@@ -358,6 +368,7 @@ final class LinkPort: @unchecked Sendable {
     /// it (usually nothing).
     func finishFrame(_ events: Data) {
         lock.lock()
+        if !events.isEmpty { transmissions &+= 1 }
         if !talking {
             guard !events.isEmpty else { lock.unlock(); return }
             startTalking(leads: true)
@@ -601,6 +612,7 @@ final class QuickRun {
                 toy.save(Int(step.save), all + Int(step.save) * toy.size, step.frame, step.floor)
             }
             let sent = frame(step.buttons, UnsafeBufferPointer(start: heard, count: Int(step.n)), step.again || ls_fast(swap) || ls_unsure(swap), step.again)
+            if !sent.isEmpty { port.noteTransmitted() }
             sent.withUnsafeBytes { raw in
                 ls_end(swap, raw.bindMemory(to: UInt8.self).baseAddress, Int32(raw.count))
             }

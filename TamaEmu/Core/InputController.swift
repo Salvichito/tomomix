@@ -89,6 +89,7 @@ final class InputController: @unchecked Sendable {
 
     /// Call once when a button is physically pressed down.
     func press(_ button: Button) {
+        FriendScreen.used()
         lock.lock(); defer { lock.unlock() }
         let now = Self.nowMs()
         let i = button.rawValue

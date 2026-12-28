@@ -516,6 +516,8 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
     /// The name, buttons and anything else under the screen, measured, so
     /// the compact browser layout knows how much room the screen has.
     @State private var controlsHeight: CGFloat = 0
+    /// The friend's screen is open among the controls (LinkBadge).
+    @State private var friendPanel = false
 
     /// The space above the Mixing Meets browser, when it is open over this
     /// page (nil otherwise, or once the browser covers nearly all of it).
@@ -542,25 +544,36 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         let beside = split.map { $0.fold.width < $0.fold.height } ?? wide
         let gap: CGFloat = area.width < 700 ? 28 : 48
         // The right column: logo, name, three buttons (~250 pt wide).
-        let column: CGFloat = 250
+        let column: CGFloat = friendPanel ? 300 : 250
         // The column is ~240 pt tall with the logo; below this it hides.
         // No Logo (Settings > Display > Logo): the rest centers without it.
         let logoHidden = LogoStyle.effective(logoStyleRaw, isPremium: purchases.isPremium) == .hidden
-        let showLogo = !logoHidden && (split.map { $0.second.height >= 280 } ?? (area.height >= 280))
+        let logoRoom: CGFloat = friendPanel ? 420 : 280
+        let showLogo = !logoHidden && (split.map { $0.second.height >= logoRoom } ?? (area.height >= logoRoom))
         // Compact: the buttons row (and anything else under the screen)
         // keeps its size; the screen takes what is left.
         let compactGap: CGFloat = 12
-        let limit = split.map {
-            CGSize(width: max(120, $0.first.width - 32), height: max(120, $0.first.height - 32))
-        } ?? (compact ? CGSize(
-            width: max(80, area.width - 32),
-            height: max(80, area.height - controlsHeight - compactGap)
-        ) : CGSize(
-            width: max(120, area.width - column - gap - 32),
-            height: max(120, area.height - 24)
-        ))
-        // Scaled as one piece: side by side, split, or compact.
-        let scaled = wide || compact
+        // Stacked with the friend's screen open: this one gives up what it
+        // takes, and the logo goes before it gets small.
+        let stacked = !wide && !compact
+        let roomy = min(28, max(16, 16 + (info.area.height - 640) * 0.06))
+        let stackGap = stacked && friendPanel ? 12 : roomy
+        let left = max(120, info.area.height - 52 - controlsHeight - 3 * stackGap)
+        let withLogo = left - ShellLogo.height - stackGap
+        let stackedLogo = !logoHidden && (!friendPanel || withLogo >= 250)
+        let limit: CGSize
+        if let split {
+            limit = CGSize(width: max(120, split.first.width - 32), height: max(120, split.first.height - 32))
+        } else if compact {
+            limit = CGSize(width: max(80, area.width - 32), height: max(80, area.height - controlsHeight - compactGap))
+        } else if stacked {
+            limit = CGSize(width: .infinity, height: stackedLogo ? withLogo : left)
+        } else {
+            limit = CGSize(width: max(120, area.width - column - gap - 32), height: max(120, area.height - 24))
+        }
+        // Scaled as one piece: side by side, split, compact, or under the
+        // friend's screen.
+        let scaled = wide || compact || friendPanel
         let k: CGFloat = (scaled && natural.width > 0 && natural.height > 0)
             ? min(1, limit.width / natural.width, limit.height / natural.height) : 1
         // Stacked: logo, screen, name and buttons as one group, centered in
@@ -569,7 +582,6 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // grows a little on taller screens: 16 pt up to about 640 pt of
         // usable height, then +6 pt per 100 pt, at most 28 pt. The screen
         // keeps its size; only the space around it moves.
-        let stackGap = min(28, max(16, 16 + (info.area.height - 640) * 0.06))
         let layout = split.map { AnyLayout(FoldSplitLayout(fold: $0.fold)) }
             ?? (wide ? AnyLayout(HStackLayout(spacing: gap))
                 : AnyLayout(VStackLayout(spacing: compact ? compactGap : stackGap)))
@@ -577,7 +589,7 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
             if !wide && !compact {
                 Spacer(minLength: 0)
                 // Counts as empty space (EmptySpaceHold).
-                if !logoHidden { ShellLogo().allowsHitTesting(false) }
+                if stackedLogo { ShellLogo().allowsHitTesting(false) }
             }
             screen
                 .transformEnvironment(\.playLayout) { $0.logoPlacedByPage = true }
@@ -603,6 +615,9 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
             }
             .fixedSize(horizontal: false, vertical: compact)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+            .onPreferenceChange(FriendPanelKey.self) { open in
+                MainActor.assumeIsolated { friendPanel = open }
+            }
             if !wide && !compact { Spacer(minLength: 0) }
         }
         // Stacked: keep the group clear of the page dots' band, so the
@@ -616,6 +631,7 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // reads the same whichever layout is showing.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: browser != nil ? .top : .center)
         .animation(.snappy(duration: 0.25), value: browser == nil)
+        .animation(.snappy(duration: 0.25), value: friendPanel)
         .onGeometryChange(for: PagePlacement.self) { proxy in
             PagePlacement(frame: proxy.frame(in: .global), topInset: proxy.safeAreaInsets.top)
         } action: { placement = $0 }

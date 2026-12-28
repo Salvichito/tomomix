@@ -25,6 +25,7 @@ typedef struct {
     uint8_t q[LP_QUEUE][LP_MAXEV];
     int qlen[LP_QUEUE];
     int qhead, qcount;
+    uint32_t transmitted;        /* frames in which this Tama sent something, for FriendScreenLogic.kt */
     uint32_t sent, confirmed_by_peer, played, played_reported;
     int quiet, peer_quiet;
     bool played_events_this_frame;

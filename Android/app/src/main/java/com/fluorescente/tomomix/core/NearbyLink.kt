@@ -59,6 +59,8 @@ object NearbyLink {
     private const val AGAIN = "$SERVICE.again"
     private const val HELLO: Byte = 0x10
     private const val BYE: Byte = 0x11
+    /** What [FriendScreen] says. Older apps skip it (link_port.c). */
+    private const val SCREEN: Byte = 0x12
     private const val RETURN_MS = 120_000L
     private const val RETRY_MS = 3_000L
     private val me = java.util.UUID.randomUUID().toString().take(8)
@@ -280,7 +282,8 @@ object NearbyLink {
             val name = again?.name ?: (_phase.value as? Phase.Connecting)?.name ?: tr(R.string.a_friend)
             _phase.value = Phase.Connected(name, if (again != null) again.peerDeviceId else pendingPeerDevice)
             client().sendPayload(id, Payload.fromBytes(byteArrayOf(HELLO) + me.toByteArray()))
-            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
+            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name,
+                say = { client().sendPayload(id, Payload.fromBytes(byteArrayOf(SCREEN) + it)) })
         }
         override fun onDisconnected(id: String) {
             if (id != endpoint) return
@@ -298,6 +301,7 @@ object NearbyLink {
             if (id != endpoint) return
             when (bytes.firstOrNull()) {
                 HELLO -> them = String(bytes, 1, bytes.size - 1)
+                SCREEN -> FriendScreen.receive(bytes.copyOfRange(1, bytes.size))
                 BYE -> { them = null; stop() }
                 else -> controller?.linkReceive(bytes)
             }
