@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <atomic>
 
 #include "game.h"
 #include "gfx.h"
@@ -12,11 +13,16 @@ using std::string;
 
 namespace {
 
+// Words and what they're on: the other way round in dark mode, which leaves the pet's room as it is.
+std::atomic<bool> darkMode{false};  // two tasks may be drawing
+uint32_t ink() { return darkMode ? 0xF3F0FF : INK; }
+uint32_t paper() { return darkMode ? 0x17122E : WHITE; }
+
 constexpr float MID = SIDE / 2.f;
 constexpr uint32_t ORANGE = 0xFFA322, YELLOW = 0xFFEA60, BLUE = 0x5989A3;
 
-void card(float w, float h) { roundRect(MID - w / 2, MID - h / 2, w, h, 16, WHITE, 0.94f); }
-void footer(const char *s) { text(11, MID, 226, s, INK, 0.6f); }
+void card(float w, float h) { roundRect(MID - w / 2, MID - h / 2, w, h, 16, paper(), 0.94f); }
+void footer(const char *s) { text(11, MID, 226, s, ink(), 0.6f); }
 
 // Breaks text into lines no wider than room; returns how many (at most max; the last takes the rest).
 int wrap(int px, const string &s, float room, string *lines, int max) {
@@ -43,7 +49,7 @@ void paragraph(int px, float middle, const string &s, float room, float alpha = 
   string lines[4];
   const int n = wrap(px, s, room, lines, 4);
   const float step = px * 1.25f;
-  for (int i = 0; i < n; i++) text(px, MID, middle + ((float)i - (n - 1) / 2.f) * step + px * 0.35f, lines[i].c_str(), INK, alpha);
+  for (int i = 0; i < n; i++) text(px, MID, middle + ((float)i - (n - 1) / 2.f) * step + px * 0.35f, lines[i].c_str(), ink(), alpha);
 }
 
 // On the floor in front of the tomomix, just above the bottom icons.
@@ -67,8 +73,8 @@ void captionPill(const string &s) {
     w = std::max(textWidth(size, lines[0].c_str()), n > 1 ? textWidth(size, lines[1].c_str()) : 0);
   }
   const float h = (float)n * step + 5, top = 201 - h;
-  roundRect(MID - w / 2 - 8, top, w + 16, h, 10, WHITE, 0.88f);
-  for (int i = 0; i < n; i++) text(size, MID, top + 14 + (float)i * step, lines[i].c_str(), INK);
+  roundRect(MID - w / 2 - 8, top, w + 16, h, 10, paper(), 0.88f);
+  for (int i = 0; i < n; i++) text(size, MID, top + 14 + (float)i * step, lines[i].c_str(), ink());
 }
 
 void icons(const Game &g, int64_t ms, bool darkTop, bool darkBottom) {
@@ -105,17 +111,17 @@ void choices(int chosen, int art0, const char *name0, int art1, const char *name
       line(x - 11, y - 11, x + 11, y + 11, 6, RED);
       line(x + 11, y - 11, x - 11, y + 11, 6, RED);
     }
-    text(13, x, y + 53, i ? name1 : name0, INK);
+    text(13, x, y + 53, i ? name1 : name0, ink());
   }
 }
 
 void meter(int art, float y, int level, int of) {
   static const uint32_t steps[4] = {RED, ORANGE, YELLOW, GREEN};
-  stencil(art, 50, y, INK);
+  stencil(art, 50, y, ink());
   const float gap = of > 5 ? 2 : 3, w = (132 - gap * (float)(of - 1)) / (float)of;
   for (int i = 0; i < of; i++) {
     const bool on = i < level;
-    roundRect(70 + (float)i * (w + gap), y - 5, w, 10, 2.5f, !on ? INK : of > 5 ? BLUE : steps[i & 3], on ? 1 : 0.12f);
+    roundRect(70 + (float)i * (w + gap), y - 5, w, 10, 2.5f, !on ? ink() : of > 5 ? BLUE : steps[i & 3], on ? 1 : 0.12f);
   }
 }
 
@@ -123,24 +129,24 @@ void status(const Game &g) {
   card(192, 140);
   const TomoBrain &b = g.brain();
   if (g.s.name[0])
-    text(20, MID, 75, g.s.name, INK);
+    text(20, MID, 75, g.s.name, ink());
   const float up = g.s.name[0] ? 0 : 10;
   meter(A_METER_HUNGER, 95 - up, b.hunger, rules::maxLevel);
   meter(A_METER_HAPPY, 121 - up, b.happiness, rules::maxLevel);
   meter(A_METER_DISCIPLINE, 147 - up, b.discipline / rules::disciplineStep, 100 / rules::disciplineStep);
   const string about = std::to_string(b.weight) + " kg, " + (b.ageYears == 1 ? "1 year old" : std::to_string(b.ageYears) + " years old");
-  text(13, MID, 179 - up, about.c_str(), INK);
+  text(13, MID, 179 - up, about.c_str(), ink());
 }
 
 void dots(int count, int at, float y) {
-  for (int i = 0; i < count; i++) disc(MID + ((float)i - (float)(count - 1) / 2) * 10, y, 2.5f, INK, i == at ? 0.8f : 0.2f);
+  for (int i = 0; i < count; i++) disc(MID + ((float)i - (float)(count - 1) / 2) * 10, y, 2.5f, ink(), i == at ? 0.8f : 0.2f);
 }
 
 void album(const Game &g) {
   card(224, 160);
   const int kept = (int)g.albumShown.size(), total = kept + (int)g.missing.size(), pages = g.albumPages();
   if (!total) {
-    text(16, MID, 112, "No one here yet", INK);
+    text(16, MID, 112, "No one here yet", ink());
     paragraph(13, 142, "Every tomomix that leaves is kept here.", 190, 0.6f);
     return;
   }
@@ -148,22 +154,22 @@ void album(const Game &g) {
     const int i = g.choice * 4 + k;
     const float x = k % 2 ? 122 : 12, y = k < 2 ? 80 : 146;
     if (i >= kept) {
-      stencil((int)A_SMALL_BABY + (int)g.missing[(size_t)(i - kept)], x + 26, y, 0, 0.18f);
-      text(16, x + 54, y + 6, "???", INK, 0.3f, Align::left);
+      stencil((int)A_SMALL_BABY + (int)g.missing[(size_t)(i - kept)], x + 26, y, darkMode ? ink() : 0, 0.18f);
+      text(16, x + 54, y + 6, "???", ink(), 0.3f, Align::left);
       continue;
     }
     const AlbumEntry &e = g.albumShown[(size_t)i];
     sprite(A_SMALL_BABY + e.character, x + 26, y);
     if (i == 0 && g.albumShowsAlive) {  // still here: no badge
     } else if (e.ending) {  // a little moon
-      disc(x + 48, y - 21, 5, INK, 0.4f);
-      disc(x + 50.5f, y - 22.5f, 4, WHITE);
+      disc(x + 48, y - 21, 5, ink(), 0.4f);
+      disc(x + 50.5f, y - 22.5f, 4, paper());
     } else {
       sprite(A_STAR_BADGE, x + 48, y - 21);
     }
     const char *name = e.name[0] ? e.name : "Tomomix";
-    text(textWidth(13, name) > 54 ? 11 : 13, x + 53, y + 2, name, INK, 1, Align::left);
-    text(11, x + 53, y + 16, ("Age " + std::to_string(e.ageYears)).c_str(), INK, 0.7f, Align::left);
+    text(textWidth(13, name) > 54 ? 11 : 13, x + 53, y + 2, name, ink(), 1, Align::left);
+    text(11, x + 53, y + 16, ("Age " + std::to_string(e.ageYears)).c_str(), ink(), 0.7f, Align::left);
   }
   if (pages > 1 && pages <= 16)
     dots(pages, g.choice, 191);
@@ -186,77 +192,98 @@ void welcome(const Game &g) {
   card(214, 160);
   const int page = std::clamp(g.welcomePage, 0, 3);
   const bool art = pictures[page][0] >= 0;
-  for (int i = 0; i < 2 && art; i++) stencil(pictures[page][i], MID + (i ? 24 : -24), 66, INK);
+  for (int i = 0; i < 2 && art; i++) stencil(pictures[page][i], MID + (i ? 24 : -24), 66, ink());
   paragraph(art ? 16 : 13, art ? 118 : 104, words[page], 190);
   dots(4, page, 170);
-  text(11, MID, 190, page < 3 ? "Press B to continue" : "Press B to start", INK, 0.6f);
+  text(11, MID, 190, page < 3 ? "Press B to continue" : "Press B to start", ink(), 0.6f);
 }
 
 void key(const Box &b, const char *label, int px, bool on, float alpha = 1) {
   if (on)
-    roundRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 7, INK);
+    roundRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 7, ink());
   else
-    roundRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 7, INK, 0.07f);
-  text(px, b.x + b.w / 2, b.y + b.h / 2 + (float)px * 0.35f, label, on ? WHITE : INK, on ? 1 : alpha);
+    roundRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 7, ink(), darkMode ? 0.13f : 0.07f);
+  text(px, b.x + b.w / 2, b.y + b.h / 2 + (float)px * 0.35f, label, on ? paper() : ink(), on ? 1 : alpha);
+}
+
+void deleteSign(const Box &b, uint32_t c, float alpha) {  // an arrow to the left with a cross in it
+  const float x = b.x + b.w / 2, y = b.y + b.h / 2;
+  line(x - 9, y, x - 4, y - 6, 1.8f, c, alpha);
+  line(x - 9, y, x - 4, y + 6, 1.8f, c, alpha);
+  line(x - 4, y - 6, x + 9, y - 6, 1.8f, c, alpha);
+  line(x - 4, y + 6, x + 9, y + 6, 1.8f, c, alpha);
+  line(x + 9, y - 6.9f, x + 9, y + 6.9f, 1.8f, c, alpha);
+  line(x - 0.5f, y - 2.8f, x + 5.1f, y + 2.8f, 1.6f, c, alpha);
+  line(x + 5.1f, y - 2.8f, x - 0.5f, y + 2.8f, 1.6f, c, alpha);
 }
 
 void nameQuestion(const Game &g, int64_t ms) {
-  fill(WHITE);
-  text(13, MID, 21, g.renaming ? "Its name" : "Name your baby", INK, 0.7f);
+  fill(paper());
+  text(13, MID, 21, g.renaming ? "Its name" : "Name your baby", ink(), 0.7f);
   const string shown = g.typed;
-  text(20, MID, 48, shown.empty() ? "…" : shown.c_str(), INK, shown.empty() ? 0.3f : 1);
+  text(20, MID, 48, shown.empty() ? "…" : shown.c_str(), ink(), shown.empty() ? 0.3f : 1);
   if ((int)shown.size() < MAX_NAME && ms / 500 % 2 == 0)
-    rect(MID + (shown.empty() ? 12 : textWidth(20, shown.c_str()) / 2 + 2) + (!shown.empty() && shown.back() == ' ' ? 4 : 0), 32, 2, 18, INK, 0.7f);
-  rect(50, 55, 140, 1.5f, INK, 0.3f);
+    rect(MID + (shown.empty() ? 12 : textWidth(20, shown.c_str()) / 2 + 2) + (!shown.empty() && shown.back() == ' ' ? 4 : 0), 32, 2, 18, ink(), 0.7f);
+  rect(50, 55, 140, 1.5f, ink(), 0.3f);
   const bool capital = shown.empty() || shown.back() == ' ';
-  for (int i = 0; i < GRID_KEYS; i++) {
+  for (int i = 0; i < GRID_LETTERS; i++) {
     const char letter[2] = {gridLetter(i, capital), 0};
-    key(gridBox(i), i == 26 ? "_" : letter, 16, g.gridAt == i);
+    key(gridBox(i), letter, 16, g.gridAt == i);
   }
-  key(gridBox(GRID_DELETE), "Delete", 13, g.gridAt == GRID_DELETE, shown.empty() ? 0.35f : 1);
+  const float usable = shown.empty() ? 0.35f : 1;
+  key(gridBox(GRID_DELETE), "", 13, g.gridAt == GRID_DELETE);
+  deleteSign(gridBox(GRID_DELETE), g.gridAt == GRID_DELETE ? paper() : ink(), g.gridAt == GRID_DELETE ? 1 : usable);
   key(gridBox(GRID_SKIP), g.renaming ? "Cancel" : "Skip", 13, g.gridAt == GRID_SKIP);
-  key(gridBox(GRID_OK), "OK", 13, g.gridAt == GRID_OK, shown.empty() ? 0.35f : 1);
+  key(gridBox(GRID_SPACE), "space", 13, g.gridAt == GRID_SPACE);
+  key(gridBox(GRID_OK), "OK", 13, g.gridAt == GRID_OK, usable);
   footer("A next    B choose    C down");
 }
 
 void clockQuestion(const Game &g) {
-  fill(WHITE);
-  text(20, MID, 48, "What time is it?", INK);
+  fill(paper());
+  text(20, MID, 48, "What time is it?", ink());
   char t[8];
   snprintf(t, sizeof t, "%d", g.clockHour % 12 ? g.clockHour % 12 : 12);
   key(clockBox(0), t, 30, g.clockField == 0);
   snprintf(t, sizeof t, "%02u", (unsigned)g.clockMinute % 60);
   key(clockBox(1), t, 30, g.clockField == 1);
-  text(30, (clockBox(0).x + clockBox(0).w + clockBox(1).x) / 2, 120, ":", INK);
+  text(30, (clockBox(0).x + clockBox(0).w + clockBox(1).x) / 2, 120, ":", ink());
   key(clockBox(2), g.clockHour < 12 ? "AM" : "PM", 20, g.clockField == 2);
   key(clockBox(3), "OK", 16, g.clockField == 3);
   footer("A later    B next    C earlier");
 }
 
 void settings(const Game &g) {
-  fill(WHITE);
-  text(16, MID, 26, "Settings", INK);
+  fill(paper());
+  text(16, MID, 26, "Settings", ink());
   const int first = firstSetting(g.choice);
   for (int i = 0; i < SETTING_LINES; i++) {
     const Box b = settingBox(i);
     const int row = first + i;
     const bool on = row == g.choice;
     if (on)
-      roundRect(b.x, b.y + 1, b.w, b.h - 2, 9, INK);
-    const uint32_t c = on ? WHITE : INK;
+      roundRect(b.x, b.y + 1, b.w, b.h - 2, 9, ink());
+    const uint32_t c = on ? paper() : ink();
     text(16, b.x + 10, b.y + b.h / 2 + 5.5f, settingName(row).c_str(), c, 1, Align::left);
     text(13, b.x + b.w - 10, b.y + b.h / 2 + 5, settingValue(g, row).c_str(), c, 0.75f, Align::right);
   }
-  rect(231, settingBox(0).y + (float)first * 34 * SETTING_LINES / SETTING_ROWS, 2, 34.f * SETTING_LINES * SETTING_LINES / SETTING_ROWS, INK, 0.25f);
+  rect(231, settingBox(0).y + (float)first * 34 * SETTING_LINES / SETTING_ROWS, 2, 34.f * SETTING_LINES * SETTING_LINES / SETTING_ROWS, ink(), 0.25f);
   footer("A next    B change    C close");
 }
 
 }  // namespace
 
 Box gridBox(int key) {
-  if (key >= GRID_KEYS)
-    return {8 + (float)(key - GRID_KEYS) * 74.7f, 162, 74.7f, 36};
-  return {8 + (float)(key % GRID_COLUMNS) * 24.9f, 64 + (float)(key / GRID_COLUMNS) * 32, 24.9f, 32};
+  constexpr float w = 23.4f, h = 34, left = MID - 5 * w, top = 62, side = 58;
+  if (key < 10)
+    return {left + (float)key * w, top, w, h};
+  if (key < 19)
+    return {left + ((float)key - 9.5f) * w, top + h, w, h};
+  if (key < GRID_DELETE)
+    return {left + ((float)key - 17.5f) * w, top + 2 * h, w, h};
+  if (key == GRID_DELETE)
+    return {left + 8.5f * w, top + 2 * h, 1.5f * w, h};
+  return {key == GRID_SKIP ? left : key == GRID_SPACE ? left + side : left + 10 * w - side, top + 3 * h, key == GRID_SPACE ? 10 * w - 2 * side : side, h};
 }
 Box settingBox(int line) { return {9, 36 + (float)line * 34, 219, 34}; }
 int firstSetting(int choice) { return std::clamp(choice - SETTING_LINES / 2, 0, SETTING_ROWS - SETTING_LINES); }
@@ -266,6 +293,7 @@ Box clockBox(int field) {
 }
 
 void drawPanels(const Game &g, int64_t ms, bool darkTop, bool darkBottom) {
+  darkMode = g.s.settings.dark == DARK_ON;
   icons(g, ms, darkTop, darkBottom);
   if (!g.panelUp() && g.brain().phase == TomoBrain::alive) {
     const string words = g.caption.empty() ? g.needHint() : g.caption;
@@ -288,7 +316,7 @@ void drawPanels(const Game &g, int64_t ms, bool darkTop, bool darkBottom) {
     case Screen::status: status(g); break;
     case Screen::newStar:
       card(208, 176);
-      text(16, MID, 54, "Catch a new star?", INK);
+      text(16, MID, 54, "Catch a new star?", ink());
       paragraph(11, 74, g.newStarText(), 190);
       choices(g.choice, -1, "Yes", -1, "No", 134);
       break;
@@ -306,8 +334,8 @@ void drawPanels(const Game &g, int64_t ms, bool darkTop, bool darkBottom) {
     case Prompt::petName: nameQuestion(g, ms); break;
     case Prompt::clock: clockQuestion(g); break;
     case Prompt::startOver:
-      fill(WHITE);
-      text(16, MID, 48, "Start over?", INK);
+      fill(paper());
+      text(16, MID, 48, "Start over?", ink());
       paragraph(11, 70, "This tomomix goes and can't come back. The album stays.", 190);
       choices(g.choice, -1, "Yes", -1, "No", 134);
       break;

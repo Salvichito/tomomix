@@ -1,6 +1,7 @@
 #include "game.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <string.h>
 
 #include <algorithm>
@@ -8,6 +9,7 @@
 
 #include "gfx.h"
 
+static_assert(offsetof(SaveFile, brain) == 16 && sizeof(SaveFile) == 264, "a pet saved by an older version still fits");
 static_assert(std::is_trivially_copyable_v<SaveFile> && std::is_trivially_copyable_v<AlbumEntry>, "saved as they are");
 
 using std::string;
@@ -1152,20 +1154,29 @@ Icon Game::suggestedIcon() const {
 
 // ---- questions: its name, the time, starting over ----
 
-char gridLetter(int key, bool capital) { return key == 26 ? ' ' : (char)((capital ? 'A' : 'a') + key); }
+char gridLetter(int key, bool capital) { return key == GRID_SPACE ? ' ' : (capital ? "QWERTYUIOPASDFGHJKLZXCVBNM" : "qwertyuiopasdfghjklzxcvbnm")[key]; }
+
+int gridBelow(int key) {
+  const Box from = gridBox(key);
+  const float row = key >= GRID_SKIP ? gridBox(0).y : from.y + from.h;
+  int best = 0;
+  float nearest = 1e9f;
+  for (int i = 0; i < GRID_ALL; i++) {
+    const Box b = gridBox(i);
+    const float away = fabsf(b.x + b.w / 2 - from.x - from.w / 2);
+    if (fabsf(b.y - row) < 1 && away < nearest)
+      best = i, nearest = away;
+  }
+  return best;
+}
 
 void Game::pressPrompt(int button) {
   beep(Sound::click);
   if (prompt == Prompt::petName) {
     if (button == 0) {
       gridAt = (gridAt + 1) % GRID_ALL;
-    } else if (button == 2) {  // down a row; the last one has three wide keys
-      if (gridAt >= GRID_KEYS)
-        gridAt = (gridAt - GRID_KEYS) * 3 + 1;
-      else if (gridAt >= GRID_KEYS - GRID_COLUMNS)
-        gridAt = GRID_KEYS + gridAt % GRID_COLUMNS / 3;
-      else
-        gridAt += GRID_COLUMNS;
+    } else if (button == 2) {
+      gridAt = gridBelow(gridAt);
     } else {
       gridChoose();
     }
@@ -1209,7 +1220,7 @@ void Game::gridChoose() {
       answerName(false);
   } else if ((int)typed.size() < MAX_NAME) {
     const bool capital = typed.empty() || typed.back() == ' ';
-    if (gridAt != 26 || !capital)
+    if (gridAt != GRID_SPACE || !capital)
       typed += gridLetter(gridAt, capital);
     if ((int)typed.size() == MAX_NAME)
       gridAt = GRID_OK;
@@ -1238,7 +1249,7 @@ string clockText(int hour, int minute) {
 string clockText(int64_t ms) { return clockText((int)(ms / 3600000 % 24), (int)(ms / 60000 % 60)); }
 
 string settingName(int row) {
-  static const char *const names[SETTING_ROWS] = {"Sound", "Brightness", "Clock", "Hints", "Difficulty", "No deaths", "Wake to call", "Screen off", "Name", "Pause", "Flip screen", "Start over", "Turn off"};
+  static const char *const names[SETTING_ROWS] = {"Sound", "Brightness", "Dark mode", "Clock", "Hints", "Difficulty", "No deaths", "Wake to call", "Screen off", "Name", "Pause", "Flip screen", "Start over", "Turn off"};
   return names[row];
 }
 
@@ -1248,6 +1259,7 @@ string settingValue(const Game &g, int row) {
   switch (row) {
     case rowSound: return o.muted || !o.volume ? "Off" : std::to_string(o.volume);
     case rowBrightness: return std::to_string(o.brightness);
+    case rowDark: return onOff(o.dark == DARK_ON);
     case rowClock: return clockText(board::now());
     case rowHints: return onOff(o.hints);
     case rowDifficulty: return o.care.difficulty == 0 ? "Easy" : o.care.difficulty == 1 ? "Classic" : "Hard";
@@ -1277,6 +1289,7 @@ void Game::changeSetting() {
       beep(Sound::happy);
       break;
     case rowBrightness: o.brightness = o.brightness % 5 + 1; break;
+    case rowDark: o.dark = o.dark == DARK_ON ? 0 : DARK_ON; break;
     case rowClock: askClock(); break;
     case rowHints: o.hints = !o.hints; break;
     case rowDifficulty: o.care.difficulty = (o.care.difficulty + 1) % 3; break;

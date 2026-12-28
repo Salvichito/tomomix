@@ -34,7 +34,7 @@ The buttons, from left to right, are **A**, **B** and **C**. Touching works as i
 | A | next icon, or left in Follow Me |
 | B | choose, or right in Follow Me; with no icon picked, go outside or back in |
 | C | back |
-| Hold C | settings: sound, brightness, clock, hints, difficulty, no deaths, screen, name, pause, turn off |
+| Hold C | settings: sound, brightness, dark mode, clock, hints, difficulty, no deaths, screen, name, pause, turn off |
 | A and C together | sound on or off |
 
 The screen turns off by itself; any button turns it on. The pet lives on meanwhile, and the board wakes

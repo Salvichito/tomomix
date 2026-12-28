@@ -64,7 +64,9 @@ struct Settings {
   bool hints = true, calls = true, flipped = false, muted = false;
   uint8_t volume = 3, brightness = 4;  // 0...5, 1...5
   uint8_t screenOff = 1;               // SCREEN_OFF_SECONDS
+  uint8_t dark = 0;                    // DARK_ON, or off. Older saves have a byte nobody set here
 };
+constexpr uint8_t DARK_ON = 0xDA;
 constexpr int SCREEN_OFF_SECONDS[] = {30, 60, 180, 600};
 
 struct SaveFile {
@@ -217,16 +219,17 @@ extern Game game;
 
 // ---- shared with the drawing ----
 
-enum SettingRow : int { rowSound, rowBrightness, rowClock, rowHints, rowDifficulty, rowNoDeaths, rowCalls, rowScreenOff, rowName, rowPause, rowFlip, rowStartOver, rowTurnOff };
+enum SettingRow : int { rowSound, rowBrightness, rowDark, rowClock, rowHints, rowDifficulty, rowNoDeaths, rowCalls, rowScreenOff, rowName, rowPause, rowFlip, rowStartOver, rowTurnOff };
 constexpr int SETTING_ROWS = rowTurnOff + 1;
 std::string settingName(int row);
 std::string settingValue(const Game &g, int row);
 std::string clockText(int64_t ms);  // 9:05 AM
 std::string clockText(int hour, int minute);
 
-// The name question's keys: letters in rows of GRID_COLUMNS, then the three wide ones.
-constexpr int GRID_COLUMNS = 9, GRID_KEYS = 27, GRID_DELETE = 27, GRID_SKIP = 28, GRID_OK = 29, GRID_ALL = 30;
-char gridLetter(int key, bool capital);
+// The name question's keys: the letters as on a keyboard, delete after the last one, then a row of wide ones.
+constexpr int GRID_LETTERS = 26, GRID_DELETE = 26, GRID_SKIP = 27, GRID_SPACE = 28, GRID_OK = 29, GRID_ALL = 30;
+char gridLetter(int key, bool capital);  // or a space
+int gridBelow(int key);                  // the nearest key a row down; from the last row, the first
 
 struct Box { float x, y, w, h; bool has(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 Box gridBox(int key);
