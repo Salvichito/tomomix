@@ -64,6 +64,22 @@ r = await salvi("POST", "invites", { friend: mika.me, model: "ps" });
 check(r.error === "unavailable", "and can't be invited");
 await mika("PATCH", "me", { appearOffline: false });
 
+// What a friend can connect with, only while they're there.
+const toys = async () => (await salvi("GET", "me")).friends.find((one) => one.id === mika.me).toys;
+const tell = async (models) => { m.socket.send(JSON.stringify({ t: "toys", models })); await wait(120); };
+check(await toys() === undefined, "an older app: nothing about its toys");
+await tell(["ps", "4u-plain", "pix-party"]);
+check((await toys())?.join() === "ps,4u-plain,pix-party", "friends learn what they can connect with");
+await m.play("ps");
+check((await toys())?.length === 3, "playing on doesn't lose it");
+await tell(["PS!"]); await tell(Array(41).fill("ps")); await tell("ps");
+check((await toys())?.length === 3, "nonsense is ignored");
+await tell([]);
+check((await toys())?.length === 0, "nothing to connect with is an answer too");
+await mika("PATCH", "me", { appearOffline: true });
+check(await toys() === undefined, "appearing offline hides it");
+await mika("PATCH", "me", { appearOffline: false });
+
 // Friends who are there hear who comes and goes.
 const watcher = await leo.open("ps"), stranger = await zoe.open("ps");
 const heard = () => watcher.got.filter((x) => x.t === "friend" && x.id === mika.me).map((x) => x.state).join(" ");

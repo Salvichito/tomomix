@@ -33,9 +33,8 @@ data class PageState(
     val paused: Boolean = false,
     val fastForward: Boolean = false,
     val error: String? = null,
+    /** Who this Tama is connected to; null when it isn't. */
     val linkPeer: String? = null,
-    /** [linkPeer] dropped out: waiting for it to return. */
-    val linkLost: Boolean = false,
     val message: String? = null,
 )
 
@@ -164,6 +163,7 @@ class TamaController(device: TamaDevice) : PageController {
         // A lifted finger always gets through, so a pad is never left pressed.
         if (device.family != Family.PIX || engine == null) return -1
         if (x >= 0 && (_state.value.paused || _state.value.loading)) return -1
+        FriendScreen.used()
         return NativeEngine.nPixTouch(x)
     }
 
@@ -181,12 +181,13 @@ class TamaController(device: TamaDevice) : PageController {
 
     /** The screen quarter under the finger (1..4), or 0 when it lifts. */
     fun smartTouch(quarter: Int) {
+        FriendScreen.used()
         // A lifted finger always gets through, so a pad is never left pressed.
         if (device.family == Family.SMART && (quarter == 0 || (!_state.value.paused && !_state.value.loading)))
             engine?.smartTouch(quarter)
     }
 
-    fun press(button: Int) { engine?.button(button, true) }
+    fun press(button: Int) { FriendScreen.used(); engine?.button(button, true) }
     fun release(button: Int) { engine?.button(button, false) }
 
     /** A quick press of one input (the input timing holds it long enough). */
@@ -652,32 +653,21 @@ class TamaController(device: TamaDevice) : PageController {
     /** The connection's port, kept while the engine comes and goes. */
     @Volatile private var linkPort: LinkPort? = null
 
-    /** Wires this Tama to another phone ([send] = null unplugs it).
-     *  [turns]: both apps agreed to take turns (OnlineLink hello, iOS LinkPort.takesTurns).
-     *  [quick]: to connect the quick way (OnlineLink hello, iOS LinkPort.isQuick). */
-    fun setLink(send: ((ByteArray) -> Unit)?, peerName: String?, turns: Boolean = false, quick: Boolean = false) =
-        swapLink(send?.let { LinkPort(NearbyLink.window(device.modelID, turns, quick), it) }, if (send == null) null else peerName, lost = false)
-
-    /** The other phone dropped out and may return: unplugged meanwhile, its name stays. */
-    fun linkLost(peerName: String) = swapLink(null, peerName, lost = true)
-
-    private fun swapLink(port: LinkPort?, peerName: String?, lost: Boolean) {
-        val old = linkPort
+    /** Plugs this Tama into a connection's port, or unplugs it (null). No port with a name: waiting for the friend
+     *  to return, or their toy can't connect with this one. No name: not the connected Tama any more. */
+    fun setLink(port: LinkPort?, peerName: String?) {
         linkPort = port
-        old?.close()
         // On the worker, as everything that touches the engine. A start under
         // way there attaches the newest port itself.
         scope.launch(worker) { engine?.let { attachLink(it) } }
-        scope.launch(Dispatchers.Main) { _state.update { it.copy(linkPeer = peerName, linkLost = lost) } }
+        _state.update { it.copy(linkPeer = peerName) }
     }
 
     private fun attachLink(e: NativeEngine) {
         val port = linkPort
-        e.linkSender = if (port == null) null else { bytes -> port.send(bytes) }
+        e.linkSender = if (port == null) null else { from, bytes -> port.send(from, bytes) }
         if (port != null) port.attach(e) else e.linkAttach(0)
     }
-
-    fun linkReceive(bytes: ByteArray) { linkPort?.receive(bytes) }
 
     fun isRunning() = engine != null
 

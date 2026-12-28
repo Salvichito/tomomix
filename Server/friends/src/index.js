@@ -275,10 +275,12 @@ async function everything(c) {
 }
 
 /// A friend's row: online, busy or offline, and the toy (its model id).
+/// While they're there, also what they can connect with (`toys`; left out
+/// for an app too old to say).
 /// Only friends marked online are asked for, which keeps this cheap.
 async function withStatus(c, row) {
   const now = row.online ? await calls.player(c, row.id).peek(row.id).catch(() => null) : null;
-  return { ...person(row), state: now?.state ?? "offline", model: now?.model ?? row.last_model };
+  return { ...person(row), state: now?.state ?? "offline", model: now?.model ?? row.last_model, toys: now?.toys };
 }
 
 /// What another player may see. A nickname that was reset stays hidden

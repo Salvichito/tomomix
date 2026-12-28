@@ -57,8 +57,15 @@ struct FriendsView: View {
         } message: {
             Text("If you ever lose this device, it brings back your profile and your friends. You can also find it later in My Profile.")
         }
+        // How an invitation of ours ended, once the sheet it was sent from is gone.
+        .alert(friends.outcome ?? "", isPresented: Binding(get: { friends.outcome != nil && !friends.isChoosing },
+                                                           set: { if !$0 { friends.clearOutcome() } })) {
+            Button("OK") {}
+        }
         // While the list is open it follows who comes and goes.
         .task {
+            // Said on the play screen already.
+            friends.clearOutcome()
             if friends.pendingNumber != nil, friends.isOn { adding = true }
             while !Task.isCancelled {
                 await friends.refresh()
@@ -112,8 +119,6 @@ struct FriendsView: View {
             } footer: {
                 if friends.isOffline {
                     Label("You're offline. Connect to the internet to see your friends' activity.", systemImage: "wifi.slash")
-                } else if let outcome = friends.outcome {
-                    Text(outcome)
                 }
             }
 
@@ -204,6 +209,8 @@ struct FriendsButton: View {
 /// "Playing Tamagotchi P's", with its dot.
 struct FriendStatusText: View {
     let person: FriendPerson
+    /// Only "P's" for who is online: the Connect button takes most of the row.
+    var short = false
 
     private var toy: String? { person.model.flatMap { DeviceCatalog.findModel($0)?.modelTitle } }
 
@@ -220,6 +227,7 @@ struct FriendStatusText: View {
                 case (.offline, nil): Text("Offline")
                 case (.busy, let toy?): Text("Busy · \(toy)")
                 case (.busy, nil): Text("Busy")
+                case (.online, let toy?) where short: Text(verbatim: Self.short(toy)).accessibilityLabel(Text("Playing \(toy)"))
                 case (.online, let toy?): Text("Playing \(toy)")
                 case (.online, nil): Text("Online")
                 }
@@ -228,6 +236,15 @@ struct FriendStatusText: View {
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+    }
+
+    /// Without "Tamagotchi", except where the rest reads like something else
+    /// next to a friend's name ("Friends", "On").
+    private static func short(_ toy: String) -> String {
+        guard toy.hasPrefix("Tamagotchi ") else { return toy }
+        let rest = String(toy.dropFirst("Tamagotchi ".count))
+        if rest == "(Original)" { return "Original" }
+        return rest == "Friends" || rest.hasPrefix("On (") ? "Tama " + rest : rest
     }
 }
 
@@ -240,7 +257,7 @@ struct FriendRow: View {
             FriendAvatarView(avatar: person.avatar, size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).lineLimit(1)
-                FriendStatusText(person: person)
+                FriendStatusText(person: person, short: true)
             }
             Spacer(minLength: 8)
             InviteFriendButton(person: person, current: current)
@@ -256,6 +273,7 @@ struct InviteFriendButton: View {
     @State private var choosing = false
 
     var body: some View {
+        let fits = FriendsManager.fitting(with: person)
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             if let sent = friends.sent, sent.invite.friend?.id == person.id {
                 Button("Cancel (\(sent.secondsLeft)s)") { Task { await friends.cancelInvite() } }
@@ -263,7 +281,11 @@ struct InviteFriendButton: View {
             } else if friends.cooldown(for: person) > 0 {
                 Button("Connect (\(friends.cooldown(for: person))s)") {}.disabled(true)
             } else if person.state == .online, !friends.isOffline {
-                Button("Connect") { choosing = true }
+                Button("Connect") {
+                    if fits.isEmpty { friends.sayCant(person) } else { choosing = true }
+                    // What they have may have changed.
+                    Task { await friends.refresh() }
+                }
                     .disabled(friends.busy || friends.sent != nil || FriendsManager.fitting(nil).isEmpty)
             }
         }
@@ -271,56 +293,123 @@ struct InviteFriendButton: View {
         .monospacedDigit()
         .buttonStyle(.bordered)
         .sheet(isPresented: $choosing) {
-            ChooseTamaView(title: "Invite \(person.name)", action: "Send Invitation", devices: FriendsManager.fitting(nil), current: current) {
+            ChooseTamaView(title: "Invite \(person.name)", action: "Send Invitation", devices: fits, current: suggested(fits)) {
                 try await friends.invite(person, with: $0)
+            }
+            .onAppear { friends.isChoosing = true }
+            .onDisappear { friends.isChoosing = false }
+            .onChange(of: fits.isEmpty) { _, none in
+                guard none else { return }
+                friends.sayCant(person)
+                choosing = false
             }
         }
     }
 }
 
+extension InviteFriendButton {
+    /// The Tama on screen, or one for what the friend is playing.
+    private func suggested(_ fits: [TamaDevice]) -> TamaDevice? {
+        fits.first { $0.id == current?.id }
+            ?? person.model.flatMap { model in fits.first { NearbyLinkSession.canLink($0.modelID, model) } }
+    }
+}
+
+/// An invitation, answered right on it: ✓ connects at once, with the Tama on
+/// screen or the one picked in the line below.
 struct ReceivedInviteRow: View {
     let open: FriendsManager.OpenInvite
     let current: TamaDevice?
     @State private var friends = FriendsManager.shared
-    @State private var reviewing = false
+    @State private var picked: TamaDevice.ID?
+    @State private var working = false
+    @State private var problem: String?
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let friend = open.invite.friend { FriendAvatarView(avatar: friend.avatar, size: 44) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(open.name) wants to connect").lineLimit(2)
-                if friends.isAnswering {
-                    HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Connecting…") }
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        Text("\(open.secondsLeft) seconds left").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        let devices = FriendsManager.fitting(open.invite.model)
+        let pick = devices.first { $0.id == picked } ?? devices.first { $0.id == current?.id } ?? devices.first
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                if let friend = open.invite.friend { FriendAvatarView(avatar: friend.avatar, size: 44) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(open.name) wants to connect").lineLimit(2)
+                    if friends.isAnswering || working {
+                        HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Connecting…") }
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            status.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
                     }
                 }
+                Spacer(minLength: 8)
+                if !friends.isAnswering, !working {
+                    answer("xmark", "Decline", filled: false) { Task { await friends.decline(open) } }
+                    answer("checkmark", "Accept", filled: true) { if let pick { accept(with: pick) } }
+                        .disabled(pick == nil)
+                }
             }
-            Spacer(minLength: 8)
-            if !friends.isAnswering {
-                Button("Decline") { Task { await friends.decline(open) } }.buttonStyle(.bordered)
-                Button("Review") { reviewing = true }.buttonStyle(.borderedProminent)
+            if devices.count > 1, !friends.isAnswering, !working {
+                Divider()
+                HStack {
+                    Text("Play with")
+                    Spacer(minLength: 8)
+                    Menu {
+                        Picker("Play with", selection: Binding(get: { pick?.id }, set: { picked = $0 })) {
+                            ForEach(devices) { Text($0.title).tag(Optional($0.id)) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(pick?.title ?? "").lineLimit(1)
+                            Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        }
+                        .fontWeight(.semibold)
+                    }
+                }
+                .font(.subheadline)
             }
         }
-        .sheet(isPresented: $reviewing) {
-            ChooseTamaView(title: "Connect with \(open.name)", action: "Accept",
-                           devices: FriendsManager.fitting(open.invite.model), current: current,
-                           note: open.invite.model.flatMap { DeviceCatalog.findModel($0)?.modelTitle }.map { String(localized: "\(open.name) is playing \($0).") }) {
-                try await friends.accept(open, with: $0)
-            }
+        .alert(problem ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        }
+    }
+
+    /// "Playing Tama-Go · 53 s".
+    private var status: Text {
+        let left = Text("\(open.secondsLeft) s").accessibilityLabel(Text("\(open.secondsLeft) seconds left"))
+        guard let toy = open.invite.model.flatMap({ DeviceCatalog.findModel($0)?.modelTitle }) else { return left }
+        return Text("\(Text("Playing \(toy)")) · \(left)")
+    }
+
+    private func answer(_ icon: String, _ label: LocalizedStringKey, filled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(filled ? Color.white : .secondary)
+                .frame(width: 42, height: 42)
+                .background(filled ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: Circle())
+        }
+        // Each takes its own taps, not the whole row's.
+        .buttonStyle(.borderless)
+        .accessibilityLabel(label)
+    }
+
+    private func accept(with device: TamaDevice) {
+        working = true
+        Task {
+            do { try await friends.accept(open, with: device) } catch { problem = (error as? FriendsError)?.text }
+            working = false
         }
     }
 }
 
-/// Which of my Tamas connects. Only this player sees the list.
+/// Which of my Tamas connects. Only this player sees the list. The button
+/// stays at the bottom, however long the list, which opens at the one picked.
 struct ChooseTamaView: View {
     let title: LocalizedStringKey
     let action: LocalizedStringKey
     let devices: [TamaDevice]
     let current: TamaDevice?
-    var note: String?
     let onPick: (TamaDevice) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var picked: TamaDevice.ID?
@@ -328,38 +417,61 @@ struct ChooseTamaView: View {
     var body: some View {
         let pick = devices.first { $0.id == picked } ?? devices.first { $0.id == current?.id } ?? devices.first
         NavigationStack {
-            List {
-                Section {
-                    ForEach(devices) { device in
-                        Button { picked = device.id } label: {
-                            HStack {
-                                Text(device.title).foregroundStyle(Color.primary)
-                                Spacer()
-                                if device.id == pick?.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            ScrollViewReader { list in
+                List {
+                    Section {
+                        ForEach(devices) { device in
+                            Button { picked = device.id } label: {
+                                HStack {
+                                    Text(device.title).foregroundStyle(Color.primary)
+                                    Spacer()
+                                    if device.id == pick?.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                }
                             }
+                            .accessibilityAddTraits(device.id == pick?.id ? .isSelected : [])
                         }
-                        .accessibilityAddTraits(device.id == pick?.id ? .isSelected : [])
+                    } header: {
+                        Text("Play with")
                     }
-                } header: {
-                    Text("Play with")
-                } footer: {
-                    if let note { Text(note) }
                 }
-                Section {
-                    FriendsButton(action) {
-                        guard let pick else { return }
-                        try await onPick(pick)
-                        dismiss()
-                    }
-                    .frame(maxWidth: .infinity)
-                    .disabled(pick == nil)
+                // Only on opening, not when a row is tapped.
+                .onAppear {
+                    guard picked == nil, let id = pick?.id else { return }
+                    // Stays picked, whatever the friend plays meanwhile.
+                    picked = id
+                    list.scrollTo(id, anchor: .center)
                 }
             }
+            .modifier(BottomButtonBar {
+                FriendsButton(action, wide: true) {
+                    guard let pick else { return }
+                    try await onPick(pick)
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .disabled(pick == nil || FriendsManager.shared.busy)
+            })
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// A button that stays under a list while its rows scroll behind it.
+private struct BottomButtonBar<Bar: View>: ViewModifier {
+    @ViewBuilder let bar: Bar
+
+    func body(content: Content) -> some View {
+        let padded = bar.scenePadding(.horizontal).padding(.vertical, 12)
+        if #available(iOS 26, *) {
+            content.safeAreaBar(edge: .bottom) { padded }
+        } else {
+            content.safeAreaInset(edge: .bottom, spacing: 0) { padded.background(.bar) }
+        }
     }
 }
 
@@ -771,7 +883,7 @@ struct FriendsBarButton: View {
 
     private func textColor(on avatar: FriendAvatar) -> Color {
         guard #available(iOS 26.0, *) else { return .primary }
-        return avatar.color == "brown" ? .white : Color(red: 0.11, green: 0.09, blue: 0.24)
+        return FriendAvatarParts.isDark(avatar.color) ? .white : Color(red: 0.11, green: 0.09, blue: 0.24)
     }
 }
 

@@ -198,11 +198,12 @@ static void notify(Eng *e, JNIEnv *env, jmethodID mid, int events) {
     if (env && mid && e->jvm_obj) (*env)->CallVoidMethod(env, (jobject)e->jvm_obj, mid, events);
 }
 
-static void send_link(Eng *e, JNIEnv *env, jmethodID mid, const LpMsg *m) {
+/* p: the port it is from. Kotlin drops it if the connection has moved on to another. */
+static void send_link(Eng *e, JNIEnv *env, jmethodID mid, const LinkPort *p, const LpMsg *m) {
     if (!m->n || !mid) return;
     jbyteArray a = (*env)->NewByteArray(env, m->n);
     (*env)->SetByteArrayRegion(env, a, 0, m->n, (const jbyte *)m->b);
-    (*env)->CallVoidMethod(env, (jobject)e->jvm_obj, mid, a);
+    (*env)->CallVoidMethod(env, (jobject)e->jvm_obj, mid, (jlong)(intptr_t)p, a);
     (*env)->DeleteLocalRef(env, a);
 }
 
@@ -226,11 +227,11 @@ static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
     double started = now_secs();
     for (;;) {
         int run = lp_next_step(p, ev, &n, &confirm);
-        send_link(e, env, send, &confirm);
+        send_link(e, env, send, p, &confirm);
         if (run) break;
         if (e->stop) { e->frame_port = NULL; lp_release(p); return false; }
         if (now_secs() - started > LINK_MAX_WAIT) {
-            LpMsg done; lp_give_up(p, &done); send_link(e, env, send, &done);
+            LpMsg done; lp_give_up(p, &done); send_link(e, env, send, p, &done);
             n = 0;
             break;
         }
@@ -259,16 +260,16 @@ static void link_after(Eng *e, JNIEnv *env, jmethodID send) {
     pthread_mutex_unlock(&e->link_lock);
     LpMsg m;
     lp_finish_frame(p, ev, n, &m);
+    send_link(e, env, send, p, &m);
     lp_release(p);
-    send_link(e, env, send, &m);
 }
 
-typedef struct { Eng *e; JNIEnv *env; jmethodID mid; } SendTo;
+typedef struct { Eng *e; JNIEnv *env; jmethodID mid; const LinkPort *p; } SendTo;
 static void send_quick(void *to, const uint8_t *msg, int n) {
     SendTo *t = to;
     jbyteArray a = (*t->env)->NewByteArray(t->env, n);
     (*t->env)->SetByteArrayRegion(t->env, a, 0, n, (const jbyte *)msg);
-    (*t->env)->CallVoidMethod(t->env, (jobject)t->e->jvm_obj, t->mid, a);
+    (*t->env)->CallVoidMethod(t->env, (jobject)t->e->jvm_obj, t->mid, (jlong)(intptr_t)t->p, a);
     (*t->env)->DeleteLocalRef(t->env, a);
 }
 
@@ -280,7 +281,7 @@ static bool quick_frame(Eng *e, uint8_t mask, bool *called, bool *clock_set, JNI
     lp_retain(p);
     pthread_mutex_unlock(&e->link_lock);
     if (!p) { quick_end(e); return false; }
-    SendTo to = {e, env, send};
+    SendTo to = {e, env, send, p};
     double started = now_secs();
     while (!quick_tick(e, p, mask, called, clock_set, send_quick, &to) && !e->stop) {
         if (now_secs() - started > LINK_MAX_WAIT) { quick_give_up(p, send_quick, &to); started = now_secs(); }
@@ -298,7 +299,7 @@ static void *run_loop(void *arg) {
     (*g_vm)->AttachCurrentThread(g_vm, &env, &aa);
     jclass cls = (*env)->GetObjectClass(env, (jobject)e->jvm_obj);
     jmethodID mid = (*env)->GetMethodID(env, cls, "onNative", "(I)V");
-    jmethodID send = (*env)->GetMethodID(env, cls, "onLinkSend", "([B)V");
+    jmethodID send = (*env)->GetMethodID(env, cls, "onLinkSend", "(J[B)V");
     (*env)->DeleteLocalRef(env, cls);
     /* Like the iOS engines' .userInitiated: ahead of background work, but
      * the loop paces itself with its own sleep, not priority. */
@@ -883,6 +884,10 @@ JNIEXPORT void JNICALL PORT_FN(nRelease)(JNIEnv *env, jclass cls, jlong port) {
     LpMsg m;
     lp_give_up(p, &m); /* an engine waiting on it goes on at once */
     lp_release(p);
+}
+
+JNIEXPORT jlong JNICALL PORT_FN(nTransmitted)(JNIEnv *env, jclass cls, jlong port) {
+    return (jlong)__atomic_load_n(&((LinkPort *)(intptr_t)port)->transmitted, __ATOMIC_RELAXED);
 }
 
 /* What the other side sent. Returns a reply to send back, or null. */

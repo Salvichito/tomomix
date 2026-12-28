@@ -99,9 +99,7 @@ struct T18PageView: View {
                 MarriageBanner(viewModel: viewModel, status: marriage)
             }
 
-            if let peerName = viewModel.linkPeerName {
-                LinkBadge(peerName: peerName, isLost: viewModel.linkIsLost)
-            }
+            LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 
             ButtonPad(
                 onPress: { viewModel.pressButton($0) },

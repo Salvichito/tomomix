@@ -40,9 +40,6 @@ final class SmartPlayViewModel: SaveBackupHost {
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
-    /// That connection dropped and is being picked up again (a name, but no
-    /// port for now).
-    var linkIsLost: Bool { linkPeerName != nil && linkPort == nil }
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
@@ -357,6 +354,7 @@ final class SmartPlayViewModel: SaveBackupHost {
     func touch(_ quarter: Int) {
         // A lifted finger always gets through, so a pad is never left pressed.
         guard quarter == 0 || (!isLoading && !isPaused) else { return }
+        FriendScreen.used()
         engine?.touch(quarter)
     }
 

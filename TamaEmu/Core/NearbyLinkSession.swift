@@ -48,8 +48,8 @@ final class NearbyLinkSession: NSObject {
     /// One-line explanation of the last thing that went wrong, for the
     /// sheet to show. Cleared when a new search starts.
     private(set) var notice: String?
-    /// The Tama this session is for -- fixed from startSearching() until
-    /// end().
+    /// The Tama this session is for: the one it started with, then the one
+    /// the player moved on to (pageShown).
     private(set) var device: TamaDevice?
     /// The model on the other end of the live connection, when known (it
     /// isn't if the other phone invited us before we had spotted it).
@@ -83,7 +83,7 @@ final class NearbyLinkSession: NSObject {
 
     /// The regular and the Hexagontchi Plus Color are the same toy in
     /// different shells.
-    private static func family(of deviceID: String) -> String {
+    static func family(of deviceID: String) -> String {
         if isMeetsOn(deviceID) { return "meets-on" }
         if deviceID.hasPrefix("digimon-") { return "digimon" }
         if deviceID.hasPrefix("pix-") { return "pix" }
@@ -171,6 +171,8 @@ final class NearbyLinkSession: NSObject {
     private nonisolated static let helloMessage: UInt8 = 0x02
     /// Disconnected on purpose: don't wait for this phone to return.
     private nonisolated static let byeMessage: UInt8 = 0x03
+    /// What FriendScreen and LinkSwitch say. Older apps skip it.
+    private nonisolated static let screenMessage: UInt8 = 0x05
 
     // Reconnecting (Android's NearbyLink does the same). Each phone makes
     // up a token and tells the other once connected. When the connection
@@ -197,9 +199,15 @@ final class NearbyLinkSession: NSObject {
     /// property so incoming signal can be dropped into it straight from
     /// the network's own thread, without queueing behind UI work.
     @ObservationIgnored private nonisolated let portBox = LinkPortBox()
-    /// Told whenever the connection comes up (a port and the other
-    /// player's name) or goes away (nil, nil).
-    private var onLinkChange: ((LinkPort?, String?) -> Void)?
+    /// Told whenever a Tama gets a port (or none, if the two can't connect)
+    /// and the other player's name, or loses the connection (nil, nil).
+    private var onLinkChange: ((TamaDevice, LinkPort?, String?) -> Void)?
+    private var live: LiveLink?
+    /// The Tama whose page the player is on (pageShown).
+    private var wanted: TamaDevice?
+    /// The friend's phone has been told which toy this one is on: nothing
+    /// before the connection says it for sure.
+    private var toldToy = false
 
     override init() {
         super.init()
@@ -219,10 +227,11 @@ final class NearbyLinkSession: NSObject {
 
     /// Start announcing this Tama and looking for others. Call when the
     /// Connect sheet opens. A no-op while already connected.
-    func startSearching(for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+    func startSearching(for device: TamaDevice, onLinkChange: @escaping (TamaDevice, LinkPort?, String?) -> Void) {
         guard !isConnected, !isReconnecting else { return }
         teardown()
         self.device = device
+        wanted = device
         self.onLinkChange = onLinkChange
         notice = nil
 
@@ -285,6 +294,54 @@ final class NearbyLinkSession: NSObject {
         teardown()
     }
 
+    // MARK: - Moving to another Tama
+
+    /// The player has settled on this Tama's page: the connection moves
+    /// there, if the friend's app can follow.
+    func pageShown(_ page: TamaDevice) {
+        guard phase != .idle else { return }
+        wanted = page
+        follow()
+    }
+
+    private func follow() {
+        guard let wanted, let device else { return }
+        if let live, isConnected {
+            guard FriendScreen.shared.friendSwitches, !toldToy || wanted.id != device.id else { return }
+            toldToy = true
+            if wanted.id != device.id {
+                onLinkChange?(device, nil, nil)
+                self.device = wanted
+            }
+            FriendScreen.shared.moved(to: wanted.id)
+            live.move(to: wanted)
+        } else if case .reconnecting(let name) = phase, FriendScreen.shared.isEverywhere, wanted.id != device.id {
+            onLinkChange?(device, nil, nil)
+            self.device = wanted
+            onLinkChange?(wanted, nil, name)
+        }
+    }
+
+    private func didReceiveScreenMessage(_ body: Data) {
+        guard body.first == LinkSwitch.toy else {
+            FriendScreen.shared.receive(body)
+            follow()
+            return
+        }
+        guard let live else { return }
+        let title = FriendScreen.shared.title
+        live.receive(body)
+        FriendScreen.shared.friendMoved(from: title)
+    }
+
+    /// The two toys now have this port, or can't connect (nil).
+    private func linked(_ port: LinkPort?, _ live: LiveLink, name: String) {
+        guard let device else { return }
+        if peerDeviceID != live.friendModel { peerDeviceID = live.friendModel }
+        FriendScreen.shared.linked(port: port, peerName: name, friendModel: live.friendModel, fits: live.fits)
+        onLinkChange?(device, port, name)
+    }
+
     // MARK: - Reconnecting
 
     private func connectionDropped(name: String) {
@@ -294,8 +351,12 @@ final class NearbyLinkSession: NSObject {
             return
         }
         portBox.clear()
+        live = nil
+        knownPeerDevices = [:]
         phase = .reconnecting(name: name)
-        onLinkChange?(nil, name)
+        FriendScreen.shared.stop(lost: true)
+        if let device { onLinkChange?(device, nil, name) }
+        follow()
         giveUpTask?.cancel()
         giveUpTask = Task { [weak self] in
             try? await Task.sleep(for: Self.returnTime)
@@ -387,19 +448,24 @@ final class NearbyLinkSession: NSObject {
         session?.disconnect()
         session = nil
         portBox.clear()
+        live = nil
         peers = []
         knownPeerDevices = [:]
         peerDeviceID = nil
         phase = .idle
-        if wasConnected { onLinkChange?(nil, nil) }
+        if wasConnected {
+            FriendScreen.shared.stop(lost: false)
+            if let device { onLinkChange?(device, nil, nil) }
+        }
         onLinkChange = nil
         device = nil
+        wanted = nil
     }
 
     // MARK: - Reacting (always on the main actor)
 
     private func didConnect(to peerID: MCPeerID) {
-        guard let session, !isConnected else { return }
+        guard let session, let device, !isConnected else { return }
         giveUpTask?.cancel()
         giveUpTask = nil
         searchTask?.cancel()
@@ -412,23 +478,26 @@ final class NearbyLinkSession: NSObject {
         pendingInvitation = nil
         incomingInviteName = nil
 
-        let port = LinkPort(window: LinkPort.window(for: device?.modelID ?? ""),
-                            bursts: LinkPort.burstsOnly(for: device?.modelID ?? ""),
-                            turns: LinkPort.alwaysTakesTurns(for: device?.modelID ?? ""))
-        let tag = Self.infraredMessage
-        port.setSendHandler { [session] data in
-            var message = Data([tag])
-            message.append(data)
-            // Reliable = in order and complete, which the 4-byte events
-            // need. Called from the emulator thread; MCSession is safe to
-            // send on from any thread.
-            try? session.send(message, toPeers: [peerID], with: .reliable)
+        // Reliable = in order and complete, which the signals need. They come
+        // from the emulator's thread; MCSession is safe to send on from any.
+        let tag = Self.infraredMessage, screenTag = Self.screenMessage
+        let say: (Data) -> Void = { [session] data in
+            try? session.send(Data([screenTag]) + data, toPeers: [peerID], with: .reliable)
         }
         try? session.send(Data([Self.helloMessage]) + Data(me.utf8), toPeers: [peerID], with: .reliable)
-        portBox.put(port)
         peerDeviceID = knownPeerDevices[peerID] ?? peerDeviceID
         phase = .connected(name: peerID.displayName)
-        onLinkChange?(port, peerID.displayName)
+        toldToy = false
+        let live = LiveLink(device: device, friendModel: peerDeviceID, box: portBox,
+                            signal: { [session] data in try? session.send(Data([tag]) + data, toPeers: [peerID], with: .reliable) }, say: say,
+                            onPort: { [weak self] port in
+            guard let self, let live = self.live else { return }
+            self.linked(port, live, name: peerID.displayName)
+        })
+        self.live = live
+        live.start()
+        FriendScreen.shared.start(toy: device.id, send: say)
+        follow()
     }
 
     private func didDisconnect(from peerID: MCPeerID) {
@@ -454,6 +523,8 @@ final class NearbyLinkSession: NSObject {
         if isReconnecting {
             guard let them, info?["again"] == them else { return }
             foundAgain = peerID
+            // Perhaps on another toy since.
+            knownPeerDevices[peerID] = info?["dev"]
             askAgain()
             return
         }
@@ -534,6 +605,16 @@ extension NearbyLinkSession: MCSessionDelegate {
             Task { @MainActor in
                 guard session === self.session else { return }
                 self.didReceiveHello(String(decoding: body, as: UTF8.self))
+            }
+        case Self.screenMessage:
+            if let pair = LinkSwitch.opened(body) {
+                // In its place among the signals.
+                portBox.opened(pair)
+                break
+            }
+            Task { @MainActor in
+                guard session === self.session else { return }
+                self.didReceiveScreenMessage(body)
             }
         case Self.byeMessage:
             Task { @MainActor in

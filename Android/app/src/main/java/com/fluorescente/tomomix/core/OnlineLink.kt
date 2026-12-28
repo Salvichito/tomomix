@@ -24,8 +24,8 @@ import java.util.concurrent.TimeUnit
  * and the relay puts both phones in one room. No accounts, nothing stored.
  *
  * The same as the iOS OnlineLinkSession, message for message, so the two
- * can play together: binary [0x01 + link-port bytes] or [0x02 + hello
- * JSON {dev, title}]; text from the relay {"t":"room","code"[,"key"]} / {"t":"peer"[,"back"]}
+ * can play together: binary [0x01 + link-port bytes], [0x02 + hello
+ * JSON {dev, title}] or [0x05 + FriendScreenLogic or LinkSwitch bytes]; text from the relay {"t":"room","code"[,"key"]} / {"t":"peer"[,"back"]}
  * / {"t":"seat","key"} / {"t":"away"};
  * the relay closes with 4000 left, 4404 no such code, 4408 expired,
  * 4409 already joined.
@@ -71,12 +71,17 @@ object OnlineLink {
         if (friend != null) main.postDelayed(friendTimeout, 30_000)
     }
 
-    /** The Tama this connection is for. */
-    var controller: TamaController? = null
-        private set
+    /** The Tama this connection is for: the one it started with, then the one the player moved on to ([pageShown]). */
+    private var controller: PageController? = null
+    /** The Tama whose page the player is on. */
+    private var wanted: PageController? = null
+    private var live: LiveLink? = null
+    private val gate = LinkGate()
 
     private const val IR: Byte = 1
     private const val HELLO: Byte = 2
+    /** What [FriendScreen] and [LinkSwitch] say. Older apps skip it. The same on iOS. */
+    private const val SCREEN: Byte = 5
 
     /** The relay's address (Server/relay, `npm run deploy`). */
     private const val DEFAULT_RELAY = "https://relay.tomomix-relay.workers.dev"
@@ -197,10 +202,52 @@ object OnlineLink {
     private fun linkLost() {
         val was = _phase.value as? Phase.Connected ?: return
         _phase.value = Phase.Reconnecting(was.name, was.peerDeviceId)
-        controller?.linkLost(was.name)
+        live?.end()
+        live = null
+        sentHello = false
+        FriendScreen.stop(lost = true)
+        controller?.setLink(null, was.name)
+        follow()
         returnBy = android.os.SystemClock.elapsedRealtime() + RETURN_MS
         main.removeCallbacks(giveUp)
         main.postDelayed(giveUp, RETURN_MS)
+    }
+
+    /** The player has settled on this Tama's page: the connection moves there, if the friend's app can follow. */
+    fun pageShown(c: PageController) {
+        if (_phase.value == Phase.Idle) return
+        wanted = c
+        follow()
+    }
+
+    private fun follow() {
+        val to = wanted ?: return
+        val from = controller ?: return
+        if (to === from) return
+        val was = _phase.value
+        val link = live
+        if (was is Phase.Connected && link != null) {
+            if (!FriendScreen.friendSwitches) return
+            from.setLink(null, null)
+            controller = to
+            FriendScreen.moved(to)
+            link.moveTo(to)
+        } else if (was is Phase.Reconnecting && FriendScreen.state.value.everywhere && !sentHello) {
+            // The hello will say it. Once that is out, it waits for the connection.
+            from.setLink(null, null)
+            controller = to
+            to.setLink(null, was.name)
+            FriendScreen.waitingOn(to)
+        }
+    }
+
+    /** The two toys now have this port, or can't connect (null). */
+    private fun linked(link: LiveLink, port: LinkPort?) {
+        val model = link.friendModel.orEmpty()
+        val name = friendName ?: tr(R.string.your_friend_s_x, Catalog.findModel(model)?.modelTitle ?: tr(R.string.a_different_device))
+        _phase.value = Phase.Connected(name, model)
+        FriendScreen.linked(port, name, model, link.fits)
+        link.page.setLink(port, name)
     }
 
     private fun returnFailed() {
@@ -208,7 +255,7 @@ object OnlineLink {
         val c = controller
         stop()
         _notice.value = tr(R.string.the_connection_to_your_friend_ended)
-        c?.postMessage(tr(R.string.the_connection_to_your_friend_ended))
+        c?.tellPlayer(tr(R.string.the_connection_to_your_friend_ended))
     }
 
     /** Return to a connection this phone dropped out of. */
@@ -230,6 +277,7 @@ object OnlineLink {
         stop()
         expect(friend, invite)
         controller = c
+        wanted = c
         _notice.value = null
         _phase.value = Phase.Opening
         open("ws/new?resume=1&back=1")
@@ -241,6 +289,7 @@ object OnlineLink {
         stop()
         expect(friend, null)
         controller = c
+        wanted = c
         _notice.value = null
         _phase.value = Phase.Joining(code)
         roomCode = code
@@ -271,8 +320,14 @@ object OnlineLink {
         socket = null
         ws?.close(1000, null)
         val wasConnected = _phase.value is Phase.Connected || _phase.value is Phase.Reconnecting
-        if (wasConnected) controller?.setLink(null, null)
+        live?.end()
+        live = null
+        if (wasConnected) {
+            FriendScreen.stop(lost = false)
+            controller?.setLink(null, null)
+        }
         controller = null
+        wanted = null
         sentHello = false
         _phase.value = Phase.Idle
     }
@@ -323,22 +378,32 @@ object OnlineLink {
         sentHello = true
         // "lk":"t1" = this app can take turns (link_port.h turn mode), as iOS. A string: older iOS apps read the hello as all strings.
         // "sw":"1" = this app can connect the quick way (link_swap.h). Raise it if its messages ever change.
+        // "fs":"2" = it can move the connection to another toy (LinkSwitch).
         // The toy's own name, never the player's name for it.
-        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.modelTitle).put("lk", "t1").put("sw", "1").toString().toByteArray()
+        val body = JSONObject().put("dev", c.device.modelID).put("title", c.device.modelTitle).put("lk", "t1").put("sw", "1").put("fs", "2").toString().toByteArray()
         ws.send((byteArrayOf(HELLO) + body).toByteString())
     }
 
     private class Listener : WebSocketListener() {
         private fun mine(ws: WebSocket) = ws === socket
 
+        /** Everything but the signals, in the order it came. */
+        private fun onMain(ws: WebSocket, then: () -> Unit) { main.post { if (mine(ws)) then() } }
+
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!mine(webSocket)) return
             if (text == "pong") { pongDue = false; return }
             val m = runCatching { JSONObject(text) }.getOrNull() ?: return
+            // A fresh start on both sides. Here, not on the main thread: the friend's first signals may follow at once.
+            if (m.optString("t") == "peer") gate.reset()
+            onMain(webSocket) { relaySaid(webSocket, m) }
+        }
+
+        private fun relaySaid(ws: WebSocket, m: JSONObject) {
             when (m.optString("t")) {
                 "room" -> {
                     m.optString("key").takeIf { it.isNotEmpty() }?.let { resumeKey = it }
-                    main.post { reconnectAttempts = 0 }
+                    reconnectAttempts = 0
                     if (_phase.value == Phase.Opening) {
                         roomCode = m.optString("code")
                         _phase.value = Phase.WaitingForFriend(m.optString("code"))
@@ -352,7 +417,7 @@ object OnlineLink {
                     linkLost()
                     if (_phase.value !is Phase.Reconnecting) _phase.value = Phase.Connecting
                     sentHello = false
-                    sendHello(webSocket)
+                    sendHello(ws)
                 }
             }
         }
@@ -360,9 +425,26 @@ object OnlineLink {
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             if (!mine(webSocket) || bytes.size == 0) return
             val data = bytes.toByteArray()
+            val body = data.copyOfRange(1, data.size)
             when (data[0]) {
-                IR -> controller?.linkReceive(data.copyOfRange(1, data.size))
-                HELLO -> hello(webSocket, data.copyOfRange(1, data.size))
+                IR -> gate.receive(body)
+                SCREEN -> {
+                    val pair = LinkSwitch.opened(body)
+                    // In its place among the signals.
+                    if (pair != null) gate.opened(pair) else onMain(webSocket) { friendSaid(body) }
+                }
+                HELLO -> onMain(webSocket) { hello(webSocket, body) }
+            }
+        }
+
+        private fun friendSaid(message: ByteArray) {
+            if (message.firstOrNull() == LinkSwitch.TOY) {
+                val link = live ?: return
+                link.receive(message)
+                FriendScreen.friendMoved()
+            } else {
+                FriendScreen.receive(message)
+                follow()
             }
         }
 
@@ -372,22 +454,24 @@ object OnlineLink {
             sendHello(ws)
             val info = runCatching { JSONObject(String(body)) }.getOrNull()
             val theirs = info?.optString("dev").orEmpty()
-            // Older apps send the player's own name for it: go by the model.
-            val title = Catalog.findModel(theirs)?.modelTitle ?: tr(R.string.a_different_device)
-            if (!NearbyLink.canLink(c.device.modelID, theirs)) {
+            // If both apps can move on to other toys, these two needn't fit.
+            val switches = (info?.optString("fs")?.toIntOrNull() ?: 0) >= 2
+            if (!switches && !NearbyLink.canLink(c.device.modelID, theirs)) {
                 stop()
-                _notice.value = tr(R.string.your_friend_is_on_x_which_can_t_connect, title, c.device.title)
+                // Older apps send the player's own name for it: go by the model.
+                _notice.value = tr(R.string.your_friend_is_on_x_which_can_t_connect,
+                    Catalog.findModel(theirs)?.modelTitle ?: tr(R.string.a_different_device), c.device.title)
                 return
             }
-            val name = friendName ?: tr(R.string.your_friend_s_x, title)
             main.removeCallbacks(giveUp)
-            main.post { reconnectAttempts = 0 }
-            _phase.value = Phase.Connected(name, theirs)
-            // Take turns only if both apps can and it's P's with P's (iOS LinkPort.takesTurns).
-            val turns = info?.optString("lk") == "t1" && c.device.modelID == "ps" && theirs == "ps"
-            // The quick way only if both apps can.
-            val quick = info?.optString("sw") == "1" && NearbyLink.quick(c.device.modelID, theirs)
-            c.setLink({ out -> ws.send((byteArrayOf(IR) + out).toByteString()) }, name, turns, quick)
+            reconnectAttempts = 0
+            val say = { it: ByteArray -> ws.send((byteArrayOf(SCREEN) + it).toByteString()); Unit }
+            val link = LiveLink(c, theirs, gate, friendTakesTurns = info?.optString("lk") == "t1", friendIsQuick = info?.optString("sw") == "1",
+                signal = { ws.send((byteArrayOf(IR) + it).toByteString()) }, say = say, onPort = ::linked)
+            live = link
+            link.start()
+            FriendScreen.start(c, friendName, switches, say)
+            follow()
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -400,20 +484,21 @@ object OnlineLink {
             closed(webSocket, -1)
         }
 
-        private fun closed(ws: WebSocket, code: Int) {
-            if (!mine(ws)) return
+        private fun closed(ws: WebSocket, code: Int) = onMain(ws) { ended(code) }
+
+        private fun ended(code: Int) {
             val was = _phase.value
             // Waiting for a friend and the connection dropped: keep the same
             // code and reconnect, unless the relay itself ended the invite.
             if (was is Phase.WaitingForFriend && resumeKey != null && code !in listOf(4000, 4404, 4408, 4409)) {
-                main.post { if (mine(ws) && _phase.value is Phase.WaitingForFriend) scheduleRetry() }
+                scheduleRetry()
                 return
             }
             // The same in the middle of a connection, if both apps can return to it.
             if ((was is Phase.Connected || was is Phase.Reconnecting) && canReturn && resumeKey != null &&
                 code !in listOf(4000, 4404, 4408, 4409)) {
                 linkLost()
-                main.post { if (mine(ws) && _phase.value is Phase.Reconnecting) scheduleRetry() }
+                scheduleRetry()
                 return
             }
             if (was is Phase.Reconnecting) { returnFailed(); return }

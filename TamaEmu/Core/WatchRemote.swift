@@ -255,8 +255,10 @@ final class WatchRemote: NSObject {
         lastDrawn = .distantPast
     }
 
-    private static func same(_ a: any Equatable, _ b: (any Equatable)?) -> Bool {
+    /// Never for two that can't tell (nil). FriendScreen asks too.
+    static func same(_ a: (any Equatable)?, _ b: (any Equatable)?) -> Bool {
         func equals<T: Equatable>(_ a: T) -> Bool { (b as? T) == a }
+        guard let a else { return false }
         return equals(a)
     }
 
@@ -392,7 +394,8 @@ final class WatchRemote: NSObject {
         held.removeAll()
     }
 
-    private static func png(_ image: CGImage?) -> Data? {
+    /// A small screen, for the watch or for a friend (FriendScreen).
+    static func png(_ image: CGImage?) -> Data? {
         guard let image else { return nil }
         // Nearly every screen has few enough colors for a palette PNG:
         // about half the size of ImageIO's (measured 2026-12-24 on 42

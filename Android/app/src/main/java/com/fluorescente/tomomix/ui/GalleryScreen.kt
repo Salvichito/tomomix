@@ -356,7 +356,7 @@ fun GalleryScreen(
                 // pet on another device showed as a frozen game instead of "open on ...").
                 val windowHeight = maxHeight
                 Box(Modifier.fillMaxSize()) {
-                key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium,
+                key(controllersVersion) { Page(d, Gallery.controller(d), isCurrent = i == pager.currentPage, onPremium = onPremium, onLink = onLink,
                     sideBySide = sideBySide, dotsWidth = pageDotsWidth(owned.size + missing.size), fold = fold,
                     browserTop = if (mixingMeetsFor != null && mixingPanelHeight > 0.dp) windowHeight - mixingPanelHeight else null,
                     onPicture = { pc ->
@@ -601,8 +601,10 @@ private fun Page(
     sideBySide: Boolean = false, dotsWidth: Dp = 0.dp, fold: android.graphics.Rect? = null,
     browserTop: Dp? = null,
     onPicture: (PageController) -> Unit = {}, onRecord: (PageController) -> Unit = {},
+    onLink: () -> Unit = {},
 ) {
     val state by c.state.collectAsState()
+    val friend by com.fluorescente.tomomix.core.FriendScreen.state.collectAsState()
     // Catching up can take a while: keep the phone's screen on meanwhile
     // (iOS: GalleryViewModel.selectedPageIsCatchingUp).
     val view = androidx.compose.ui.platform.LocalView.current
@@ -720,26 +722,34 @@ private fun Page(
         val shutterHeight = if (device.family == Family.PIX) 52.dp else 0.dp
         // Smart's Shake and Noise row under the buttons (stacked layouts).
         val sensorRow = if (device.family == Family.SMART) 48.dp else 0.dp
+        // Connected: the badge, and the friend's screen while it's open.
+        // On every page while the connection can move to another toy.
+        val linkPeer = friend.peer?.takeIf { state.linkPeer != null || friend.everywhere }
+        val friendPanel = linkPeer != null && !friend.lost && friend.shown && !compactBrowser
+        val linkRoom = if (linkPeer == null) 0.dp else if (friendPanel) LINK_BADGE_ROOM + FRIEND_PANEL_ROOM else LINK_BADGE_ROOM
+        fun columnWidth(b: ButtonPadSize) = if (friendPanel) max(b.width(), FRIEND_PANEL_WIDTH) else b.width()
         fun fit(small: Boolean, mini: Boolean = false): Dp {
             val b = if (mini) ButtonPadSize.mini else if (small) ButtonPadSize.compact else ButtonPadSize.regular
             return if (landscape) {
                 val gap = if (small) 20.dp else 40.dp
-                var s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim - gap - b.width(), maxHeight - shutterHeight - rim - margin * 2))
+                var s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim - gap - columnWidth(b), maxHeight - shutterHeight - rim - margin * 2))
                 // Above the Mixing Meets panel the page already starts below the top bar.
                 if (browser) return s
-                if ((maxWidth - (s + rim + gap + b.width())) / 2 < topBarBand) s = min(s, maxHeight - shutterHeight - rim - topBarBand * 2)
+                if ((maxWidth - (s + rim + gap + columnWidth(b))) / 2 < topBarBand) s = min(s, maxHeight - shutterHeight - rim - topBarBand * 2)
                 if (dotsWidth > 0.dp) {
                     // The screen's right edge is (maxWidth + s + rim - gap - b) / 2.
-                    val beside = gap + b.width() - rim - dotsWidth - 16.dp
+                    val beside = gap + columnWidth(b) - rim - dotsWidth - 16.dp
                     val below = maxHeight - shutterHeight - rim - topBarBand * 2
-                    if ((maxWidth + s + rim - gap - b.width()) / 2 > (maxWidth - dotsWidth) / 2 - 8.dp) s = min(s, max(beside, below))
+                    if ((maxWidth + s + rim - gap - columnWidth(b)) / 2 > (maxWidth - dotsWidth) / 2 - 8.dp) s = min(s, max(beside, below))
                 }
                 s
             } else if (compactBrowser) {
                 // Screen, a 12 dp gap and the buttons row; nothing else.
                 min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 12.dp - b.button - sensorRow))
             } else {
-                min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand + (if (small) 10.dp else 0.dp)))
+                val s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand - linkRoom + (if (small) 10.dp else 0.dp)))
+                // The logo makes way for the friend's screen before this one gets small.
+                if (friendPanel && s < FRIEND_PANEL_LOGO) min(ScreenSize.side, min(maxWidth - margin * 2 - rim, s + logoRoom(b))) else s
             }
         }
         val regularSide = if (half != null) min(ScreenSize.side, min(half.firstWidth - margin * 2 - rim, half.firstHeight - shutterHeight - margin * 2 - rim))
@@ -758,7 +768,9 @@ private fun Page(
         // name and buttons (and stays clear of the floating top bar).
         // No Logo (Settings > Display > Logo): the rest centers without it.
         val showLogo = if (LogoStyle.current == LogoStyle.HIDDEN) false
-            else if (half != null) half.secondHeight >= 356.dp else if (compactBrowser) false else !landscape || maxHeight >= 364.dp
+            else if (half != null) half.secondHeight >= 356.dp + linkRoom else if (compactBrowser) false
+            else if (landscape) maxHeight >= 364.dp + linkRoom
+            else !friendPanel || maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand - linkRoom >= FRIEND_PANEL_LOGO
         // Stacked: one gap between logo, screen, name and buttons, growing a
         // little on taller screens (16 dp up to ~640 dp, +6 per 100, at most
         // 28), with the group centered in the page (iOS PlayPageStack).
@@ -779,10 +791,17 @@ private fun Page(
         }
         val controls: @Composable () -> Unit = {
             Column(horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = if (compact) Modifier.widthIn(max = buttonSize.width()) else Modifier) {
+                modifier = if (compact) Modifier.widthIn(max = columnWidth(buttonSize)) else Modifier) {
                 if (!compactBrowser) {
                     DeviceName(device.title)
                     Spacer(Modifier.height(if (!landscape) stackGap else if (compact) 10.dp else 16.dp))
+                }
+                linkPeer?.let {
+                    LinkBadge(it, friend.lost, friend.shown, onLink)
+                    androidx.compose.animation.AnimatedVisibility(friendPanel) {
+                        FriendScreenPanel(friend, Modifier.padding(top = 8.dp).claimsTouches(claim), onLink)
+                    }
+                    Spacer(Modifier.height(if (landscape) 10.dp else 14.dp))
                 }
                 // Each device's own Button Colors.
                 androidx.compose.runtime.CompositionLocalProvider(LocalButtonColorDevice provides device.id) {
@@ -819,12 +838,6 @@ private fun Page(
                 if (c is TamaController) {
                     val marriage by c.marriage.collectAsState()
                     marriage?.let { Spacer(Modifier.height(10.dp)); MarriageBanner(c, it) }
-                }
-                state.linkPeer?.let {
-                    Spacer(Modifier.height(10.dp))
-                    Text(tr(if (state.linkLost) R.string.reconnecting_to_x else R.string.connected_to_x, it),
-                        style = MaterialTheme.typography.labelLarge, color = Color.White,
-                        modifier = Modifier.background(if (state.linkLost) Color(0xD9D9730D) else Color(0xD934A853), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
                 }
                 state.error?.let {
                     Spacer(Modifier.height(10.dp))
@@ -1116,6 +1129,11 @@ private class TouchClaim { var id: PointerId? = null }
 private fun Modifier.claimsTouches(claim: TouchClaim): Modifier = pointerInput(claim) {
     awaitEachGesture { claim.id = awaitFirstDown(requireUnconsumed = false).id }
 }
+
+/** The smallest screen that keeps the logo over it while the friend's is open. */
+private val FRIEND_PANEL_LOGO = 220.dp
+/** What the logo and the gap under it take, stacked. */
+private fun logoRoom(b: ButtonPadSize) = LogoArt.height(b.width().value).dp + 16.dp
 
 /** How long a finger rests on the empty space before it fast-forwards. Same as iOS. */
 private const val EMPTY_SPACE_HOLD_MS = 500L

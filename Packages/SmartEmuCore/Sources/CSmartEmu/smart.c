@@ -77,7 +77,7 @@ typedef struct {
   uint16_t cts_flag;
   uint64_t cts_done;
   /* misc */
-  uint64_t spi0_t; /* unused, kept for old sessions */
+  uint64_t lcd_read; /* reads since the panel's memory read command (lcd_out) */
   uint32_t halted;
   uint32_t touch, home;
   uint32_t off; /* powered down: waiting for the home button, a touch or the RTC */
@@ -996,6 +996,19 @@ static uint16_t io_read_(uint32_t a)
   return v;
 }
 
+/* Tomomix (Dec 2026): the Camera app takes its photo by reading the picture
+   back from the LCD: command 0x2E to 0x705B, then one transfer per byte
+   through 0x705C. The first is a dummy, then red, green and blue for each
+   pixel, 6 bits each at the top of the byte. */
+static uint8_t lcd_out(void)
+{
+  uint64_t n = S.lcd_read++;
+  uint16_t c;
+  if (!n || --n >= SM_LCD_W * SM_LCD_H * 3) return 0;
+  c = sm_frame()[n / 3];
+  return (uint8_t)(n % 3 == 0 ? (c >> 8) & 0xf8 : n % 3 == 1 ? (c >> 3) & 0xfc : (c << 3) & 0xf8);
+}
+
 static void io_write(uint32_t a, uint16_t v)
 {
   int n;
@@ -1013,7 +1026,13 @@ static void io_write(uint32_t a, uint16_t v)
   case 0x7803:
       if ((old & 0x8000) && !(v & 0x8000)) { S.off = 1; M.cpu.m_icount = -1; }
     return;
-  case 0x7050: if (v & 1) S.tft_kick = 1; return; /* LCD transfer started */
+  case 0x7050:
+    if ((v & 3) == 3) S.io[0x05C] = lcd_out(); /* LCD read */
+    else if (v & 1) { /* LCD transfer started */
+      S.tft_kick = 1;
+      if (!(v & 0x20) && S.io[0x05B] == 0x2E) S.lcd_read = 0;
+    }
+    return;
   case 0x78C1: case 0x78C3: acc_write(a, v); return; /* Tomomix: motion sensor */
   case 0x78A0: S.io[0x8A0] = (uint16_t)(old & ~v); return; /* INT status: write 1 to clear */
   case 0x79B3: if (v & 0x8000) M.mic_flag = 0; S.io[0x9B3] = (uint16_t)(v & 0x7fff); return;

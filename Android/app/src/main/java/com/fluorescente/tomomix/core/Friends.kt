@@ -42,9 +42,11 @@ import java.util.concurrent.TimeUnit
 /** Four named parts. An unknown name (from a newer app) draws the plain part. */
 @Serializable data class FriendAvatar(val color: String = "tan", val eyes: String = "look", val nose: String = "dot", val mouth: String = "smile")
 
-/** Another player, as far as anyone may see them. [state] and [model] (played now, or last) are for friends only. */
+/** Another player, as far as anyone may see them. [state] and [model] (played now, or last) are for friends only.
+ *  [toys]: one model of each kind they can connect; null from an app too old to say, or while not there. */
 @Serializable data class FriendPerson(
     val id: String, val nickname: String? = null, val avatar: FriendAvatar, val state: String? = null, val model: String? = null,
+    val toys: List<String>? = null,
 ) {
     /** The nickname is null while one that was reset has no replacement yet. */
     val name: String get() = nickname ?: tr(R.string.friends_player)
@@ -360,6 +362,8 @@ object Friends {
     private var acceptedAt by mutableStateOf<Map<String, Long>>(emptyMap())
     private val linked = mutableSetOf<String>()
     private var watching: Job? = null
+    /** How invitations of ours ended that we don't know yet: the friend's phone can be faster than the answer to our own call. */
+    private val early = mutableMapOf<String, FriendInvite>()
     /** Joined by now: waiting for the sender's room. */
     val isAnswering: Boolean get() = invites.any { it.id in acceptedAt }
 
@@ -369,12 +373,16 @@ object Friends {
     /** Finishes even if its sheet closes meanwhile: the server's answer says which Tama this is about. */
     suspend fun invite(p: FriendPerson, device: TamaDevice) = withContext(NonCancellable) {
         // One connection at a time.
-        if (busy) return@withContext
+        if (busy) throw FriendsException("one_at_a_time")
         outcome = null
+        early.clear()
         try {
-            val invite = answer("POST", "invites", mapOf("friend" to p.id, "model" to device.modelID)).invite ?: return@withContext
+            val invite = answer("POST", "invites", mapOf("friend" to p.id, "model" to device.modelID)).invite ?: throw FriendsException("trouble")
             if (invite.mine) chosen[invite.id] = device.id
-            take(invite)
+            val now = early.remove(invite.id) ?: invite
+            if (now.state == "open" || now.state == "accepted") take(now) else ended(now.state, p.id, p.name)
+            // Theirs, sent just before ours, with a Tama nothing here connects with.
+            if (!invite.mine && fitting(invite.model).isEmpty()) sayCant(p)
         } catch (e: FriendsException) {
             when (e.word) {
                 "cooldown" -> coolDown(p.id, e.seconds ?: 60)
@@ -430,6 +438,11 @@ object Friends {
         NearbyLink.supports(it) && (model == null || NearbyLink.canLink(it.modelID, model))
     }
 
+    /** Those that connect with something this friend has. All of them while that isn't known. */
+    fun fitting(p: FriendPerson): List<TamaDevice> = fitting(null).let { all ->
+        p.toys?.let { toys -> all.filter { d -> toys.any { NearbyLink.canLink(d.modelID, it) } } } ?: all
+    }
+
     private fun drop(id: String) {
         invites = invites.filter { it.id != id }
         if (received.isEmpty()) capsule = null
@@ -472,13 +485,24 @@ object Friends {
             else -> {
                 drop(invite.id)
                 acceptedAt = acceptedAt - invite.id
-                if (!invite.mine || !known) return
-                if (invite.state == "unavailable") invite.friend?.let { coolDown(it.id, 60) }
-                val text = tr(if (invite.state == "cant") R.string.friends_x_cant else R.string.friends_x_unavailable, name)
-                outcome = text
-                show(text, 4000)
+                if (!invite.mine) return
+                if (known) ended(invite.state, invite.friend?.id, name) else early[invite.id] = invite
             }
         }
+    }
+
+    /** An invitation of ours is over, without a connection. */
+    private fun ended(state: String, friend: String?, name: String) {
+        if (state == "unavailable") friend?.let { coolDown(it, 60) }
+        say(tr(if (state == "cant") R.string.friends_x_cant else R.string.friends_x_unavailable, name))
+    }
+
+    /** Connect was tapped, and nothing here connects with what they have. */
+    fun sayCant(p: FriendPerson) { outcome = tr(R.string.friends_x_cant, p.name) }
+
+    private fun say(text: String) {
+        outcome = text
+        show(text, 4000)
     }
 
     /** Looks after what counts down: invitations run out, and a lost message is made up for by asking. */
@@ -496,14 +520,14 @@ object Friends {
                     if (since != null && SystemClock.elapsedRealtime() - since > 25_000) {
                         acceptedAt = acceptedAt - open.id
                         drop(open.id)
-                        outcome = tr(R.string.friends_x_failed, open.name)
+                        say(tr(R.string.friends_x_failed, open.name))
                         continue
                     }
                     if (since == null && SystemClock.elapsedRealtime() > open.deadline + 3000) {
                         drop(open.id)
                         if (open.invite.mine) {
                             open.invite.friend?.let { cooldowns = cooldowns + (it.id to after(57)) }
-                            outcome = tr(R.string.friends_x_unavailable, open.name)
+                            say(tr(R.string.friends_x_unavailable, open.name))
                         }
                         continue
                     }
@@ -536,6 +560,7 @@ object Friends {
         inFront = true
         if (!watchingNetwork) {
             watchingNetwork = true
+            scope.launch { Gallery.owned.collect { tellToys() } }
             runCatching {
                 TomomixApp.instance.getSystemService(ConnectivityManager::class.java)
                     .registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
@@ -575,9 +600,11 @@ object Friends {
         retrying?.cancel()
         answered = true
         told = null
+        toldToys = null
         val ws = client.newWebSocket(Request.Builder().url("$server/v1/live").header("Authorization", "Bearer $used").build(), Listener())
         socket = ws
         tellPlaying()
+        tellToys()
         pinging?.cancel()
         pinging = scope.launch {
             var pings = 0
@@ -684,6 +711,19 @@ object Friends {
             closeInvites()
         }
         tellPlaying()
+    }
+
+    private var toldToys: String? = null
+
+    /** One Tama of each kind that connects, so friends are only offered what both have. Told on every new socket and when
+     *  the Tamas change. */
+    private fun tellToys() {
+        val ws = socket ?: return
+        val models = fitting(null).map { it.modelID }.sorted().distinctBy(NearbyLink::fam)
+        val text = JSONObject().put("t", "toys").put("models", org.json.JSONArray(models)).toString()
+        if (text == toldToys) return
+        toldToys = text
+        ws.send(text)
     }
 
     private fun tellPlaying() {

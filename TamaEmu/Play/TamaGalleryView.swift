@@ -183,7 +183,8 @@ struct TamaGalleryView: View {
             ArchivedDevicesView(gallery: gallery)
         }
         .modifier(FriendsOnGallery(showing: $showingFriends, current: selectedDevice, nearby: nearbyLink, online: onlineLink,
-                                   onOpen: { afterSheets { showingFriends = true } }, onLink: connectToFriend))
+                                   onOpen: { afterSheets { showingFriends = true } }, onLink: connectToFriend,
+                                   onCard: { if !showingMixingMeets { showingNearbyLink = true } }))
         .onChange(of: gallery.selectedPage) { old, new in
             if let old, old != new, let oldDevice = gallery.device(withID: old) {
                 gallery.pageDidDisappear(oldDevice)
@@ -356,7 +357,7 @@ struct TamaGalleryView: View {
     }
 
     /// A friend's invitation was accepted, by them or here: connect the
-    /// chosen Tama, then show Connect with what to press.
+    /// chosen Tama. Connect shows how it goes, and closes once they are.
     private func connectToFriend(_ step: FriendsManager.LinkStep) {
         let id: TamaDevice.ID
         switch step {
@@ -366,17 +367,35 @@ struct TamaGalleryView: View {
         afterSheets {
             nearbyLink.end()
             gallery.selectedPage = device.id
-            let changed: (LinkPort?, String?) -> Void = { setLink(on: device, port: $0, peerName: $1) }
             switch step {
-            case .host(let invite, _, let friend): onlineLink.inviteFriend(for: device, friend: friend, invite: invite, onLinkChange: changed)
-            case .join(let code, _, let friend): onlineLink.join(code: code, for: device, friend: friend, onLinkChange: changed)
+            case .host(let invite, _, let friend): onlineLink.inviteFriend(for: device, friend: friend, invite: invite, onLinkChange: setLink(on:port:peerName:))
+            case .join(let code, _, let friend): onlineLink.join(code: code, for: device, friend: friend, onLinkChange: setLink(on:port:peerName:))
             }
             showingNearbyLink = true
         }
     }
 
-    /// A connection made, paused or ended, handed to that Tama.
+    /// Whose screen the friend sees while connected.
+    private func connectedToy(_ device: TamaDevice) -> any WatchMirrorable {
+        switch device.family {
+        case .t7: gallery.t7ViewModel(for: device)
+        case .v3: gallery.v3ViewModel(for: device)
+        case .t18: gallery.t18ViewModel(for: device)
+        case .v1: gallery.v1ViewModel(for: device)
+        case .mix: gallery.mixViewModel(for: device)
+        case .smart: gallery.smartViewModel(for: device)
+        case .pix: gallery.pixViewModel(for: device)
+        case .j2me: gallery.j2meViewModel(for: device)
+        case .tomomix: gallery.tomomixViewModel()
+        case .ctama: gallery.viewModel(for: device)
+        }
+    }
+
+    /// A connection made, moved, paused or ended, handed to that Tama. No
+    /// port with a name: waiting for the friend, or on a Tama that can't
+    /// connect with theirs. No name: not the connected one any more.
     private func setLink(on device: TamaDevice, port: LinkPort?, peerName: String?) {
+        if peerName != nil { FriendScreen.shared.toy = connectedToy(device) }
         switch device.family {
         case .t7: gallery.t7ViewModel(for: device).setLink(port: port, peerName: peerName)
         case .v3: gallery.v3ViewModel(for: device).setLink(port: port, peerName: peerName)
@@ -385,7 +404,8 @@ struct TamaGalleryView: View {
         case .mix: gallery.mixViewModel(for: device).setLink(port: port, peerName: peerName)
         case .smart: gallery.smartViewModel(for: device).setLink(port: port, peerName: peerName)
         case .pix: gallery.pixViewModel(for: device).setLink(port: port, peerName: peerName)
-        default: gallery.viewModel(for: device).setLink(port: port, peerName: peerName)
+        case .ctama: gallery.viewModel(for: device).setLink(port: port, peerName: peerName)
+        case .j2me, .tomomix: break // They never connect.
         }
     }
 
@@ -1249,14 +1269,16 @@ struct TamaGalleryView: View {
                         NearbyLinkView(session: nearbyLink, online: onlineLink, device: device, onLinkChange: setLink(on:port:peerName:))
                     }
                 }
-                // A connected Tama that gets deleted takes its connection
-                // with it.
+                // A connected Tama that gets deleted hands its connection to
+                // the one on screen, or takes it along if it can't.
                 .onChange(of: gallery.ownedDevices.map(\.id)) { _, ids in
                     if let linked = nearbyLink.device, !ids.contains(linked.id) {
-                        nearbyLink.end()
+                        if let selectedDevice { nearbyLink.pageShown(selectedDevice) }
+                        if nearbyLink.device?.id == linked.id { nearbyLink.end() }
                     }
                     if let linked = onlineLink.device, !ids.contains(linked.id) {
-                        onlineLink.end()
+                        if let selectedDevice { onlineLink.pageShown(selectedDevice) }
+                        if onlineLink.device?.id == linked.id { onlineLink.end() }
                     }
                 }
                 .sheet(isPresented: $gallery.showingReorder) {

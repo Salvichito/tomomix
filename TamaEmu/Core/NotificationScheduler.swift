@@ -59,8 +59,10 @@ enum NotificationScheduler {
 
     /// Our own tune, for anything a pet does. The check-in reminder isn't
     /// from a pet and keeps the phone's sound.
+    /// iOS can keep playing the old sound until a restart when a file changes
+    /// under the same name: give a changed tune a new name.
     static var alertTune: UNNotificationSound {
-        UNNotificationSound(named: UNNotificationSoundName("AlertTune.wav"))
+        UNNotificationSound(named: UNNotificationSoundName("AlertTune2.wav"))
     }
 
     /// Must run before any notification could possibly be fired while

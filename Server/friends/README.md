@@ -110,7 +110,10 @@ again with the same pair.
 | `POST /v1/reports` | `id, reason` | `nickname`, `harassment` or `other` |
 
 On the socket the phone sends `ping` every 12 seconds and
-`{"t":"play","model":"ps","busy":false}` when that changes, and gets
+`{"t":"play","model":"ps","busy":false}` when that changes, and
+`{"t":"toys","models":["ps","4u"]}` with one model of each kind it can
+connect (kept only while the socket is open; friends get it as `toys` in
+`/v1/me`, and an app too old to say has none). It gets
 `{"t":"news"}` (ask `/v1/me` again), `{"t":"invite","invite":{...}}`,
 `{"t":"friend","id":"...","state":"online"}` (or `offline`: a friend came or left) and
 `{"t":"passive"}` (another phone took over; say `play` again at the next

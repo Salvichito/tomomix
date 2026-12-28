@@ -40,6 +40,24 @@ import Foundation
 final class LinkPort: @unchecked Sendable {
     private let lock = NSLock()
     private var sendHandler: (@Sendable (Data) -> Void)?
+    /// Held while the emulator's thread hands something to the network, so
+    /// that nothing more leaves once setSendHandler returns.
+    private let sending = NSLock()
+    private func send(_ message: Data) {
+        sending.lock(); defer { sending.unlock() }
+        lock.lock(); let handler = sendHandler; lock.unlock()
+        handler?(message)
+    }
+
+    /// Counts up whenever this Tama transmits something (FriendScreenLogic).
+    private var transmissions: UInt32 = 0
+    var transmitted: UInt32 {
+        lock.lock(); defer { lock.unlock() }
+        return transmissions
+    }
+    fileprivate func noteTransmitted() {
+        lock.lock(); transmissions &+= 1; lock.unlock()
+    }
 
     /// True from the first transmitted event (either side) until both
     /// have been silent for a while.
@@ -126,13 +144,12 @@ final class LinkPort: @unchecked Sendable {
     /// Sends what a quick connection has to say. `waiting`: nothing can run
     /// until the other answers.
     fileprivate func flushQuick(waiting: Bool) {
-        lock.lock(); let handler = sendHandler; lock.unlock()
         withUnsafeTemporaryAllocation(of: UInt8.self, capacity: Int(LS_MAXMSG)) { buffer in
             guard let message = buffer.baseAddress else { return }
             while true {
                 let count = ls_flush(swap, waiting, message)
                 if count <= 0 { return }
-                handler?(Data(bytes: message, count: Int(count)))
+                send(Data(bytes: message, count: Int(count)))
             }
         }
     }
@@ -248,6 +265,7 @@ final class LinkPort: @unchecked Sendable {
     /// Where outgoing messages go. Set once, by the session that owns
     /// this port, before the port is handed to an engine.
     func setSendHandler(_ handler: (@Sendable (Data) -> Void)?) {
+        sending.lock(); defer { sending.unlock() }
         lock.lock(); sendHandler = handler; lock.unlock()
     }
 
@@ -261,9 +279,8 @@ final class LinkPort: @unchecked Sendable {
         if turns { return nextTurnStep() }
         if sent &- confirmedByPeer >= window || waiting.isEmpty {
             let confirm = confirmationIfNeeded()
-            let handler = sendHandler
             lock.unlock()
-            if let confirm { handler?(confirm) }
+            if let confirm { send(confirm) }
             return .wait
         }
         let events = waiting.removeFirst()
@@ -283,9 +300,8 @@ final class LinkPort: @unchecked Sendable {
         if waiting.isEmpty {
             if inBurst {
                 let confirm = confirmationIfNeeded()
-                let handler = sendHandler
                 lock.unlock()
-                if let confirm { handler?(confirm) }
+                if let confirm { send(confirm) }
                 return .wait
             }
             playedEventsThisFrame = false
@@ -327,7 +343,6 @@ final class LinkPort: @unchecked Sendable {
             }
             if waiting.isEmpty {
                 let confirm = confirmationIfNeeded()
-                let handler = sendHandler
                 // Both finished transmitting at the same moment, so both
                 // follow and wait for a frame neither will send (until the
                 // 5 s give-up): lead again.
@@ -339,7 +354,7 @@ final class LinkPort: @unchecked Sendable {
                     playedEventsLastFrame = false
                 }
                 lock.unlock()
-                if let confirm { handler?(confirm) }
+                if let confirm { send(confirm) }
                 return stuck ? .run(Data()) : .wait
             }
         }
@@ -358,6 +373,7 @@ final class LinkPort: @unchecked Sendable {
     /// it (usually nothing).
     func finishFrame(_ events: Data) {
         lock.lock()
+        if !events.isEmpty { transmissions &+= 1 }
         if !talking {
             guard !events.isEmpty else { lock.unlock(); return }
             startTalking(leads: true)
@@ -390,9 +406,8 @@ final class LinkPort: @unchecked Sendable {
                 transmittedLastFrame = !events.isEmpty
             }
         }
-        let handler = sendHandler
         lock.unlock()
-        handler?(message)
+        send(message)
     }
 
     /// Waited as long as is reasonable (the other Tama was paused, closed
@@ -405,9 +420,8 @@ final class LinkPort: @unchecked Sendable {
         }
         lock.lock()
         stopTalking()
-        let handler = sendHandler
         lock.unlock()
-        handler?(Data([Kind.done.rawValue]))
+        send(Data([Kind.done.rawValue]))
     }
 
     // MARK: - Network side
@@ -601,6 +615,7 @@ final class QuickRun {
                 toy.save(Int(step.save), all + Int(step.save) * toy.size, step.frame, step.floor)
             }
             let sent = frame(step.buttons, UnsafeBufferPointer(start: heard, count: Int(step.n)), step.again || ls_fast(swap) || ls_unsure(swap), step.again)
+            if !sent.isEmpty { port.noteTransmitted() }
             sent.withUnsafeBytes { raw in
                 ls_end(swap, raw.bindMemory(to: UInt8.self).baseAddress, Int32(raw.count))
             }
@@ -616,46 +631,81 @@ final class QuickRun {
 }
 
 /// The live connection's port, behind a lock so incoming signal can go
-/// straight in from the network's own thread. NearbyLinkSession and
-/// OnlineLinkSession make the port on the main actor; what arrives between
-/// the connection coming up and that moment is kept for it, or the two
-/// sides' frame counts would never match.
+/// straight in from the network's own thread. LiveLink makes the ports on the
+/// main actor, one for each pair of toys the players choose. Only the signals
+/// meant for the port's pair reach it; what arrives before it is ready is
+/// kept for it, or the two sides' frame counts would never match (Android's
+/// LinkGate, rule for rule).
 final class LinkPortBox: @unchecked Sendable {
     private let lock = NSLock()
     private var port: LinkPort?
+    /// The pair `port` is for, and the pair the signals arriving now are for.
+    private var ready: LinkSwitch.Counts?
+    private var arriving = LinkSwitch.Counts()
+    /// nil: no connection.
     private var early: [Data]?
+    /// LiveLink has taken over.
+    private var isLive = false
 
     func receive(_ message: Data) {
         lock.lock(); defer { lock.unlock() }
-        if let port { port.receive(message) } else { early?.append(message) }
+        if let port, ready == arriving {
+            port.receive(message)
+        } else if let count = early?.count, count < 2_000 {
+            early?.append(message)
+        }
     }
 
-    /// A connection is up and its port is about to be put in.
+    /// A LinkSwitch `open` arrived. From the thread the signals arrive on:
+    /// its place among them is what counts.
+    func opened(_ counts: LinkSwitch.Counts) {
+        lock.lock(); defer { lock.unlock() }
+        guard early != nil else { return }
+        arriving = counts
+        early = []
+    }
+
+    /// A connection is up and its first port is about to be put in.
     func expectPort() {
         lock.lock(); defer { lock.unlock() }
-        if port == nil { early = [] }
+        guard !isLive else { return }
+        arriving = LinkSwitch.Counts()
+        early = []
     }
 
-    func put(_ new: LinkPort) {
-        lock.lock(); defer { lock.unlock() }
+    /// The port for this pair is ready, or there is none (nil). The one
+    /// before it is silent when this returns.
+    func put(_ new: LinkPort?, for counts: LinkSwitch.Counts = .init()) {
         silence()
+        lock.lock(); defer { lock.unlock() }
+        isLive = true
+        if early == nil { early = [] }
+        guard let new else { return }
         port = new
+        ready = counts
+        guard counts == arriving else { return }
         early?.forEach { new.receive($0) }
-        early = nil
+        early = []
     }
 
-    /// With the lock held. The engine may be in the middle of waiting for
-    /// the other Tama on the old port: that ends now too.
+    /// The engine may be in the middle of waiting for the other Tama on the
+    /// old port: that ends now too. Without the lock: the engine may also be
+    /// sending something, which is waited for.
     private func silence() {
-        port?.setSendHandler(nil)
-        port?.giveUpWaiting()
+        lock.lock()
+        let old = port
+        port = nil
+        ready = nil
+        lock.unlock()
+        old?.setSendHandler(nil)
+        old?.giveUpWaiting()
     }
 
     /// The connection is gone: its port falls silent.
     func clear() {
-        lock.lock(); defer { lock.unlock() }
         silence()
-        port = nil
+        lock.lock(); defer { lock.unlock() }
         early = nil
+        isLive = false
     }
 }

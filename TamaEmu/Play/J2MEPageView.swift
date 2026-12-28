@@ -42,6 +42,8 @@ struct J2MEPageView: View {
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
+            LinkBadge()
+
             ButtonPad(
                 onPress: { viewModel.pressButton($0) },
                 onRelease: { viewModel.releaseButton($0) }

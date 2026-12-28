@@ -626,6 +626,7 @@ class TomomixController : PageController {
 
     fun press(button: Int) {
         if (inactive()) return
+        com.fluorescente.tomomix.core.FriendScreen.used()
         held += button
         lastInput = now
         if (welcomePage != null) {
@@ -1366,6 +1367,8 @@ class TomomixController : PageController {
     // ---- page controller ----
 
     override fun currentFrameBitmap(): Bitmap? = snapshot?.invoke(512)
+    /** For a friend ([com.fluorescente.tomomix.core.FriendScreen]). */
+    fun smallFrame(side: Int): Bitmap? = snapshot?.invoke(side)
 
     /** The widget's refresh while this page is on screen: save the picture now. */
     fun publishFrameNow() = publishFrame()
@@ -1425,6 +1428,7 @@ class TomomixController : PageController {
         if (wasRunning) appear()
     }
 
+    fun postMessage(text: String) = _state.update { it.copy(message = text) }
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     /** Export: one JSON file with the pet, the player's name and the album. */

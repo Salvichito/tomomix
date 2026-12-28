@@ -19,7 +19,8 @@ import TamaCore
 /// the few seconds of an exchange run slower, it doesn't garble it.
 ///
 /// On the wire (identical on Android, see OnlineLink.kt): binary messages
-/// are [0x01 + LinkPort bytes] or [0x02 + hello JSON {dev, title}]; text
+/// are [0x01 + LinkPort bytes], [0x02 + hello JSON {dev, title}] or [0x05 +
+/// FriendScreenLogic or LinkSwitch bytes]; text
 /// messages come from the relay ({"t":"room","code"}, {"t":"peer"},
 /// {"t":"seat","key"}, {"t":"away"}; see Server/relay/src/index.js).
 @MainActor
@@ -43,7 +44,8 @@ final class OnlineLinkSession: NSObject {
 
     private(set) var phase: Phase = .idle
     private(set) var notice: String?
-    /// The Tama this session is for, fixed from start until end().
+    /// The Tama this session is for: the one it started with, then the one
+    /// the player moved on to (pageShown).
     private(set) var device: TamaDevice?
     /// The other side's model, once its hello has arrived.
     private(set) var peerDeviceID: String?
@@ -166,9 +168,16 @@ final class OnlineLinkSession: NSObject {
 
     private nonisolated static let infraredMessage: UInt8 = 0x01
     private nonisolated static let helloMessage: UInt8 = 0x02
+    /// What FriendScreen says. Older apps skip it. The same on Android.
+    private nonisolated static let screenMessage: UInt8 = 0x05
 
     private var socket: URLSessionWebSocketTask?
-    private var onLinkChange: ((LinkPort?, String?) -> Void)?
+    /// Told whenever a Tama gets a port (or none, if the two can't connect)
+    /// and the other player's name, or loses the connection (nil, nil).
+    private var onLinkChange: ((TamaDevice, LinkPort?, String?) -> Void)?
+    private var live: LiveLink?
+    /// The Tama whose page the player is on (pageShown).
+    private var wanted: TamaDevice?
     private var sentHello = false
     private var keepAlive: Timer?
     @ObservationIgnored private nonisolated let portBox = LinkPortBox()
@@ -220,15 +229,24 @@ final class OnlineLinkSession: NSObject {
     /// The connection is down, on either side, and may come back.
     private func linkLost() {
         guard case .connected(let name) = phase else { return }
-        portBox.clear()
-        phase = .reconnecting(name: name)
-        onLinkChange?(nil, name)
+        // Not clear(): the friend's first signals may be in already.
+        portBox.put(nil)
+        reconnect(name)
         giveUpTask?.cancel()
         giveUpTask = Task { [weak self] in
             try? await Task.sleep(for: Self.returnTime)
             guard !Task.isCancelled else { return }
             self?.returnFailed()
         }
+    }
+
+    private func reconnect(_ name: String) {
+        live = nil
+        sentHello = false
+        phase = .reconnecting(name: name)
+        FriendScreen.shared.stop(lost: true)
+        if let device { onLinkChange?(device, nil, name) }
+        follow()
     }
 
     private func returnFailed() {
@@ -262,11 +280,12 @@ final class OnlineLinkSession: NSObject {
     /// "Invite a Friend" in the Connect sheet: get a code to share.
     /// With `friend` and `invite`, for an accepted Friends invitation.
     func inviteFriend(for device: TamaDevice, friend: String? = nil, invite: String? = nil,
-                      onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+                      onLinkChange: @escaping (TamaDevice, LinkPort?, String?) -> Void) {
         guard !isConnected else { return }
         teardown()
         expect(friend: friend, invite: invite)
         self.device = device
+        wanted = device
         self.onLinkChange = onLinkChange
         notice = nil
         phase = .opening
@@ -274,11 +293,12 @@ final class OnlineLinkSession: NSObject {
     }
 
     /// "Join with Code", or a tapped invite link.
-    func join(code: String, for device: TamaDevice, friend: String? = nil, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+    func join(code: String, for device: TamaDevice, friend: String? = nil, onLinkChange: @escaping (TamaDevice, LinkPort?, String?) -> Void) {
         guard !isConnected, let code = Self.normalizedCode(code) else { return }
         teardown()
         expect(friend: friend, invite: nil)
         self.device = device
+        wanted = device
         self.onLinkChange = onLinkChange
         notice = nil
         phase = .joining(code: code)
@@ -287,7 +307,7 @@ final class OnlineLinkSession: NSObject {
     }
 
     /// The Connect sheet opened because of a tapped invite link.
-    func acceptPendingInvite(for device: TamaDevice, onLinkChange: @escaping (LinkPort?, String?) -> Void) {
+    func acceptPendingInvite(for device: TamaDevice, onLinkChange: @escaping (TamaDevice, LinkPort?, String?) -> Void) {
         guard let invite = pendingInvite else { return }
         pendingInvite = nil
         if let model = invite.modelID, !NearbyLinkSession.canLink(device.modelID, model) {
@@ -314,6 +334,56 @@ final class OnlineLinkSession: NSObject {
     func sheetDidClose() {
         if phase == .opening || phase == .connecting { teardown() }
         if case .joining = phase { teardown() }
+    }
+
+    // MARK: - Moving to another Tama
+
+    /// The player has settled on this Tama's page: the connection moves
+    /// there, if the friend's app can follow.
+    func pageShown(_ page: TamaDevice) {
+        guard isActive else { return }
+        wanted = page
+        follow()
+    }
+
+    private func follow() {
+        guard let wanted, let device, wanted.id != device.id else { return }
+        if let live, isConnected {
+            guard FriendScreen.shared.friendSwitches else { return }
+            onLinkChange?(device, nil, nil)
+            self.device = wanted
+            FriendScreen.shared.moved(to: wanted.id)
+            live.move(to: wanted)
+        } else if case .reconnecting(let name) = phase, FriendScreen.shared.isEverywhere, !sentHello {
+            // The hello will say it. Once that is out, it waits for the connection.
+            onLinkChange?(device, nil, nil)
+            self.device = wanted
+            onLinkChange?(wanted, nil, name)
+        }
+    }
+
+    private func didReceiveScreenMessage(_ body: Data) {
+        guard body.first == LinkSwitch.toy else {
+            FriendScreen.shared.receive(body)
+            follow()
+            return
+        }
+        guard let live else { return }
+        let title = FriendScreen.shared.title
+        live.receive(body)
+        FriendScreen.shared.friendMoved(from: title)
+    }
+
+    /// The two toys now have this port, or can't connect (nil).
+    private func linked(_ port: LinkPort?, _ live: LiveLink) {
+        guard let device else { return }
+        let model = live.friendModel ?? ""
+        let title = DeviceCatalog.findModel(model)?.modelTitle ?? String(localized: "a different device")
+        let name = friendName ?? String(localized: "your friend's \(title)")
+        if peerDeviceID != model { peerDeviceID = model }
+        if phase != .connected(name: name) { phase = .connected(name: name) }
+        FriendScreen.shared.linked(port: port, peerName: name, friendModel: model, fits: live.fits)
+        onLinkChange?(device, port, name)
     }
 
     // MARK: - Steps
@@ -349,6 +419,17 @@ final class OnlineLinkSession: NSObject {
                     Task { @MainActor in
                         guard task === self.socket else { return }
                         self.didReceiveHello(body)
+                    }
+                } else if first == Self.screenMessage {
+                    let body = Data(data.dropFirst())
+                    if let pair = LinkSwitch.opened(body) {
+                        // In its place among the signals.
+                        self.portBox.opened(pair)
+                        break
+                    }
+                    Task { @MainActor in
+                        guard task === self.socket else { return }
+                        self.didReceiveScreenMessage(body)
                     }
                 }
             case .success(.string(let text)):
@@ -399,10 +480,7 @@ final class OnlineLinkSession: NSObject {
         case "peer":
             canReturn = message["back"] as? Bool ?? false
             // Again, after one of the two returned: both start afresh.
-            if case .connected(let name) = phase {
-                phase = .reconnecting(name: name)
-                onLinkChange?(nil, name)
-            }
+            if case .connected(let name) = phase { reconnect(name) }
             if !isReconnecting { phase = .connecting }
             sentHello = false
             sendHello()
@@ -418,8 +496,9 @@ final class OnlineLinkSession: NSObject {
         // older apps read the hello as [String: String].
         // "sw":"1" = it can connect the quick way (LinkPort.isQuick). Raise it
         // if the messages of link_swap.c ever change.
+        // "fs":"2" = it can move the connection to another toy (LinkSwitch).
         // The toy's own name, never the player's name for it.
-        let hello = ["dev": device.modelID, "title": device.modelTitle, "lk": "t1", "sw": "1"]
+        let hello = ["dev": device.modelID, "title": device.modelTitle, "lk": "t1", "sw": "1", "fs": "2"]
         guard let body = try? JSONSerialization.data(withJSONObject: hello) else { return }
         var message = Data([Self.helloMessage])
         message.append(body)
@@ -432,35 +511,30 @@ final class OnlineLinkSession: NSObject {
         let theirDevice = info["dev"] ?? ""
         // Older apps send the player's own name for it: go by the model.
         let title = DeviceCatalog.findModel(theirDevice)?.modelTitle ?? String(localized: "a different device")
-        guard NearbyLinkSession.canLink(device.modelID, theirDevice) else {
+        // If both apps can move on to other toys, these two needn't fit.
+        let switches = (info["fs"].flatMap { Int($0) } ?? 0) >= 2
+        guard switches || NearbyLinkSession.canLink(device.modelID, theirDevice) else {
             teardown()
             notice = String(localized: "Your friend is on \(title), which can't connect with your \(device.title).")
             return
         }
-        peerDeviceID = theirDevice
-        let name = friendName ?? String(localized: "your friend's \(title)")
-
-        // Take turns only if both apps can (see LinkPort.takesTurns).
-        let turns = LinkPort.alwaysTakesTurns(for: device.modelID)
-            || (info["lk"] == "t1" && LinkPort.takesTurns(for: device.modelID, with: theirDevice))
-        let port = LinkPort(window: LinkPort.window(for: device.modelID),
-                            bursts: LinkPort.burstsOnly(for: device.modelID),
-                            turns: turns,
-                            quick: info["sw"] == "1" && LinkPort.isQuick(for: device.modelID, with: theirDevice))
-        let tag = Self.infraredMessage
-        port.setSendHandler { [socket] data in
-            var message = Data([tag])
-            message.append(data)
-            // A WebSocket keeps messages whole and in order, as the Tamas
-            // need. Called from the emulator thread; send is thread-safe.
-            socket.send(.data(message)) { _ in }
-        }
-        portBox.put(port)
         giveUpTask?.cancel()
         giveUpTask = nil
         reconnectAttempts = 0
-        phase = .connected(name: name)
-        onLinkChange?(port, name)
+        let tag = Self.infraredMessage, screenTag = Self.screenMessage
+        // A WebSocket keeps messages whole and in order, as the Tamas need.
+        // Signals come from the emulator's thread; send is thread-safe.
+        let say: (Data) -> Void = { [socket] data in socket.send(.data(Data([screenTag]) + data)) { _ in } }
+        let live = LiveLink(device: device, friendModel: theirDevice, friendTakesTurns: info["lk"] == "t1", friendIsQuick: info["sw"] == "1",
+                            box: portBox, signal: { [socket] data in socket.send(.data(Data([tag]) + data)) { _ in } }, say: say,
+                            onPort: { [weak self] port in
+            guard let self, let live = self.live else { return }
+            self.linked(port, live)
+        })
+        self.live = live
+        live.start()
+        FriendScreen.shared.start(toy: device.id, friendName: friendName, switches: switches, send: say)
+        follow()
     }
 
     private func didClose(code: Int) {
@@ -577,11 +651,16 @@ final class OnlineLinkSession: NSObject {
         socket = nil
         old?.cancel(with: .normalClosure, reason: nil)
         portBox.clear()
+        live = nil
         sentHello = false
         peerDeviceID = nil
         phase = .idle
-        if wasConnected { onLinkChange?(nil, nil) }
+        if wasConnected {
+            FriendScreen.shared.stop(lost: false)
+            if let device { onLinkChange?(device, nil, nil) }
+        }
         onLinkChange = nil
         device = nil
+        wanted = nil
     }
 }

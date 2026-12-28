@@ -12,8 +12,11 @@ struct FriendsOnGallery: ViewModifier {
     /// Friends wants the screen, or an invitation was accepted.
     let onOpen: () -> Void
     let onLink: (FriendsManager.LinkStep) -> Void
+    /// The badge under a connected Tama was tapped (LinkBadge).
+    let onCard: () -> Void
 
     @State private var friends = FriendsManager.shared
+    @State private var friendScreen = FriendScreen.shared
     @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
@@ -29,6 +32,15 @@ struct FriendsOnGallery: ViewModifier {
                 }
             }
             .onChange(of: current?.modelID, initial: true) { _, model in friends.pageShown(model) }
+            // A connection moves to the Tama the player settles on, not to
+            // those swiped past.
+            .task(id: current?.id) {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled, let current else { return }
+                nearby.pageShown(current)
+                online.pageShown(current)
+            }
+            .onChange(of: GalleryViewModel.shared.ownedDevices.map(\.id)) { friends.tellToys() }
             .onChange(of: nearby.isConnected || online.isLinked, initial: true) { _, busy in friends.connected(busy) }
             .onChange(of: friends.link) { _, step in
                 guard let step else { return }
@@ -38,6 +50,11 @@ struct FriendsOnGallery: ViewModifier {
             .onChange(of: online.phase) { _, phase in
                 guard case .waitingForFriend(let code) = phase, let invite = online.friendInvite else { return }
                 Task { await friends.opened(room: code, for: invite) }
+            }
+            .onChange(of: friendScreen.wantsCard) { _, wanted in
+                guard wanted else { return }
+                friendScreen.wantsCard = false
+                onCard()
             }
             .onChange(of: friends.pendingNumber) { openForLink(scenePhase) }
     }

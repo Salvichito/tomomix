@@ -45,7 +45,14 @@ object NearbyLink {
     private val _phase = MutableStateFlow<Phase>(Phase.Idle)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
 
-    private var controller: TamaController? = null
+    /** The Tama this connection is for: the one it started with, then the one the player moved on to ([pageShown]). */
+    private var controller: PageController? = null
+    /** The Tama whose page the player is on. */
+    private var wanted: PageController? = null
+    private var live: LiveLink? = null
+    private val gate = LinkGate()
+    /** The friend's phone has been told which toy this one is on: nothing before the connection says it for sure. */
+    private var toldToy = false
     private var endpoint: String? = null
     private var ctx: Context? = null
 
@@ -59,6 +66,8 @@ object NearbyLink {
     private const val AGAIN = "$SERVICE.again"
     private const val HELLO: Byte = 0x10
     private const val BYE: Byte = 0x11
+    /** What [FriendScreen] and [LinkSwitch] say. Older apps skip it (link_port.c). */
+    private const val SCREEN: Byte = 0x12
     private const val RETURN_MS = 120_000L
     private const val RETRY_MS = 3_000L
     private val me = java.util.UUID.randomUUID().toString().take(8)
@@ -85,7 +94,7 @@ object NearbyLink {
         setOf("mix"), setOf("smart"), setOf("pix"),
     )
     private val meetsOn by lazy { Catalog.all().filter { it.family == Family.T18 }.map { it.id }.toSet() }
-    private fun fam(id: String) = when {
+    internal fun fam(id: String) = when {
         id in meetsOn -> "meets-on"
         id.startsWith("digimon-") -> "digimon"
         id.startsWith("pix-") -> "pix"
@@ -131,6 +140,7 @@ object NearbyLink {
         stop()
         ctx = context.applicationContext
         controller = c
+        wanted = c
         _peers.value = emptyList()
         _phase.value = Phase.Searching
         val name = "${Build.MODEL}|${c.device.modelID}"
@@ -166,24 +176,83 @@ object NearbyLink {
     }
 
     fun stop() {
-        val live = endpoint
+        val on = endpoint
         ctx?.let {
             runCatching { client().stopAdvertising(); client().stopDiscovery() }
-            if (live != null && them != null) {
+            if (on != null && them != null) {
                 // On purpose: say so, or the other phone waits for this one to return.
-                runCatching { client().sendPayload(live, Payload.fromBytes(byteArrayOf(BYE))) }
-                main.postDelayed({ runCatching { client().disconnectFromEndpoint(live) } }, 500)
+                runCatching { client().sendPayload(on, Payload.fromBytes(byteArrayOf(BYE))) }
+                main.postDelayed({ runCatching { client().disconnectFromEndpoint(on) } }, 500)
             } else runCatching { client().stopAllEndpoints() }
         }
         clearReconnect()
         // Only drop a link this session made: the same Tama may be linked
         // over the internet (OnlineLink), and closing Connect after that
         // used to cut it (iOS NearbyLinkSession.teardown does the same check).
-        if (live != null || _phase.value is Phase.Reconnecting) controller?.setLink(null, null)
+        if (on != null || _phase.value is Phase.Reconnecting) ended()
         endpoint = null
         them = null
         _peers.value = emptyList()
         _phase.value = Phase.Idle
+    }
+
+    private fun ended() {
+        live?.end()
+        live = null
+        FriendScreen.stop(lost = false)
+        controller?.setLink(null, null)
+        controller = null
+        wanted = null
+    }
+
+    /** The player has settled on this Tama's page: the connection moves there, if the friend's app can follow. */
+    fun pageShown(c: PageController) {
+        if (_phase.value == Phase.Idle) return
+        wanted = c
+        follow()
+    }
+
+    private fun follow() {
+        val to = wanted ?: return
+        val from = controller ?: return
+        val was = _phase.value
+        val link = live
+        if (was is Phase.Connected && link != null) {
+            if (!FriendScreen.friendSwitches || (toldToy && to === from)) return
+            toldToy = true
+            if (to !== from) {
+                from.setLink(null, null)
+                controller = to
+            }
+            FriendScreen.moved(to)
+            link.moveTo(to)
+        } else if (was is Phase.Reconnecting && FriendScreen.state.value.everywhere && to !== from) {
+            from.setLink(null, null)
+            controller = to
+            to.setLink(null, was.name)
+            FriendScreen.waitingOn(to)
+        }
+    }
+
+    /** The two toys now have this port, or can't connect (null). */
+    private fun linked(link: LiveLink, port: LinkPort?) {
+        val name = (_phase.value as? Phase.Connected)?.name ?: return
+        _phase.value = Phase.Connected(name, link.friendModel)
+        FriendScreen.linked(port, name, link.friendModel, link.fits)
+        link.page.setLink(port, name)
+    }
+
+    private fun friendSaid(message: ByteArray) {
+        val pair = LinkSwitch.opened(message)
+        if (pair != null) gate.opened(pair)
+        else if (message.firstOrNull() == LinkSwitch.TOY) {
+            val link = live ?: return
+            link.receive(message)
+            FriendScreen.friendMoved()
+        } else {
+            FriendScreen.receive(message)
+            follow()
+        }
     }
 
     private fun clearReconnect() {
@@ -193,7 +262,11 @@ object NearbyLink {
 
     private fun reconnect(name: String, device: String?) {
         _phase.value = Phase.Reconnecting(name, device)
-        controller?.linkLost(name)
+        live?.end()
+        live = null
+        FriendScreen.stop(lost = true)
+        controller?.setLink(null, name)
+        follow()
         returnBy = android.os.SystemClock.elapsedRealtime() + RETURN_MS
         main.postDelayed(giveUp, RETURN_MS)
         lookAgain()
@@ -228,7 +301,7 @@ object NearbyLink {
 
     private fun reconnectFailed() {
         if (_phase.value !is Phase.Reconnecting) return
-        controller?.postMessage(tr(R.string.the_connection_to_your_friend_ended))
+        controller?.tellPlayer(tr(R.string.the_connection_to_your_friend_ended))
         stop()
     }
 
@@ -259,7 +332,11 @@ object NearbyLink {
     private val lifecycle = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(id: String, info: ConnectionInfo) {
             if (_phase.value is Phase.Reconnecting) {
-                if (them != null && info.endpointName.split('|').getOrNull(2) == them) client().acceptConnection(id, payloads)
+                if (them != null && info.endpointName.split('|').getOrNull(2) == them) {
+                    // Perhaps on another toy since.
+                    pendingPeerDevice = info.endpointName.split('|').getOrNull(1) ?: pendingPeerDevice
+                    client().acceptConnection(id, payloads)
+                }
                 else client().rejectConnection(id)
                 return
             }
@@ -278,16 +355,25 @@ object NearbyLink {
             runCatching { client().stopAdvertising(); client().stopDiscovery() }
             clearReconnect()
             val name = again?.name ?: (_phase.value as? Phase.Connecting)?.name ?: tr(R.string.a_friend)
-            _phase.value = Phase.Connected(name, if (again != null) again.peerDeviceId else pendingPeerDevice)
+            _phase.value = Phase.Connected(name, pendingPeerDevice)
             client().sendPayload(id, Payload.fromBytes(byteArrayOf(HELLO) + me.toByteArray()))
-            controller?.setLink({ bytes -> client().sendPayload(id, Payload.fromBytes(bytes)) }, name)
+            val c = controller ?: return
+            val say = { it: ByteArray -> client().sendPayload(id, Payload.fromBytes(byteArrayOf(SCREEN) + it)); Unit }
+            gate.reset()
+            toldToy = false
+            val link = LiveLink(c, (_phase.value as Phase.Connected).peerDeviceId, gate,
+                signal = { client().sendPayload(id, Payload.fromBytes(it)) }, say = say, onPort = ::linked)
+            live = link
+            link.start()
+            FriendScreen.start(c, send = say)
+            follow()
         }
         override fun onDisconnected(id: String) {
             if (id != endpoint) return
             endpoint = null
             val was = _phase.value as? Phase.Connected
             if (was != null && them != null) { reconnect(was.name, was.peerDeviceId); return }
-            controller?.setLink(null, null)
+            ended()
             _phase.value = Phase.Idle
         }
     }
@@ -298,8 +384,9 @@ object NearbyLink {
             if (id != endpoint) return
             when (bytes.firstOrNull()) {
                 HELLO -> them = String(bytes, 1, bytes.size - 1)
+                SCREEN -> friendSaid(bytes.copyOfRange(1, bytes.size))
                 BYE -> { them = null; stop() }
-                else -> controller?.linkReceive(bytes)
+                else -> gate.receive(bytes)
             }
         }
         override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {}

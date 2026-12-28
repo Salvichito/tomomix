@@ -20,6 +20,7 @@ struct TomomixPageView: View {
                 .shellLogo()
         } controls: {
             DeviceNameLabel(title: DeviceCatalog.tomomix.title)
+            LinkBadge()
             ButtonPad(
                 onPress: { model.press($0) },
                 onRelease: { model.release($0) }

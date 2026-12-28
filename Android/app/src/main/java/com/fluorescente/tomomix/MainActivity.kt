@@ -277,6 +277,13 @@ private fun FriendsEffects(onOpen: () -> Unit, onConnect: (PageController) -> Un
     val nearby = com.fluorescente.tomomix.core.NearbyLink
     val selected by Gallery.selected.collectAsState()
     LaunchedEffect(selected) { friends.pageShown(Gallery.current()?.device?.modelID) }
+    // A connection moves to the Tama the player settles on, not to those swiped past; at once if its own was deleted.
+    val controllers by Gallery.controllersVersion.collectAsState()
+    LaunchedEffect(selected, controllers) {
+        val connected = com.fluorescente.tomomix.core.FriendScreen.state.value.device
+        if (connected == null || Gallery.owned.value.any { it.id == connected.id }) kotlinx.coroutines.delay(1500)
+        Gallery.current()?.let { online.pageShown(it); nearby.pageShown(it) }
+    }
     val phase by online.phase.collectAsState()
     val near by nearby.phase.collectAsState()
     val busy = phase is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected || phase is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting ||

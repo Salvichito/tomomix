@@ -27,6 +27,9 @@ struct FriendPerson: Codable, Identifiable, Hashable {
     var state: State?
     /// The model they play, or played last.
     var model: String?
+    /// One model of each kind they can connect. nil: an app too old to say,
+    /// or not there now.
+    var toys: [String]?
 
     var name: String { nickname ?? String(localized: "Player") }
 }

@@ -18,12 +18,23 @@ enum FriendAvatarParts {
 
     static let colors: [(name: String, color: Color)] = [
         ("tan", color(0xDCAB80)),
+        ("cream", color(0xF8DCC2)),
+        ("peach", color(0xF3BC96)),
+        ("caramel", color(0xB87B4A)),
+        ("chestnut", color(0x8A5A3A)),
         ("brown", color(0x65471E)),
         ("orange", color(0xFFA322)),
         ("yellow", color(0xFFEA60)),
-        ("blue", color(0x5989A3)),
-        ("pink", color(0xFCA5C2)),
+        ("lime", color(0xC6DD5B)),
         ("green", color(0x7BC188)),
+        ("mint", color(0xA5E3CC)),
+        ("teal", color(0x3FAFA3)),
+        ("sky", color(0x92D0F2)),
+        ("blue", color(0x5989A3)),
+        ("purple", color(0x9B7FD1)),
+        ("lavender", color(0xCDBBF3)),
+        ("pink", color(0xFCA5C2)),
+        ("gray", color(0xB7BDC8)),
     ]
     static let mouths: [Part] = [
         ("tongue", [
@@ -43,6 +54,10 @@ enum FriendAvatarParts {
         ("smile", [
             Layer(0x1D173C, "M190.67 224.736C195.407 219.899 203.168 219.819 208.005 224.556C212.842 229.294 212.922 237.055 208.185 241.892C185.858 264.685 146.207 267.116 121.386 241.916C116.635 237.092 116.694 229.331 121.518 224.58C126.342 219.829 134.102 219.888 138.853 224.712C153.5 239.583 177.38 238.303 190.67 224.736Z"),
         ]),
+        ("lips", [
+            Layer(0xEC4646, "M133.285 219.97C138.2 222.191 142.56 223.957 146.441 225.298C150.322 226.639 153.715 227.556 156.768 228.138C159.821 228.72 162.533 228.977 165.207 228.981C167.88 228.984 170.531 228.735 173.477 228.17C176.424 227.605 179.668 226.714 183.375 225.396C187.082 224.079 191.245 222.334 195.939 220.12C206.932 214.936 220.046 219.646 225.23 230.639C230.414 241.632 225.704 254.746 214.711 259.93C209.029 262.609 203.557 264.935 198.115 266.869C192.673 268.803 187.254 270.345 181.764 271.397C176.274 272.449 170.717 273.002 165.151 272.995C159.586 272.988 154.03 272.423 148.526 271.374C143.023 270.325 137.573 268.802 132.064 266.898C126.556 264.994 120.983 262.711 115.161 260.08C104.085 255.075 99.164 242.039 104.168 230.963C109.173 219.887 122.209 214.966 133.285 219.97Z"),
+            Layer(0x1D173C, "M127.46 232.863C132.666 235.215 137.416 237.148 141.82 238.67C146.224 240.192 150.278 241.303 154.119 242.035C157.959 242.767 161.586 243.124 165.189 243.128C168.792 243.133 172.377 242.786 176.141 242.064C179.905 241.343 183.848 240.243 188.113 238.727C192.378 237.211 196.961 235.279 201.973 232.916C205.899 231.065 210.583 232.747 212.434 236.673C214.285 240.599 212.603 245.283 208.677 247.134C203.312 249.664 198.262 251.803 193.377 253.538C188.493 255.274 183.773 256.607 179.101 257.503C174.428 258.398 169.805 258.853 165.169 258.847C160.533 258.842 155.891 258.375 151.176 257.477C146.46 256.578 141.671 255.25 136.685 253.527C131.7 251.804 126.517 249.686 120.986 247.187C117.031 245.4 115.273 240.744 117.061 236.788C118.848 232.833 123.504 231.075 127.46 232.863Z"),
+        ]),
     ]
     static let noses: [Part] = [
         ("dot", [
@@ -54,6 +69,11 @@ enum FriendAvatarParts {
         ("oval", [
             Layer(0xEC4646, "M187.59 195.341C187.59 205.579 177.375 213.879 164.774 213.879C152.172 213.879 141.957 205.579 141.957 195.341C141.957 185.102 152.172 176.802 164.774 176.802C177.375 176.802 187.59 185.102 187.59 195.341Z"),
         ]),
+        ("nostrils", [
+            Layer(0x1D173C, "M159.282 195.341C159.282 199.695 155.752 203.225 151.398 203.225C147.044 203.225 143.514 199.695 143.514 195.341C143.514 190.987 147.044 187.457 151.398 187.457C155.752 187.457 159.282 190.987 159.282 195.341Z"),
+            Layer(0x1D173C, "M186.033 195.341C186.033 199.695 182.503 203.225 178.149 203.225C173.795 203.225 170.265 199.695 170.265 195.341C170.265 190.987 173.795 187.457 178.149 187.457C182.503 187.457 186.033 190.987 186.033 195.341Z"),
+        ]),
+        // "none" stays last.
         ("none", []),
     ]
     static let eyes: [Part] = [
@@ -83,6 +103,10 @@ enum FriendAvatarParts {
             Layer(0xFFF5F5, "M93.1345 145.831C93.1345 140.565 97.4038 136.296 102.67 136.296V136.296C107.937 136.296 112.206 140.565 112.206 145.831V157.568C112.206 162.834 107.937 167.103 102.67 167.103V167.103C97.4038 167.103 93.1345 162.834 93.1345 157.568V145.831Z"),
             Layer(0xFFF5F5, "M251.932 145.831C251.932 140.565 256.202 136.296 261.468 136.296V136.296C266.734 136.296 271.004 140.565 271.004 145.831V157.568C271.004 162.834 266.734 167.103 261.468 167.103V167.103C256.202 167.103 251.932 162.834 251.932 157.568V145.831Z"),
         ]),
+        ("bean", [
+            Layer(0x1D173C, "M99.05 168.259C99.05 177.333 88.35 184.69 75.151 184.69C61.952 184.69 51.252 177.333 51.252 168.259C51.252 159.185 61.952 151.828 75.151 151.828C88.35 151.828 99.05 159.185 99.05 168.259Z"),
+            Layer(0x1D173C, "M278.295 168.259C278.295 177.333 267.595 184.69 254.396 184.69C241.197 184.69 230.497 177.333 230.497 168.259C230.497 159.185 241.197 151.828 254.396 151.828C267.595 151.828 278.295 159.185 278.295 168.259Z"),
+        ]),
     ]
 
     /// Where a new profile starts, so nobody has to choose to look different.
@@ -96,6 +120,11 @@ enum FriendAvatarParts {
         func pick(_ parts: [Part], _ name: String) -> [Layer] { (parts.first { $0.name == name } ?? parts[0]).layers }
         return pick(mouths, avatar.mouth) + pick(eyes, avatar.eyes) + pick(noses, avatar.nose)
     }
+
+    static func vanishes(_ part: Color, on face: String) -> Bool { part == color("yellow") && ["yellow", "cream"].contains(face) }
+
+    /// Text on these faces is white.
+    static func isDark(_ name: String) -> Bool { ["brown", "chestnut"].contains(name) }
 
     static func color(_ name: String) -> Color { (colors.first { $0.name == name } ?? colors[0]).color }
 
@@ -139,8 +168,8 @@ struct FriendAvatarView: View {
             if !faceOnly { context.fill(Path(ellipseIn: CGRect(origin: .zero, size: canvas)), with: .color(face)) }
             context.scaleBy(x: canvas.width / FriendAvatarParts.side, y: canvas.height / FriendAvatarParts.side)
             for layer in FriendAvatarParts.layers(avatar) {
-                // The yellow nose would vanish on the yellow face: blue there.
-                context.fill(layer.path, with: .color(layer.color == face ? FriendAvatarParts.color("blue") : layer.color))
+                // The yellow nose would vanish on the yellow and cream faces: blue there.
+                context.fill(layer.path, with: .color(FriendAvatarParts.vanishes(layer.color, on: avatar.color) ? FriendAvatarParts.color("blue") : layer.color))
             }
         }
         .frame(width: size, height: size)

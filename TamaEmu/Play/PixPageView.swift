@@ -49,9 +49,7 @@ struct PixPageView: View {
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
-            if let peerName = viewModel.linkPeerName {
-                LinkBadge(peerName: peerName, isLost: viewModel.linkIsLost)
-            }
+            LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 
             PixButtons(viewModel: viewModel)
                 .disabled(viewModel.isLoading || viewModel.isPaused)

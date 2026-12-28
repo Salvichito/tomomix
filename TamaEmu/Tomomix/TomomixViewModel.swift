@@ -617,6 +617,7 @@ final class TomomixViewModel {
 
     func press(_ button: InputController.Button) {
         guard !inactive() else { return }
+        FriendScreen.used()
         held.insert(button)
         lastInput = Date()
         if welcomePage != nil {

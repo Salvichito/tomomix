@@ -245,6 +245,9 @@ final class FriendsManager {
     private var acceptedAt: [String: Date] = [:]
     @ObservationIgnored private var linked: Set<String> = []
     @ObservationIgnored private var watching: Task<Void, Never>?
+    /// How invitations of ours ended that we don't know yet: the friend's
+    /// phone can be faster than the answer to our own call.
+    @ObservationIgnored private var early: [String: FriendInvite] = [:]
 
     func cooldown(for person: FriendPerson) -> Int {
         cooldowns[person.id].map { max(0, Int($0.timeIntervalSinceNow.rounded(.up))) } ?? 0
@@ -252,12 +255,18 @@ final class FriendsManager {
 
     func invite(_ person: FriendPerson, with device: TamaDevice) async throws {
         // One connection at a time.
-        guard !busy else { return }
+        guard !busy else { throw FriendsError.server("one_at_a_time", seconds: nil, devices: nil) }
         outcome = nil
+        early = [:]
         do {
-            guard let invite = try await ask("POST", "invites", ["friend": person.id, "model": device.modelID]).invite else { return }
+            guard let invite = try await ask("POST", "invites", ["friend": person.id, "model": device.modelID]).invite else {
+                throw FriendsError.server("trouble", seconds: nil, devices: nil)
+            }
             if invite.mine { chosen[invite.id] = device.id }
-            take(invite)
+            let now = early.removeValue(forKey: invite.id) ?? invite
+            if ["open", "accepted"].contains(now.state) { take(now) } else { ended(now.state, friend: person.id, name: person.name) }
+            // Theirs, sent just before ours, with a Tama nothing here connects with.
+            if !invite.mine, Self.fitting(invite.model).isEmpty { sayCant(person) }
         } catch let error as FriendsError {
             if case .server("cooldown", let seconds, _) = error {
                 cooldowns[person.id] = Date(timeIntervalSinceNow: Double(seconds ?? 60))
@@ -318,6 +327,13 @@ final class FriendsManager {
         }
     }
 
+    /// Those that connect with something this friend has. All of them while
+    /// that isn't known.
+    static func fitting(with person: FriendPerson) -> [TamaDevice] {
+        guard let toys = person.toys else { return fitting(nil) }
+        return fitting(nil).filter { device in toys.contains { NearbyLinkSession.canLink(device.modelID, $0) } }
+    }
+
     private func take(_ invite: FriendInvite) {
         let known = invites.firstIndex { $0.id == invite.id }
         let name = invite.friend?.name ?? String(localized: "Player")
@@ -360,13 +376,24 @@ final class FriendsManager {
             invites.removeAll { $0.id == invite.id }
             acceptedAt[invite.id] = nil
             settleCapsule()
-            guard invite.mine, known != nil else { return }
-            if invite.state == "unavailable", let friend = invite.friend { cooldowns[friend.id] = Date(timeIntervalSinceNow: 60) }
-            outcome = invite.state == "cant"
-                ? String(localized: "\(name) has no Tama that connects with yours.")
-                : String(localized: "\(name) is unavailable.")
-            show(outcome!, for: 4)
+            guard invite.mine else { return }
+            if known != nil { ended(invite.state, friend: invite.friend?.id, name: name) } else { early[invite.id] = invite }
         }
+    }
+
+    /// An invitation of ours is over, without a connection.
+    private func ended(_ state: String, friend: String?, name: String) {
+        if state == "unavailable", let friend { cooldowns[friend] = Date(timeIntervalSinceNow: 60) }
+        say(state == "cant" ? Self.cant(name) : String(localized: "\(name) is unavailable."))
+    }
+
+    private static func cant(_ name: String) -> String { String(localized: "\(name) has no Tama that connects with yours.") }
+    /// Connect was tapped, and nothing here connects with what they have.
+    func sayCant(_ person: FriendPerson) { outcome = Self.cant(person.name) }
+
+    private func say(_ text: String) {
+        outcome = text
+        show(text, for: 4)
     }
 
     /// Joined by now: waiting for the sender's room.
@@ -386,7 +413,7 @@ final class FriendsManager {
                         if since.timeIntervalSinceNow < -25 {
                             acceptedAt[open.id] = nil
                             invites.removeAll { $0.id == open.id }
-                            outcome = String(localized: "Couldn't connect to \(open.name). Try again.")
+                            say(String(localized: "Couldn't connect to \(open.name). Try again."))
                             continue
                         }
                     } else if open.deadline.timeIntervalSinceNow < -3 {
@@ -394,7 +421,7 @@ final class FriendsManager {
                         settleCapsule()
                         if open.invite.mine, let friend = open.invite.friend {
                             cooldowns[friend.id] = Date(timeIntervalSinceNow: 57)
-                            outcome = String(localized: "\(open.name) is unavailable.")
+                            say(String(localized: "\(open.name) is unavailable."))
                         }
                         continue
                     }
@@ -419,6 +446,9 @@ final class FriendsManager {
 
     private func settleCapsule() { if received.isEmpty { capsule = nil } }
     func clearOutcome() { outcome = nil }
+    /// The sheet to pick a Tama is open or still closing: an alert now would
+    /// be lost with it.
+    var isChoosing = false
 
     // MARK: - Being online
 
@@ -495,9 +525,11 @@ final class FriendsManager {
         self.socket = socket
         answered = true
         told = nil
+        toldToys = nil
         socket.resume()
         listen(on: socket)
         tellPlaying()
+        tellToys()
         pinging?.cancel()
         pinging = Task {
             var pings = 0
@@ -623,6 +655,20 @@ final class FriendsManager {
             closeInvites()
         }
         tellPlaying()
+    }
+
+    @ObservationIgnored private var toldToys: String?
+
+    /// One Tama of each kind that connects, so friends are only offered what
+    /// both have. Told on every new socket and when the Tamas change.
+    func tellToys() {
+        guard let socket else { return }
+        var kinds: Set<String> = []
+        let models = Self.fitting(nil).map(\.modelID).sorted().filter { kinds.insert(NearbyLinkSession.family(of: $0)).inserted }
+        let text = "{\"t\":\"toys\",\"models\":[\(models.map { "\"\($0)\"" }.joined(separator: ","))]}"
+        guard text != toldToys else { return }
+        toldToys = text
+        socket.send(.string(text)) { _ in }
     }
 
     private func tellPlaying() {

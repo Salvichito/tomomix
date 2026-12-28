@@ -77,15 +77,15 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         nMmBegin(handle, ids, pals, sex, english, dna, from, seed)
     fun mmCancel() = nMmCancel(handle)
     fun mmStatus(): IntArray = nMmStatus(handle)
-    /** Messages this Tama wants sent to the other phone (called from the native thread). */
-    @Volatile var linkSender: ((ByteArray) -> Unit)? = null
+    /** Messages this Tama wants sent to the other phone, and the port they are from (called from the native thread). */
+    @Volatile var linkSender: ((Long, ByteArray) -> Unit)? = null
 
     /** Called from the native thread. */
     @Suppress("unused")
     private fun onNative(events: Int) { listener?.invoke(events) }
 
     @Suppress("unused")
-    private fun onLinkSend(bytes: ByteArray) { linkSender?.invoke(bytes) }
+    private fun onLinkSend(port: Long, bytes: ByteArray) { linkSender?.invoke(port, bytes) }
 
     private external fun nCreate(family: Int, id: String, root: String): Long
     private external fun nBoot(h: Long): Boolean

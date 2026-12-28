@@ -40,6 +40,7 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
     var denied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (com.fluorescente.tomomix.core.OnlineLink.phase.value != com.fluorescente.tomomix.core.OnlineLink.Phase.Idle) return@rememberLauncherForActivityResult
         if (r.values.all { it } && tc != null) link.start(ctx, tc) else denied = true
     }
     val online = com.fluorescente.tomomix.core.OnlineLink
@@ -60,11 +61,27 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
             phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting &&
             online.phase.value == com.fluorescente.tomomix.core.OnlineLink.Phase.Idle) ask.launch(link.permissions())
     }
+    // Connected: out of the way, the Tama is what matters now. Opened to look
+    // at a connection (the badge, or the "?" beside the friend's screen), it stays.
+    val connected = phase is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected || onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected
+    val openedConnected = androidx.compose.runtime.remember {
+        connected || phase is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting || onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting
+    }
+    androidx.compose.runtime.LaunchedEffect(connected) {
+        if (connected && !openedConnected) { link.sheetClosed(); onDismiss() }
+    }
     ModalBottomSheet({ link.sheetClosed(); online.sheetClosed(); onDismiss() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text(tr(R.string.connect_2), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 12.dp))
+            val near = phase
             when {
+                // While connected, from any page: the connection may be with another one of these.
+                near is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected -> LinkedContent(near.name) { link.stop(); onDismiss() }
+                near is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting ->
+                    LinkStatusCard(tr(R.string.reconnecting_to_x, near.name), linkedTitle(c), connected = false) { link.stop(); onDismiss() }
+                onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected ||
+                    onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting -> OnlineContent(c, onDismiss)
                 tc == null || !link.supports(tc.device) -> Text(tr(R.string.this_device_can_t_connect_to_another_pho))
                 onlinePhase != com.fluorescente.tomomix.core.OnlineLink.Phase.Idle -> OnlineContent(tc, onDismiss)
                 denied -> {
@@ -72,27 +89,10 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
                     FarAway(tc)
                 }
                 else -> when (val p = phase) {
-                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected -> {
-                        LinkStatusCard(tr(R.string.connected_to_x, p.name), c.device.title, connected = true) { link.stop(); onDismiss() }
-                        Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp))
-                        Text(tr(R.string.what_to_do_now), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                        linkSteps(c.device.modelID, p.peerDeviceId).forEachIndexed { i, step ->
-                            Row(Modifier.padding(vertical = 4.dp)) {
-                                Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(end = 12.dp))
-                                Text(step, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Connecting -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Text(tr(R.string.connecting_to_x, p.name), modifier = Modifier.padding(start = 12.dp))
                     }
-                    is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting ->
-                        LinkStatusCard(tr(R.string.reconnecting_to_x, p.name), c.device.title, connected = false) { link.stop(); onDismiss() }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Failed -> {
                         Text(p.message, color = MaterialTheme.colorScheme.error)
                         FarAway(tc)
@@ -197,9 +197,40 @@ private fun LinkStatusCard(status: String, deviceTitle: String, connected: Boole
     }
 }
 
+/** The connected toy, which the player may have changed since this sheet opened. */
+@Composable
+private fun linkedTitle(c: PageController): String {
+    val state by com.fluorescente.tomomix.core.FriendScreen.state.collectAsState()
+    return (state.device ?: c.device).title
+}
+
+/** Who this phone is connected to, and what to do with the two toys there are now. */
+@Composable
+private fun LinkedContent(name: String, onDisconnect: () -> Unit) {
+    val state by com.fluorescente.tomomix.core.FriendScreen.state.collectAsState()
+    val device = state.device ?: return
+    LinkStatusCard(tr(R.string.connected_to_x, name), device.title, connected = true, onDisconnect)
+    if (!state.fits) {
+        Text(tr(R.string.devices_don_t_match), color = noMatchColor(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
+        return
+    }
+    Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp))
+    Text(tr(R.string.what_to_do_now), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+    linkSteps(device.modelID, state.friendModel).forEachIndexed { i, step ->
+        Row(Modifier.padding(vertical = 4.dp)) {
+            Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 12.dp))
+            Text(step, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 /** An internet connection in progress or made (OnlineLink). */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com.fluorescente.tomomix.core.TamaController, onDismiss: () -> Unit) {
+private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: PageController, onDismiss: () -> Unit) {
     val online = com.fluorescente.tomomix.core.OnlineLink
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val phase by online.phase.collectAsState()
@@ -233,22 +264,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
             }
         }
         p is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected -> {
-            LinkStatusCard(tr(R.string.connected_to_x, p.name), tc.device.title, connected = true) { online.stop(); onDismiss() }
-            Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp))
-            Text(tr(R.string.what_to_do_now), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-            linkSteps(tc.device.modelID, p.peerDeviceId).forEachIndexed { i, step ->
-                Row(Modifier.padding(vertical = 4.dp)) {
-                    Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 12.dp))
-                    Text(step, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            LinkedContent(p.name) { online.stop(); onDismiss() }
         }
         p is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting ->
-            LinkStatusCard(tr(R.string.reconnecting_to_x, p.name), tc.device.title, connected = false) { online.stop(); onDismiss() }
+            LinkStatusCard(tr(R.string.reconnecting_to_x, p.name), linkedTitle(tc), connected = false) { online.stop(); onDismiss() }
         else -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             Text(if (friend != null) tr(R.string.friends_connecting_x, friend) else if (p == com.fluorescente.tomomix.core.OnlineLink.Phase.Opening) tr(R.string.making_an_invite) else tr(R.string.connecting_over_the_internet),
@@ -264,53 +283,53 @@ private fun androidx.compose.foundation.layout.ColumnScope.OnlineContent(tc: com
  * NearbyLinkView.steps): each model's connection menu is laid out differently.
  */
 private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
-    val open = tr(R.string.close_this_sheet_on_both_devices_press_a_4)
+    val open = tr(R.string.link_step_on_both_devices_press_a_4)
     val start = tr(R.string.when_both_screens_show_two_hearts_one_of)
     val meetsOn = com.fluorescente.tomomix.core.Catalog.find(deviceId)?.family == com.fluorescente.tomomix.core.Family.T18
     return when {
         deviceId == "tamago" -> listOf(
-            tr(R.string.close_this_sheet_on_both_tama_gos_press),
+            tr(R.string.link_step_on_both_tama_gos_press),
             tr(R.string.choose_tama_go_with_b_then_game_or_visit),
             tr(R.string.when_both_screens_show_stand_by_one_of_y),
         )
         deviceId == "tamagotchi-friends" -> listOf(
-            tr(R.string.close_this_sheet_on_both_friends_press_a),
+            tr(R.string.link_step_on_both_friends_press_a),
             tr(R.string.choose_bff_bump_visit_bump_or_exchange),
             tr(R.string.one_of_you_takes_the_right_half_of_the_heart),
             tr(R.string.within_30_seconds_the_other_takes_the_left_half),
         )
         deviceId == "4u" || deviceId == "4u-plain" -> listOf(
-            tr(R.string.close_this_sheet_only_one_uses_the_menu_4u),
+            tr(R.string.link_step_only_one_uses_the_menu_4u),
             tr(R.string.choose_greeting_or_tamagotchi_4u),
             tr(R.string.the_other_device_joins_by_itself_4u),
             tr(R.string.to_propose_4u),
         )
         deviceId == "connection-v3" -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a_3),
+            tr(R.string.link_step_on_both_devices_press_a_3),
             tr(R.string.choose_v3_to_v3_the_first_option_with_b),
             tr(R.string.when_both_screens_show_standby_one_of_yo),
         )
         deviceId == "uratama" -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a_3), tr(R.string.choose_uratama_the_first_option_with_b), start,
+            tr(R.string.link_step_on_both_devices_press_a_3), tr(R.string.choose_uratama_the_first_option_with_b), start,
         )
         deviceId.startsWith("digimon-") -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a_2),
+            tr(R.string.link_step_on_both_devices_press_a_2),
             tr(R.string.when_both_screens_show_the_battle_screen),
             tr(R.string.watch_the_battle_both_screens_show_who_w),
         )
         meetsOn -> listOf(
-            tr(R.string.close_this_sheet_on_both_devices_press_a),
+            tr(R.string.link_step_on_both_devices_press_a),
             tr(R.string.choose_tamagotchi_with_b_then_playdate_g),
             tr(R.string.when_both_screens_show_waiting_one_of_yo),
         )
         deviceId == "mix" -> listOf(open, tr(R.string.choose_mix_the_first_option_with_b), tr(R.string.choose_play_the_first_option_with_b), start)
         deviceId == "smart" -> listOf(
-            tr(R.string.close_this_sheet_smart_connect),
+            tr(R.string.link_step_smart_connect),
             tr(R.string.one_of_you_taps_listen),
             tr(R.string.keep_both_on_screen_smart),
         )
         deviceId.startsWith("pix") -> listOf(
-            tr(R.string.close_this_sheet_pix_playdate),
+            tr(R.string.link_step_pix_playdate),
             tr(R.string.one_of_you_chooses_visit_pix),
             tr(R.string.the_other_chooses_invite_pix),
             tr(R.string.bring_the_visitor_home_pix),

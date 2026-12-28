@@ -104,9 +104,7 @@ struct V1PageView: View {
         } controls: {
             DeviceNameLabel(title: viewModel.selectedDevice.title)
 
-            if let peerName = viewModel.linkPeerName {
-                LinkBadge(peerName: peerName, isLost: viewModel.linkIsLost)
-            }
+            LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 
             ButtonPad(
                 onPress: { viewModel.pressButton($0) },

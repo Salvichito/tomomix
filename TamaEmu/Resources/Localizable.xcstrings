@@ -1814,53 +1814,6 @@
         }
       }
     },
-    "%@ is playing %@." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ spielt %2$@."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ is playing %2$@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ está jugando con %2$@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ joue avec %2$@."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ sta giocando con %2$@."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@は%2$@で遊んでいます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ joga com %2$@."
-          }
-        }
-      }
-    },
     "%@ is playing on %@" : {
       "localizations" : {
         "de" : {
@@ -2607,6 +2560,9 @@
         }
       }
     },
+    "%@ s" : {
+
+    },
     "%@ seconds left" : {
 
     },
@@ -3099,6 +3055,88 @@
         }
       }
     },
+    "%@'s %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ von %1$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ de %1$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ de %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ di %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@の%2$@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ de %1$@"
+          }
+        }
+      }
+    },
+    "%@'s screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm von %1$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantalla de %1$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran de %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermo di %1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@の画面"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tela de %1$@"
+          }
+        }
+      }
+    },
     "%@×" : {
 
     },
@@ -3385,6 +3423,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld de %2$lld adicionados"
+          }
+        }
+      }
+    },
+    "%lld s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld s"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld s"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld s"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld秒"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld s"
           }
         }
       }
@@ -7903,6 +7982,47 @@
         }
       }
     },
+    "Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nochmal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra vez"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encore"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一回"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De novo"
+          }
+        }
+      }
+    },
     "Age %@" : {
 
     },
@@ -11384,6 +11504,47 @@
         }
       }
     },
+    "Bye!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tschüss!"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¡Adiós!"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salut !"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ciao!"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バイバイ！"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tchau!"
+          }
+        }
+      }
+    },
     "call" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13577,375 +13738,6 @@
         }
       }
     },
-    "Close this sheet and leave both devices on their home screen. Only one of you uses the menu: if both do, the connection fails." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster und lass beide Geräte auf ihrem Startbildschirm. Nur einer von euch benutzt das Menü: Wenn es beide tun, schlägt die Verbindung fehl."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja y deja los dos dispositivos en su pantalla principal. Solo uno usa el menú: si lo usan los dos, la conexión falla."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre et laisse les deux appareils sur leur écran d'accueil. Une seule personne utilise le menu : si vous le faites tous les deux, la connexion échoue."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra e lascia entrambi i dispositivi sulla schermata principale. Solo uno di voi usa il menu: se lo usate entrambi, la connessione non riesce."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じ、両方のデバイスをホーム画面のままにします。メニューを使うのはどちらか1人だけです。2人とも使うと通信に失敗します。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela e deixe os dois dispositivos na tela inicial. Só uma pessoa usa o menu: se as duas usarem, a conexão falha."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both devices, choose CONNECT, then PLAYDATE." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Wähle auf beiden Geräten CONNECT und dann PLAYDATE."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos dispositivos, elige CONNECT (CONECTARSE) y luego PLAYDATE (CITA JUEGO)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux appareils, choisis CONNECT, puis PLAYDATE."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i dispositivi scegli CONNECT e poi PLAYDATE."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のデバイスでCONNECTを選び、次にPLAYDATEを選びます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois dispositivos, escolha CONNECT e depois PLAYDATE."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both devices, open the menu, swipe up, tap the connection icon (bottom right), then tap TAMAGOTCHI SMART." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Öffne auf beiden Geräten das Menü, wische nach oben, tippe auf das Verbindungssymbol (unten rechts) und dann auf TAMAGOTCHI SMART."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos dispositivos, abre el menú, desliza hacia arriba, toca el icono de conexión (abajo a la derecha) y luego TAMAGOTCHI SMART."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux appareils, ouvre le menu, balaie vers le haut, touche l'icône de connexion (en bas à droite), puis TAMAGOTCHI SMART."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i dispositivi apri il menu, scorri verso l'alto, tocca l'icona della connessione (in basso a destra) e poi TAMAGOTCHI SMART."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のデバイスでメニューを開き、上にスワイプして、つうしんのアイコン（右下）をタップし、TAMAGOTCHI SMARTをタップします。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois dispositivos, abra o menu, deslize para cima, toque no ícone de conexão (embaixo à direita) e depois em TAMAGOTCHI SMART."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both devices, press A until CONNECTION (the heart with waves) is lit, then press B." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Drücke auf beiden Geräten A, bis CONNECTION (das Herz mit Wellen) leuchtet, dann drücke B."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos dispositivos, presiona A hasta que se ilumine CONNECTION (el corazón con ondas) y luego presiona B."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux appareils, appuie sur A jusqu'à ce que CONNECTION (le cœur avec des ondes) s'allume, puis appuie sur B."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i dispositivi premi A finché non si accende CONNECTION (il cuore con le onde), poi premi B."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のデバイスでCONNECTION（波のついたハート）が光るまでAを押し、Bを押します。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois dispositivos, aperte A até CONNECTION (o coração com ondas) acender e depois aperte B."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Drücke auf beiden Geräten A, bis das Kampfsymbol (das vierte) leuchtet, dann drücke B. Dein Digimon muss die Baby-Stufen hinter sich haben, um zu kämpfen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos dispositivos, presiona A hasta que se ilumine el icono de combate (el cuarto) y luego presiona B. Tu Digimon tiene que haber pasado sus etapas de bebé para combatir."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux appareils, appuie sur A jusqu'à ce que l'icône de combat (la quatrième) s'allume, puis appuie sur B. Ton Digimon doit avoir dépassé le stade bébé pour combattre."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i dispositivi premi A finché non si accende l'icona della battaglia (la quarta), poi premi B. Il tuo Digimon deve aver superato la fase neonato per combattere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のデバイスでバトルのアイコン（4つ目）が光るまでAを押し、Bを押します。バトルするには、デジモンが幼年期を過ぎている必要があります。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois dispositivos, aperte A até o ícone de batalha (o quarto) acender e depois aperte B. O seu Digimon precisa ter passado das fases de bebê para batalhar."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Drücke auf beiden Geräten A, bis das Verbindungssymbol (das fünfte, oben rechts) leuchtet, dann drücke B."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos dispositivos, presiona A hasta que se ilumine el icono de conexión (el quinto, arriba a la derecha) y luego presiona B."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux appareils, appuie sur A jusqu'à ce que l'icône de connexion (la cinquième, en haut à droite) s'allume, puis appuie sur B."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i dispositivi premi A finché non si accende l'icona di connessione (la quinta, in alto a destra), poi premi B."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のデバイスで通信アイコン（右上の5つ目）が光るまでAを押し、Bを押します。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois dispositivos, aperte A até o ícone de conexão (o quinto, no canto superior direito) acender e depois aperte B."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both devices, press A until the connection icon (the fifth one) is lit, then press B. Both Tamas need to be awake." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Drücke auf beiden Geräten A, bis das Verbindungssymbol (das fünfte) leuchtet, dann drücke B. Beide Tamas müssen wach sein."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos dispositivos, presiona A hasta que se ilumine el icono de conexión (el quinto) y luego presiona B. Los dos Tamas tienen que estar despiertos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux appareils, appuie sur A jusqu'à ce que l'icône de connexion (la cinquième) s'allume, puis appuie sur B. Les deux Tamas doivent être réveillés."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i dispositivi premi A finché non si accende l'icona di connessione (la quinta), poi premi B. Entrambi i Tama devono essere svegli."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のデバイスで通信アイコン（5つ目）が光るまでAを押し、Bを押します。どちらのたまごっちも起きている必要があります。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois dispositivos, aperte A até o ícone de conexão (o quinto) acender e depois aperte B. Os dois Tamas precisam estar acordados."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both devices, press A until the heart icon lights up, then press B." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Drücke auf beiden Geräten A, bis das Herzsymbol aufleuchtet, dann drücke B."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos dispositivos, presiona A hasta que se ilumine el icono del corazón y luego presiona B."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux appareils, appuie sur A jusqu'à ce que l'icône du cœur s'allume, puis appuie sur B."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i dispositivi premi A finché non si accende l'icona del cuore, poi premi B."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のデバイスでハートのアイコンが光るまでAを押し、Bを押します。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois dispositivos, aperte A até o ícone de coração acender e depois aperte B."
-          }
-        }
-      }
-    },
-    "Close this sheet. On both Tama-Gos, press A until the connection icon (heart with waves) is lit, then press B." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe dieses Fenster. Drücke auf beiden Tama-Gos A, bis das Verbindungssymbol (Herz mit Wellen) leuchtet, dann drücke B."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta hoja. En los dos Tama-Go, presiona A hasta que se ilumine el icono de conexión (corazón con ondas) y luego presiona B."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferme cette fenêtre. Sur les deux Tama-Go, appuie sur A jusqu'à ce que l'icône de connexion (le cœur avec des ondes) s'allume, puis appuie sur B."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi questa finestra. Su entrambi i Tama-Go premi A finché non si accende l'icona di connessione (il cuore con le onde), poi premi B."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を閉じます。両方のたまごっちGoで通信アイコン（波のついたハート）が光るまでAを押し、Bを押します。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche esta janela. Nos dois Tama-Gos, aperte A até o ícone de conexão (coração com ondas) acender e depois aperte B."
-          }
-        }
-      }
-    },
     "Closes the game and opens it again, like restarting it on the phone. Its own save is kept." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -14473,47 +14265,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conecte-se à internet para ver os seus amigos."
-          }
-        }
-      }
-    },
-    "Connect with %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mit %1$@ verbinden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar con %1$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se connecter à %1$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connettiti con %1$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@と接続"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectar com %1$@"
           }
         }
       }
@@ -17051,6 +16802,47 @@
         }
       }
     },
+    "Devices don't match" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräte passen nicht zusammen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispositivos no compatibles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appareils incompatibles"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispositivi non compatibili"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対応していない組み合わせです"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispositivos não compatíveis"
+          }
+        }
+      }
+    },
     "Difficulty" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -19260,6 +19052,88 @@
         }
       }
     },
+    "Friend's %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ deines Freundes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de tu amigo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de ton ami"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ del tuo amico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "友だちの%1$@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ do seu amigo"
+          }
+        }
+      }
+    },
+    "Friend's screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm deines Freundes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantalla de tu amigo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran de ton ami"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermo del tuo amico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "友だちの画面"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tela do seu amigo"
+          }
+        }
+      }
+    },
     "Friends" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20488,6 +20362,47 @@
         }
       }
     },
+    "Go" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adelante"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vas-y"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どうぞ"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai"
+          }
+        }
+      }
+    },
     "Good Child" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -21263,6 +21178,47 @@
         }
       }
     },
+    "Hidden because of the camera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wegen der Kamera ausgeblendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oculta por la cámara"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masqué à cause de la caméra"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascosto per via della fotocamera"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラを使ったため非表示です"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oculta por causa da câmera"
+          }
+        }
+      }
+    },
     "Hidden character" : {
       "localizations" : {
         "de" : {
@@ -21340,6 +21296,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ocultar todos"
+          }
+        }
+      }
+    },
+    "Hide Friend's Screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm deines Freundes ausblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar la pantalla de tu amigo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer l'écran de ton ami"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi lo schermo del tuo amico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "友だちの画面を隠す"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar a tela do seu amigo"
           }
         }
       }
@@ -21912,6 +21909,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se perder este dispositivo, ele traz de volta o perfil e os amigos."
+          }
+        }
+      }
+    },
+    "If you ever lose this device, it brings back your profile and your friends. You can also find it later in My Profile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falls du dieses Gerät verlierst, holt er dein Profil und deine Freunde zurück. Du findest ihn auch später unter „Mein Profil“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si alguna vez pierdes este dispositivo, recupera tu perfil y tus amigos. También puedes encontrarlo más tarde en Mi perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si tu perds cet appareil, il ramène ton profil et tes amis. Tu peux aussi le retrouver plus tard dans Mon profil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdi questo dispositivo, recupera il tuo profilo e i tuoi amici. Puoi trovarlo anche più tardi in Il mio profilo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスをなくしても、プロフィールとフレンドを取り戻せます。あとで「マイプロフィール」からも確認できます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perder este dispositivo, ele traz de volta o perfil e os amigos. Pode encontrá-lo mais tarde em O meu perfil."
           }
         }
       }
@@ -23953,6 +23990,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sair mesmo assim"
+          }
+        }
+      }
+    },
+    "Leave both devices on their home screen. Only one of you uses the menu: if both do, the connection fails." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lass beide Geräte auf ihrem Startbildschirm. Nur einer von euch benutzt das Menü: Wenn es beide tun, schlägt die Verbindung fehl."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deja los dos dispositivos en su pantalla principal. Solo uno usa el menú: si lo usan los dos, la conexión falla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisse les deux appareils sur leur écran d'accueil. Une seule personne utilise le menu : si vous le faites tous les deux, la connexion échoue."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lascia entrambi i dispositivi sulla schermata principale. Solo uno di voi usa il menu: se lo usate entrambi, la connessione non riesce."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスをホーム画面のままにします。メニューを使うのはどちらか1人だけです。2人とも使うと通信に失敗します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixe os dois dispositivos na tela inicial. Só uma pessoa usa o menu: se as duas usarem, a conexão falha."
           }
         }
       }
@@ -28327,6 +28405,47 @@
         }
       }
     },
+    "Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adesso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いま"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora"
+          }
+        }
+      }
+    },
     "Off" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -28650,6 +28769,334 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Em todos os dispositivos vinculados, até ligar de novo. Ninguém pode ver o seu perfil nem enviar convites."
+          }
+        }
+      }
+    },
+    "On both devices, choose CONNECT, then PLAYDATE." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle auf beiden Geräten CONNECT und dann PLAYDATE."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos dispositivos, elige CONNECT (CONECTARSE) y luego PLAYDATE (CITA JUEGO)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux appareils, choisis CONNECT, puis PLAYDATE."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i dispositivi scegli CONNECT e poi PLAYDATE."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスでCONNECTを選び、次にPLAYDATEを選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois dispositivos, escolha CONNECT e depois PLAYDATE."
+          }
+        }
+      }
+    },
+    "On both devices, open the menu, swipe up, tap the connection icon (bottom right), then tap TAMAGOTCHI SMART." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne auf beiden Geräten das Menü, wische nach oben, tippe auf das Verbindungssymbol (unten rechts) und dann auf TAMAGOTCHI SMART."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos dispositivos, abre el menú, desliza hacia arriba, toca el icono de conexión (abajo a la derecha) y luego TAMAGOTCHI SMART."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux appareils, ouvre le menu, balaie vers le haut, touche l'icône de connexion (en bas à droite), puis TAMAGOTCHI SMART."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i dispositivi apri il menu, scorri verso l'alto, tocca l'icona della connessione (in basso a destra) e poi TAMAGOTCHI SMART."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスでメニューを開き、上にスワイプして、つうしんのアイコン（右下）をタップし、TAMAGOTCHI SMARTをタップします。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois dispositivos, abra o menu, deslize para cima, toque no ícone de conexão (embaixo à direita) e depois em TAMAGOTCHI SMART."
+          }
+        }
+      }
+    },
+    "On both devices, press A until CONNECTION (the heart with waves) is lit, then press B." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf beiden Geräten A, bis CONNECTION (das Herz mit Wellen) leuchtet, dann drücke B."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos dispositivos, presiona A hasta que se ilumine CONNECTION (el corazón con ondas) y luego presiona B."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux appareils, appuie sur A jusqu'à ce que CONNECTION (le cœur avec des ondes) s'allume, puis appuie sur B."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i dispositivi premi A finché non si accende CONNECTION (il cuore con le onde), poi premi B."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスでCONNECTION（波のついたハート）が光るまでAを押し、Bを押します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois dispositivos, aperte A até CONNECTION (o coração com ondas) acender e depois aperte B."
+          }
+        }
+      }
+    },
+    "On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf beiden Geräten A, bis das Kampfsymbol (das vierte) leuchtet, dann drücke B. Dein Digimon muss die Baby-Stufen hinter sich haben, um zu kämpfen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos dispositivos, presiona A hasta que se ilumine el icono de combate (el cuarto) y luego presiona B. Tu Digimon tiene que haber pasado sus etapas de bebé para combatir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux appareils, appuie sur A jusqu'à ce que l'icône de combat (la quatrième) s'allume, puis appuie sur B. Ton Digimon doit avoir dépassé le stade bébé pour combattre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i dispositivi premi A finché non si accende l'icona della battaglia (la quarta), poi premi B. Il tuo Digimon deve aver superato la fase neonato per combattere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスでバトルのアイコン（4つ目）が光るまでAを押し、Bを押します。バトルするには、デジモンが幼年期を過ぎている必要があります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois dispositivos, aperte A até o ícone de batalha (o quarto) acender e depois aperte B. O seu Digimon precisa ter passado das fases de bebê para batalhar."
+          }
+        }
+      }
+    },
+    "On both devices, press A until the connection icon (the fifth one, top right) is lit, then press B." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf beiden Geräten A, bis das Verbindungssymbol (das fünfte, oben rechts) leuchtet, dann drücke B."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos dispositivos, presiona A hasta que se ilumine el icono de conexión (el quinto, arriba a la derecha) y luego presiona B."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux appareils, appuie sur A jusqu'à ce que l'icône de connexion (la cinquième, en haut à droite) s'allume, puis appuie sur B."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i dispositivi premi A finché non si accende l'icona di connessione (la quinta, in alto a destra), poi premi B."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスで通信アイコン（右上の5つ目）が光るまでAを押し、Bを押します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois dispositivos, aperte A até o ícone de conexão (o quinto, no canto superior direito) acender e depois aperte B."
+          }
+        }
+      }
+    },
+    "On both devices, press A until the connection icon (the fifth one) is lit, then press B. Both Tamas need to be awake." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf beiden Geräten A, bis das Verbindungssymbol (das fünfte) leuchtet, dann drücke B. Beide Tamas müssen wach sein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos dispositivos, presiona A hasta que se ilumine el icono de conexión (el quinto) y luego presiona B. Los dos Tamas tienen que estar despiertos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux appareils, appuie sur A jusqu'à ce que l'icône de connexion (la cinquième) s'allume, puis appuie sur B. Les deux Tamas doivent être réveillés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i dispositivi premi A finché non si accende l'icona di connessione (la quinta), poi premi B. Entrambi i Tama devono essere svegli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスで通信アイコン（5つ目）が光るまでAを押し、Bを押します。どちらのたまごっちも起きている必要があります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois dispositivos, aperte A até o ícone de conexão (o quinto) acender e depois aperte B. Os dois Tamas precisam estar acordados."
+          }
+        }
+      }
+    },
+    "On both devices, press A until the heart icon lights up, then press B." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf beiden Geräten A, bis das Herzsymbol aufleuchtet, dann drücke B."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos dispositivos, presiona A hasta que se ilumine el icono del corazón y luego presiona B."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux appareils, appuie sur A jusqu'à ce que l'icône du cœur s'allume, puis appuie sur B."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i dispositivi premi A finché non si accende l'icona del cuore, poi premi B."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のデバイスでハートのアイコンが光るまでAを押し、Bを押します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois dispositivos, aperte A até o ícone de coração acender e depois aperte B."
+          }
+        }
+      }
+    },
+    "On both Tama-Gos, press A until the connection icon (heart with waves) is lit, then press B." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf beiden Tama-Gos A, bis das Verbindungssymbol (Herz mit Wellen) leuchtet, dann drücke B."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos Tama-Go, presiona A hasta que se ilumine el icono de conexión (corazón con ondas) y luego presiona B."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux Tama-Go, appuie sur A jusqu'à ce que l'icône de connexion (le cœur avec des ondes) s'allume, puis appuie sur B."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi i Tama-Go premi A finché non si accende l'icona di connessione (il cuore con le onde), poi premi B."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のたまごっちGoで通信アイコン（波のついたハート）が光るまでAを押し、Bを押します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois Tama-Gos, aperte A até o ícone de conexão (coração com ondas) acender e depois aperte B."
           }
         }
       }
@@ -29507,6 +29954,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outro motivo"
+          }
+        }
+      }
+    },
+    "Other (word)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was anderes"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra cosa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre chose"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "べつの"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outra coisa"
           }
         }
       }
@@ -34291,47 +34785,6 @@
         }
       }
     },
-    "Review" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ansehen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revisar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voir"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vedi"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "確認"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ver"
-          }
-        }
-      }
-    },
     "Right button (C)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -34695,6 +35148,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salvar ou compartilhar…"
+          }
+        }
+      }
+    },
+    "Save Your Recovery Code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichere deinen Wiederherstellungscode"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda tu código de recuperación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistre ton code de récupération"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva il tuo codice di recupero"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復元コードを保存"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarde o código de recuperação"
           }
         }
       }
@@ -36250,6 +36744,47 @@
         }
       }
     },
+    "Show Friend's Screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm deines Freundes anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar la pantalla de tu amigo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher l'écran de ton ami"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra lo schermo del tuo amico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "友だちの画面を表示"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar a tela do seu amigo"
+          }
+        }
+      }
+    },
     "Show Friends Avatar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36287,87 +36822,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar avatar de Amigos"
-          }
-        }
-      }
-    },
-    "Save Your Recovery Code" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sichere deinen Wiederherstellungscode"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarda tu código de recuperación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistre ton code de récupération"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salva il tuo codice di recupero"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "復元コードを保存"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarde o código de recuperação"
-          }
-        }
-      }
-    },
-    "If you ever lose this device, it brings back your profile and your friends. You can also find it later in My Profile." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falls du dieses Gerät verlierst, holt er dein Profil und deine Freunde zurück. Du findest ihn auch später unter „Mein Profil“."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si alguna vez pierdes este dispositivo, recupera tu perfil y tus amigos. También puedes encontrarlo más tarde en Mi perfil."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si tu perds cet appareil, il ramène ton profil et tes amis. Tu peux aussi le retrouver plus tard dans Mon profil."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se perdi questo dispositivo, recupera il tuo profilo e i tuoi amici. Puoi trovarlo anche più tardi in Il mio profilo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスをなくしても、プロフィールとフレンドを取り戻せます。あとで「マイプロフィール」からも確認できます。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se perder este dispositivo, ele traz de volta o perfil e os amigos. Pode encontrá-lo mais tarde em O meu perfil."
           }
         }
       }
@@ -36532,6 +36986,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostra um dos seus dispositivos. Toque e segure para escolher qual."
+          }
+        }
+      }
+    },
+    "Shows the connection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt die Verbindung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra la conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche la connexion"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra la connessione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続の情報を表示します"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra a conexão"
           }
         }
       }
@@ -45473,6 +45968,47 @@
         }
       }
     },
+    "Wait" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warte"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espera"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attends"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aspetta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まって"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espera"
+          }
+        }
+      }
+    },
     "Waiting for your friend…" : {
       "localizations" : {
         "de" : {
@@ -47718,6 +48254,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O seu amigo saiu."
+          }
+        }
+      }
+    },
+    "Your friend needs the latest Tomomix to share screens and words." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Freund braucht das neueste Tomomix, um Bildschirme und Wörter zu teilen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu amigo necesita la última versión de Tomomix para compartir pantallas y palabras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton ami a besoin de la dernière version de Tomomix pour partager écrans et mots."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo amico ha bisogno dell'ultima versione di Tomomix per condividere schermi e parole."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面とことばを共有するには、友だちのTomomixを最新にする必要があります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seu amigo precisa do Tomomix mais recente para compartilhar telas e palavras."
           }
         }
       }

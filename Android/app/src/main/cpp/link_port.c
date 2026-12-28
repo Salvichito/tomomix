@@ -138,6 +138,7 @@ int lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm) {
 void lp_finish_frame(LinkPort *p, const uint8_t *ev, int n, LpMsg *m) {
     m->n = 0;
     if (n > LP_MAXEV) n = LP_MAXEV;
+    if (n > 0) __atomic_add_fetch(&p->transmitted, 1, __ATOMIC_RELAXED);
     pthread_mutex_lock(&p->lock);
     if (!p->talking) {
         if (n == 0) { pthread_mutex_unlock(&p->lock); return; }

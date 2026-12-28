@@ -60,6 +60,21 @@ static void linemap(ppu_t *p, uint32_t sl, uint32_t gfx, uint16_t *scroll, uint1
   }
 }
 
+/* Tomomix (Dec 2026): a photo in the Smart's album: 128x128 RGB565 pixels, one
+   row after another from gfx, with no line table and nothing transparent. It
+   fills the panel (PPU lines 1-128, see draw in smart.c). With bit 8, bits
+   10-15 are how strongly it shows: the album fades photos in and out with it. */
+static void photo(ppu_t *p, uint32_t sl, uint32_t gfx, uint16_t ctrl)
+{
+  uint8_t al = (ctrl & 0x100) ? (uint8_t)(ctrl >> 11) : 0x20;
+  int i;
+  if (sl < 1 || sl > 128) return;
+  for (i = 0; i < 128; i++) {
+    uint16_t d = rw(p, gfx + (sl - 1) * 128 + (uint32_t)i), o = p->line[96 + i];
+    p->line[96 + i] = (uint16_t)((mixc((o >> 10) & 31, d >> 11, al) << 10) | (mixc((o >> 5) & 31, (d >> 6) & 31, al) << 5) | mixc(o & 31, d & 31, al));
+  }
+}
+
 static void page(ppu_t *p, uint32_t sl, int prio, uint16_t gmsb, uint16_t glsb, uint16_t *scroll, uint16_t *regs, int w)
 {
   uint32_t attr = regs[0], ctrl = regs[1], gfx, tw, th, tcx, by, y0, tsl, bpp, bpr, wpt, x0, endpos, total_width = 512, ymask = 0x100, sw = 320;
@@ -68,6 +83,7 @@ static void page(ppu_t *p, uint32_t sl, int prio, uint16_t gmsb, uint16_t glsb, 
   uint8_t bl = blv[R(0x702A) & 3];
   if (!(ctrl & 8) || (int)((attr & 0x3000) >> 12) != prio) return;
   gfx = (r7f & 0x40) ? (((uint32_t)(gmsb & 0x7ff) << 16) | glsb) : (uint32_t)glsb * 0x40;
+  if ((ctrl & 0x281) == 0x281) { photo(p, sl, gfx, (uint16_t)ctrl); return; }
   if (ctrl & 1) { linemap(p, sl, gfx, scroll, regs, w); return; }
   if (attr & 0x8000) { total_width = 1024; ymask = 0x200; sw = 640; }
   if (attr & 0x4000) ymask <<= 1;

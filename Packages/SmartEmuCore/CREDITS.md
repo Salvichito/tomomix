@@ -59,3 +59,6 @@ card device (BSD-3-Clause) as a reference; no code was copied. No card content i
 
 No black screen (Dec 2026): when the toy fades out and starts over by itself, ios_smart_compat.c
 keeps the last picture and hurries through it; `sm_hold_rtc` in smart.c holds the clock chip meanwhile.
+
+Photo album (Dec 2026): the Camera app reads its photo back from the LCD (`lcd_out` in smart.c)
+and the album shows it as a plain picture (`photo` in gpl_ppu.c); worked out from the Raw EN firmware.
