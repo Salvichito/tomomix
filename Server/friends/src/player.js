@@ -4,13 +4,15 @@
 //
 // The phone sends "ping" every 12 s, answered without waking this object
 // (Cloudflare doesn't bill those), and {"t":"play", model, busy} when it
-// changes. It gets {"t":"news"} (ask /v1/me again), {"t":"invite", invite},
+// changes, and {"t":"toys", models} with one model of each kind it can
+// connect, so a friend only offers what both have. It gets {"t":"news"} (ask /v1/me again), {"t":"invite", invite},
 // {"t":"friend", id, state} (a friend came or left: online or offline) and
 // {"t":"passive"} (another of the player's phones took over: say "play"
 // again at the next button press).
 import { DurableObject } from "cloudflare:workers";
 
 const GONE_AFTER = 30000;
+const MOST_TOYS = 40;
 export const MODEL = /^[a-z0-9-]{1,40}$/;
 
 export class Player extends DurableObject {
@@ -64,9 +66,14 @@ export class Player extends DurableObject {
   }
 
   async webSocketMessage(socket, text) {
-    if (typeof text !== "string" || text.length > 500) return;
+    if (typeof text !== "string" || text.length > 2000) return;
     let message;
     try { message = JSON.parse(text); } catch { return; }
+    if (message?.t === "toys") {
+      if (!Array.isArray(message.models) || message.models.length > MOST_TOYS || !message.models.every((id) => typeof id === "string" && MODEL.test(id))) return;
+      // Says nothing about which phone is in use.
+      return socket.serializeAttachment({ ...socket.deserializeAttachment(), seen: Date.now(), toys: message.models });
+    }
     if (message?.t !== "play" || !MODEL.test(message.model)) return;
     const was = this.active();
     const mine = socket.deserializeAttachment();
@@ -103,8 +110,8 @@ export class Player extends DurableObject {
       return { state: "offline" };
     }
     const busy = this.fresh().some((one) => one.deserializeAttachment().busy);
-    const { model, device } = socket.deserializeAttachment();
-    return { state: busy ? "busy" : "online", model, device };
+    const { model, device, toys } = socket.deserializeAttachment();
+    return { state: busy ? "busy" : "online", model, device, toys };
   }
 
   /// To one device, or to the one in use (null), or to all ("*").
