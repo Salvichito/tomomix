@@ -32,16 +32,16 @@ struct Order { uint8_t tune, volume; };
 constexpr int RATE = 48000, CHUNK = 240;
 static QueueHandle_t orders;
 static i2s_chan_handle_t channel;
-static i2c_master_dev_handle_t codec;
+constexpr uint8_t CODEC = 0x18;
 static std::atomic<bool> playing{false};
 
 static bool write(uint8_t reg, uint8_t value) {
   const uint8_t d[] = {reg, value};
-  return i2c_master_transmit(codec, d, sizeof d, 100) == ESP_OK;
+  return wire::write(CODEC, d, sizeof d);
 }
 static bool change(uint8_t reg, uint8_t keep, uint8_t bits) {
   uint8_t v = 0;
-  return i2c_master_transmit_receive(codec, &reg, 1, &v, 1, 100) == ESP_OK && write(reg, (uint8_t)((v & keep) | bits));
+  return wire::ask(CODEC, reg, v) && write(reg, (uint8_t)((v & keep) | bits));
 }
 
 // The same steps as Espressif's ES8311 driver, for 48 kHz from a 12.288 MHz clock.
@@ -108,10 +108,7 @@ void begin() {
   };
   if (i2s_new_channel(&config, &channel, nullptr) != ESP_OK || i2s_channel_init_std_mode(channel, &std) != ESP_OK || i2s_channel_enable(channel) != ESP_OK)
     return;
-  i2c_device_config_t device = {};
-  device.device_address = 0x18;
-  device.scl_speed_hz = 400000;
-  if (i2c_master_bus_add_device(power::i2c(), &device, &codec) != ESP_OK || !wakeCodec())
+  if (!wakeCodec())
     return;  // silent, but it plays on
   orders = xQueueCreate(1, sizeof(Order));
   xTaskCreatePinnedToCore(player, "sound", 4096, nullptr, 8, nullptr, 0);
@@ -131,7 +128,7 @@ void sleep() {
   if (!ON_BOARD)
     return;
   gpio_set_level(PIN_AMP, 0);
-  if (codec) {  // its analog side off
+  if (orders) {  // its analog side off
     write(0x32, 0x00);
     write(0x0E, 0xFF);
     write(0x12, 0x02);

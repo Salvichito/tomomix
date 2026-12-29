@@ -2,6 +2,9 @@
 //
 // It sleeps lightly and not deeply: from its deep sleep a real 1.54" board sometimes didn't come back, by key or by time,
 // until its battery was unplugged. In a light sleep it wakes up for a moment twice a minute to tell the guard that all is well.
+#include <stdio.h>
+#include <string.h>
+
 #include <algorithm>
 
 #include "esp_attr.h"
@@ -31,6 +34,26 @@ void begin() {
   wdt_hal_config_stage(&dog, WDT_STAGE1, 10 * second, WDT_STAGE_ACTION_RESET_RTC);  // that wasn't enough: everything, the clock too
   wdt_hal_enable(&dog);
   wdt_hal_write_protect_enable(&dog);
+}
+
+// When a task is stuck for 5 seconds ESP-IDF calls this, just before it starts the board again.
+constexpr uint32_t STUCK = 0x73747563;
+static RTC_NOINIT_ATTR struct {
+  uint32_t mark;
+  char names[2][16];
+} last;
+extern "C" void esp_task_wdt_isr_user_handler() {
+  for (int core = 0; core < 2; core++) strlcpy(last.names[core], pcTaskGetName(xTaskGetCurrentTaskHandleForCore(core)), sizeof last.names[core]);
+  last.mark = STUCK;
+}
+
+const char *stuckIn() {
+  static char both[36];
+  if (last.mark != STUCK)
+    return nullptr;
+  last.mark = 0;
+  snprintf(both, sizeof both, "%.15s, %.15s", last.names[0], last.names[1]);
+  return both;
 }
 
 // Not while a computer is connected: the watchdog would go on counting while another installer writes to the board.

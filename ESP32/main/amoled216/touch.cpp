@@ -4,6 +4,7 @@
 
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -11,7 +12,7 @@
 
 namespace touch {
 
-static i2c_master_dev_handle_t chip;
+constexpr uint8_t CHIP = 0x5A;
 static TaskHandle_t reader;
 static SemaphoreHandle_t asking;
 static std::atomic<uint32_t> place{0};  // the finger on the screen: 1 << 31 | x << 16 | y, or 0
@@ -32,10 +33,10 @@ static void reset() {
 // The question and the answer are two messages with a pause between them, as in every driver for this chip.
 static bool ask(uint8_t *answer, size_t size) {
   static const uint8_t report[] = {0xD0, 0x00}, seen[] = {0xD0, 0x00, 0xAB};
-  if (i2c_master_transmit(chip, report, sizeof report, 20) != ESP_OK)
+  if (!wire::write(CHIP, report, sizeof report))
     return false;
   vTaskDelay(pdMS_TO_TICKS(2));
-  return i2c_master_receive(chip, answer, size, 20) == ESP_OK && i2c_master_transmit(chip, seen, sizeof seen, 20) == ESP_OK;
+  return wire::read(CHIP, answer, size) && wire::write(CHIP, seen, sizeof seen);
 }
 
 static uint32_t where(const uint8_t *d) {
@@ -49,37 +50,34 @@ static uint32_t where(const uint8_t *d) {
   return 1u << 31 | (uint32_t)x << 16 | (uint32_t)y;
 }
 
-// Asks the chip on its own and never ahead of the game: a question without an answer can take long.
+// Asks the chip 25 times a second, and 50 times while there is a finger. Its pin says when one arrives, so it is asked
+// then too. Left alone the chip dozes off and doesn't answer: that is no finger, and only after a long silence, or when
+// it holds the wires down, it is started again.
 static void read(void *) {
   constexpr const char *TAG = "touch";
-  int silent = 0;  // questions without an answer, in a row
-  bool answered = false;
+  int64_t answered = 0;  // when it last did
+  bool ever = false;
   reset();
+  answered = esp_timer_get_time();
   for (;;) {
-    // 50 times a second while it answers, else less and less often. Its pin says when there is a finger, so it is asked then too.
-    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(silent ? std::min(20 << std::min(silent, 8), 5000) : 20));
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(place ? 20 : 40));
     uint8_t d[15] = {};
     xSemaphoreTake(asking, portMAX_DELAY);
     const bool ok = ask(d, sizeof d);
-    xSemaphoreGive(asking);
+    place = ok ? where(d) : 0;
+    const int64_t now = esp_timer_get_time();
     if (ok) {
-      const uint32_t now = where(d), before = place.exchange(now);
-      if (!answered)
+      answered = now;
+      if (!ever)
         ESP_LOGI(TAG, "The panel answers");
-      answered = true;
-      silent = 0;
-      if (now && !before)
-        ESP_LOGI(TAG, "Finger at %d,%d", (int)(now >> 16 & 0x7FFF), (int)(now & 0xFFFF));
-    } else {
-      place = 0;
-      if (++silent % 3 == 0) {
-        ESP_LOGW(TAG, "No answer %d times (pin %d), starting it again", silent, gpio_get_level(PIN_TOUCHED));
-        xSemaphoreTake(asking, portMAX_DELAY);
-        reset();
-        xSemaphoreGive(asking);
-      }
+      ever = true;
+    } else if (now - answered > (wire::stuck() ? 500000 : 10000000)) {
+      ESP_LOGW(TAG, "No answer for %d s, starting it again", (int)((now - answered) / 1000000));
+      reset();
+      answered = esp_timer_get_time();
     }
-    vTaskDelay(pdMS_TO_TICKS(silent > 10 ? 1000 : silent ? 50 : 10));  // however often its pin calls
+    xSemaphoreGive(asking);
+    vTaskDelay(pdMS_TO_TICKS(10));  // however often its pin calls
   }
 }
 
@@ -96,13 +94,9 @@ void begin() {
   in.mode = GPIO_MODE_INPUT;
   in.pull_up_en = GPIO_PULLUP_ENABLE;
   in.intr_type = GPIO_INTR_NEGEDGE;
-  i2c_device_config_t device = {};
-  device.device_address = 0x5A;
-  device.scl_speed_hz = 400000;
-  esp_log_level_set("i2c.master", ESP_LOG_NONE);  // three lines for every question without an answer; read() says it once
   asking = xSemaphoreCreateMutex();
-  if (i2c_master_bus_add_device(power::i2c(), &device, &chip) != ESP_OK || xTaskCreatePinnedToCore(read, "touch", 4096, nullptr, 1, &reader, 0) != pdPASS) {
-    chip = nullptr;
+  if (xTaskCreatePinnedToCore(read, "touch", 4096, nullptr, 5, &reader, 0) != pdPASS) {
+    reader = nullptr;
     return;
   }
   gpio_config(&in);
@@ -119,15 +113,15 @@ bool finger(int16_t &x, int16_t &y) {
 
 void sleep() {
   static const uint8_t listen[] = {0xD1, 0x1E}, commands[] = {0xD1, 0x01}, sleep[] = {0xD1, 0x05};
-  if (!chip)
+  if (!reader)
     return;
   gpio_isr_handler_remove(PIN_TOUCHED);
   gpio_set_intr_type(PIN_TOUCHED, GPIO_INTR_DISABLE);
-  xSemaphoreTake(asking, portMAX_DELAY);  // and never given back: no more questions
-  for (int i = 0; i < 2; i++) i2c_master_transmit(chip, listen, sizeof listen, 20);
-  i2c_master_transmit(chip, commands, sizeof commands, 20);
+  xSemaphoreTake(asking, pdMS_TO_TICKS(400));  // and never given back: no more questions
+  for (int i = 0; i < 2; i++) wire::write(CHIP, listen, sizeof listen);
+  wire::write(CHIP, commands, sizeof commands);
   vTaskDelay(pdMS_TO_TICKS(10));
-  i2c_master_transmit(chip, sleep, sizeof sleep, 20);
+  wire::write(CHIP, sleep, sizeof sleep);
   gpio_hold_en(PIN_TOUCH_RESET);
 }
 

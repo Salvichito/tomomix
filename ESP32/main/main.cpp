@@ -81,6 +81,24 @@ static void start() {
   game.begin(saved ? &save : nullptr, album, albumSize / sizeof(AlbumEntry), lost);
 }
 
+// How long the parts of the loop take: when one holds up the game, the diary says which.
+struct Stopwatch {
+  int64_t from = 0, worst = 0;
+  const char *worstPart = "none";
+  int told = 0;
+  void go() { from = esp_timer_get_time(); }
+  void part(const char *name) {
+    const int64_t took = esp_timer_get_time() - from;
+    if (took > worst)
+      worst = took, worstPart = name;
+    if (took > 250000 && told < 4) {
+      told++;
+      diary::note("%s took %d ms", name, (int)(took / 1000));
+    }
+    go();
+  }
+};
+
 static void feed(const input::Event &e) {
   const bool flipped = game.s.settings.flipped;
   const int button = flipped ? 2 - e.button : e.button;
@@ -113,6 +131,8 @@ extern "C" void app_main() {
   sound::begin();
   start();
   diary::note("started, reason %d", (int)esp_reset_reason());
+  if (const char *tasks = guard::stuckIn())
+    diary::note("stuck in %s", tasks);
   if (byTimer)
     game.wake(true);
 
@@ -120,12 +140,14 @@ extern "C" void app_main() {
   int64_t litUntil = byTimer ? board::now() + CALL_SECONDS * 1000 : 0, checked = esp_timer_get_time(), reported = checked, drawing = 0;
   int brightness = -1, frames = 0;
   bool told = false;
+  Stopwatch watch;
   called = false;
   TickType_t at = xTaskGetTickCount();
   esp_task_wdt_add(nullptr);  // stuck for 5 seconds: it starts again by itself
   for (;;) {
     esp_task_wdt_reset();
     guard::feed();
+    watch.go();
     input::Event e;
     while (input::next(e)) {
       if (lit) {
@@ -139,6 +161,7 @@ extern "C" void app_main() {
       }
     }
     game.update();
+    watch.part("game");
     clockMark = game.clockUnknown() ? 0 : CLOCK_IS_RIGHT;
     const int64_t now = board::now();
     if (called && !lit) {
@@ -155,6 +178,7 @@ extern "C" void app_main() {
       drawing += esp_timer_get_time() - before;
       if (brightness != game.s.settings.brightness)
         screen::brightness(brightness = game.s.settings.brightness);
+      watch.part("picture");
       frames++;
       // litUntil: it lit up by itself, for a call. Otherwise: so long after the last touch.
       const int64_t quiet = SCREEN_OFF_SECONDS[game.s.settings.screenOff] * 1000;
@@ -172,20 +196,23 @@ extern "C" void app_main() {
     const int64_t t = esp_timer_get_time();
     if (t - checked > 5000000) {
       checked = t;
+      watch.go();
       power::update();
+      watch.part("battery");
       if (power::empty()) {
         game.suspend();
         power::off();
       }
     }
     if (t - reported > 10000000) {
-      ESP_LOGI(TAG, "%.1f pictures a second, %.1f ms each, battery %d%%, %u bytes free", frames * 1e6 / (double)(t - reported), (double)drawing / 1000 / std::max(frames, 1), power::percent(), (unsigned)esp_get_free_heap_size());
+      ESP_LOGI(TAG, "%.1f pictures a second, %.1f ms each, battery %d%%, longest %d ms (%s), %u bytes free", frames * 1e6 / (double)(t - reported), (double)drawing / 1000 / std::max(frames, 1), power::percent(), (int)(watch.worst / 1000), watch.worstPart, (unsigned)esp_get_free_heap_size());
       if (!told)
         diary::tell();
       told = true;
       reported = t;
       frames = 0;
       drawing = 0;
+      watch.worst = 0;
     }
     if (xTaskGetTickCount() - at >= pdMS_TO_TICKS(lit ? 33 : 200)) {
       at = xTaskGetTickCount();
