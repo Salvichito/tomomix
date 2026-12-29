@@ -72,6 +72,7 @@ void waitForKeysUp();            // these two are the part of sleeping that both
 namespace diary {
 void note(const char *format, ...) __attribute__((format(printf, 1, 2)));  // why the screen came on, or what held up the game
 void tell();                     // the last ones, over USB
+void tellCrash();                // where it last crashed, if it did
 }  // namespace diary
 
 namespace guard {

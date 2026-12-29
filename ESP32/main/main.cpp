@@ -139,7 +139,6 @@ extern "C" void app_main() {
   bool lit = true;
   int64_t litUntil = byTimer ? board::now() + CALL_SECONDS * 1000 : 0, checked = esp_timer_get_time(), reported = checked, drawing = 0;
   int brightness = -1, frames = 0;
-  bool told = false;
   Stopwatch watch;
   called = false;
   TickType_t at = xTaskGetTickCount();
@@ -206,9 +205,8 @@ extern "C" void app_main() {
     }
     if (t - reported > 10000000) {
       ESP_LOGI(TAG, "%.1f pictures a second, %.1f ms each, battery %d%%, longest %d ms (%s), %u bytes free", frames * 1e6 / (double)(t - reported), (double)drawing / 1000 / std::max(frames, 1), power::percent(), (int)(watch.worst / 1000), watch.worstPart, (unsigned)esp_get_free_heap_size());
-      if (!told)
-        diary::tell();
-      told = true;
+      if (power::computer() || !ON_BOARD)
+        diary::tell(), diary::tellCrash();
       reported = t;
       frames = 0;
       drawing = 0;

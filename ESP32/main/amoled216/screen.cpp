@@ -9,7 +9,9 @@
 #include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_lcd_panel_io.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "gfx.h"
@@ -32,6 +34,7 @@ static uint32_t sent[BANDS][PARTS];
 static std::atomic<int> nextBand;
 static void (*paintAll)();
 static SemaphoreHandle_t sending, helperDone;
+static QueueHandle_t outbox;
 static TaskHandle_t helper;
 static esp_lcd_panel_io_handle_t io;
 static int turned = -1, level = 0;
@@ -51,28 +54,55 @@ static void command(uint8_t c, std::initializer_list<uint8_t> values = {}) {
   esp_lcd_panel_io_tx_param(io, 0x02 << 24 | c << 8, values.size() ? values.begin() : nullptr, values.size());
 }
 
+// Nothing here takes long. When it does the picture would stand still for good: then the board starts again, and the diary says why.
+static void take(SemaphoreHandle_t s, const char *what) {
+  if (xSemaphoreTake(s, pdMS_TO_TICKS(1500)) == pdTRUE)
+    return;
+  diary::note("screen stuck: %s", what);
+  esp_restart();
+}
+
+struct Parcel {
+  uint16_t *band;
+  SemaphoreHandle_t free;
+  uint16_t index, x0, x1;
+};
+
+// Sends the bands to the panel. Only core 0 may talk to it, the core that its interrupts come to: ESP-IDF's lock for the
+// wires (spi_bus_lock.c, 5.5.1) forgets a task that asks for them on one core just while the interrupt of the last band
+// ends on the other one, and that task then waits forever. On the same core the two can't happen at once.
+static void mail(void *) {
+  Parcel p;
+  for (;;) {
+    xQueueReceive(outbox, &p, portMAX_DELAY);
+    const int x0 = p.x0, x1 = p.x1, y0 = p.index * ROWS, y1 = y0 + ROWS;
+    take(sending, "wires");
+    command(0x2A, {(uint8_t)(x0 >> 8), (uint8_t)x0, (uint8_t)((x1 - 1) >> 8), (uint8_t)(x1 - 1)});
+    command(0x2B, {(uint8_t)(y0 >> 8), (uint8_t)y0, (uint8_t)((y1 - 1) >> 8), (uint8_t)(y1 - 1)});
+    leaving[queued % 8] = p.free;
+    if (esp_lcd_panel_io_tx_color(io, 0x32 << 24 | 0x2C << 8, p.band, (size_t)(x1 - x0) * ROWS * 2) == ESP_OK) {
+      queued = queued + 1;
+    } else {
+      memset(sent[p.index], 0, sizeof sent[p.index]);
+      xSemaphoreGive(p.free);
+    }
+    xSemaphoreGive(sending);
+  }
+}
+
 static void send(uint16_t *band, SemaphoreHandle_t free, int index, int from, int to) {
-  const int x0 = from * PART, x1 = to * PART, y0 = index * ROWS, y1 = y0 + ROWS;
+  const int x0 = from * PART, x1 = to * PART;
   uint16_t *out = band;
   for (int y = 0; y < ROWS; y++)  // the part that changed, packed together, high bytes first
     for (const uint16_t *p = band + y * WIDTH + x0, *end = p + (x1 - x0); p < end; p++) *out++ = __builtin_bswap16(*p);
-  xSemaphoreTake(sending, portMAX_DELAY);
-  command(0x2A, {(uint8_t)(x0 >> 8), (uint8_t)x0, (uint8_t)((x1 - 1) >> 8), (uint8_t)(x1 - 1)});
-  command(0x2B, {(uint8_t)(y0 >> 8), (uint8_t)y0, (uint8_t)((y1 - 1) >> 8), (uint8_t)(y1 - 1)});
-  leaving[queued % 8] = free;
-  if (esp_lcd_panel_io_tx_color(io, 0x32 << 24 | 0x2C << 8, band, (size_t)(out - band) * 2) == ESP_OK) {
-    queued = queued + 1;
-  } else {
-    memset(sent[index], 0, sizeof sent[index]);
-    xSemaphoreGive(free);
-  }
-  xSemaphoreGive(sending);
+  const Parcel p = {band, free, (uint16_t)index, (uint16_t)x0, (uint16_t)x1};
+  xQueueSend(outbox, &p, portMAX_DELAY);  // it has a place for each of the four bands
 }
 
 static void paintBands(Painter &p) {
   for (int i; (i = nextBand++) < BANDS;) {
     uint16_t *band = p.bands[p.next];
-    xSemaphoreTake(p.free[p.next], portMAX_DELAY);
+    take(p.free[p.next], "a band");
     gfx::target(band, i * ROWS, (i + 1) * ROWS);
     paintAll();
     int from = PARTS, to = 0;
@@ -113,6 +143,7 @@ void begin() {
     }
   }
   sending = xSemaphoreCreateMutex();
+  outbox = xQueueCreate(4, sizeof(Parcel));
   helperDone = xSemaphoreCreateBinary();
   xTaskCreatePinnedToCore(help, "painter", 12288, nullptr, 1, &helper, 1);
   if (!ON_BOARD)
@@ -151,6 +182,8 @@ void begin() {
   spi.flags.quad_mode = true;
   ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &spi, &io));
 
+  xTaskCreatePinnedToCore(mail, "mail", 4096, nullptr, 6, nullptr, 0);
+
   command(0x11);  // out of its sleep
   vTaskDelay(pdMS_TO_TICKS(120));
   command(0xFE, {0x20});  // Waveshare's own settings for this panel
@@ -165,11 +198,18 @@ void begin() {
   command(0x20);
 }
 
+// Until every band has reached the panel, so that a command doesn't come in between. Only while nobody paints.
+static void settle() {
+  for (const Painter &p : painters)
+    for (const SemaphoreHandle_t s : p.free) take(s, "the last bands"), xSemaphoreGive(s);
+}
+
+// This and all below: from the main task, which runs on core 0 (see mail()).
 void show(void (*paint)(), bool flipped) {
   if (turned != (int)flipped) {
     turned = flipped;
     if (ON_BOARD)
-      command(0x36, {(uint8_t)(flipped ? 0xA0 : 0x60)});
+      settle(), command(0x36, {(uint8_t)(flipped ? 0xA0 : 0x60)});
     memset(sent, 0, sizeof sent);
   }
   gfx::newFrame();
@@ -177,12 +217,13 @@ void show(void (*paint)(), bool flipped) {
   nextBand = 0;
   xTaskNotifyGive(helper);
   paintBands(painters[0]);
-  xSemaphoreTake(helperDone, portMAX_DELAY);
+  take(helperDone, "the other painter");
 }
 
 void brightness(int to) {
   static const uint8_t steps[] = {0, 25, 65, 115, 180, 255};
   if (ON_BOARD) {
+    settle();
     if (to && !level)
       command(0x29);  // on
     command(0x51, {steps[to]});
