@@ -30,13 +30,13 @@ static bool g_ura;
 static uint32_t ee_size(void) { return g_ura ? URA_EE_SIZE : V3_EE_SIZE; }
 bool ios_v3_uratama_running(void) { return g_rom && g_ura; }
 
-/* Whole-file FNV-1a, also used by the Android catalog. Only this
- * revision has verified clock offsets. Never infer it from size alone. */
+/* The three start addresses (NMI, reset, IRQ) of Uratama v16.0, also used
+ * by the Android catalog. Translations and mods don't move them, so patched
+ * ROMs match too. Only this revision has verified clock offsets. Never
+ * infer it from size alone. */
 bool ios_v3_is_uratama(const uint8_t *rom, uint32_t len) {
-    if (!ios_v3_is_firmware(rom, len) || rom[0x7FFC] || rom[0x7FFD] != 0xC8) return false;
-    uint32_t hash = 2166136261u;
-    for (uint32_t i = 0; i < len; ++i) hash = (hash ^ rom[i]) * 16777619u;
-    return hash == 0xA48AA6CEu;
+    static const uint8_t vectors[6] = {0xED, 0xDF, 0x00, 0xC8, 0xB5, 0xDF};
+    return ios_v3_is_firmware(rom, len) && !memcmp(rom + 0x7FFA, vectors, sizeof vectors);
 }
 static uint32_t g_seq;
 static uint8_t g_last[IOS_V3_LCD_WIDTH * IOS_V3_LCD_HEIGHT + IOS_V3_ICONS];

@@ -432,6 +432,56 @@ public enum DeviceCatalog {
         return flash.contains(reset) && reset & 1 == 0 && flash.contains(fallback)
     }
 
+    /// Whether the file is exactly one chip of a toy that can be told by its
+    /// contents: a 4 MB or 8 MB color toy (where its power-up addresses
+    /// point), m!x, Meets/On, Smart.
+    private static func isWholeChip(_ rom: Data) -> Bool {
+        func boots(_ at: Int, _ flash: Range<UInt32>) -> Bool {
+            func le32(_ o: Int) -> UInt32 {
+                let i = rom.startIndex + o
+                return UInt32(rom[i]) | UInt32(rom[i + 1]) << 8 | UInt32(rom[i + 2]) << 16 | UInt32(rom[i + 3]) << 24
+            }
+            return flash.contains(le32(at)) && le32(at) & 1 == 0 && flash.contains(le32(at + 4))
+        }
+        switch rom.count {
+        case 0x400000: return boots(0, 0xC00000..<0x1000000)
+        case 0x800000: return boots(0x400000, 0x2400000..<0x2800000) || isMixFirmware(rom) || isT18Firmware(rom)
+        case 0x1000000: return isSmartFirmware(rom)
+        default: return false
+        }
+    }
+
+    /// The chip's own contents out of a dump that holds more. Modded and
+    /// older dumps come as the ROM repeated to fill a bigger chip (a 4 MB
+    /// Plus Color twice in 8 MB), with blank filler after it, or with a few
+    /// extra bytes at either end. Only when what's left is clearly a known
+    /// toy; anything else comes back unchanged. Same as Android
+    /// Catalog.wholeDump.
+    public static func wholeDump(_ rom: Data) -> Data {
+        if rom.starts(with: "SNC7320A".utf8) || rom.starts(with: "PGpssiipps".utf8)
+            || rom.starts(with: "PK".utf8) || isWholeChip(rom) { return rom }
+        for size in [0x400000, 0x800000, 0x1000000] {
+            let extra = rom.count - size
+            guard extra > 0 else { break }
+            let filler = extra <= 0x1000 || rom.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
+                // Each byte equal to the next through the end: all one value.
+                let blank = (bytes[size] == 0 || bytes[size] == 0xFF)
+                    && memcmp(bytes.baseAddress! + size, bytes.baseAddress! + size + 1, extra - 1) == 0
+                // Each byte equal to the one a chip earlier: the ROM again.
+                return blank || memcmp(bytes.baseAddress!, bytes.baseAddress! + size, extra) == 0
+            }
+            if filler {
+                let first = Data(rom.prefix(size))
+                if isWholeChip(first) { return first }
+            }
+            if extra <= 0x1000 {
+                let last = Data(rom.suffix(size))
+                if isWholeChip(last) { return last }
+            }
+        }
+        return rom
+    }
+
     /// The phone game a .jar's MIDlet-Name belongs to, or nil if unknown.
     public static func j2meDevice(forMIDletName name: String) -> TamaDevice? {
         j2meNames[name].flatMap { id in j2meDevices.first { $0.id == id } }

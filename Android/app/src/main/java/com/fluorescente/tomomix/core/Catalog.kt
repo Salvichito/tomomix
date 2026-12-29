@@ -224,6 +224,43 @@ object Catalog {
         return false
     }
 
+    /** Whether the file is exactly one chip of a toy that can be told by its contents:
+     *  a 4 MB or 8 MB color toy (where its power-up addresses point), m!x, Meets/On, Smart. */
+    private fun isWholeChip(rom: ByteArray): Boolean {
+        fun boots(at: Int, base: Long, end: Long): Boolean {
+            fun le32(o: Int): Long = (0 until 4).fold(0L) { a, i -> a or ((rom[o + i].toLong() and 0xFF) shl (8 * i)) }
+            return le32(at) in base until end && le32(at) and 1L == 0L && le32(at + 4) in base until end
+        }
+        return when (rom.size) {
+            0x400000 -> boots(0, 0xC00000L, 0x1000000L)
+            0x800000 -> boots(0x400000, 0x2400000L, 0x2800000L) || isMix(rom) || isT18(rom)
+            0x1000000 -> isSmart(rom)
+            else -> false
+        }
+    }
+
+    /**
+     * The chip's own contents out of a dump that holds more, or a little less. Modded
+     * and older dumps come as the ROM repeated to fill a bigger chip (a 4 MB Plus Color
+     * twice in 8 MB), with blank filler after it, or with a few extra bytes at either
+     * end. Only when what's left is clearly a known toy; anything else comes back
+     * unchanged. Same as iOS DeviceCatalog.wholeDump.
+     */
+    fun wholeDump(rom: ByteArray): ByteArray {
+        if (hasPixHeader(rom) || hasHeader(rom, "PK") || isWholeChip(rom)) return rom
+        for (size in listOf(0x400000, 0x800000, 0x1000000)) {
+            val extra = rom.size - size
+            if (extra <= 0) break
+            val blank = rom[size]
+            if (extra <= 0x1000 || (blank == 0.toByte() || blank == 0xFF.toByte()) && (size until rom.size).all { rom[it] == blank } ||
+                (size until rom.size).all { rom[it] == rom[it - size] }) {
+                rom.copyOf(size).let { if (isWholeChip(it)) return it }
+            }
+            if (extra <= 0x1000) rom.copyOfRange(extra, rom.size).let { if (isWholeChip(it)) return it }
+        }
+        return padShortDump(rom)
+    }
+
     /**
      * A color-Tama dump a little short of the chip size, filled out with erased
      * flash (0xFF). Some dumps stop before the end of the chip (the "IDLE" iD L
@@ -284,8 +321,11 @@ object Catalog {
         if (hasPixHeader(rom)) return detectPix(rom)
         if (rom.size == 0x80000) {
             if (!isV3(rom)) return Detection(emptyList(), false)
-            // Same whole-file fingerprint as ios_v3_is_uratama (v16.0).
-            val id = if (fnv32(rom) == 0xA48AA6CEL) "uratama" else "connection-v3"
+            // Same test as ios_v3_is_uratama: v16.0's three start addresses,
+            // which translations and mods don't move.
+            val vectors = intArrayOf(0xED, 0xDF, 0x00, 0xC8, 0xB5, 0xDF)
+            val uratama = vectors.indices.all { rom[0x7FFA + it].toInt() and 0xFF == vectors[it] }
+            val id = if (uratama) "uratama" else "connection-v3"
             return Detection(v3.filter { it.modelID == id }, true)
         }
         var bySize = all().filter { it.romSize == rom.size && it.family != Family.PIX }

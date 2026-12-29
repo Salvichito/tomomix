@@ -63,16 +63,26 @@ enum DeviceDetector {
         return full
     }
 
-    /// Pads an imported short dump in place, so everything that later
-    /// reads the stored ROM sees the full chip size.
-    static func padShortDump(at url: URL, for device: TamaDevice) throws {
-        guard device.family == .ctama,
+    /// What the chip holds, out of a picked file: extra copies or filler
+    /// taken off (see DeviceCatalog.wholeDump), a short dump filled out.
+    static func normalized(_ file: Data, in devices: [TamaDevice]) -> Data {
+        let rom = DeviceCatalog.wholeDump(file)
+        guard !rom.starts(with: "SNC7320A".utf8), !rom.starts(with: "PGpssiipps".utf8),
+              let size = paddedSize(forFileSize: rom.count, in: devices) else { return rom }
+        return padded(rom, to: size)
+    }
+
+    /// Stores an imported dump the way it was identified, so everything
+    /// that later reads the ROM sees exactly one chip.
+    static func normalizeDump(at url: URL, for device: TamaDevice) throws {
+        guard device.romSize > 0, device.family != .pix,
               let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              size < device.romSize, device.romSize - size <= shortDumpSlack else { return }
-        let handle = try FileHandle(forWritingTo: url)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(repeating: 0xFF, count: device.romSize - size))
+              size != device.romSize else { return }
+        // Not mapped: the file is replaced below.
+        var rom = DeviceCatalog.wholeDump(try Data(contentsOf: url))
+        if device.romSize - rom.count <= shortDumpSlack { rom = padded(rom, to: device.romSize) }
+        guard rom.count == device.romSize else { return }
+        try rom.write(to: url, options: .atomic)
     }
 
     static func detect(size: Int, rom: Data?, in devices: [TamaDevice]) -> Result {
