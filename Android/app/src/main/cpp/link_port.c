@@ -3,7 +3,10 @@
 #include <string.h>
 
 enum { K_FRAME = 1, K_CONFIRM = 2, K_DONE = 3 };
-#define QUIET_TO_STOP 120
+/* Silence, in frames, after which the conversation counts as over. Short for
+ * the Connection V3 and the Uratama (window 2), whose sound was cut to pieces
+ * by the wait: iOS LinkPort.quietToStop explains it. */
+static int quiet_to_stop(const LinkPort *p) { return p->window == 2 ? 18 : 120; }
 
 void lp_init(LinkPort *p, int window) {
     memset(p, 0, sizeof *p);
@@ -146,7 +149,8 @@ void lp_finish_frame(LinkPort *p, const uint8_t *ev, int n, LpMsg *m) {
     }
     if (n == 0 && !p->played_events_this_frame) p->quiet++; else p->quiet = 0;
     p->played_events_this_frame = false;
-    if (p->quiet >= QUIET_TO_STOP && p->peer_quiet >= QUIET_TO_STOP - 20) {
+    const int enough = quiet_to_stop(p);
+    if (p->quiet >= enough && p->peer_quiet >= enough - enough / 6) {
         stop_talking(p);
         m->b[m->n++] = K_DONE;
     } else {

@@ -116,6 +116,7 @@ final class LinkPort: @unchecked Sendable {
         self.window = max(1, window)
         self.bursts = bursts
         self.turns = turns && !bursts
+        quietToStop = window == 2 ? 18 : 120
         swap = quick ? ls_new() : nil
     }
 
@@ -250,7 +251,14 @@ final class LinkPort: @unchecked Sendable {
 
     /// Silence, in frames, after which the conversation counts as over (2
     /// s; the Tamas resend about once a second while they are trying).
-    private static let quietToStop = 120
+    ///
+    /// The Connection V3 and the Uratama (window 2) stop after 0.3 s. Online
+    /// every frame of the wait is held up by the network, and the Uratama
+    /// plays its "Ready" tune right then, so its notes came out in pieces.
+    /// Some pauses in the middle of their talk are longer than that; the next
+    /// signal just starts it again. Headless, 2026-12-29: they connect as
+    /// often as with 120, also when only one side has this.
+    private let quietToStop: Int
 
     private enum Kind: UInt8 { case frame = 1, confirm = 2, done = 3 }
 
@@ -385,7 +393,7 @@ final class LinkPort: @unchecked Sendable {
         }
         playedEventsThisFrame = false
         var message: Data
-        if quietFrames >= Self.quietToStop && peerQuietFrames >= Self.quietToStop - 20 {
+        if quietFrames >= quietToStop && peerQuietFrames >= quietToStop - quietToStop / 6 {
             stopTalking()
             message = Data([Kind.done.rawValue])
         } else {
