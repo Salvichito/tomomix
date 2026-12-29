@@ -240,7 +240,7 @@ object Catalog {
     }
 
     /**
-     * The chip's own contents out of a dump that holds more, or a little less. Modded
+     * The chip's own contents out of a dump that holds more. Modded
      * and older dumps come as the ROM repeated to fill a bigger chip (a 4 MB Plus Color
      * twice in 8 MB), with blank filler after it, or with a few extra bytes at either
      * end. Only when what's left is clearly a known toy; anything else comes back
@@ -258,7 +258,7 @@ object Catalog {
             }
             if (extra <= 0x1000) rom.copyOfRange(extra, rom.size).let { if (isWholeChip(it)) return it }
         }
-        return padShortDump(rom)
+        return rom
     }
 
     /**

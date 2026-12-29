@@ -50,7 +50,7 @@ object Importer {
         if (name.endsWith(".zip", ignoreCase = true))
             return@withContext ImportStep.Failed(tr(R.string.extract_firmware))
         val bytes = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrNull()
-            ?.let(Catalog::wholeDump)
+            ?.let(Catalog::wholeDump)?.let(Catalog::padShortDump)
             ?: return@withContext ImportStep.Failed(tr(R.string.could_not_read_the_selected_file))
         val d = if (bytes.size > 16 * 1024 * 1024) Catalog.Detection(emptyList(), false) else Catalog.detect(bytes)
         when {
