@@ -11,6 +11,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Two of these toys can run at once (two toys connected on one phone): the
+ * core is built twice, and every call here goes to the copy its thread chose
+ * last, 0 (what every thread starts with) or 1. Returns the one before. */
+int ios_mix_use_copy(int copy);
+
 #define IOS_MIX_LCD_SIDE 128
 #define IOS_MIX_ROM_SIZE 0x800000u
 
@@ -37,6 +42,9 @@ void ios_mix_set_clock(int64_t local_epoch);
  * False on an egg, after the pet has left, or if this firmware's pet data
  * wasn't found. */
 bool ios_mix_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int ios_mix_pet_stats(void);
 /* The Gotchi Points total, up to 99999. */
 bool ios_mix_set_points(int value);
 /* The owner name: 8 letter pairs (4, code) and a closing (0, 0), 18 bytes in

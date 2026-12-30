@@ -143,9 +143,12 @@ StateResult state_decode(Emu *e, const uint8_t *blob, size_t blob_len,
     if (h.flash_crc != state_crc32(e->rom, e->dev.rom_size)) {
         state_why(why, whysz, "state flash checksum does not match save"); return STATE_REJECTED;
     }
-    if (blob_len < sizeof h + sizeof saved) { state_why(why, whysz, "truncated state payload"); return STATE_REJECTED; }
-    if (blob_len != sizeof h + sizeof saved) { state_why(why, whysz, "state file has trailing data"); return STATE_REJECTED; }
+    /* A station's extra memory and screen follow. */
+    size_t extra = rom_alloc_size(&e->dev) - e->dev.rom_size;
+    if (blob_len < sizeof h + sizeof saved + extra) { state_why(why, whysz, "truncated state payload"); return STATE_REJECTED; }
+    if (blob_len != sizeof h + sizeof saved + extra) { state_why(why, whysz, "state file has trailing data"); return STATE_REJECTED; }
     memcpy(&saved, blob + sizeof h, sizeof saved);
+    memcpy(e->rom + e->dev.rom_size, blob + sizeof h + sizeof saved, extra);
 
     {
         uint8_t *rom = e->rom;
@@ -278,12 +281,14 @@ int state_encode(const Emu *e, const char *build_id, uint8_t **blob, size_t *blo
         !state_name(h.build, build_id) || !state_name(h.device, e->dev.name)) {
         state_why(why, whysz, "invalid state encode arguments"); return 0;
     }
-    out = malloc(sizeof h + sizeof *e);
+    size_t extra = rom_alloc_size(&e->dev) - e->dev.rom_size;
+    out = malloc(sizeof h + sizeof *e + extra);
     if (!out) { state_why(why, whysz, "out of memory"); return 0; }
     memcpy(h.magic, STATE_MAGIC, 8); h.version = STATE_VERSION;
     h.emu_size = sizeof(Emu); h.rom_size = e->dev.rom_size;
     h.flash_crc = state_crc32(e->rom, e->dev.rom_size);
     memcpy(out, &h, sizeof h); memcpy(out + sizeof h, e, sizeof *e);
-    *blob = out; *blob_len = sizeof h + sizeof *e; state_why(why, whysz, "encoded");
+    memcpy(out + sizeof h + sizeof *e, e->rom + e->dev.rom_size, extra);
+    *blob = out; *blob_len = sizeof h + sizeof *e + extra; state_why(why, whysz, "encoded");
     return 1;
 }

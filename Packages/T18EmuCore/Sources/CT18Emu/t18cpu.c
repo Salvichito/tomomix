@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* ARM7TDMI (ARMv4T) interpreter for T18 on the Paradise. Instruction semantics taken unchanged
  * from the T18Emu core (arm7.c); memory goes through the T18 map: guest SRAM 0xF8000000 (128 KB)
  * directly, guest flash 0x20000000 in 64 KB blocks, the rest through the SoC callbacks.

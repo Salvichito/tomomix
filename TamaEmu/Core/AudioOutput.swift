@@ -54,6 +54,9 @@ final class AudioOutput {
     /// the toy chirps). Set from the emulator thread; an aligned Bool
     /// read, same informal pattern as toneProvider.
     var isMuted = false
+    /// The connected toy that isn't on screen (LocalLink). Kept by whoever
+    /// owns the engine; read like isMuted.
+    var isQuiet = false
 
     init(
         toneProvider: @escaping () -> (on: Bool, freq: Float),
@@ -74,7 +77,7 @@ final class AudioOutput {
 
         let sourceNode = AVAudioSourceNode(format: format) { [weak self] _, _, frameCount, audioBufferList in
             guard let self else { return noErr }
-            let amplitude = self.isMuted ? 0 : VolumeCurve.amplitude(slider: self.volumeProvider()) * self.loudness
+            let amplitude = self.isMuted || self.isQuiet ? 0 : VolumeCurve.amplitude(slider: self.volumeProvider()) * self.loudness
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
             if let pcm = self.pcmProvider {
                 let restarted = self.pcmRestarted
@@ -155,7 +158,7 @@ final class AudioOutput {
     /// gives the audio hardware a head start and the beep's first few
     /// milliseconds aren't lost to its start-up time.
     func tick(buttonsDown: Bool) {
-        let active = !isMuted && (buttonsDown || toneProvider().on)
+        let active = !isMuted && !isQuiet && (buttonsDown || toneProvider().on)
         let now = DispatchTime.now().uptimeNanoseconds
         stateLock.lock()
         guard started else { stateLock.unlock(); return }

@@ -11,6 +11,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Two of these toys can run at once (two toys connected on one phone): the
+ * core is built twice, and every call here goes to the copy its thread chose
+ * last, 0 (what every thread starts with) or 1. Returns the one before. */
+int ios_t18_use_copy(int copy);
+
 #define IOS_T18_LCD_WIDTH  128
 #define IOS_T18_LCD_HEIGHT 128
 #define IOS_T18_FLASH_SIZE 0x800000u
@@ -235,6 +240,9 @@ bool ios_t18_set_points(int value);
  * False, changing nothing, while the toy is switched off (it reloads these
  * from its flash when it wakes), for an egg, and for a pet that is gone. */
 bool ios_t18_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int ios_t18_pet_stats(void);
 /* The same for a pet that isn't on screen: wakes the toy if it's switched off
  * and lets it read the pet back first. Returns the seconds that took, or -1
  * if nothing was filled (then the session shouldn't be kept). */

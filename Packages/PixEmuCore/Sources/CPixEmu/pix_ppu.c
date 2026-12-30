@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 // The picture unit's picture, a port of ppu.py with the same results, a line at a time.
 //
 // Two ways to a line, both with per-row loops (one per bits-per-pixel and flip, the palette turned into the line's format

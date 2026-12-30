@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * GeneralPlus / Sunplus SPU. Converted to C from MAME's spg2xx_audio.cpp
  * (BSD-3-Clause, Ryan Holtz, David Haywood); see gpl_spu.h.

@@ -98,7 +98,7 @@ object LiveTranslation {
         _busy.value = device.id
         scope.launch {
             val result = if (key.isNullOrBlank()) Result.failure(Failure(NO_KEY))
-            else withContext(Dispatchers.IO) { translate(frame, key, pictureOf(device.family)) }
+            else withContext(Dispatchers.IO) { translate(frame, key, pictureOf(device.family), if (device.isSome) "Korean" else "Japanese") }
             _busy.value = null
             _bubble.value = Bubble(device.id, result.getOrElse { (it as? Failure)?.message ?: UNEXPECTED },
                 result.isFailure, System.nanoTime())
@@ -135,7 +135,7 @@ object LiveTranslation {
             "pictures, hearts, arrows and clock."
     }
 
-    private const val PROMPT = "It shows short Japanese UI text — a stat readout, a menu, a room name, a " +
+    private fun prompt(language: String) = "It shows short $language UI text — a stat readout, a menu, a room name, a " +
         "dialog prompt, or similar. Reply with ONLY the English translation of " +
         "exactly what's visible, as a single line — no transcription, no " +
         "labels, no explanation, and no extra items that aren't actually shown. " +
@@ -147,11 +147,11 @@ object LiveTranslation {
     /** One attempt's hard limit (iOS attemptTimeout): the picture is tens of KB. */
     private const val TIMEOUT_MS = 15_000
 
-    private suspend fun translate(frame: Bitmap, key: String, picture: Picture): Result<String> {
+    private suspend fun translate(frame: Bitmap, key: String, picture: Picture, language: String): Result<String> {
         val png = ByteArrayOutputStream().also { readablePicture(frame, picture).compress(Bitmap.CompressFormat.PNG, 100, it) }
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
-                .put(JSONObject().put("text", opening(picture) + " " + PROMPT))
+                .put(JSONObject().put("text", opening(picture) + " " + prompt(language)))
                 .put(JSONObject().put("inlineData", JSONObject()
                     .put("mimeType", "image/png")
                     .put("data", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)))))))

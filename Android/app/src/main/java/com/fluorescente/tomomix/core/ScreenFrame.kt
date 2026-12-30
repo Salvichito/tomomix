@@ -51,7 +51,9 @@ data class PhoneLayout(val width: Int, val height: Int, val lcdX: Int, val lcdY:
  * Keeps two bitmaps and alternates, so the one on screen is never the one
  * being written. Called on the emulator thread.
  */
-class FrameDecoder(private val family: Family, private val uratama: Boolean = false) {
+class FrameDecoder(private val device: TamaDevice) {
+    private val family = device.family
+    private val uratama = device.modelID == "uratama"
     companion object {
         private const val INK = 0xEB222120.toInt() // the iOS onColor, 92% (dot screens)
 
@@ -61,8 +63,9 @@ class FrameDecoder(private val family: Family, private val uratama: Boolean = fa
             Family.V3 -> Triple(32, 30, 16)
             else -> null
         }
-        fun frameBytes(family: Family): Int = when (family) {
-            Family.CTAMA, Family.T18, Family.MIX, Family.SMART, Family.PIX -> 128 * 128 * 4
+        fun frameBytes(device: TamaDevice): Int = when (device.family) {
+            Family.CTAMA -> device.lcdWidth * device.lcdHeight * 4
+            Family.T18, Family.MIX, Family.SMART, Family.PIX -> 128 * 128 * 4
             Family.J2ME -> 240 * 320 * 4 + 2
             Family.V1 -> 32 * 16 + 8 + 1
             Family.T7 -> 48 * 31 + 10
@@ -74,7 +77,7 @@ class FrameDecoder(private val family: Family, private val uratama: Boolean = fa
     private val grid = gridFor(family)
     private val bitmaps = Array(3) {
         if (family == Family.J2ME) Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888)
-        else if (grid == null) Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        else if (grid == null) Bitmap.createBitmap(device.lcdWidth, device.lcdHeight, Bitmap.Config.ARGB_8888)
         else Bitmap.createBitmap(grid.first * grid.third, grid.second * grid.third, Bitmap.Config.ARGB_8888)
     }
     private var next = 0
@@ -92,7 +95,7 @@ class FrameDecoder(private val family: Family, private val uratama: Boolean = fa
         next = (next + 1) % bitmaps.size
         return when (family) {
             Family.CTAMA, Family.T18, Family.MIX, Family.SMART, Family.PIX -> {
-                bmp.copyPixelsFromBuffer(ByteBuffer.wrap(raw, 0, 128 * 128 * 4))
+                bmp.copyPixelsFromBuffer(ByteBuffer.wrap(raw, 0, frameBytes(device)))
                 ScreenFrame(bmp, IntArray(0), 0, true, averageColor(raw), seq)
             }
             Family.V1 -> {
@@ -144,7 +147,7 @@ class FrameDecoder(private val family: Family, private val uratama: Boolean = fa
     private fun averageColor(rgba: ByteArray): Int {
         var r = 0L; var g = 0L; var b = 0L; var n = 0
         var i = 0
-        while (i < 128 * 128 * 4) {
+        while (i < frameBytes(device)) {
             r += rgba[i].toInt() and 0xFF; g += rgba[i + 1].toInt() and 0xFF; b += rgba[i + 2].toInt() and 0xFF
             n++; i += 4 * 37
         }

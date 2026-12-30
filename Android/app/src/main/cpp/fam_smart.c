@@ -1,6 +1,6 @@
 /* Tamagotchi Smart: TryTheSauceBoss's tamagotchi-libretro Smart core
  * (Packages/SmartEmuCore). Port of the iOS SmartEmulatorEngine.
- * Global-state core: one per process (fam_gate). */
+ * Global-state core: a second one only on its other copy (Eng.copy, fam_gate). */
 #include "host.h"
 #include "ios_smart.h"
 #include "audio.h"

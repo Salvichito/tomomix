@@ -263,6 +263,9 @@ fun GalleryScreen(
         allPaused = Gallery.everyDevicePaused(),
         onPauseAll = { Gallery.pauseAll() },
         onResumeAll = { Gallery.resumeAll() },
+        // As in ⋯: the built-in tomomix doesn't use up the free device.
+        onAdd = { switcher = false; if (Gallery.emulatedCount > 0 && !Premium.isPremium) onPremium() else onImport() },
+        onDelete = { d -> Gallery.remove(d) },
         archivedCount = archived.size,
         onShowArchived = { switcher = false; showArchived = true },
         missing = missing,
@@ -333,13 +336,17 @@ fun GalleryScreen(
                         onReorder = { reorder = true }, onFigure = { figureFor = controller as? TamaController },
                         onCard = { cardFor = controller as? TamaController },
                         onMarriage = { marriageFor = controller as? TamaController },
-                        onMixingMeets = { mixingMeetsFor = controller as? TamaController }, onPremium = onPremium,
+                        onMixingMeets = {
+                            // The site's page is a connection too.
+                            com.fluorescente.tomomix.core.LocalLink.stop()
+                            mixingMeetsFor = controller as? TamaController
+                        }, onPremium = onPremium,
                         archivedCount = archived.size, onShowArchived = { showArchived = true })
                 }
             },
         ) { pad ->
             HorizontalPager(pager, Modifier.fillMaxSize().padding(top = if (sideBySide) 0.dp else pad.calculateTopPadding())
-                    .swipeUpToOpen(enabled = owned.size + missing.size >= 2, smart = current.family == Family.SMART || current.family == Family.PIX) { switcher = true },
+                    .swipeUpToOpen(enabled = owned.size + missing.size >= 2, smart = current.family == Family.SMART || current.family == Family.PIX || current.isDesigner) { switcher = true },
                 beyondViewportPageCount = 0,
                 key = { i ->
                     val o = ownedState.value
@@ -442,7 +449,7 @@ private fun OverflowMenu(
                 leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
                 onClick = { open = false; confirmClock = true },
             )
-            if (tc != null && com.fluorescente.tomomix.core.NearbyLink.supports(device)) DropdownMenuItem(
+            if (tc != null && (com.fluorescente.tomomix.core.NearbyLink.supports(device) || device.isStation)) DropdownMenuItem(
                 text = { Text(if (linkPeer == null) tr(R.string.connect) else tr(R.string.connection)) }, leadingIcon = { Icon(Icons.Rounded.Wifi, null) },
                 onClick = { open = false; onLink() },
             )
@@ -459,11 +466,11 @@ private fun OverflowMenu(
                 text = { Text(tr(R.string.tamasma_card)) }, leadingIcon = { Icon(Icons.Rounded.SdCard, null) },
                 onClick = { open = false; onCard() },
             )
-            if (tc != null && device.family == Family.T18) DropdownMenuItem(
+            if (tc != null && device.family == Family.T18 && !device.isSome) DropdownMenuItem(
                 text = { Text(tr(R.string.marriage)) }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null) },
                 onClick = { open = false; onMarriage() },
             )
-            if (tc != null && device.family == Family.T18) DropdownMenuItem(
+            if (tc != null && device.family == Family.T18 && !device.isSome) DropdownMenuItem(
                 text = { Text(tr(R.string.mixing_meets_beta)) }, leadingIcon = { Icon(Icons.Rounded.Language, null) },
                 onClick = { open = false; onMixingMeets() },
             )
@@ -583,7 +590,8 @@ private fun OverflowMenu(
 
 /** Every model whose clock can be set (iOS: not the phone games). */
 private fun canSyncClock(d: TamaDevice) = when (d.family) {
-    Family.CTAMA, Family.V1, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
+    Family.CTAMA -> d.keepsClock
+    Family.V1, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
     else -> false
 }
 
@@ -617,9 +625,9 @@ private fun Page(
     // live and on screen (iOS: SmartPageView).
     if (c is TamaController && device.family == Family.SMART && isCurrent && !state.paused && !state.loading) {
         val smartCtx = LocalContext.current
-        androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
-            com.fluorescente.tomomix.core.SmartSensors.start(smartCtx)
-            onStopOrDispose { com.fluorescente.tomomix.core.SmartSensors.stop() }
+        androidx.lifecycle.compose.LifecycleStartEffect(c) {
+            com.fluorescente.tomomix.core.SmartSensors.start(smartCtx, c)
+            onStopOrDispose { com.fluorescente.tomomix.core.SmartSensors.stop(c) }
         }
     }
     // Angel, Morino, Umino: tapping around the screen, or shaking the
@@ -726,7 +734,14 @@ private fun Page(
         // On every page while the connection can move to another toy.
         val linkPeer = friend.peer?.takeIf { state.linkPeer != null || friend.everywhere }
         val friendPanel = linkPeer != null && !friend.lost && friend.shown && !compactBrowser
-        val linkRoom = if (linkPeer == null) 0.dp else if (friendPanel) LINK_BADGE_ROOM + FRIEND_PANEL_ROOM else LINK_BADGE_ROOM
+        // Settings > Display > Pet Stats: a small line under the name.
+        val petStats = rememberPetStats(c)
+        val statsRoom = if (petStats != null) 18.dp else 0.dp
+        val linkRoom = statsRoom + if (linkPeer == null) 0.dp else if (friendPanel) LINK_BADGE_ROOM + FRIEND_PANEL_ROOM else LINK_BADGE_ROOM
+        // Stacked with the friend's screen open, the logo makes way if this
+        // screen would be any smaller for it (iOS PlayPageStack).
+        val fullSide = min(ScreenSize.side, maxWidth - margin * 2 - rim)
+        val logoFits = !friendPanel || maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand - linkRoom >= fullSide
         fun columnWidth(b: ButtonPadSize) = if (friendPanel) max(b.width(), FRIEND_PANEL_WIDTH) else b.width()
         fun fit(small: Boolean, mini: Boolean = false): Dp {
             val b = if (mini) ButtonPadSize.mini else if (small) ButtonPadSize.compact else ButtonPadSize.regular
@@ -747,9 +762,8 @@ private fun Page(
                 // Screen, a 12 dp gap and the buttons row; nothing else.
                 min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 12.dp - b.button - sensorRow))
             } else {
-                val s = min(ScreenSize.side, min(maxWidth - margin * 2 - rim, maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand - linkRoom + (if (small) 10.dp else 0.dp)))
-                // The logo makes way for the friend's screen before this one gets small.
-                if (friendPanel && s < FRIEND_PANEL_LOGO) min(ScreenSize.side, min(maxWidth - margin * 2 - rim, s + logoRoom(b))) else s
+                val s = min(fullSide, maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand - linkRoom + (if (small) 10.dp else 0.dp))
+                if (logoFits) s else min(fullSide, s + logoRoom(b))
             }
         }
         val regularSide = if (half != null) min(ScreenSize.side, min(half.firstWidth - margin * 2 - rim, half.firstHeight - shutterHeight - margin * 2 - rim))
@@ -770,7 +784,7 @@ private fun Page(
         val showLogo = if (LogoStyle.current == LogoStyle.HIDDEN) false
             else if (half != null) half.secondHeight >= 356.dp + linkRoom else if (compactBrowser) false
             else if (landscape) maxHeight >= 364.dp + linkRoom
-            else !friendPanel || maxHeight - shutterHeight - rim - 256.dp - sensorRow - captureBand - linkRoom >= FRIEND_PANEL_LOGO
+            else logoFits
         // Stacked: one gap between logo, screen, name and buttons, growing a
         // little on taller screens (16 dp up to ~640 dp, +6 per 100, at most
         // 28), with the group centered in the page (iOS PlayPageStack).
@@ -794,10 +808,11 @@ private fun Page(
                 modifier = if (compact) Modifier.widthIn(max = columnWidth(buttonSize)) else Modifier) {
                 if (!compactBrowser) {
                     DeviceName(device.title)
+                    petStats?.let { PetStatsLine(it, digimon = device.modelID.startsWith("digimon")) }
                     Spacer(Modifier.height(if (!landscape) stackGap else if (compact) 10.dp else 16.dp))
                 }
                 linkPeer?.let {
-                    LinkBadge(it, friend.lost, friend.shown, onLink)
+                    LinkBadge(it, friend.lost, friend.shown, friend.waiting, onLink)
                     androidx.compose.animation.AnimatedVisibility(friendPanel) {
                         FriendScreenPanel(friend, Modifier.padding(top = 8.dp).claimsTouches(claim), onLink)
                     }
@@ -814,23 +829,26 @@ private fun Page(
                         val far = this@BoxWithConstraints.maxWidth / 2
                         PixPads(c, buttonSize, isCurrent && !state.loading && !state.paused,
                             left = if (beside) 16.dp else far, right = far, onTouch = { claim.id = it })
-                    } else if (device.family == Family.SMART) {
+                    } else if (device.family == Family.SMART || device.isDesigner) {
+                        // Their screen takes the touches. The middle button is the Smart's Home, or the
+                        // Pocket Designer's heart, its only one (our A).
+                        val home = if (device.isDesigner) 0 else 1
                         ButtonPad(enabled = !state.loading || state.paused,
                             onPress = { button -> when (button) {
                                 0 -> c.togglePause()
-                                1 -> c.press(1)
+                                1 -> c.press(home)
                                 2 -> if (Premium.isPremium) c.beginFastForward() else onPremium()
                             } },
                             onRelease = { button -> when (button) {
-                                1 -> c.release(1)
+                                1 -> c.release(home)
                                 2 -> c.endFastForward()
                             } },
                             labels = listOf(tr(if (state.paused) R.string.resume else R.string.pause),
                                 tr(R.string.smart_home), tr(R.string.fast_forward)),
                             icons = listOf(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                Icons.Rounded.Home, Icons.Rounded.FastForward),
+                                if (device.isDesigner) Icons.Rounded.Favorite else Icons.Rounded.Home, Icons.Rounded.FastForward),
                             disabledButtons = if (state.paused) setOf(1, 2) else emptySet(), size = buttonSize)
-                        SmartSensorButtons(enabled = isCurrent && !state.loading && !state.paused)
+                        if (device.family == Family.SMART) SmartSensorButtons(enabled = isCurrent && !state.loading && !state.paused)
                     } else ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
                         buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2), size = buttonSize)
                 }
@@ -961,18 +979,21 @@ private fun EmulatedScreen(
     val theme = Settings.theme(device).effective(Premium.isPremium, device)
     // Read in the draw phase only: a new frame never recomposes the page.
     val glow: (() -> Color?)? = if (theme == AppTheme.AMBIENT) ({ c.frame.value?.glow?.let { Color(it) } }) else null
-    GlassRim(side, glow) {
+    val height = side / device.lcdAspect
+    GlassRim(side, glow, height = height) {
         Box(
-            Modifier.size(side).onGloballyPositioned { screenSpot.coords = it }.pointerInput(c) {
-                if (device.family == Family.SMART) {
+            Modifier.size(side, height).onGloballyPositioned { screenSpot.coords = it }.pointerInput(c) {
+                if (device.family == Family.SMART || device.isDesigner) {
                     // Own touches that begin on the LCD. Like the toy, the screen is
                     // four touch pads, one per quarter: report the quarter under the
-                    // finger as it moves, and 0 when it lifts. Same as iOS.
+                    // finger as it moves, and 0 when it lifts. The Pocket Designer has 4 by 3. Same as iOS.
+                    val columns = if (device.isDesigner) 4 else 2
+                    val rows = if (device.isDesigner) 3 else 2
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
-                        fun quarter(p: Offset) = 1 + (if (p.x >= size.width / 2f) 1 else 0) +
-                            (if (p.y >= size.height / 2f) 2 else 0)
+                        fun pad(at: Float, length: Int, count: Int) = (at / length.coerceAtLeast(1) * count).toInt().coerceIn(0, count - 1)
+                        fun quarter(p: Offset) = 1 + pad(p.x, size.width, columns) + pad(p.y, size.height, rows) * columns
                         var current = quarter(down.position)
                         c.smartTouch(current)
                         while (true) {
@@ -1130,8 +1151,6 @@ private fun Modifier.claimsTouches(claim: TouchClaim): Modifier = pointerInput(c
     awaitEachGesture { claim.id = awaitFirstDown(requireUnconsumed = false).id }
 }
 
-/** The smallest screen that keeps the logo over it while the friend's is open. */
-private val FRIEND_PANEL_LOGO = 220.dp
 /** What the logo and the gap under it take, stacked. */
 private fun logoRoom(b: ButtonPadSize) = LogoArt.height(b.width().value).dp + 16.dp
 

@@ -40,6 +40,8 @@ final class T18PlayViewModel: SaveBackupHost {
     private var engine: T18EmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
     /// A MyMeets-style marriage in progress (MarriageView, banner on the page).
     private(set) var marriage: MarriageStatus?
     @ObservationIgnored fileprivate var lastMarriageSpec: ios_t18_mm_spec?
@@ -49,6 +51,8 @@ final class T18PlayViewModel: SaveBackupHost {
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
     /// The last video frame drawn, reused while the screen hasn't changed.
     @ObservationIgnored private var recordingFrameCache: (state: T18ScreenState, image: CGImage)?
     private var startGeneration = 0
@@ -145,6 +149,7 @@ final class T18PlayViewModel: SaveBackupHost {
     func translateNow() {
         guard !isTranslating, let image = screenImage else { return }
         isTranslating = true
+        let picture: ScreenPicture = selectedDevice.isSome ? .colorWholeKorean : .colorWhole
         let cloudAPIKey = AppSettings.liveTranslationUsesCloud ? KeychainStore.read() : nil
         // Detached: the model call runs on the calling thread (see
         // PlayViewModel.runTranslation).
@@ -152,12 +157,12 @@ final class T18PlayViewModel: SaveBackupHost {
             let text: String?
             let isError: Bool
             if let cloudAPIKey, !cloudAPIKey.isEmpty {
-                switch await CloudTranslator.translate(image, apiKey: cloudAPIKey, picture: .colorWhole) {
+                switch await CloudTranslator.translate(image, apiKey: cloudAPIKey, picture: picture) {
                 case .success(let translated): text = translated; isError = false
                 case .failure(let error): text = error.message; isError = true
                 }
             } else {
-                text = await ScreenTranslator.translate(image, picture: .colorWhole)
+                text = await ScreenTranslator.translate(image, picture: picture)
                 isError = false
             }
             guard let self else { return }
@@ -224,7 +229,7 @@ final class T18PlayViewModel: SaveBackupHost {
             if let romData = try? Data(contentsOf: paths.importedROMPath),
                let state = try? Data(contentsOf: paths.t18StatePath) {
                 let flash = try? Data(contentsOf: paths.t18FlashPath)
-                screen = T18EmulatorEngine.peekScreen(romData: romData, flashData: flash, state: state)
+                screen = CoreCopy.run(gate.copy) { T18EmulatorEngine.peekScreen(romData: romData, flashData: flash, state: state) }
             }
             gate.release()
             guard let screen, let self else { return }
@@ -260,7 +265,7 @@ final class T18PlayViewModel: SaveBackupHost {
             let caughtUpTo = liveStartCaughtUpTo?.addingTimeInterval(engine.liveSecondsAdvanced) ?? now
             let savedAt = min(caughtUpTo, now.addingTimeInterval(engine.fastForwardExtraSeconds))
             paths.lastSavedAt = savedAt
-            if let from = liveStartSavedAt, !ios_t18_touched() {
+            if let from = liveStartSavedAt, !CoreCopy.run(engine.copy, { ios_t18_touched() }) {
                 NextCallAlerts.visited(selectedDevice, from: from, to: savedAt)
             }
         }
@@ -413,14 +418,14 @@ final class T18PlayViewModel: SaveBackupHost {
                 while !cancel.isCancelled {
                     let owed = Date().timeIntervalSince(caughtUpTo)
                     guard owed > 0.5 else { break }
-                    let result = T18EmulatorEngine.catchUp(
+                    let result = CoreCopy.run(gate.copy) { T18EmulatorEngine.catchUp(
                         romData: romData,
                         flashData: flash,
                         from: current,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
-                    )
+                    ) }
                     guard result.advancedSeconds > 0 else { break }
                     current = result.state
                     flash = result.flash
@@ -441,6 +446,7 @@ final class T18PlayViewModel: SaveBackupHost {
                     paths.lastSavedAt = caughtUpTo
                     NextCallAlerts.advanced(device, from: catchUpFrom, to: caughtUpTo)
                 }
+                ForegroundCatchUp.clearIfDeleted(device)
             }
 
             guard !cancel.isCancelled, let self else {
@@ -465,7 +471,7 @@ final class T18PlayViewModel: SaveBackupHost {
                     self.showSavedScreenIfNeeded()
                     return
                 }
-                let newEngine = T18EmulatorEngine(onFrame: { [weak self] state in
+                let newEngine = T18EmulatorEngine(copy: gate.copy, onFrame: { [weak self] state in
                     self?.show(state)
                     self?.publishWidgetFrameIfDue()
                 }, onCallDetected: {
@@ -509,6 +515,7 @@ final class T18PlayViewModel: SaveBackupHost {
                     self.heartsAwaitEngine = false
                 }
                 newEngine.setLinkPort(self.linkPort)
+                newEngine.isQuiet = self.isQuiet
                 // Settings → Speed. The core doesn't keep it in its save, so
                 // every start (load, resume, restored backup) sets it again.
                 newEngine.setClockSpeed(AppSettings.speedMultiplier(for: self.selectedDevice))
@@ -748,7 +755,9 @@ extension T18PlayViewModel: DownloadsHost {
         defer { gate.release() }
         let flash = try? Data(contentsOf: paths.t18FlashPath)
         let state = try? Data(contentsOf: paths.t18StatePath)
-        guard let edited = T18EmulatorEngine.editSavedGame(romData: romData, flashData: flash, stateData: state, body) else { return nil }
+        guard let edited = CoreCopy.run(gate.copy, {
+            T18EmulatorEngine.editSavedGame(romData: romData, flashData: flash, stateData: state, body)
+        }) else { return nil }
         if saving {
             if let flash = edited.flash { try? flash.write(to: paths.t18FlashPath, options: .atomic) }
             if let state = edited.state { try? state.write(to: paths.t18StatePath, options: .atomic) }

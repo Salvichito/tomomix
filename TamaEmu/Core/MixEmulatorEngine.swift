@@ -40,7 +40,11 @@ struct MixScreenState: Equatable {
 /// (ios_mix_catch_up) rather than by running the whole toy.
 final class MixEmulatorEngine {
     let input = InputController()
+    /// Which of the core's two copies this toy runs on (CoreCopy).
+    let copy: Int32
 
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -153,10 +157,11 @@ final class MixEmulatorEngine {
     }
 
     private lazy var audioOutput = AudioOutput(
-        toneProvider: { (ios_mix_sound_busy(), 0) },
+        toneProvider: { [copy] in (CoreCopy.run(copy) { ios_mix_sound_busy() }, 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
         loudness: VolumeCurve.Trim.v3T18,
-        pcmProvider: { out, count, restarted in
+        pcmProvider: { [copy] out, count, restarted in
+            let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
             if restarted { ios_mix_sound_skip_to(MixEmulatorEngine.audioTargetSamples) }
             _ = ios_mix_sound_pull(out, UInt32(count), MixEmulatorEngine.audioTargetSamples)
         }
@@ -174,7 +179,14 @@ final class MixEmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (MixScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+    /// Not heard: the connected toy that isn't on screen (LocalLink).
+    var isQuiet: Bool {
+        get { audioOutput.isQuiet }
+        set { audioOutput.isQuiet = newValue }
+    }
+
+    init(copy: Int32 = 0, onFrame: @escaping (MixScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+        self.copy = copy
         self.onFrame = onFrame
         self.onCallDetected = onCallDetected
     }
@@ -185,6 +197,7 @@ final class MixEmulatorEngine {
     /// change; with neither, it starts from what the dump itself holds.
     @discardableResult
     func start(romData: Data, gameData: Data?, stateData: Data?, setClockTo clockTime: Date? = nil) -> Bool {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         guard thread == nil else { return true }
         guard Self.boot(romData: romData, gameData: gameData, stateData: stateData) else { return false }
         // Its date and time; the pet doesn't age by it.
@@ -282,8 +295,8 @@ final class MixEmulatorEngine {
     }
 
     /// Only after stop(), which joins the stepping thread.
-    func saveState() -> Data? { Self.saveStateNow() }
-    func saveGame() -> Data? { Self.saveGameNow() }
+    func saveState() -> Data? { CoreCopy.run(copy) { Self.saveStateNow() } }
+    func saveGame() -> Data? { CoreCopy.run(copy) { Self.saveGameNow() } }
 
     func stop() {
         guard thread != nil else { return }
@@ -296,6 +309,7 @@ final class MixEmulatorEngine {
 
     /// Shuts the core down. Call after stop() and after saving.
     func release() {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         ios_mix_sound_live(false, 0)
         ios_mix_stop()
     }
@@ -307,6 +321,7 @@ final class MixEmulatorEngine {
     }
 
     private func runLoop() {
+        CoreCopy.enter(copy) // This thread is this toy's alone.
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
         let autoSave = AutoSave()
@@ -332,6 +347,7 @@ final class MixEmulatorEngine {
             requestLock.unlock()
             if let points { _ = ios_mix_set_points(Int32(points)) }
             if hearts { _ = ios_mix_fill_hearts() }
+            petStats.look { ios_mix_pet_stats() }
             if let ownerName { _ = ios_mix_set_owner_name(ownerName, UInt32(ownerName.count)) }
 
             if !deliverLinkInput() { break }

@@ -1,5 +1,7 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* Tomomix port: see include/ios_pix.h. Not upstream source (CREDITS.md). */
 #include "ios_pix.h"
+#include "pet_stats.h"
 #include "pix_internal.h"
 #include "call_melody.h"
 #include "call_news.h"
@@ -571,6 +573,15 @@ static bool fill_hearts(const PetData *d) {
     }
     pet_set(d->starving, 0, 4);
     return true;
+}
+
+int ios_pix_pet_stats(void) {
+    const PetData *d = pix_rom_id() == PIX_ROM_ID_PARTY ? &party_pet : &wave2_pet;
+    uint32_t every[2];
+    const uint8_t *row = running && pix_power() ? pet_row(d, every) : NULL;
+    if (!row) return PET_STATS_UNREADABLE;
+    if (!every[0] || !every[1]) return PET_STATS_NO_PET;
+    return pet_stats((int)pet_get(d->hunger, 2), 6, (int)pet_get(d->hunger + 2, 2), (row[8] | row[9] << 8) >= 4 ? 100 : 30, -1);
 }
 
 /* Before a toy frame. */

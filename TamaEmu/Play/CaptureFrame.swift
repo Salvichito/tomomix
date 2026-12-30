@@ -64,10 +64,11 @@ struct CaptureFrame {
             .stored(UserDefaults.standard.string(forKey: AppSettings.Keys.theme(for: device)), for: device)
             .effective(isPremium: isPremium, device: device)
 
-        // The screen is square, like every page; a wide picture (the
-        // Monster game) is letterboxed inside it, as J2MEPageView does.
+        // The screen is square, like every page but a station's; a wide
+        // picture (the Monster game) is letterboxed inside it, as
+        // J2MEPageView does.
         let side = ScreenSize.side
-        let screen = CGSize(width: side, height: side)
+        let screen = CGSize(width: side, height: (side / device.lcdAspect).rounded())
         let corner = min(screen.width, screen.height) * LCDView.cornerRadiusRatio
         let bezel = GlassScreenFrame.bezel
 

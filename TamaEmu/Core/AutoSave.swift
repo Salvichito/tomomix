@@ -9,9 +9,14 @@ import Foundation
 /// disk. Not for phone games (Tamagotchi Monster), whose save closes the
 /// game. Android: host.c autosave.
 final class AutoSave {
+    /// Writes the files, on the queue. Returns what to note in UserDefaults
+    /// once they are written, never set there: UserDefaults tells SwiftUI,
+    /// which waits for the main thread's lock, while the main thread may be
+    /// waiting in finish(). The app then froze for good (Disconnect, Dec 2026).
+    typealias Write = () -> (() -> Void)?
     /// Copies the save and returns what writes it; nil if there is nothing
     /// to save. Runs on the emulator thread.
-    typealias Collect = () -> (() -> Void)?
+    typealias Collect = () -> Write?
 
     private static let interval: UInt64 = 60_000_000_000
     /// Shared by every pet and serial, so saves land in the order they were made.
@@ -26,7 +31,20 @@ final class AutoSave {
         guard now >= due, !linked else { return }
         due = now + Self.interval
         guard let write = collect() else { return }
-        Self.queue.async(execute: write)
+        Self.queue.async {
+            guard let note = write() else { return }
+            Self.notesLock.lock(); Self.notes.append(note); Self.notesLock.unlock()
+            DispatchQueue.main.async { Self.takeNotes() }
+        }
+    }
+
+    private static let notesLock = NSLock()
+    private static var notes: [() -> Void] = []
+
+    /// Main thread only, so that they land in the order they were made.
+    private static func takeNotes() {
+        notesLock.lock(); let due = notes; notes = []; notesLock.unlock()
+        due.forEach { $0() }
     }
 
     /// The same for the engines whose save is a few plain files. `files` is
@@ -43,7 +61,7 @@ final class AutoSave {
                     guard let data = file.data else { continue }
                     if (try? data.write(to: file.url, options: .atomic)) == nil { written = false }
                 }
-                if written { paths.lastSavedAt = caughtUpTo }
+                return written ? { paths.lastSavedAt = caughtUpTo } : nil
             }
         }
     }
@@ -52,5 +70,6 @@ final class AutoSave {
     /// and before writing, replacing or deleting its files.
     static func finish() {
         queue.sync {}
+        if Thread.isMainThread { takeNotes() }
     }
 }

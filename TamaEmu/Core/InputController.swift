@@ -36,7 +36,19 @@ final class InputController: @unchecked Sendable {
     private func minHold(_ i: Int) -> Int64 {
         Button(rawValue: i).flatMap { holdOverrideMs[$0] } ?? minHoldMs
     }
-    private let maxQueued = 2
+    private var maxQueued = 2
+
+    /// Fast tapping (Tama-Go and Friends): once the next tap of the same
+    /// button is waiting, the one being held may end after this long instead
+    /// of its minimum, and only one tap waits. Otherwise a couple of presses
+    /// still played after the finger lifted (Salvador, 2026-12-30). 0 = off.
+    private var hurriedHoldMs: Int64 = 0
+    private var holdStartMs = [Int64](repeating: 0, count: Button.allCases.count)
+    func setFastTaps(hurriedHoldMs: Int64) {
+        lock.lock(); defer { lock.unlock() }
+        self.hurriedHoldMs = hurriedHoldMs
+        maxQueued = hurriedHoldMs > 0 ? 1 : 2
+    }
 
     /// "Hold until it beeps" buttons (Yasashii only, see V1EmulatorEngine):
     /// instead of a fixed minimum, the press is held until the firmware
@@ -70,6 +82,7 @@ final class InputController: @unchecked Sendable {
     }
     /// Starts the firmware-side hold of button i at `now`.
     private func beginHold(_ i: Int, now: Int64) {
+        holdStartMs[i] = now
         if (ackButtons & (1 << i)) != 0 {
             holdUntilMs[i] = now + ackCapMs
             ackStartMs[i] = now
@@ -95,6 +108,7 @@ final class InputController: @unchecked Sendable {
         let i = button.rawValue
         if holdUntilMs[i] > now || now < upAtMs[i] + gapMs {
             queued[i] = min(queued[i] + 1, maxQueued)
+            if hurriedHoldMs > 0 { holdUntilMs[i] = min(holdUntilMs[i], holdStartMs[i] + hurriedHoldMs) }
         } else {
             held |= UInt8(1 << i)
             beginHold(i, now: now)

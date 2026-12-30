@@ -16,10 +16,11 @@ typedef struct {
     double target_secs;       /* live loop's accumulated target */
     CallDetect calls;
     CallNews news;            /* in a catch-up */
-    uint32_t last[PANEL_W * PANEL_H];
+    uint32_t last[PANEL_MAX_W * PANEL_MAX_H];
     Link *link;
     int wake_hold, wake_rest; /* see fc_frame */
     RandomTap tap;            /* random_tap.c */
+    DesignerTaps taps;        /* the Pocket Designer's screen; req_lock */
     TonePcm *sound;
     unsigned tones;           /* emu->tone_ev_w already handed to sound */
     int sample_rate;
@@ -45,7 +46,8 @@ static bool fc_boot(Eng *e) {
     /* Touches the store reader for the 4U's bingo and gashapon, as upstream does. */
     c->emu->auto_touch = true;
     uint32_t rs = p->rom_size;
-    c->emu->rom = malloc(rs);
+    /* A station's extra memory follows its ROM (station.c). */
+    c->emu->rom = calloc(1, rom_alloc_size(p));
     memset(c->emu->rom, 0xFF, rs);
 
     char flash[600], rom[600], base[600];
@@ -79,6 +81,7 @@ static void fc_apply(Eng *e) {
 
 static void check_call(Eng *e, bool *called) {
     Emu *m = CT(e)->emu;
+    if (m->dev.station) return; /* its tunes call nobody */
     if (call_detect_edge(&CT(e)->calls, m->tone_on != 0, m->tone_freq, m->emu_secs)) *called = true;
 }
 
@@ -95,6 +98,9 @@ static double fc_catchup(Eng *e, double secs, double budget, bool *called) {
     Emu *m = CT(e)->emu;
     double start = m->emu_secs, target = start + secs;
     double deadline = now_secs() + budget;
+    /* A station has nobody in it to live through the time away. */
+    if (m->dev.designer) designer_time_away(m, secs); /* only its clock moves on */
+    if (m->dev.station) return secs;
     /* Time away is aged at real time, whatever Settings -> Speed says:
      * rtc_mult is 1 outside fc_frame. */
     check_news(e, called);
@@ -141,13 +147,14 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
      * after catching up). Then 2 s before another try. iOS: EmulatorEngine.runLoop.
      * Above 1x Speed too, which keeps the toy awake (cpu_run_frame_awake)
      * but can start with it already asleep. */
-    bool awake = m->stay_awake || speed > 1;
+    bool awake = (m->stay_awake || speed > 1) && !m->dev.station;
     /* Not while linked: C would cancel a connection. */
     if (!mask && awake && !e->link_on && (!m->lcd.sleep_out || !m->lcd.disp_on) && !c->wake_hold && !c->wake_rest) c->wake_hold = 9;
     if (c->wake_hold) { mask |= 4; if (--c->wake_hold == 0) c->wake_rest = 120; }
     else if (c->wake_rest) c->wake_rest--;
     pthread_mutex_lock(&e->req_lock);
     bool tap = e->req_tap; e->req_tap = false;
+    if (m->dev.designer) m->touch_type = designer_frame(&c->taps);
     pthread_mutex_unlock(&e->req_lock);
     if (e->link_on) random_tap_stop(m, &c->tap);
     else if (tap) random_tap_start(m, &c->tap);
@@ -186,20 +193,21 @@ static void fc_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
 
 static int fc_render(Eng *e, uint8_t *out, bool *changed) {
     Ct *c = CT(e);
-    uint32_t px[PANEL_W * PANEL_H];
+    uint32_t px[PANEL_MAX_W * PANEL_MAX_H];
     int w = 0, h = 0;
     lcd_render(c->emu, px, &w, &h);
-    *changed = memcmp(px, c->last, sizeof px) != 0;
-    if (!*changed) return PANEL_W * PANEL_H * 4;
-    memcpy(c->last, px, sizeof px);
-    for (int i = 0; i < PANEL_W * PANEL_H; i++) {
+    int count = w * h;
+    *changed = memcmp(px, c->last, (size_t)count * 4) != 0;
+    if (!*changed) return count * 4;
+    memcpy(c->last, px, (size_t)count * 4);
+    for (int i = 0; i < count; i++) {
         uint32_t v = px[i];
         out[i * 4] = (v >> 16) & 0xFF;
         out[i * 4 + 1] = (v >> 8) & 0xFF;
         out[i * 4 + 2] = v & 0xFF;
         out[i * 4 + 3] = 0xFF;
     }
-    return PANEL_W * PANEL_H * 4;
+    return count * 4;
 }
 
 /* Everything a save writes, copied between two frames, so the once-a-minute
@@ -234,10 +242,10 @@ static bool save_in_background(Eng *e, const char *flash, const char *base, bool
     if (s->emu) {
         *s->emu = *c->emu;
         s->emu->link = NULL;
-        s->emu->rom = malloc(c->emu->dev.rom_size);
+        s->emu->rom = malloc(rom_alloc_size(&c->emu->dev));
     }
     if (!s->emu || !s->emu->rom) { free_snapshot(s); return false; }
-    memcpy(s->emu->rom, c->emu->rom, c->emu->dev.rom_size);
+    memcpy(s->emu->rom, c->emu->rom, rom_alloc_size(&c->emu->dev));
     snprintf(s->flash, sizeof s->flash, "%s", flash);
     snprintf(s->base, sizeof s->base, "%s", base);
     s->write_flash = write_flash;
@@ -268,15 +276,25 @@ static bool fc_save(Eng *e) {
     return ok != 0;
 }
 
+/* A finger on the Pocket Designer's screen: its area, 1 to 12 from the top
+ * left, or 0 once it lifts. From the UI. iOS: DesignerTouch. */
+void fc_touch(Eng *e, int area) {
+    pthread_mutex_lock(&e->req_lock);
+    if (CT(e) && CT(e)->emu->dev.designer) designer_finger(&CT(e)->taps, area);
+    pthread_mutex_unlock(&e->req_lock);
+}
+
 static void fc_release(Eng *e) {
+    pthread_mutex_lock(&e->req_lock);
     Ct *c = CT(e);
+    e->priv = NULL;
+    pthread_mutex_unlock(&e->req_lock);
     if (!c) return;
     if (c->link) free(c->link);
     tone_pcm_free(c->sound);
     free(c->emu->rom);
     free(c->emu);
     free(c);
-    e->priv = NULL;
 }
 
 /* Quick connections (link_quick.c). */
@@ -366,6 +384,7 @@ static bool fc_set_points(Eng *e, int value) {
 }
 
 static bool fc_fill_hearts(Eng *e) { return care_fill_hearts(CT(e)->emu); }
+static int fc_pet_stats(Eng *e) { return care_stats(CT(e)->emu); }
 
 /* Owner name: Kotlin works out where and what (OwnerName); the first two
  * bytes are the little-endian offset into the Emu struct. */
@@ -380,7 +399,7 @@ static bool fc_set_name(Eng *e, const uint8_t *bytes, int len, int kind) {
 const FamOps fam_ctama_ops = {
     .boot = fc_boot, .catchup = fc_catchup, .frame = fc_frame, .render = fc_render,
     .save = fc_save, .release = fc_release, .pcm = fc_pcm, .sound_live = fc_sound_live, .sound_busy = fc_sound_busy, .set_clock = fc_set_clock,
-    .set_points = fc_set_points, .fill_hearts = fc_fill_hearts, .set_name = fc_set_name, .apply_settings = fc_apply,
+    .set_points = fc_set_points, .fill_hearts = fc_fill_hearts, .pet_stats = fc_pet_stats, .set_name = fc_set_name, .apply_settings = fc_apply,
     .copy_size = fc_copy_size, .copy_save = fc_copy_save, .copy_load = fc_copy_load, .copy_end = fc_copy_end,
 };
 

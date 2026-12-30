@@ -1,6 +1,6 @@
 /* Tamagotchi Pix: maragotchi's Tamacube core
  * (Packages/PixEmuCore). Port of the iOS PixEmulatorEngine.
- * Global-state core: one per process (fam_gate). */
+ * Global-state core: a second one only on its other copy (Eng.copy, fam_gate). */
 #include "host.h"
 #include "ios_pix.h"
 #include "audio.h"

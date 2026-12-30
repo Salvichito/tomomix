@@ -38,6 +38,9 @@ enum AppSettings {
         /// translate buttons (both on by default; users asked to hide them).
         static let showCaptureButtons = "settings.showCaptureButtons"
         static let showTranslateButton = "settings.showTranslateButton"
+        /// Settings > Display: hunger, happiness and care mistakes under the
+        /// device's name (PetStatsLine; off by default).
+        static let showPetStats = "settings.showPetStats"
         /// Settings > Display: the friends list's avatar on the play screen
         /// (on by default; there only once Friends is set up).
         static let showFriendsAvatar = "settings.showFriendsAvatar"

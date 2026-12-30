@@ -44,6 +44,7 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
         started.remove(device.id)
         if (live == device.id) live = null
         (c as? TamaController)?.stopForReplace()
+        ForegroundCatchUp.yieldTo(device) // or it may be catching up behind the Devices drawer
     }
 
     /** A synced pet of a model this device has a ROM for: copies that ROM over and adds the pet
@@ -81,6 +82,8 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
     }
 
     fun remove(device: TamaDevice) {
+        // Catching up behind the Devices drawer: it mustn't save itself back.
+        ForegroundCatchUp.forget(device.id)
         // An archived tomomix may have no controller yet (archived before this launch): make one,
         // so its save is really removed (the branch below only covers emulated pets).
         val c = controllers.remove(device.id)
@@ -177,6 +180,9 @@ object Gallery : GalleryCore(AndroidGalleryHost) {
             val c = controllers[d.id] as? TamaController
             if (d.id == _selected.value && c != null && (lent == d.id || c.isRunning() || c.isStarting)) {
                 playing = c
+                filled++
+            } else if (c != null && isUp(d.id) && c.isRunning()) { // connected with the page on screen
+                c.fillHearts()
                 filled++
             } else if (HeartsFill.canFill(d)) waiting += d else skipped++
         }

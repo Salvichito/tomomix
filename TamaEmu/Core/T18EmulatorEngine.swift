@@ -44,7 +44,11 @@ struct T18ScreenState: Equatable {
 /// (CPU, chip and SRAM, to resume mid-moment).
 final class T18EmulatorEngine {
     let input = InputController()
+    /// Which of the core's two copies this toy runs on (CoreCopy).
+    let copy: Int32
 
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -346,10 +350,11 @@ final class T18EmulatorEngine {
     /// for a per-frame poll. toneProvider only says whether anything is
     /// playing, so the audio engine can sleep while the Tama is quiet.
     private lazy var audioOutput = AudioOutput(
-        toneProvider: { (ios_t18_sound_busy(), 0) },
+        toneProvider: { [copy] in (CoreCopy.run(copy) { ios_t18_sound_busy() }, 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
         loudness: VolumeCurve.Trim.v3T18,
-        pcmProvider: { out, count, restarted in
+        pcmProvider: { [copy] out, count, restarted in
+            let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
             if restarted { ios_t18_sound_skip_to(T18EmulatorEngine.audioTargetSamples) }
             _ = ios_t18_sound_pull(out, UInt32(count), T18EmulatorEngine.audioTargetSamples)
         }
@@ -367,7 +372,14 @@ final class T18EmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (T18ScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+    /// Not heard: the connected toy that isn't on screen (LocalLink).
+    var isQuiet: Bool {
+        get { audioOutput.isQuiet }
+        set { audioOutput.isQuiet = newValue }
+    }
+
+    init(copy: Int32 = 0, onFrame: @escaping (T18ScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+        self.copy = copy
         self.onFrame = onFrame
         self.onCallDetected = onCallDetected
     }
@@ -379,6 +391,7 @@ final class T18EmulatorEngine {
     /// `setClockTo` jumps a resumed session's clock (Sync Clock to Now).
     @discardableResult
     func start(romData: Data, flashData: Data?, stateData: Data?, setClockTo clockTime: Date? = nil) -> Bool {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         guard thread == nil else { return true }
         guard Self.boot(romData: romData, flashData: flashData, stateData: stateData) else { return false }
         if let clockTime { Self.setClock(clockTime) }
@@ -484,8 +497,8 @@ final class T18EmulatorEngine {
     }
 
     /// Only after stop(), which joins the stepping thread.
-    func saveState() -> Data? { Self.saveStateNow() }
-    func saveFlash() -> Data? { Self.saveFlashNow() }
+    func saveState() -> Data? { CoreCopy.run(copy) { Self.saveStateNow() } }
+    func saveFlash() -> Data? { CoreCopy.run(copy) { Self.saveFlashNow() } }
 
     func stop() {
         guard thread != nil else { return }
@@ -503,6 +516,7 @@ final class T18EmulatorEngine {
 
     /// Shuts the core down. Call after stop() and after saving.
     func release() {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         ios_t18_sound_live(false, 0)
         ios_t18_stop()
     }
@@ -514,6 +528,7 @@ final class T18EmulatorEngine {
     }
 
     private func runLoop() {
+        CoreCopy.enter(copy) // This thread is this toy's alone.
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
         let autoSave = AutoSave()
@@ -613,6 +628,7 @@ final class T18EmulatorEngine {
                 _ = ios_t18_fill_hearts()
                 wantsHearts = false
             }
+            if framesOn >= 30 { petStats.look { ios_t18_pet_stats() } }
             if let name { _ = name.withUnsafeBufferPointer { ios_t18_set_owner_name($0.baseAddress, UInt32($0.count)) } }
         }
 

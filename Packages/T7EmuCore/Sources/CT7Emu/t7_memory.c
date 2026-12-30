@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * t7_memory.c - memory map, ROM banking, and I/O registers
  *

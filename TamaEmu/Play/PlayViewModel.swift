@@ -63,10 +63,14 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
     /// every time this page comes back on screen, and the connection
     /// should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
 
     private var engine: EmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
     private var displayLink: CADisplayLink?
     private var displayTicker: DisplayTicker?
     /// Bumped by stopEngine() and every startEngine() call — a load that
@@ -170,7 +174,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         // writer.
         engine?.stop()
         if let engine, let image = LCDImageBuilder.makeImage(
-            from: engine.renderCurrentFrame(), width: 128, height: 128
+            from: engine.renderCurrentFrame(), width: selectedDevice.lcdWidth, height: selectedDevice.lcdHeight
         ) {
             WidgetSharedState.publish(image: image, device: selectedDevice)
         }
@@ -228,6 +232,12 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
 
     func pressButton(_ button: InputController.Button) {
         engine?.input.press(button)
+    }
+
+    /// The Pocket Designer's screen: the area under the finger, 0 once it lifts.
+    func touch(_ area: Int) {
+        FriendScreen.used()
+        engine?.touch.finger(on: area)
     }
 
     func releaseButton(_ button: InputController.Button) {
@@ -579,7 +589,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
         displayLink?.invalidate()
         let ticker = DisplayTicker { [weak self] in
             guard let self, let frame = self.engine?.latestFrame() else { return }
-            self.setLCDImage(LCDImageBuilder.makeImage(from: frame, width: 128, height: 128))
+            self.setLCDImage(LCDImageBuilder.makeImage(from: frame, width: self.selectedDevice.lcdWidth, height: self.selectedDevice.lcdHeight))
         }
         let link = CADisplayLink(target: ticker, selector: #selector(DisplayTicker.tick))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
@@ -671,6 +681,7 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
                     // let it go. Still inside the gate, so whoever loads
                     // this Tama next sees this save, not a half-written one.
                     newEngine.save()
+                    ForegroundCatchUp.clearIfDeleted(device)
                     releaseGate()
                     return
                 }
@@ -686,11 +697,12 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
                     newEngine.setClock(hour: now.hour ?? 0, minute: now.minute ?? 0, second: now.second ?? 0)
                 }
                 let image = LCDImageBuilder.makeImage(
-                    from: newEngine.renderCurrentFrame(), width: 128, height: 128
+                    from: newEngine.renderCurrentFrame(), width: device.lcdWidth, height: device.lcdHeight
                 )
                 await MainActor.run {
                     guard self.startGeneration == generation else {
                         newEngine.save()
+                        ForegroundCatchUp.clearIfDeleted(device)
                         releaseGate()
                         return
                     }
@@ -705,12 +717,14 @@ final class PlayViewModel: SaveBackupHost, DownloadsHost {
                     // Paused while it caught up: it goes no further.
                     if self.isPaused, !isPausedNow {
                         newEngine.save()
+                        ForegroundCatchUp.clearIfDeleted(device)
                         releaseGate()
                         self.errorMessage = nil
                         self.isLoading = false
                         return
                     }
                     newEngine.setLinkPort(self.linkPort)
+                    newEngine.isQuiet = self.isQuiet
                     // Thread not started yet: safe to write directly.
                     for action in self.actionsAwaitingEngine { action(newEngine) }
                     self.actionsAwaitingEngine = []

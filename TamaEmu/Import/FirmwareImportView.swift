@@ -132,12 +132,12 @@ struct FirmwareImportView: View {
         // DeviceDetector). Only read the file when size alone isn't enough:
         // several sizes match, or none does (a phone game's .jar has no
         // fixed size and is told by its manifest).
-        // A dump a little short of the chip size is identified (and later
-        // stored) as if padded out to it; see DeviceDetector.paddedSize.
-        let paddedSize = DeviceDetector.paddedSize(forFileSize: size, in: devices)
-        let detectSize = paddedSize ?? size
-        let sizeMatches = DeviceDetector.candidates(forFileSize: detectSize, in: devices)
-        let needsContents = detectSize == 0x800000 || sizeMatches.count != 1 || sizeMatches.contains {
+        // A dump a little short of the chip size, or holding more than the
+        // chip (the ROM twice, filler), is identified and later stored as
+        // exactly one chip; see DeviceDetector.normalized.
+        var detectSize = size
+        var sizeMatches = DeviceDetector.candidates(forFileSize: size, in: devices)
+        let needsContents = size == 0x800000 || sizeMatches.count != 1 || sizeMatches.contains {
             $0.family == .smart || $0.family == .pix || $0.family == .v3
         }
         var rom = needsContents ? try? Data(contentsOf: url, options: .mappedIfSafe) : nil
@@ -146,9 +146,13 @@ struct FirmwareImportView: View {
             errorMessage = String(localized: "Could not read the selected file.")
             return
         }
-        if let paddedSize, let short = rom, !short.starts(with: "SNC7320A".utf8),
-           !short.starts(with: "PGpssiipps".utf8) {
-            rom = DeviceDetector.padded(short, to: paddedSize)
+        if let file = rom {
+            let whole = DeviceDetector.normalized(file, in: devices)
+            if whole.count != size {
+                rom = whole
+                detectSize = whole.count
+                sizeMatches = DeviceDetector.candidates(forFileSize: detectSize, in: devices)
+            }
         }
         let detection = DeviceDetector.detect(size: detectSize, rom: rom, in: devices)
         let candidates = detection.candidates
@@ -249,8 +253,13 @@ struct FirmwareImportView: View {
                 // Nothing else (a background catch-up) may be writing this
                 // Tama's files while they're swapped.
                 let gate = EngineGate.gate(for: device)
-                let held = gate.acquire(timeout: 10)
-                defer { if held { gate.release() } }
+                // Not without it: a load of the old one that waits for this
+                // very thread would save it over the new firmware afterwards.
+                guard gate.acquire(timeout: 10) else {
+                    errorMessage = String(localized: "Something went wrong. Try again in a moment.")
+                    return
+                }
+                defer { gate.release() }
                 // The old save stays in Backups, then goes: the new
                 // firmware starts fresh, like a new toy.
                 paths.makeBackup(reason: .beforeImport)
@@ -263,7 +272,7 @@ struct FirmwareImportView: View {
                 try FileManager.default.removeItem(at: destination)
             }
             try FileManager.default.copyItem(at: url, to: destination)
-            try DeviceDetector.padShortDump(at: destination, for: device)
+            try DeviceDetector.normalizeDump(at: destination, for: device)
             errorMessage = nil
             pendingImport = nil
             onImported(device, destination)

@@ -37,7 +37,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.ui.draw.alpha
@@ -55,6 +58,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideogameAsset
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -171,7 +176,12 @@ fun DeviceSwitcherSheet(
     allPaused: Boolean = false,
     onPauseAll: () -> Unit = {},
     onResumeAll: () -> Unit = {},
+    /** The + square after the last card. */
+    onAdd: () -> Unit = {},
+    /** Holding a card offers Delete; called once that's confirmed. */
+    onDelete: (TamaDevice) -> Unit = {},
 ) {
+    var deleting by remember { mutableStateOf<TamaDevice?>(null) }
     // What Pause All / Resume All just did, until the drawer reopens; also redraws the cards' pause marks.
     var pausedNow by remember { mutableStateOf<Boolean?>(null) }
     var frames by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
@@ -200,6 +210,7 @@ fun DeviceSwitcherSheet(
             }.toMap()
         }
     }
+    deleting?.let { d -> DeleteDeviceDialog(d, { deleting = null }) { onDelete(d) } }
     ModalBottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -216,11 +227,12 @@ fun DeviceSwitcherSheet(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 items(devices, key = { it.id + "/" + pausedNow }) { d ->
-                    SwitcherCard(d, frames[d.id], d.id == selectedId, d.id in calling, d.id in working) { onPick(d) }
+                    SwitcherCard(d, frames[d.id], d.id == selectedId, d.id in calling, d.id in working, onDelete = { deleting = d }) { onPick(d) }
                 }
                 items(missing, key = { "sync-missing:" + it.device.id }) { m ->
                     MissingSwitcherCard(m) { onPickMissing(m) }
                 }
+                item(key = "add-device") { AddSwitcherCard(onAdd) }
                 // Archived pets aren't cards: one button opens their list (iOS: same). Next to it,
                 // "Fill Every Heart"; below it where they don't fit on one line.
                 item(key = "bottom-buttons", span = { GridItemSpan(maxLineSpan) }) {
@@ -243,6 +255,33 @@ fun DeviceSwitcherSheet(
                 }
             }
         }
+    }
+}
+
+/** The last square: add another device, as in ⋯. iOS: addCard. */
+@Composable
+private fun AddSwitcherCard(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Text(
+            tr(R.string.add_a_device), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+        )
     }
 }
 
@@ -322,8 +361,10 @@ private fun MissingSwitcherCard(m: com.fluorescente.tomomix.core.Sync.MissingPet
 /** Families whose saved frame is only the dot matrix, with no background. */
 private val DOT_FAMILIES = setOf(Family.V1, Family.T7, Family.V3)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boolean, calls: Boolean, working: Boolean, onClick: () -> Unit) {
+private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boolean, calls: Boolean, working: Boolean, onDelete: () -> Unit, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val paused = Settings.isPaused(device.id)
     val calling = calls && !paused
@@ -335,7 +376,8 @@ private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boole
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
+        modifier = Modifier.clip(shape)
+            .combinedClickable(role = Role.Button, onLongClickLabel = tr(R.string.delete), onLongClick = { menu = true }, onClick = onClick)
             .semantics {
                 contentDescription = device.title; selected = current
                 if (status != null) stateDescription = status
@@ -389,6 +431,13 @@ private fun SwitcherCard(device: TamaDevice, frame: ImageBitmap?, current: Boole
             textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
         )
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { menu = false; onDelete() },
+            )
+        }
     }
 }
 
@@ -470,16 +519,20 @@ fun ArchivedSheet(onDismiss: () -> Unit) {
             }
         }
     }
-    deleting?.let { d ->
-        val tomomix = d.family == Family.TOMOMIX
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(if (tomomix) tr(R.string.delete_your_tomomix) else tr(R.string.delete_x, d.title)) },
-            text = { Text(if (tomomix) tr(R.string.your_tomomix_and_its_progress_will_be_go) else tr(R.string.this_deletes_its_firmware_and_save_data)) },
-            confirmButton = {
-                TextButton({ deleting = null; Gallery.remove(d) }) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton({ deleting = null }) { Text(tr(R.string.cancel)) } },
-        )
-    }
+    deleting?.let { d -> DeleteDeviceDialog(d, { deleting = null }) { Gallery.remove(d) } }
+}
+
+/** Asks before deleting a device from the Devices grid or the Archived list. */
+@Composable
+private fun DeleteDeviceDialog(d: TamaDevice, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    val tomomix = d.family == Family.TOMOMIX
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (tomomix) tr(R.string.delete_your_tomomix) else tr(R.string.delete_x, d.title)) },
+        text = { Text(if (tomomix) tr(R.string.your_tomomix_and_its_progress_will_be_go) else tr(R.string.this_deletes_its_firmware_and_save_data)) },
+        confirmButton = {
+            TextButton({ onDismiss(); onDelete() }) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
+    )
 }

@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * t7_eeprom.c - emulated 4 KB I²C EEPROM backed by Pebble persist
  *

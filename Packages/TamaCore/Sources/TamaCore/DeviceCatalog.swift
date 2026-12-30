@@ -70,6 +70,21 @@ public struct TamaDevice: Identifiable, Hashable, Sendable {
     /// than uniquely identifying one.
     public let romSize: Int
     public let family: TamaDeviceFamily
+    /// Tamagotchi Some, the Korean Meets: Korean text, and no phone app
+    /// (so no app marriages or Mixing Meets).
+    public var isSome: Bool { modelID.hasPrefix("some-") }
+    /// One of the stations that stood in Japanese shops (CTama's station.c).
+    /// No pet lives in it: nothing to look after, catch up on or be told about.
+    public var isStation: Bool { modelID.hasPrefix("station-") }
+    /// The P's Pocket Designer: a station inside, but the player's own toy,
+    /// with a touch screen, one button (the heart, our A) and a clock.
+    public var isDesigner: Bool { modelID == "station-designer" }
+    /// Its clock is the player's to set, and goes on while the app is closed.
+    /// A shop's station has none.
+    public var keepsClock: Bool { !isStation || isDesigner }
+    /// The picture CTama draws, in its own pixels. A station's is wide.
+    public var lcdWidth: Int { isStation ? Int(PANEL_MAX_W) : Int(PANEL_W) }
+    public var lcdHeight: Int { isStation ? Int(PANEL_MAX_H) : Int(PANEL_H) }
 
     fileprivate init(profile: UnsafePointer<DeviceProfile>) {
         self.init(id: String(cString: profile.pointee.name),
@@ -230,6 +245,10 @@ private let t18Devices: [TamaDevice] = [
     TamaDevice(id: "meets-sanrio", title: "Tamagotchi Meets (Sanrio)", romSize: 0x800000, family: .t18),
     TamaDevice(id: "meets-sweets", title: "Tamagotchi Meets (Sweets)", romSize: 0x800000, family: .t18),
     TamaDevice(id: "meets-fantasy", title: "Tamagotchi Meets (Fantasy)", romSize: 0x800000, family: .t18),
+    // The Korean edition. Same hardware and game, its own letters, and no
+    // APP entry in its connection menu (no phone app marriages).
+    TamaDevice(id: "some-fairy", title: "Tamagotchi Some (Fairy)", romSize: 0x800000, family: .t18),
+    TamaDevice(id: "some-magical", title: "Tamagotchi Some (Magical)", romSize: 0x800000, family: .t18),
 ]
 
 /// FNV-1a 64 over the first 0x1E0000 bytes (the program code, which a
@@ -248,6 +267,8 @@ private let t18CodeFingerprints: [UInt64: String] = [
     0x3A68_A53E_2DB1_64B2: "meets-sanrio",      // JP v056
     0x28AD_63C3_4FA9_E369: "meets-sweets",      // JP v062
     0xEA18_7BF0_CBFA_04F3: "meets-fantasy",     // JP v047
+    0x7E55_38CD_5BFC_A4B6: "some-fairy",        // KO
+    0x4618_0DCB_FEBF_4D27: "some-magical",      // KO
 ]
 
 /// Phone games (.jar), told apart by their manifest's MIDlet-Name, not by
@@ -430,6 +451,72 @@ public enum DeviceCatalog {
         let reset = le32(0), fallback = le32(4)
         let flash: Range<UInt32> = 0x2000000..<0x2800000
         return flash.contains(reset) && reset & 1 == 0 && flash.contains(fallback)
+    }
+
+    /// Whether the power-up addresses at `at` point into `flash`.
+    private static func boots(_ rom: Data, _ at: Int, _ flash: Range<UInt32>) -> Bool {
+        func le32(_ o: Int) -> UInt32 {
+            let i = rom.startIndex + o
+            return UInt32(rom[i]) | UInt32(rom[i + 1]) << 8 | UInt32(rom[i + 2]) << 16 | UInt32(rom[i + 3]) << 24
+        }
+        return flash.contains(le32(at)) && le32(at) & 1 == 0 && flash.contains(le32(at + 4))
+    }
+
+    /// An 8 MB in-store station: it starts halfway into the chip like the
+    /// iD L and the P's, but at the address the 4 MB toys use. One of those
+    /// stored twice looks the same there, and in the first half too.
+    public static func isStationFirmware(_ rom: Data) -> Bool {
+        let flash: Range<UInt32> = 0xC00000..<0x1000000
+        return rom.count == 0x800000 && boots(rom, 0x400000, flash) && !boots(rom, 0, flash)
+    }
+
+    /// The P's Pocket Designer starts where the iD L and the P's do, so it's
+    /// told by the exact address.
+    public static func isDesignerFirmware(_ rom: Data) -> Bool {
+        rom.count == 0x800000 && rom.dropFirst(0x400000).prefix(4).elementsEqual([0x94, 0x9F, 0x40, 0x02] as [UInt8])
+    }
+
+    /// Whether the file is exactly one chip of a toy that can be told by its
+    /// contents: a 4 MB or 8 MB color toy (where its power-up addresses
+    /// point), a station, m!x, Meets/On, Smart.
+    private static func isWholeChip(_ rom: Data) -> Bool {
+        switch rom.count {
+        case 0x400000: return boots(rom, 0, 0xC00000..<0x1000000)
+        case 0x800000: return boots(rom, 0x400000, 0x2400000..<0x2800000) || isStationFirmware(rom) || isMixFirmware(rom) || isT18Firmware(rom)
+        case 0x1000000: return isSmartFirmware(rom)
+        default: return false
+        }
+    }
+
+    /// The chip's own contents out of a dump that holds more. Modded and
+    /// older dumps come as the ROM repeated to fill a bigger chip (a 4 MB
+    /// Plus Color twice in 8 MB), with blank filler after it, or with a few
+    /// extra bytes at either end. Only when what's left is clearly a known
+    /// toy; anything else comes back unchanged. Same as Android
+    /// Catalog.wholeDump.
+    public static func wholeDump(_ rom: Data) -> Data {
+        if rom.starts(with: "SNC7320A".utf8) || rom.starts(with: "PGpssiipps".utf8)
+            || rom.starts(with: "PK".utf8) || isWholeChip(rom) { return rom }
+        for size in [0x400000, 0x800000, 0x1000000] {
+            let extra = rom.count - size
+            guard extra > 0 else { break }
+            let filler = extra <= 0x1000 || rom.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
+                // Each byte equal to the next through the end: all one value.
+                let blank = (bytes[size] == 0 || bytes[size] == 0xFF)
+                    && memcmp(bytes.baseAddress! + size, bytes.baseAddress! + size + 1, extra - 1) == 0
+                // Each byte equal to the one a chip earlier: the ROM again.
+                return blank || memcmp(bytes.baseAddress!, bytes.baseAddress! + size, extra) == 0
+            }
+            if filler {
+                let first = Data(rom.prefix(size))
+                if isWholeChip(first) { return first }
+            }
+            if extra <= 0x1000 {
+                let last = Data(rom.suffix(size))
+                if isWholeChip(last) { return last }
+            }
+        }
+        return rom
     }
 
     /// The phone game a .jar's MIDlet-Name belongs to, or nil if unknown.

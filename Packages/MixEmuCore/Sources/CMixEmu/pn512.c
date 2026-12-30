@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * NXP PN512 NFC front end (the Tamagotchi 4U's "touch" chip), driven over its
  * UART: the host sends an address byte (bit 7 set = read, bits 5-0 the

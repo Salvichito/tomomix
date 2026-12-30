@@ -1,5 +1,5 @@
 /* Tama-Go / Tamagotchi Friends: T7Emu. Port of the iOS T7EmulatorEngine.
- * Global-state core: one per process (fam_gate). */
+ * Global-state core: a second one only on its other copy (Eng.copy, fam_gate). */
 #include "host.h"
 #include "ios_t7.h"
 #include "t7.h"
@@ -17,6 +17,7 @@ typedef struct {
     uint64_t frames;
     icon_nav_t nav;
     bool att_known, att;
+    uint8_t why; /* ios_t7_call_reasons */
     bool sick; /* like att */
     int sound_fast;
     bool capturing;
@@ -60,7 +61,10 @@ static bool f7_boot(Eng *e) {
     /* Plugged in from the start: no "figure arrived" scene each launch. */
     uint8_t *fig; uint32_t flen;
     if (take_figure(e, &fig, &flen) && fig) { ios_t7_figure_insert(fig, flen); free(fig); }
-    input_set_timing(&e->input, 60, 25);
+    /* The game looks at the buttons only between drawings: shorter presses
+     * or gaps got lost (measured, see T7EmulatorEngine.swift). */
+    input_set_timing(&e->input, 160, 70);
+    input_set_fast_taps(&e->input, 100);
     return true;
 }
 
@@ -76,8 +80,10 @@ static double f7_catchup(Eng *e, double secs, double budget, bool *called) {
         f += n;
         if (f % 30 == 0) {
             bool a = ios_t7_attention_on(), sick = ios_t7_is_sick();
-            if (t->att_known && ((a && !t->att) || (sick && !t->sick))) *called = true;
-            t->att = a; t->sick = sick; t->att_known = true;
+            /* The bell stays lit when it wants something else too. */
+            uint8_t why = ios_t7_call_reasons();
+            if (t->att_known && ((a && (!t->att || (why & ~t->why))) || (sick && !t->sick))) *called = true;
+            t->att = a; t->sick = sick; t->why = why; t->att_known = true;
             if (catch_up_look(e, ios_t7_stage(), f / 60.0, *called)) break;
         }
         if (now_secs() >= deadline || e->stop) break;
@@ -178,7 +184,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     }
     bool a = ios_t7_attention_on();
     if (t->att_known && a && !t->att) *called = true;
-    t->att = a; t->sick = ios_t7_is_sick(); t->att_known = true;
+    t->att = a; t->sick = ios_t7_is_sick(); t->why = ios_t7_call_reasons(); t->att_known = true;
     int k = speed > 1 ? speed : fast ? 2 : 1;
     if (t->sound_fast != (k > 1)) { ios_t7_sound_speed(k > 1 ? 2 : 1); t->sound_fast = k > 1; }
     e->muted = k > 2;

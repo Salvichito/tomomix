@@ -24,8 +24,10 @@ import java.util.Locale
 /** Pictures of a Tama's screen, saved to the phone's photo library. */
 object Media {
     fun upscale(src: Bitmap, side: Int = 1024): Bitmap {
-        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(src, null, android.graphics.Rect(0, 0, side, side), Paint().apply { isFilterBitmap = false })
+        // Square, but for a station's wide screen.
+        val height = if (src.width == 220 && src.height == 176) side * src.height / src.width else side
+        val out = Bitmap.createBitmap(side, height, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(src, null, android.graphics.Rect(0, 0, side, height), Paint().apply { isFilterBitmap = false })
         return out
     }
 

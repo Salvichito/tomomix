@@ -43,6 +43,11 @@ struct Eng {
     char model[64];     /* which toy it is: id without a copy's "~N" */
     char root[512];      /* files dir: <root>/roms/<id>.bin, <root>/saves/... */
 
+    /* Which of its core's two copies runs it, 0 or 1 (Tools/two_copies.py):
+     * 1 only for the second of two toys connected on this phone (LocalLink.kt).
+     * The colour core has no copies, it can run any number. Set before boot. */
+    int copy;
+
     /* Family-private state. */
     void *priv;
 
@@ -108,8 +113,14 @@ struct Eng {
     /* Settings → Speed above 2x on the whole-device families: their beeps
      * would only chirp, so the sound stays off (audio.c). */
     volatile bool muted;
+    volatile bool quiet;           /* connected on this phone to the toy on screen, which is the one heard */
     volatile bool hush;            /* frames run back to back, or again (link_quick.c) */
     bool unsure;                   /* and may still be taken back: keep the last picture */
+    /* "Pet Stats" (pet_stats.h), looked at twice a second by the live loop: the
+     * one shown, and the last look. A change counts once two looks agree. */
+    volatile int stats;
+    volatile int stats_asked;      /* looks left since the page last asked: none while the line is off */
+    int stats_seen, stats_wait;
     int catchup_called;            /* a call was seen during catch-up */
     int catchup_again;             /* only the one it was already calling for */
     double boot_ahead_secs;        /* phone games: boots this long after now (fj_next_call) */
@@ -157,6 +168,7 @@ typedef struct {
     bool   (*set_clock)(Eng *e, int y, int mo, int d, int h, int mi, int s);
     bool   (*set_points)(Eng *e, int value);
     bool   (*fill_hearts)(Eng *e);                /* colour core; the others take req_hearts */
+    int    (*pet_stats)(Eng *e);                  /* colour core; the others: look_at_stats */
     bool   (*set_name)(Eng *e, const uint8_t *bytes, int len, int kind);
     int    (*get_points)(Eng *e);
     uint16_t (*lights)(Eng *e);                   /* menu lights, for icon nav */
@@ -190,10 +202,19 @@ void save_defer(bool (*write)(void *arg), void (*drop)(void *arg), void *arg);
 double now_secs(void);
 void local_time_now(const Eng *e, int out6[6]); /* y mo d h mi s, moved by e->clock_shift */
 
-/* One core of each global-state family may exist per process: the
- * gate serializes boots (live engine, catch-up, peek, widget). */
-void fam_gate_lock(int family);
-void fam_gate_unlock(int family);
+/* One toy at a time on each copy of a global-state core: the gate
+ * serializes boots (live engine, catch-up, peek, widget). */
+void fam_gate_lock(const Eng *e);
+void fam_gate_unlock(const Eng *e);
+
+/* This thread's calls to the cores are for this toy's copy from now on. */
+void use_core(const Eng *e);
+/* A Kotlin handle, ready for calls to its core. */
+static inline Eng *eng_of(int64_t h) {
+    Eng *e = (Eng *)(intptr_t)h;
+    use_core(e);
+    return e;
+}
 
 /* Settings → Speed for the families without a separate clock chip
  * (first-gen, Tama-Go/Friends, V3, Monster): the whole device runs that

@@ -1,5 +1,7 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* Tomomix port: see include/ios_mix.h. Not upstream source (CREDITS.md). */
 #include "ios_mix.h"
+#include "pet_stats.h"
 #include "colour.h"
 #include "call_melody.h"
 #include "call_news.h"
@@ -176,6 +178,7 @@ static uint32_t find_param(void) {
 #define PET_CALLS 0x0C        /* 1 hungry, 2 unhappy, 8 another one */
 #define PET_LOVE 0x11         /* 0-100, up to 30 before it is a teen */
 #define PET_UNHAPPY_LEFT 0x13
+#define PET_MISTAKES 0x14
 #define PET_FLAGS 0x16        /* 1 = sick (it doesn't ring for that), 0x10 = gone */
 #define PET_POINTS 0x20       /* 4 bytes */
 #define PET_STAGE 0x52        /* 0 egg, 4 teen */
@@ -198,6 +201,15 @@ bool ios_mix_fill_hearts(void) {
     set_pet(PET_HUNGRY_LEFT, 0);
     set_pet(PET_UNHAPPY_LEFT, 0);
     return true;
+}
+
+/* Care mistakes: where the Meets/On keep them (TamaNest), the block being the same. */
+int ios_mix_pet_stats(void) {
+    if (!g_rom || !g_param) return PET_STATS_NO_PET;
+    unsigned stage = pet(PET_STAGE);
+    if (stage > 8) return PET_STATS_UNREADABLE;
+    if (!stage || (pet(PET_FLAGS) & 0x10)) return PET_STATS_NO_PET;
+    return pet_stats(pet(PET_HUNGER), 6, pet(PET_LOVE), stage >= 4 ? 100 : 30, pet(PET_MISTAKES));
 }
 
 bool ios_mix_set_points(int value) {

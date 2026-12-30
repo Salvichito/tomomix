@@ -15,5 +15,7 @@ int care_call_news(Emu *e, CallNews *c, bool rang);
 /* The pet's age group, 0 for an egg or when it can't be read. Only good for
  * telling that it grew up: the number goes up each time. */
 int care_stage(Emu *e);
+/* The pet's hunger, happiness and care mistakes (pet_stats.h). Between frames. */
+int care_stats(Emu *e);
 
 #endif

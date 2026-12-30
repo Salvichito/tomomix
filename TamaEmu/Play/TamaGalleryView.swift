@@ -49,6 +49,7 @@ struct TamaGalleryView: View {
     @State private var showingArchiveConfirm = false
     @State private var archivedAfterSwitcher = false
     @State private var paywallAfterSwitcher = false
+    @State private var addAfterSwitcher = false
     /// The pager's usable size, for the side-by-side layout (PlayPageStack).
     @State private var pageArea: CGSize = .zero
     /// Side by side or stacked. Kept here (never saved) so it can switch
@@ -414,7 +415,11 @@ struct TamaGalleryView: View {
         switch device.family {
         case .ctama:
             // Reads its own theme (Ambient or not) — see TamaPageView.
-            TamaPageView(viewModel: gallery.viewModel(for: device))
+            if device.isDesigner {
+                DesignerPageView(viewModel: gallery.viewModel(for: device))
+            } else {
+                TamaPageView(viewModel: gallery.viewModel(for: device))
+            }
         case .v1:
             // These can't glow; the flag only picks the bolder title,
             // which Premium users always had (Ambient defaulted on).
@@ -810,7 +815,7 @@ struct TamaGalleryView: View {
     /// Connect Nearby, for the models that have been seen to link.
     @ViewBuilder
     private func nearbyLinkButton(device: TamaDevice, peerName: String?) -> some View {
-        if NearbyLinkSession.supports(device) {
+        if NearbyLinkSession.supports(device) || device.isStation {
             Button {
                 showingNearbyLink = true
             } label: {
@@ -855,15 +860,19 @@ struct TamaGalleryView: View {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
-            Button {
-                showingMarriage = true
-            } label: {
-                Label("Marriage…", systemImage: "heart")
-            }
-            Button {
-                showingMixingMeets = true
-            } label: {
-                Label("Mixing Meets Web", systemImage: "globe")
+            if !viewModel.selectedDevice.isSome {
+                Button {
+                    showingMarriage = true
+                } label: {
+                    Label("Marriage…", systemImage: "heart")
+                }
+                Button {
+                    // The site's page is a connection too.
+                    LocalLink.shared.stop()
+                    showingMixingMeets = true
+                } label: {
+                    Label("Mixing Meets Web", systemImage: "globe")
+                }
             }
             fillHeartsButton { viewModel.fillHearts() }
             setPointsButton
@@ -1058,7 +1067,7 @@ struct TamaGalleryView: View {
     private func topToolbarContent(viewModel: PlayViewModel) -> some ToolbarContent {
         topBar {
             pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
-            syncClockButton(device: viewModel.selectedDevice)
+            if viewModel.selectedDevice.keepsClock { syncClockButton(device: viewModel.selectedDevice) }
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             randomTapButton(device: viewModel.selectedDevice, isPaused: viewModel.isPaused, peerName: viewModel.linkPeerName) { viewModel.randomTap() }
             if EmulatorEngine.supportsPoints(viewModel.selectedDevice.modelID) {
@@ -1072,6 +1081,7 @@ struct TamaGalleryView: View {
     /// not while a recording or a connection keeps it running.
     private var mayStopPage: Bool {
         !isRecording && !showingMixingMeets && nearbyLink.device == nil && onlineLink.device == nil
+            && LocalLink.shared.pair == nil
     }
 
     /// ⋯ "Fill Hearts" (Premium): hunger and happiness to full. Only on
@@ -1298,6 +1308,10 @@ struct TamaGalleryView: View {
                         paywallAfterSwitcher = false
                         showingPaywall = true
                     }
+                    if addAfterSwitcher {
+                        addAfterSwitcher = false
+                        requestAddTama()
+                    }
                 }) {
                     DeviceSwitcherView(
                         devices: gallery.ownedDevices,
@@ -1331,7 +1345,16 @@ struct TamaGalleryView: View {
                         },
                         allPaused: gallery.everyDevicePaused,
                         onPauseAll: { gallery.pauseAll() },
-                        onResumeAll: { gallery.resumeAll() }
+                        onResumeAll: { gallery.resumeAll() },
+                        onAdd: {
+                            addAfterSwitcher = true
+                            showingSwitcher = false
+                        },
+                        onDelete: { device in
+                            // The last one: the welcome screen takes over.
+                            if gallery.ownedDevices.count == 1 { showingSwitcher = false }
+                            gallery.removeDevice(device)
+                        }
                     )
                 }
                 .confirmationDialog(
@@ -1475,8 +1498,8 @@ struct TamaGalleryView: View {
                 PagerGeometry(
                     size: proxy.size,
                     windowBottom: proxy.frame(in: .global).maxY + proxy.safeAreaInsets.bottom,
-                    area: CGSize(width: proxy.size.width - proxy.safeAreaInsets.leading - proxy.safeAreaInsets.trailing,
-                                 height: proxy.size.height - proxy.safeAreaInsets.top - proxy.safeAreaInsets.bottom),
+                    // Already without the bars.
+                    area: proxy.size,
                     oneSide: abs(proxy.safeAreaInsets.trailing - proxy.safeAreaInsets.leading)
                 )
             } action: { updatePlayLayout($0) }

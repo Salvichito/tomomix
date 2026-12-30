@@ -36,12 +36,24 @@ struct TamaWidgetView: View {
                     // on tinted / clear Home Screens. The LCD texture is
                     // left off there too — its overlay layers would get the
                     // same flat fill and cover the Tama.
+                    // A station's picture is wide: all of it, over a dark
+                    // copy that fills the rest.
+                    let isWide = entry.deviceID?.hasPrefix("station-") == true
                     Image(uiImage: image)
                         .resizable()
                         .interpolation(entry.hasDotGrid ? .high : .none)
                         .widgetAccentedRenderingMode(accentedMode)
-                        .scaledToFill()
+                        .aspectRatio(contentMode: isWide ? .fit : .fill)
                         .frame(width: geo.size.width, height: geo.size.height)
+                        .background {
+                            if isWide, !isAccented {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .blur(radius: 12)
+                                    .overlay(.black.opacity(0.45))
+                            }
+                        }
                         .clipped()
                         .lcdScreenEffect(enabled: entry.screenEffect && !isAccented,
                                          glare: entry.screenGlare && !isAccented)

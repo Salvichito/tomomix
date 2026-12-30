@@ -245,7 +245,20 @@ class TamaWidget : GlanceAppWidget() {
         // The app's own scanlines and glass, on every color device (iOS: same).
         if (family.usesLcdView && (Settings.lcdEffect || Settings.screenGlare)) {
             if (!picture.isMutable) picture = picture.copy(Bitmap.Config.ARGB_8888, true)
-            com.fluorescente.tomomix.ui.bakeLcdEffect(picture, lines = Settings.lcdEffect, glare = Settings.screenGlare)
+            com.fluorescente.tomomix.ui.bakeLcdEffect(picture, rows = if (deviceId.startsWith("station-")) bitmap.height else 128, lines = Settings.lcdEffect, glare = Settings.screenGlare)
+        }
+        // A station's picture is wide: all of it, over a dark copy that fills the square (iOS: same).
+        if (deviceId.startsWith("station-")) {
+            val square = Bitmap.createBitmap(width, width, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(square).apply {
+                val smooth = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+                val side = bitmap.height
+                val middle = Bitmap.createBitmap(bitmap, (bitmap.width - side) / 2, 0, side, side)
+                drawBitmap(Bitmap.createScaledBitmap(middle, 12, 12, true), null, android.graphics.Rect(0, 0, width, width), smooth)
+                drawColor(0x73000000)
+                drawBitmap(picture, 0f, (width - height) / 2f, null)
+            }
+            picture = square
         }
         return WidgetFrame(picture, lights)
     }

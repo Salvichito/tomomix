@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 // The SNC7320's hardware blocks and the chips on the Pix's board: a port of pixhw.py (and the register routing of
 // pixpc.py) to C, with the same behaviour. README.md has what is known about each block; the comments here only say
 // where the C differs in form.

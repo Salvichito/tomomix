@@ -1,5 +1,5 @@
 /* Tamagotchi Meets / On: T18Emu. Port of the iOS T18EmulatorEngine.
- * Global-state core: one per process (fam_gate). */
+ * Global-state core: a second one only on its other copy (Eng.copy, fam_gate). */
 #include "host.h"
 #include "ios_t18.h"
 void web_ble_frame(void);
@@ -134,11 +134,11 @@ static void f18_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock
         if (e->link_in_len) { ios_t18_link_give(e->link_in, (uint32_t)e->link_in_len); e->link_in_len = 0; }
         pthread_mutex_unlock(&e->link_lock);
     }
-    if (web_ble_on()) { web_ble_write_one(); ios_t18_run_us(8333); web_ble_write_one(); ios_t18_run_us(8334); }
+    if (web_ble_on() && !e->quiet) { web_ble_write_one(); ios_t18_run_us(8333); web_ble_write_one(); ios_t18_run_us(8334); }
     else ios_t18_run_us(16667);
     t->frames++;
     e->live_secs += 1.0 / 60;
-    web_ble_frame();   /* Mixing Meets in the app's browser (web_ble.c) */
+    if (!e->quiet) web_ble_frame();   /* Mixing Meets in the app's browser (web_ble.c) */
     {
         uint8_t buf[512];
         uint32_t n = ios_t18_link_take(buf, sizeof buf);

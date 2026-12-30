@@ -1,4 +1,5 @@
 import SwiftUI
+import TamaCore
 
 /// Under a connected Tama's screen: who it is connected to, or that the
 /// connection dropped and is being picked up again. The eye, at the
@@ -21,7 +22,7 @@ struct LinkBadge: View {
     private func linked(to name: String) -> some View {
         let open = friend.shown && !isLost && !playLayout.compactForBrowser
         return VStack(spacing: 8) {
-            badge(isLost ? "Reconnecting to \(name)…" : "Connected to \(name)")
+            badge(isLost ? "Reconnecting to \(name)…" : friend.isWaiting ? "Connecting to \(name)…" : "Connected to \(name)")
             if open {
                 FriendScreenPanel(friend: friend)
                     .transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity))
@@ -61,7 +62,7 @@ struct LinkBadge: View {
         .buttonStyle(.plain)
         .font(.caption.weight(.semibold))
         .foregroundStyle(.white)
-        .background((isLost ? Color.orange : .green).opacity(0.85), in: Capsule())
+        .background((isLost || friend.isWaiting ? Color.orange : .green).opacity(0.85), in: Capsule())
         .transition(.opacity)
     }
 }
@@ -81,7 +82,15 @@ private struct FriendScreenPanel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            screen
+            if let toy = friend.local {
+                Button {
+                    withAnimation { GalleryViewModel.shared.selectedPage = toy.id }
+                } label: { screen }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Tap its screen to play it.")
+            } else {
+                screen
+            }
             VStack(alignment: .leading, spacing: cantConnect ? 3 : 6) {
                 HStack(spacing: 4) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -111,7 +120,15 @@ private struct FriendScreenPanel: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("What to do now")
                 }
-                if friend.friendIsOld {
+                if let toy = friend.local, friend.localHasButtons {
+                    SmallButtons(device: toy)
+                        .disabled(friend.isWaiting)
+                        .id(toy.id)
+                } else if friend.local != nil {
+                    Text("Tap its screen to play it.")
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if friend.friendIsOld {
                     Text("Your friend needs the latest Tomomix to share screens and words.")
                         .font(.caption)
                         .fixedSize(horizontal: false, vertical: true)
@@ -145,7 +162,8 @@ private struct FriendScreenPanel: View {
         .frame(width: Self.side, height: Self.side)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement()
-        .accessibilityLabel(friend.friendCamera ? Text("Hidden because of the camera") : Text("Friend's screen"))
+        .accessibilityLabel(friend.local.map { Text($0.title) }
+                            ?? (friend.friendCamera ? Text("Hidden because of the camera") : Text("Friend's screen")))
         .overlay(alignment: .topTrailing) {
             if let word = friend.word {
                 Text(FriendScreen.words[word])
@@ -198,6 +216,83 @@ private struct FriendScreenPanel: View {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { said = nil }
         }
+    }
+}
+
+/// This phone's other toy played from the card, without leaving the one on
+/// screen (Android SmallButtons). Flat on purpose, to tell them from the
+/// page's own buttons.
+private struct SmallButtons: View {
+    let device: TamaDevice
+    /// Read only to redraw when any device's colors change.
+    @AppStorage(AppSettings.Keys.buttonColorChanges) private var colorChanges = 0
+    @Environment(PurchaseManager.self) private var purchases
+
+    private func tint(_ button: InputController.Button) -> Color? {
+        _ = colorChanges
+        return purchases.isPremium ? ButtonColor.storedColor(for: button, deviceID: device.id) : nil
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach([InputController.Button.a, .b, .c], id: \.self) { button in
+                SmallButton(button: button, title: device.title, tint: tint(button))
+            }
+        }
+    }
+}
+
+private struct SmallButton: View {
+    let button: InputController.Button
+    let title: String
+    let tint: Color?
+    @AppStorage(AppSettings.Keys.hapticsEnabled) private var hapticsEnabled = true
+    @Environment(\.isEnabled) private var isEnabled
+    /// The toy that got the press, so that it also gets the release.
+    @State private var held: (any LinkableToy)?
+
+    /// For VoiceOver only.
+    private var letter: String { button == .a ? "A" : button == .b ? "B" : "C" }
+
+    var body: some View {
+        Color.clear
+            .frame(width: 46, height: 46)
+            .background(tint ?? Color.primary.opacity(0.12), in: Circle())
+            .contentShape(Circle())
+            .opacity(isEnabled ? 1 : 0.45)
+            .scaleEffect(held != nil ? 0.88 : 1)
+            .animation(.easeOut(duration: 0.08), value: held != nil)
+            .sensoryFeedback(trigger: held != nil) { _, new in
+                hapticsEnabled && new ? .impact(weight: .light) : nil
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in press() }
+                    .onEnded { _ in release() }
+            )
+            // The card went away under the finger.
+            .onDisappear { release() }
+            .onChange(of: isEnabled) { release() }
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: "\(title), \(letter)"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                guard isEnabled else { return }
+                press()
+                release()
+            }
+    }
+
+    private func press() {
+        guard held == nil, let toy = FriendScreen.shared.localToy else { return }
+        held = toy
+        FriendsManager.shared.touched()
+        toy.watchPress(button)
+    }
+
+    private func release() {
+        held?.watchRelease(button)
+        held = nil
     }
 }
 

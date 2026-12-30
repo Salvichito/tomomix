@@ -1,8 +1,10 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* iOS port: the platform side of T18Emu for this app -- the guest flash and
  * SRAM buffers the core expects the host to provide, plus the entry points
  * in include/ios_t18.h. Not upstream source; modelled on the core's own PC
  * host (t18/host/ref.c in mameise/Paramix-Studio). See CREDITS.md. */
 #include "ios_t18.h"
+#include "pet_stats.h"
 #include "t18soc.h"
 #include "t18cpu.h"
 #include "flash_undo.h"
@@ -599,9 +601,10 @@ bool ios_t18_set_owner_name(const uint8_t *pairs, uint32_t len) {
     if (!g_t || !pairs || len != 18) return false;
     s_touched = true;
     /* Only where a set-up toy keeps its name: the first letter's leading
-     * byte is 4 (Meets) or 8 (On). Anything else means another layout. */
-    int first = tg18_param_get16(g_t, 0x7A);
-    if (first < 0 || ((first & 0xFF) != 4 && (first & 0xFF) != 8)) return false;
+     * byte is 4 (Meets), 8 (On) or 0xB0-0xC8 (Some: Hangul in KS X 1001,
+     * with A-Z and 0-9 under 0xB0). Anything else means another layout. */
+    int first = tg18_param_get16(g_t, 0x7A), page = first & 0xFF;
+    if (first < 0 || (page != 4 && page != 8 && (page < 0xB0 || page > 0xC8))) return false;
     for (uint32_t i = 0; i < 18; i += 2)
         if (tg18_param_set16(g_t, 0x7A + i, pairs[i] | (pairs[i + 1] << 8)) != 0) return false;
     return true;
@@ -640,6 +643,14 @@ bool ios_t18_fill_hearts(void) {
     if (param_get8(0x11) < mood) param_set8(0x11, mood);
     param_set8(0x0C, param_get8(0x0C) & ~3);
     return true;
+}
+/* Care mistakes: +0x14, one more each time a call runs out (from TamaNest). */
+int ios_t18_pet_stats(void) {
+    if (!g_t || !tg18_power(g_t)) return PET_STATS_UNREADABLE;
+    int stage = param_get8(0x52);
+    if (stage < 0 || stage > 8) return PET_STATS_UNREADABLE;
+    if (stage == 0 || (param_get8(0x16) & 0x10)) return PET_STATS_NO_PET;
+    return pet_stats(param_get8(0x05), 6, param_get8(0x11), stage >= 4 ? 100 : 30, param_get8(0x14));
 }
 double ios_t18_fill_hearts_closed(void) {
     if (!g_t) return -1;

@@ -1,12 +1,13 @@
 /* Mixing Meets (the fan site, in the app's browser): the site's Web Bluetooth requests for the running Meets/On.
  * Android side of iOS T18EmulatorEngine.serviceWebBLE. The page's writes go to the emulated module (ios_t18_ble_*)
- * on the engine thread between frames (fam_t18.c calls web_ble_frame); its notifications go back. The T18 core is
- * one per process, so this is too. */
+ * on the engine thread between frames (fam_t18.c calls web_ble_frame); its notifications go back. One page, so one
+ * of these; of two toys connected on this phone, only the one on screen gets here (Eng.quiet). */
 #include <jni.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include "host.h"
 #include "ios_t18.h"
 
 #define FN(name) Java_com_fluorescente_tomomix_core_NativeEngine_##name
@@ -103,7 +104,8 @@ JNIEXPORT void JNICALL FN(nWebDisconnect)(JNIEnv *env, jclass cls) {
     pthread_mutex_lock(&L); req_connect = -1; pthread_mutex_unlock(&L);
 }
 /* the engine stopped (its thread is joined): the page has lost the toy */
-JNIEXPORT void JNICALL FN(nWebStop)(JNIEnv *env, jclass cls) {
+JNIEXPORT void JNICALL FN(nWebStop)(JNIEnv *env, jobject self, jlong h) {
+    if (eng_of(h)->quiet) return;
     pthread_mutex_lock(&L);
     if (on) { on = false; ios_t18_ble_connect(false); ev(EV_LOST, 0, NULL, 0); }
     req_connect = 0;

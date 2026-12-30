@@ -31,7 +31,11 @@ struct PixScreenState: Equatable {
 /// One active instance per process, protected by the Pix EngineGate.
 final class PixEmulatorEngine {
     let input = InputController()
+    /// Which of the core's two copies this toy runs on (CoreCopy).
+    let copy: Int32
 
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -146,10 +150,11 @@ final class PixEmulatorEngine {
     }
 
     private lazy var audioOutput = AudioOutput(
-        toneProvider: { (ios_pix_sound_busy(), 0) },
+        toneProvider: { [copy] in (CoreCopy.run(copy) { ios_pix_sound_busy() }, 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
         loudness: VolumeCurve.Trim.v3T18,
-        pcmProvider: { out, count, restarted in
+        pcmProvider: { [copy] out, count, restarted in
+            let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
             if restarted { ios_pix_sound_skip_to(PixEmulatorEngine.audioTargetSamples) }
             _ = ios_pix_sound_pull(out, UInt32(count), PixEmulatorEngine.audioTargetSamples)
         }
@@ -167,7 +172,14 @@ final class PixEmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (PixScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+    /// Not heard: the connected toy that isn't on screen (LocalLink).
+    var isQuiet: Bool {
+        get { audioOutput.isQuiet }
+        set { audioOutput.isQuiet = newValue }
+    }
+
+    init(copy: Int32 = 0, onFrame: @escaping (PixScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+        self.copy = copy
         self.onFrame = onFrame
         self.onCallDetected = onCallDetected
     }
@@ -178,6 +190,7 @@ final class PixEmulatorEngine {
     /// change; with neither, it starts from what the dump itself holds.
     @discardableResult
     func start(romData: Data, gameData: Data?, stateData: Data?, setClockTo clockTime: Date? = nil) -> Bool {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         guard thread == nil else { return true }
         guard Self.boot(romData: romData, gameData: gameData, stateData: stateData) else { return false }
         // Its date and time; the pet doesn't age by it.
@@ -273,8 +286,8 @@ final class PixEmulatorEngine {
     }
 
     /// Only after stop(), which joins the stepping thread.
-    func saveState() -> Data? { Self.saveStateNow() }
-    func saveGame() -> Data? { Self.saveGameNow() }
+    func saveState() -> Data? { CoreCopy.run(copy) { Self.saveStateNow() } }
+    func saveGame() -> Data? { CoreCopy.run(copy) { Self.saveGameNow() } }
 
     func stop() {
         guard thread != nil else { return }
@@ -287,6 +300,7 @@ final class PixEmulatorEngine {
 
     /// Shuts the core down. Call after stop() and after saving.
     func release() {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         ios_pix_sound_live(false, 0)
         ios_pix_stop()
     }
@@ -298,6 +312,7 @@ final class PixEmulatorEngine {
     }
 
     private func runLoop() {
+        CoreCopy.enter(copy) // This thread is this toy's alone.
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
         let autoSave = AutoSave()
@@ -324,6 +339,7 @@ final class PixEmulatorEngine {
             requestLock.unlock()
             if let points { ios_pix_set_points(Int32(points)) }
             if hearts { ios_pix_fill_hearts() }
+            petStats.look { ios_pix_pet_stats() }
             if let ownerName { ios_pix_set_owner_name(ownerName.map(UInt16.init)) }
 
             if !deliverLinkInput() { break }
@@ -387,16 +403,16 @@ final class PixEmulatorEngine {
 }
 
 extension PixEmulatorEngine {
-    func gesture(_ code: Int) { ios_pix_gesture(Int32(code)) }
+    func gesture(_ code: Int) { CoreCopy.run(copy) { ios_pix_gesture(Int32(code)) } }
     /// A finger along the pads, 0...1, or nil once it lifts; the pad it's on (0-2).
     @discardableResult
     func touch(_ x: Float?) -> Int? {
-        let pad = ios_pix_touch(x ?? -1)
+        let pad = CoreCopy.run(copy) { ios_pix_touch(x ?? -1) }
         return pad < 0 ? nil : Int(pad)
     }
-    func touchAll() { ios_pix_touch_all() }
+    func touchAll() { CoreCopy.run(copy) { ios_pix_touch_all() } }
     /// The shutter button, down or up. Held, it opens the toy's camera.
-    func shutter(_ down: Bool) { ios_pix_shutter(down) }
+    func shutter(_ down: Bool) { CoreCopy.run(copy) { ios_pix_shutter(down) } }
 
     /// Skip asleep intervals, running each wake within the caller’s budget.
     static func catchUp(

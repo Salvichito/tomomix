@@ -19,7 +19,7 @@ struct TomomixPageView: View {
                 .modifier(TomoScreenGlow())
                 .shellLogo()
         } controls: {
-            DeviceNameLabel(title: DeviceCatalog.tomomix.title)
+            DeviceNameLabel(device: DeviceCatalog.tomomix) { model.petStats }
             LinkBadge()
             ButtonPad(
                 onPress: { model.press($0) },

@@ -16,6 +16,11 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     }
     @Volatile var listener: ((Int) -> Unit)? = null
 
+    /** Before [boot]: which copy of its core it runs on, 0 (as always) or 1 for the second of two toys
+     *  connected on this phone ([LocalLink]). */
+    fun useCopy(copy: Int) = nUseCopy(handle, copy)
+    /** Of two toys connected on this phone, the one that isn't on screen makes no sound. */
+    fun setQuiet(on: Boolean) = ifThere(Unit) { nSetQuiet(handle, on) }
     fun boot(): Boolean = nBoot(handle)
     fun catchUp(seconds: Double, budgetSeconds: Double): Double = nCatchUp(handle, seconds, budgetSeconds)
     fun takeCatchUpCall(): Boolean = nTakeCatchUpCall(handle)
@@ -29,13 +34,40 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun releaseCore() = nReleaseCore(handle)
     /** Ends a catch-up running on another thread soon (ForegroundCatchUp). */
     fun abortCatchUp() = nAbortCatchUp(handle)
-    fun destroy() = nDestroy(handle)
+    fun destroy() = synchronized(this) { gone = true; nDestroy(handle) }
+    private var gone = false
+    /** For the sensors, the camera and whoever only asks: they come from other threads, and may be a moment late. */
+    private inline fun <T> ifThere(otherwise: T, call: () -> T): T = synchronized(this) { if (gone) otherwise else call() }
     /** Booted; never save it afterwards: seconds until its next call after [from] (-1: none), seconds looked,
      *  and seconds until it next grows up (-1: not seen; once a call is found it's only looked for up to
      *  [enough] seconds after [from]), or null if [abortCatchUp] stopped it. A phone game counts from now, the others from their save. */
     fun nextCall(from: Double, max: Double, enough: Double, budgetSeconds: Double): DoubleArray? = nNextCall(handle, from, max, enough, budgetSeconds)
 
     fun smartTouch(quarter: Int) = nSmartTouch(handle, quarter)
+    /** Smart motion sensor (g, gravity included), held shake, and microphone loudness 0..1. */
+    fun smartMotion(x: Float, y: Float, z: Float) = ifThere(Unit) { nSmartMotion(handle, x, y, z) }
+    fun smartShake(on: Boolean) = ifThere(Unit) { nSmartShake(handle, on) }
+    fun smartMicLevel(level: Float) = ifThere(Unit) { nSmartMicLevel(handle, level) }
+    /** Smart: seconds of time away still replayed in live play. */
+    fun smartOwedSeconds(): Long = ifThere(0L) { nSmartOwedSeconds(handle) }
+    /** Meets/On: its attention icon is lit (booted core only). */
+    fun t18Attention(): Boolean = nT18Attention(handle)
+    /** Meets/On: something but time changed what it does next, since boot (a press, a set clock...). */
+    fun t18Touched(): Boolean = nT18Touched(handle)
+    /** Meets/On, its thread stopped: the page of Mixing Meets has lost it. */
+    fun webStop() = nWebStop(handle)
+    /** m!x: wakes a booted core whose screen is off, for a still picture. Never save it afterwards. */
+    fun mixDrawForPeek(): Boolean = nMixDrawForPeek(handle)
+    fun pixGesture(code: Int) = nPixGesture(handle, code)
+    /** A finger along the Pix pads, 0..1, or negative once it lifts; the pad it is on (0..2) or -1. */
+    fun pixTouch(x: Float): Int = nPixTouch(handle, x)
+    /** Three fingers: all three pads, until pixTouch(-1f). */
+    fun pixTouchAll() = nPixTouchAll(handle)
+    /** The Pix shutter button, down or up. Held, it opens the toy's camera. */
+    fun pixShutter(down: Boolean) = nPixShutter(handle, down)
+    fun pixCameraActive(): Boolean = ifThere(false) { nPixCameraActive(handle) }
+    fun pixCamera(frame: ByteArray?, width: Int, height: Int, rotation: Int, mirror: Boolean) =
+        ifThere(Unit) { nPixCamera(handle, frame, width, height, rotation, mirror) }
     fun button(index: Int, down: Boolean) = nButton(handle, index, down)
     fun setFastForward(on: Boolean) = nSetFastForward(handle, on)
     fun copyFrame(out: ByteArray): Int = nCopyFrame(handle, out)
@@ -43,6 +75,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun setClock(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) = nSetClock(handle, y, mo, d, h, mi, s)
     fun setPoints(v: Int) = nSetPoints(handle, v)
     fun fillHearts() = nFillHearts(handle)
+    /** Running: hunger, happiness and care mistakes in one number ([PetStats]). */
+    fun petStats(): Int = ifThere(PetStats.UNREADABLE) { nPetStats(handle) }
     /** 4U, 4U+ and Friends, on the running core: [EV_TAP_MISSED] or [EV_TAP_NONE_LEFT] later if nothing plays. */
     fun randomTap() = nRandomTap(handle)
     /** Fills a booted core that isn't started, at once ([HeartsFill]); [save] it after. Seconds it
@@ -88,6 +122,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private fun onLinkSend(port: Long, bytes: ByteArray) { linkSender?.invoke(port, bytes) }
 
     private external fun nCreate(family: Int, id: String, root: String): Long
+    private external fun nUseCopy(h: Long, copy: Int)
+    private external fun nSetQuiet(h: Long, on: Boolean)
     private external fun nBoot(h: Long): Boolean
     private external fun nCatchUp(h: Long, secs: Double, budget: Double): Double
     private external fun nAbortCatchUp(h: Long)
@@ -102,6 +138,20 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nReleaseCore(h: Long)
     private external fun nDestroy(h: Long)
     private external fun nSmartTouch(h: Long, quarter: Int)
+    private external fun nSmartMotion(h: Long, x: Float, y: Float, z: Float)
+    private external fun nSmartShake(h: Long, on: Boolean)
+    private external fun nSmartMicLevel(h: Long, level: Float)
+    private external fun nSmartOwedSeconds(h: Long): Long
+    private external fun nT18Attention(h: Long): Boolean
+    private external fun nT18Touched(h: Long): Boolean
+    private external fun nWebStop(h: Long)
+    private external fun nMixDrawForPeek(h: Long): Boolean
+    private external fun nPixGesture(h: Long, code: Int)
+    private external fun nPixTouch(h: Long, x: Float): Int
+    private external fun nPixTouchAll(h: Long)
+    private external fun nPixShutter(h: Long, down: Boolean)
+    private external fun nPixCameraActive(h: Long): Boolean
+    private external fun nPixCamera(h: Long, frame: ByteArray?, width: Int, height: Int, rotation: Int, mirror: Boolean)
     private external fun nButton(h: Long, b: Int, down: Boolean)
     private external fun nSetFastForward(h: Long, on: Boolean)
     private external fun nCopyFrame(h: Long, out: ByteArray): Int
@@ -109,6 +159,7 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSetClock(h: Long, y: Int, mo: Int, d: Int, hh: Int, mi: Int, s: Int): Boolean
     private external fun nSetPoints(h: Long, v: Int): Boolean
     private external fun nFillHearts(h: Long): Boolean
+    private external fun nPetStats(h: Long): Int
     private external fun nRandomTap(h: Long)
     private external fun nFillHeartsClosed(h: Long): Double
     private external fun nSetClockShift(h: Long, secs: Long)
@@ -140,30 +191,9 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         const val EV_TAP_NONE_LEFT = 32
         @JvmStatic external fun nSetVolume(v: Float)
         @JvmStatic external fun nSmartSkipFades(on: Boolean)
-        /** Smart motion sensor (g, gravity included), held shake, and microphone loudness 0..1. */
-        @JvmStatic external fun nSmartMotion(x: Float, y: Float, z: Float)
-        @JvmStatic external fun nSmartShake(on: Boolean)
-        @JvmStatic external fun nSmartMicLevel(level: Float)
-        /** Smart: seconds of time away still replayed in live play. */
-        @JvmStatic external fun nSmartOwedSeconds(): Long
         /** TamaSma Card dump: 1 = good, 0 = not one, -1 = damaged. */
         @JvmStatic external fun nSmartCardCheck(card: ByteArray): Int
         @JvmStatic external fun nSmartValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
-        /** Meets/On: its attention icon is lit (booted core only). */
-        @JvmStatic external fun nT18Attention(): Boolean
-        /** Meets/On: something but time changed what it does next, since boot (a press, a set clock...). */
-        @JvmStatic external fun nT18Touched(): Boolean
-        /** m!x: wakes a booted core whose screen is off, for a still picture. Never save it afterwards. */
-        @JvmStatic external fun nMixDrawForPeek(): Boolean
-        @JvmStatic external fun nPixGesture(code: Int)
-        /** A finger along the Pix pads, 0..1, or negative once it lifts; the pad it is on (0..2) or -1. */
-        @JvmStatic external fun nPixTouch(x: Float): Int
-        /** Three fingers: all three pads, until nPixTouch(-1f). */
-        @JvmStatic external fun nPixTouchAll()
-        /** The Pix shutter button, down or up. Held, it opens the toy's camera. */
-        @JvmStatic external fun nPixShutter(down: Boolean)
-        @JvmStatic external fun nPixCameraActive(): Boolean
-        @JvmStatic external fun nPixCamera(frame: ByteArray?, width: Int, height: Int, rotation: Int, mirror: Boolean)
         @JvmStatic external fun nPixValidateSave(rom: ByteArray, game: ByteArray, state: ByteArray?): Boolean
         @JvmStatic external fun nCtamaDevices(): Array<String>
         @JvmStatic external fun nCtamaRomSize(id: String): Int
@@ -180,7 +210,6 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
         @JvmStatic external fun nWebReady(id: Int)
         @JvmStatic external fun nWebWrite(id: Int, data: ByteArray): Boolean
         @JvmStatic external fun nWebDisconnect()
-        @JvmStatic external fun nWebStop()
         @JvmStatic external fun nWebPoll(): ByteArray?
     }
 }

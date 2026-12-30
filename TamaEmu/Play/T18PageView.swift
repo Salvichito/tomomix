@@ -93,7 +93,7 @@ struct T18PageView: View {
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.translatedText)
         } controls: {
-            DeviceNameLabel(title: viewModel.selectedDevice.title)
+            DeviceNameLabel(device: viewModel.selectedDevice) { viewModel.petStats }
 
             if let marriage = viewModel.marriage {
                 MarriageBanner(viewModel: viewModel, status: marriage)

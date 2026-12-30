@@ -102,7 +102,7 @@ struct V1PageView: View {
             }
             .screenTranslationBubble(deviceID: viewModel.selectedDevice.id)
         } controls: {
-            DeviceNameLabel(title: viewModel.selectedDevice.title)
+            DeviceNameLabel(device: viewModel.selectedDevice) { viewModel.petStats }
 
             LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 

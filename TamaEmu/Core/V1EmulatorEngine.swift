@@ -30,7 +30,11 @@ struct P1ScreenState: Equatable {
 /// S1C33 engine needs.
 final class V1EmulatorEngine {
     let input = InputController()
+    /// Which of the core's two copies this toy runs on (CoreCopy).
+    let copy: Int32
 
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -132,6 +136,7 @@ final class V1EmulatorEngine {
     }
 
     private func applySpeed() {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         let effective = max(chosenSpeed, fastForwardHeld ? Self.fastForwardMultiplier : 1)
         guard effective != appliedSpeed else { return }
         if let began = speedSegmentBeganAt {
@@ -257,7 +262,14 @@ final class V1EmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (P1ScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+    /// Not heard: the connected toy that isn't on screen (LocalLink).
+    var isQuiet: Bool {
+        get { audioOutput.isQuiet }
+        set { audioOutput.isQuiet = newValue }
+    }
+
+    init(copy: Int32 = 0, onFrame: @escaping (P1ScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+        self.copy = copy
         self.onFrame = onFrame
         self.onCallDetected = onCallDetected
     }
@@ -271,6 +283,7 @@ final class V1EmulatorEngine {
     /// Returns false if the core failed to start.
     @discardableResult
     func start(romData: Data, savedState: Data? = nil, setClockTo clockTime: Date? = nil) -> Bool {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         guard thread == nil else { return true }
 
         romWords = Self.parseROM(romData)
@@ -356,6 +369,7 @@ final class V1EmulatorEngine {
     /// blocks until the stepping thread has actually exited -- see
     /// stoppedSemaphore's own doc comment.
     func saveState() -> Data? {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         let size = Int(ios_hal_state_size())
         var buffer = [UInt8](repeating: 0, count: size)
         let written = buffer.withUnsafeMutableBufferPointer { buf in
@@ -366,6 +380,7 @@ final class V1EmulatorEngine {
     }
 
     func stop() {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         guard thread != nil else { return }
         // Back to normal speed first, so the time spent fast-forwarding
         // is fully counted before anyone reads fastForwardExtraSeconds.
@@ -390,6 +405,7 @@ final class V1EmulatorEngine {
     private static let maxStepsPerRun: UInt32 = 200_000
 
     private func runLoop() {
+        CoreCopy.enter(copy) // This thread is this toy's alone.
         attachedLinkPort = nil
         var bitsBuf = [UInt8](repeating: 0, count: 64)
         var lastPublish = Date.distantPast
@@ -424,6 +440,7 @@ final class V1EmulatorEngine {
             let hearts = pendingHearts; pendingHearts = false
             navLock.unlock()
             if hearts { _ = ios_hal_fill_hearts() }
+            petStats.look { ios_hal_pet_stats() }
             if let request {
                 icon_nav_start(&nav, request.light, request.count, ios_hal_elapsed_us())
                 if isDigimon { icon_nav_set_flags(&nav, UInt8(ICON_NAV_B_RETRY)) }

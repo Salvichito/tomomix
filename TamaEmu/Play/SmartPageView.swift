@@ -30,13 +30,13 @@ struct SmartPageView: View {
             // The toy's motion sensor (SmartSensors) runs only while this
             // page is live and the app is in front.
             .onChange(of: sensorsOn, initial: true) { _, on in
-                if on { SmartSensors.shared.start() } else { SmartSensors.shared.stop() }
+                if on { SmartSensors.shared.start(copy: viewModel.coreCopy) } else { SmartSensors.shared.stop(copy: viewModel.coreCopy) }
             }
-            .onDisappear { if sensorsOn { SmartSensors.shared.stop() } }
+            .onDisappear { if sensorsOn { SmartSensors.shared.stop(copy: viewModel.coreCopy) } }
     }
 
     private var sensorsOn: Bool {
-        viewModel.engineIsLive && !viewModel.isPaused && !viewModel.isLoading && scenePhase == .active
+        viewModel.engineIsLive && !viewModel.isQuiet && !viewModel.isPaused && !viewModel.isLoading && scenePhase == .active
     }
 
     private var pageContent: some View {
@@ -70,7 +70,7 @@ struct SmartPageView: View {
             }
             .screenTranslationBubble(deviceID: viewModel.selectedDevice.id)
         } controls: {
-            DeviceNameLabel(title: viewModel.selectedDevice.title)
+            DeviceNameLabel(device: viewModel.selectedDevice) { viewModel.petStats }
 
             LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 
@@ -178,10 +178,17 @@ private struct SmartLiveLCD: View {
     }
 }
 
-private struct SmartTouchLayer: UIViewRepresentable {
+struct SmartTouchLayer: UIViewRepresentable {
+    /// The pads: the Smart's quarters, or the Pocket Designer's 4 by 3.
+    var columns = 2
+    var rows = 2
     let send: (Int) -> Void
     func makeUIView(context: Context) -> SmartTouchSurface { SmartTouchSurface() }
-    func updateUIView(_ view: SmartTouchSurface, context: Context) { view.send = send }
+    func updateUIView(_ view: SmartTouchSurface, context: Context) {
+        view.columns = columns
+        view.rows = rows
+        view.send = send
+    }
 }
 
 /// Claim the touch on contact, before the enclosing TabView starts scrolling.
@@ -189,6 +196,8 @@ private struct SmartTouchLayer: UIViewRepresentable {
 /// quarter under the finger as it moves, and 0 when it lifts.
 final class SmartTouchSurface: UIView {
     var send: ((Int) -> Void)?
+    var columns = 2
+    var rows = 2
     private var quarter = 0
 
     override init(frame: CGRect) {
@@ -204,7 +213,10 @@ final class SmartTouchSurface: UIView {
         var next = 0
         if press.state == .began || press.state == .changed {
             let point = press.location(in: self)
-            next = 1 + (point.x >= bounds.midX ? 1 : 0) + (point.y >= bounds.midY ? 2 : 0)
+            func pad(_ at: CGFloat, _ length: CGFloat, _ count: Int) -> Int {
+                length > 0 ? min(max(Int(at / length * CGFloat(count)), 0), count - 1) : 0
+            }
+            next = 1 + pad(point.x, bounds.width, columns) + pad(point.y, bounds.height, rows) * columns
         }
         guard next != quarter else { return }
         quarter = next

@@ -225,7 +225,7 @@ struct SavePaths {
         let prefixes = ["lastSavedAt.", "clockAnchor.", "paused.", "pausedAt.", "settings.theme.", "settings.stayAwake.",
                         "settings.speedMultiplier.", "settings.globalClock.ownOffset.", "settings.globalClock.ownOffsetHours.",
                         "settings.globalClock.usesRealTime.", "settings.globalClock.syncedGeneration.", "figure.plugged.",
-                        "tamaName.", "deviceTitle.", "lastUpdated."]
+                        "tamaName.", "deviceTitle.", "lastUpdated.", "petStats."]
         for defaults in [UserDefaults.standard, UserDefaults(suiteName: WidgetSharedState.appGroupID)].compactMap({ $0 }) {
             for prefix in prefixes {
                 guard let value = defaults.object(forKey: prefix + device.id) else { continue }
@@ -240,8 +240,13 @@ struct SavePaths {
             try? FileManager.default.removeItem(at: url)
         }
         try? FileManager.default.removeItem(at: backupsDir)
+        // Its last pictures, or adding the ROM again would show the old pet until the new one draws.
+        for url in [WidgetSharedState.latestFramePath(for: device), WidgetSharedState.homeFramePath(for: device)].compactMap({ $0 }) {
+            try? FileManager.default.removeItem(at: url)
+        }
         UserDefaults.standard.removeObject(forKey: lastSavedAtKey)
         UserDefaults.standard.removeObject(forKey: clockAnchorKey)
+        UserDefaults.standard.removeObject(forKey: PetStats.key(device.id))
     }
 
     /// Drops every save file (game save and CPU snapshot, all families),
@@ -405,8 +410,12 @@ struct SavePaths {
         // was just superseded, a background pass) has to be done first, or
         // it would write its older state over the restored one.
         let gate = EngineGate.gate(for: device)
-        let holdsGate = gate.acquire(timeout: 5)
-        defer { if holdsGate { gate.release() } }
+        guard gate.acquire(timeout: 5) else {
+            throw NSError(domain: "SavePaths", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: String(localized: "Something went wrong. Try again in a moment.")
+            ])
+        }
+        defer { gate.release() }
 
         let fm = FileManager.default
         let pairs = saveFiles.map { (live: $0, saved: backup.folder.appendingPathComponent($0.lastPathComponent)) }

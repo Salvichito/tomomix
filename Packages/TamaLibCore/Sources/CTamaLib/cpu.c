@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * TamaLIB - A hardware agnostic first-gen Tamagotchi emulation library
  *

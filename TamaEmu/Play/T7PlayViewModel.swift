@@ -39,12 +39,16 @@ final class T7PlayViewModel: SaveBackupHost {
     private var engine: T7EmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
     /// Who this Tama is connected to (NearbyLinkSession), for the badge on
     /// its page -- nil when not connected.
     private(set) var linkPeerName: String?
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
     /// The last video frame drawn, reused while the screen hasn't changed.
     private var recordingFrameCache: (state: T7ScreenState, image: CGImage)?
     private var startGeneration = 0
@@ -221,7 +225,7 @@ final class T7PlayViewModel: SaveBackupHost {
             if let romData = try? Data(contentsOf: paths.importedROMPath),
                let state = try? Data(contentsOf: paths.t7StatePath) {
                 let eeprom = try? Data(contentsOf: paths.t7EepromPath)
-                screen = T7EmulatorEngine.peekScreen(romData: romData, eepromData: eeprom, state: state)
+                screen = CoreCopy.run(gate.copy) { T7EmulatorEngine.peekScreen(romData: romData, eepromData: eeprom, state: state) }
             }
             gate.release()
             guard let screen, let self else { return }
@@ -449,7 +453,7 @@ final class T7PlayViewModel: SaveBackupHost {
                 while !cancel.isCancelled {
                     let owed = Date().timeIntervalSince(caughtUpTo)
                     guard owed > 0.5 else { break }
-                    let result = T7EmulatorEngine.catchUp(
+                    let result = CoreCopy.run(gate.copy) { T7EmulatorEngine.catchUp(
                         romData: romData,
                         eepromData: eeprom,
                         from: current,
@@ -457,7 +461,7 @@ final class T7PlayViewModel: SaveBackupHost {
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
-                    )
+                    ) }
                     guard result.advancedSeconds > 0 else { break }
                     current = result.state
                     eeprom = result.eeprom
@@ -479,6 +483,7 @@ final class T7PlayViewModel: SaveBackupHost {
                 if let eeprom {
                     try? eeprom.write(to: paths.t7EepromPath, options: .atomic)
                 }
+                ForegroundCatchUp.clearIfDeleted(device)
             }
 
             guard !cancel.isCancelled, let self else {
@@ -503,7 +508,7 @@ final class T7PlayViewModel: SaveBackupHost {
                     self.showSavedScreenIfNeeded()
                     return
                 }
-                let newEngine = T7EmulatorEngine(onFrame: { [weak self] state in
+                let newEngine = T7EmulatorEngine(copy: gate.copy, onFrame: { [weak self] state in
                     self?.screenState = state
                     self?.hasShownFrame = true
                     self?.publishWidgetFrameIfDue()
@@ -529,6 +534,7 @@ final class T7PlayViewModel: SaveBackupHost {
                 self.errorMessage = nil
                 self.isLoading = false
                 newEngine.setLinkPort(self.linkPort)
+                newEngine.isQuiet = self.isQuiet
                 if let points = self.pointsAwaitingEngine {
                     newEngine.setPoints(points)
                     self.pointsAwaitingEngine = nil

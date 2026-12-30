@@ -37,12 +37,18 @@ final class SmartPlayViewModel: SaveBackupHost {
     private var engine: SmartEmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
+    /// For SmartSensors.
+    private(set) var coreCopy: Int32 = 0
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
     private var startGeneration = 0
     private var loadCancel: CancelFlag?
     private var holdsGate = false
@@ -201,7 +207,7 @@ final class SmartPlayViewModel: SaveBackupHost {
             if let romData = try? Data(contentsOf: paths.importedROMPath),
                let state = try? Data(contentsOf: paths.smartStatePath) {
                 let game = try? Data(contentsOf: paths.smartGamePath)
-                screen = SmartEmulatorEngine.peekScreen(romData: romData, gameData: game, state: state)
+                screen = CoreCopy.run(gate.copy) { SmartEmulatorEngine.peekScreen(romData: romData, gameData: game, state: state) }
             }
             gate.release()
             guard let screen, let self else { return }
@@ -417,7 +423,7 @@ final class SmartPlayViewModel: SaveBackupHost {
                 let owed = Date().timeIntervalSince(caughtUpTo)
                 gap = owed
                 if owed > 1, !cancel.isCancelled {
-                    let result = SmartEmulatorEngine.catchUp(
+                    let result = CoreCopy.run(gate.copy) { SmartEmulatorEngine.catchUp(
                         romData: romData,
                         gameData: game,
                         from: loaded,
@@ -425,7 +431,7 @@ final class SmartPlayViewModel: SaveBackupHost {
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
-                    )
+                    ) }
                     if result.advancedSeconds > 0 {
                         state = result.state
                         game = result.game
@@ -443,6 +449,7 @@ final class SmartPlayViewModel: SaveBackupHost {
                 if let game {
                     try? game.write(to: paths.smartGamePath, options: .atomic)
                 }
+                ForegroundCatchUp.clearIfDeleted(device)
             }
 
             guard !cancel.isCancelled, let self else {
@@ -469,7 +476,7 @@ final class SmartPlayViewModel: SaveBackupHost {
                     self.showSavedScreenIfNeeded()
                     return
                 }
-                let newEngine = SmartEmulatorEngine(onFrame: { [weak self] state in
+                let newEngine = SmartEmulatorEngine(copy: gate.copy, onFrame: { [weak self] state in
                     guard self?.startGeneration == generation else { return }
                     self?.show(state)
                     self?.publishWidgetFrameIfDue()
@@ -508,6 +515,8 @@ final class SmartPlayViewModel: SaveBackupHost {
                     newEngine.setCard(SmartCardLibrary.insertedData(for: device))
                 }
                 newEngine.setLinkPort(self.linkPort)
+                newEngine.isQuiet = self.isQuiet
+                self.coreCopy = newEngine.copy
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
                 self.followLiveCatchUp(newEngine, gap: passGap)

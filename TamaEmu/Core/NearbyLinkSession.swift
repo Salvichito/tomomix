@@ -91,8 +91,9 @@ final class NearbyLinkSession: NSObject {
         return deviceID == "plus-color-hexa" ? "plus-color" : deviceID
     }
 
-    /// Every Meets and On edition talks to every other (same TG18
-    /// firmware family, same infrared protocol).
+    /// Every Meets, On and Some edition talks to every other (same TG18
+    /// firmware family, same infrared protocol). Some with Some and Some
+    /// with On: 2026-12-29, headless, a playdate runs to its end.
     nonisolated static func isMeetsOn(_ deviceID: String) -> Bool {
         meetsOnIDs.contains(deviceID)
     }

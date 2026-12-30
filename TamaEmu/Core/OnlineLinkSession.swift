@@ -283,6 +283,7 @@ final class OnlineLinkSession: NSObject {
                       onLinkChange: @escaping (TamaDevice, LinkPort?, String?) -> Void) {
         guard !isConnected else { return }
         teardown()
+        LocalLink.shared.stop()
         expect(friend: friend, invite: invite)
         self.device = device
         wanted = device
@@ -296,6 +297,7 @@ final class OnlineLinkSession: NSObject {
     func join(code: String, for device: TamaDevice, friend: String? = nil, onLinkChange: @escaping (TamaDevice, LinkPort?, String?) -> Void) {
         guard !isConnected, let code = Self.normalizedCode(code) else { return }
         teardown()
+        LocalLink.shared.stop()
         expect(friend: friend, invite: nil)
         self.device = device
         wanted = device

@@ -3,6 +3,7 @@
  * FULL CARE table (see CREDITS.md). Firmwares are told apart by their
  * power-up jump address, because the same model exists in several builds. */
 #include "care.h"
+#include "pet_stats.h"
 #include <stddef.h>
 
 typedef struct {
@@ -40,18 +41,20 @@ static const CareSpot *care_spot(Emu *e) {
     return NULL;
 }
 
+/* Happiness is full here. */
+static unsigned happy_full(const CareSpot *s, const uint8_t *hunger) {
+    unsigned growth = hunger[s->growth], full = s->base;
+    if (!s->medal_mask) return growth > 2 ? 100 : 30;
+    for (growth &= s->medal_mask; growth; growth &= growth - 1) full += s->per_medal;
+    return full;
+}
+
 bool care_fill_hearts(Emu *e) {
     const CareSpot *s = care_spot(e);
     if (!s) return false;
     uint8_t *hunger = (s->in_dstram ? e->dstram : e->a0ram) + s->hunger;
     uint8_t *happy = hunger + s->happy;
-    unsigned growth = hunger[s->growth], full;
-    if (s->medal_mask) {
-        full = s->base;
-        for (growth &= s->medal_mask; growth; growth &= growth - 1) full += s->per_medal;
-    } else {
-        full = growth > 2 ? 100 : 30;
-    }
+    unsigned full = happy_full(s, hunger);
     if (*hunger < s->hunger_full) *hunger = s->hunger_full;
     if (*happy < full) *happy = (uint8_t)full;
     /* A call for food or play still open would count as ignored once its
@@ -86,4 +89,13 @@ int care_call_news(Emu *e, CallNews *c, bool rang) {
         open = (happy[-2] & 0x0B) | ((happy[5] & 1) ? CALL_SICK : 0);
     }
     return call_news(c, open, rang, e->emu_secs);
+}
+
+/* Care mistakes, back to 0 each time the pet grows, are three bytes after the
+ * happiness (from TamaNest, see CREDITS.md). */
+int care_stats(Emu *e) {
+    const CareSpot *s = care_spot(e);
+    if (!s || !care_stage(e)) return PET_STATS_NO_PET;
+    const uint8_t *hunger = (s->in_dstram ? e->dstram : e->a0ram) + s->hunger, *happy = hunger + s->happy;
+    return pet_stats(*hunger, s->hunger_full, *happy, (int)happy_full(s, hunger), happy[3]);
 }

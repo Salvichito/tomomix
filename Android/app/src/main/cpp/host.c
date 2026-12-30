@@ -183,14 +183,25 @@ void local_time_now(const Eng *e, int t[6]) {
     t[3] = lt.tm_hour; t[4] = lt.tm_min; t[5] = lt.tm_sec;
 }
 
-static pthread_mutex_t g_gates[9] = {
-    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
-};
+#define GATES PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, \
+    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, \
+    PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER
+static pthread_mutex_t g_gates[2][9] = { { GATES }, { GATES } };
 /* The colour core keeps its state in its own struct: no gate needed. */
-void fam_gate_lock(int f) { if (f != FAM_CTAMA) pthread_mutex_lock(&g_gates[f]); }
-void fam_gate_unlock(int f) { if (f != FAM_CTAMA) pthread_mutex_unlock(&g_gates[f]); }
+void fam_gate_lock(const Eng *e) { if (e->family != FAM_CTAMA) pthread_mutex_lock(&g_gates[e->copy][e->family]); }
+void fam_gate_unlock(const Eng *e) { if (e->family != FAM_CTAMA) pthread_mutex_unlock(&g_gates[e->copy][e->family]); }
+
+void use_core(const Eng *e) {
+    switch (e->family) {
+    case FAM_V1: ios_hal_use_copy(e->copy); break;
+    case FAM_T7: ios_t7_use_copy(e->copy); break;
+    case FAM_T18: ios_t18_use_copy(e->copy); break;
+    case FAM_V3: ios_v3_use_copy(e->copy); break;
+    case FAM_MIX: ios_mix_use_copy(e->copy); break;
+    case FAM_SMART: ios_smart_use_copy(e->copy); break;
+    case FAM_PIX: ios_pix_use_copy(e->copy); break;
+    }
+}
 
 /* ---- the live loop -------------------------------------------------------- */
 
@@ -235,7 +246,7 @@ static bool link_before(Eng *e, JNIEnv *env, jmethodID send) {
             n = 0;
             break;
         }
-        struct timespec ts = {0, 2000000};
+        struct timespec ts = {0, lp_rushing(p) ? 100000 : 2000000};
         nanosleep(&ts, NULL);
     }
     if (n > 0) {
@@ -292,8 +303,30 @@ static bool quick_frame(Eng *e, uint8_t mask, bool *called, bool *clock_set, JNI
     return true;
 }
 
+/* Live thread, between frames (iOS PetStatsReader). */
+static void look_at_stats(Eng *e) {
+    if (e->stats_asked <= 0 || --e->stats_wait > 0) return;
+    e->stats_asked--;
+    e->stats_wait = 30;
+    int now = -1;
+    switch (e->family) {
+    case FAM_CTAMA: now = fam_ops(e->family)->pet_stats(e); break;
+    case FAM_V1: now = ios_hal_pet_stats(); break;
+    case FAM_T7: now = ios_t7_pet_stats(); break;
+    case FAM_T18: now = ios_t18_pet_stats(); break;
+    case FAM_V3: now = ios_v3_pet_stats(); break;
+    case FAM_MIX: now = ios_mix_pet_stats(); break;
+    case FAM_SMART: now = ios_smart_pet_stats(); break;
+    case FAM_PIX: now = ios_pix_pet_stats(); break;
+    case FAM_J2ME: now = j2me_tm_pet_stats(); break;
+    }
+    if (now >= 0 && now == e->stats_seen) e->stats = now;
+    e->stats_seen = now;
+}
+
 static void *run_loop(void *arg) {
     Eng *e = arg;
+    use_core(e);
     JNIEnv *env = NULL;
     JavaVMAttachArgs aa = {JNI_VERSION_1_6, "TamaEngine", NULL};
     (*g_vm)->AttachCurrentThread(g_vm, &env, &aa);
@@ -312,19 +345,28 @@ static void *run_loop(void *arg) {
     const long frame_ns = 1000000000L / 60;
     struct timespec next;
     clock_gettime(CLOCK_MONOTONIC, &next);
+    double shown = 0;
 
     while (!e->stop) {
         uint8_t mask = input_mask(&e->input);
         bool called = false, clock_set = false;
+        /* Two toys on this phone, talking: no pause between frames, no sound,
+         * and a picture as often as the screen shows one (LinkPort.rush). */
+        bool rushing = false;
         if (!quick_frame(e, mask, &called, &clock_set, env, send)) {
             if (!link_before(e, env, send)) break;
+            rushing = e->frame_port && lp_rushing(e->frame_port);
+            e->hush = rushing;
             ops->frame(e, mask, e->ff != 0, &called, &clock_set);
             link_after(e, env, send);
         }
         audio_tick(e->audio, mask != 0);
+        if (!e->unsure) look_at_stats(e);
 
         bool changed = false;
-        int len = e->unsure ? 0 : ops->render(e, scratch, &changed);
+        bool skip = e->unsure || (rushing && now_secs() - shown < 0.015);
+        int len = skip ? 0 : ops->render(e, scratch, &changed);
+        if (!skip) shown = now_secs();
         int events = 0;
         if (changed) {
             pthread_mutex_lock(&e->frame_lock);
@@ -349,6 +391,11 @@ static void *run_loop(void *arg) {
         /* 64-bit: a long is 32 bits on 32-bit phones, and overflows after 2 s. */
         int64_t behind = (int64_t)(now.tv_sec - next.tv_sec) * 1000000000 + (now.tv_nsec - next.tv_nsec);
         if (behind > 250000000L) { next = now; } /* fell far behind (process frozen): resync */
+        else if (rushing) {
+            /* Lived ahead of the clock: not to be caught up on later. */
+            if (behind < 0) e->ff_extra_secs += (double)-behind / 1e9;
+            next = now;
+        }
         else if (behind < 0) {
             while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}
         }
@@ -361,7 +408,7 @@ static void *run_loop(void *arg) {
 
 /* ---- JNI ------------------------------------------------------------------ */
 
-#define H(h) ((Eng *)(intptr_t)(h))
+#define H(h) eng_of(h)
 #define FN(name) Java_com_fluorescente_tomomix_core_NativeEngine_##name
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) { g_vm = vm; return JNI_VERSION_1_6; }
@@ -385,6 +432,7 @@ JNIEXPORT jlong JNICALL FN(nCreate)(JNIEnv *env, jobject self, jint family, jstr
     pthread_mutex_init(&e->link_lock, NULL);
     e->req_nav_light = -1;
     e->req_points = -1;
+    e->stats = e->stats_seen = -1;
     e->rtc_mult = 1;
     e->stay_awake = true;
     e->sound_pcm = family == FAM_CTAMA || family == FAM_V1 || family == FAM_T7 || family == FAM_T18 || family == FAM_V3 || family == FAM_J2ME || family == FAM_MIX || family == FAM_SMART || family == FAM_PIX;
@@ -392,12 +440,23 @@ JNIEXPORT jlong JNICALL FN(nCreate)(JNIEnv *env, jobject self, jint family, jstr
     return (jlong)(intptr_t)e;
 }
 
+/* Not booted: which copy of its core it will run on (Eng.copy). */
+JNIEXPORT void JNICALL FN(nUseCopy)(JNIEnv *env, jobject self, jlong h, jint copy) {
+    Eng *e = (Eng *)(intptr_t)h;
+    if (!e->priv) e->copy = copy == 1;
+}
+
+/* Connected on this phone to the toy on screen: that one is heard. */
+JNIEXPORT void JNICALL FN(nSetQuiet)(JNIEnv *env, jobject self, jlong h, jboolean on) {
+    ((Eng *)(intptr_t)h)->quiet = on;
+}
+
 JNIEXPORT jboolean JNICALL FN(nBoot)(JNIEnv *env, jobject self, jlong h) {
     Eng *e = H(h);
     if (e->priv) return JNI_TRUE;
-    fam_gate_lock(e->family);
+    fam_gate_lock(e);
     bool ok = fam_ops(e->family)->boot(e);
-    if (!ok) { fam_gate_unlock(e->family); return JNI_FALSE; }
+    if (!ok) { fam_gate_unlock(e); return JNI_FALSE; }
     const FamOps *ops = fam_ops(e->family);
     if (ops->apply_settings) ops->apply_settings(e);
     return JNI_TRUE;
@@ -506,7 +565,7 @@ JNIEXPORT void JNICALL FN(nReleaseCore)(JNIEnv *env, jobject self, jlong h) {
     if (!e->priv) return;
     fam_ops(e->family)->release(e);
     e->priv = NULL;
-    fam_gate_unlock(e->family);
+    fam_gate_unlock(e);
 }
 
 JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
@@ -518,13 +577,15 @@ JNIEXPORT void JNICALL FN(nDestroy)(JNIEnv *env, jobject self, jlong h) {
     free(e);
 }
 
-JNIEXPORT jboolean JNICALL FN(nT18Attention)(JNIEnv *env, jclass cls) {
+JNIEXPORT jboolean JNICALL FN(nT18Attention)(JNIEnv *env, jobject self, jlong h) {
+    H(h);
     extern bool ios_t18_attention(void);
     return ios_t18_attention();
 }
 
 /* Meets/On: whether anything but time changed what it does next (since boot). */
-JNIEXPORT jboolean JNICALL FN(nT18Touched)(JNIEnv *env, jclass cls) {
+JNIEXPORT jboolean JNICALL FN(nT18Touched)(JNIEnv *env, jobject self, jlong h) {
+    H(h);
     extern bool ios_t18_touched(void);
     return ios_t18_touched();
 }
@@ -545,7 +606,7 @@ JNIEXPORT jdoubleArray JNICALL FN(nNextCall)(JNIEnv *env, jobject self, jlong h,
         bool ok = fj_next_call(e, from, max, budget, r);
         /* It boots the game again and again: if the last one failed there's no
          * core left for nReleaseCore to give back, so give it back here. */
-        if (!e->priv) fam_gate_unlock(e->family);
+        if (!e->priv) fam_gate_unlock(e);
         if (!ok) return NULL;
     } else {
         const FamOps *ops = fam_ops(e->family);
@@ -576,54 +637,65 @@ JNIEXPORT jdoubleArray JNICALL FN(nNextCall)(JNIEnv *env, jobject self, jlong h,
 }
 
 /* A saved m!x's still picture; the core must not be saved after this. */
-JNIEXPORT jboolean JNICALL FN(nMixDrawForPeek)(JNIEnv *env, jclass cls) {
+JNIEXPORT jboolean JNICALL FN(nMixDrawForPeek)(JNIEnv *env, jobject self, jlong h) {
+    H(h);
     extern bool ios_mix_draw_for_peek(void);
     return ios_mix_draw_for_peek();
 }
 
-JNIEXPORT void JNICALL FN(nPixGesture)(JNIEnv *env, jclass cls, jint code) {
+JNIEXPORT void JNICALL FN(nPixGesture)(JNIEnv *env, jobject self, jlong h, jint code) {
+    H(h);
     ios_pix_gesture(code);
 }
 
-JNIEXPORT jint JNICALL FN(nPixTouch)(JNIEnv *env, jclass cls, jfloat x) {
+JNIEXPORT jint JNICALL FN(nPixTouch)(JNIEnv *env, jobject self, jlong h, jfloat x) {
+    H(h);
     return ios_pix_touch(x);
 }
 
-JNIEXPORT void JNICALL FN(nPixTouchAll)(JNIEnv *env, jclass cls) {
+JNIEXPORT void JNICALL FN(nPixTouchAll)(JNIEnv *env, jobject self, jlong h) {
+    H(h);
     ios_pix_touch_all();
 }
 
-JNIEXPORT void JNICALL FN(nPixShutter)(JNIEnv *env, jclass cls, jboolean down) {
+JNIEXPORT void JNICALL FN(nPixShutter)(JNIEnv *env, jobject self, jlong h, jboolean down) {
+    H(h);
     ios_pix_shutter(down);
 }
 
 JNIEXPORT void JNICALL FN(nSmartSkipFades)(JNIEnv *env, jclass cls, jboolean on) {
-    ios_smart_skip_fades(on);
+    for (int copy = 1; copy >= 0; copy--) { ios_smart_use_copy(copy); ios_smart_skip_fades(on); }
 }
 
 /* Smart motion sensor and microphone (SmartSensors.kt): any thread. */
-JNIEXPORT void JNICALL FN(nSmartMotion)(JNIEnv *env, jclass cls, jfloat x, jfloat y, jfloat z) {
+JNIEXPORT void JNICALL FN(nSmartMotion)(JNIEnv *env, jobject self, jlong h, jfloat x, jfloat y, jfloat z) {
+    H(h);
     ios_smart_motion(x, y, z);
 }
 
-JNIEXPORT void JNICALL FN(nSmartShake)(JNIEnv *env, jclass cls, jboolean on) {
+JNIEXPORT void JNICALL FN(nSmartShake)(JNIEnv *env, jobject self, jlong h, jboolean on) {
+    H(h);
     ios_smart_shake(on);
 }
 
-JNIEXPORT void JNICALL FN(nSmartMicLevel)(JNIEnv *env, jclass cls, jfloat level) {
+JNIEXPORT void JNICALL FN(nSmartMicLevel)(JNIEnv *env, jobject self, jlong h, jfloat level) {
+    H(h);
     ios_smart_mic_level(level);
 }
 
-JNIEXPORT jlong JNICALL FN(nSmartOwedSeconds)(JNIEnv *env, jclass cls) {
+JNIEXPORT jlong JNICALL FN(nSmartOwedSeconds)(JNIEnv *env, jobject self, jlong h) {
+    H(h);
     return (jlong)ios_smart_owed_seconds();
 }
 
-JNIEXPORT jboolean JNICALL FN(nPixCameraActive)(JNIEnv *env, jclass cls) {
+JNIEXPORT jboolean JNICALL FN(nPixCameraActive)(JNIEnv *env, jobject self, jlong h) {
+    H(h);
     return ios_pix_camera_active();
 }
 
-JNIEXPORT void JNICALL FN(nPixCamera)(JNIEnv *env, jclass cls, jbyteArray frame,
+JNIEXPORT void JNICALL FN(nPixCamera)(JNIEnv *env, jobject self, jlong toy, jbyteArray frame,
                                       jint w, jint h, jint rotation, jboolean mirror) {
+    H(toy);
     if (!frame) { ios_pix_camera_reset(); return; }
     if (w < 4 || w > 8192 || h < 4 || h > 8192 ||
         (*env)->GetArrayLength(env,frame) < w*h*3/2) return;
@@ -636,6 +708,8 @@ JNIEXPORT void JNICALL FN(nPixCamera)(JNIEnv *env, jclass cls, jbyteArray frame,
 JNIEXPORT void JNICALL FN(nSmartTouch)(JNIEnv *env, jobject self, jlong h, jint quarter) {
     Eng *e = H(h);
     if (e->family == FAM_SMART && e->priv) ios_smart_touch(quarter);
+    extern void fc_touch(Eng *, int);
+    if (e->family == FAM_CTAMA) fc_touch(e, quarter);
 }
 
 JNIEXPORT void JNICALL FN(nButton)(JNIEnv *env, jobject self, jlong h, jint b, jboolean down) {
@@ -736,6 +810,12 @@ JNIEXPORT jboolean JNICALL FN(nFillHearts)(JNIEnv *env, jobject self, jlong h) {
     e->req_hearts = true;
     pthread_mutex_unlock(&e->req_lock);
     return JNI_TRUE;
+}
+
+/* "Pet Stats" (pet_stats.h): 0 no pet, -1 not known yet. */
+JNIEXPORT jint JNICALL FN(nPetStats)(JNIEnv *env, jobject self, jlong h) {
+    H(h)->stats_asked = 6; /* three seconds; the page asks every second */
+    return H(h)->stats;
 }
 
 /* "Random Tap": the 4U touches an NFC spot (random_tap.c), a Friends bumps a
@@ -881,8 +961,7 @@ JNIEXPORT jlong JNICALL PORT_FN(nNew)(JNIEnv *env, jclass cls, jint window) {
 
 JNIEXPORT void JNICALL PORT_FN(nRelease)(JNIEnv *env, jclass cls, jlong port) {
     LinkPort *p = (LinkPort *)(intptr_t)port;
-    LpMsg m;
-    lp_give_up(p, &m); /* an engine waiting on it goes on at once */
+    lp_close(p); /* an engine waiting on it goes on at once */
     lp_release(p);
 }
 
@@ -910,6 +989,7 @@ JNIEXPORT jboolean JNICALL FN(nSmartValidateSave)(JNIEnv *env, jclass cls, jbyte
     if (!r) return JNI_FALSE;
     jbyte *g = (*env)->GetByteArrayElements(env, game, NULL);
     jbyte *s = g && state ? (*env)->GetByteArrayElements(env, state, NULL) : NULL;
+    ios_smart_use_copy(0);
     bool ok = g && (!state || s) && ios_smart_validate_save(
         (uint8_t *)r, (*env)->GetArrayLength(env, rom),
         (uint8_t *)g, (*env)->GetArrayLength(env, game),
@@ -924,6 +1004,7 @@ JNIEXPORT jboolean JNICALL FN(nSmartValidateSave)(JNIEnv *env, jclass cls, jbyte
 JNIEXPORT jint JNICALL FN(nSmartCardCheck)(JNIEnv *env, jclass cls, jbyteArray card) {
     jbyte *c = (*env)->GetByteArrayElements(env, card, NULL);
     if (!c) return 0;
+    ios_smart_use_copy(0);
     int r = ios_smart_card_check((uint8_t *)c, (uint32_t)(*env)->GetArrayLength(env, card));
     (*env)->ReleaseByteArrayElements(env, card, c, JNI_ABORT);
     return r;
@@ -934,6 +1015,7 @@ JNIEXPORT jboolean JNICALL FN(nPixValidateSave)(JNIEnv *env, jclass cls, jbyteAr
     if (!r) return JNI_FALSE;
     jbyte *g = (*env)->GetByteArrayElements(env, game, NULL);
     jbyte *s = g && state ? (*env)->GetByteArrayElements(env, state, NULL) : NULL;
+    ios_pix_use_copy(0);
     bool ok = g && (!state || s) && ios_pix_validate_save(
         (uint8_t *)r, (*env)->GetArrayLength(env, rom),
         (uint8_t *)g, (*env)->GetArrayLength(env, game),

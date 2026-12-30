@@ -33,12 +33,16 @@ final class V3PlayViewModel: SaveBackupHost {
     private var engine: V3EmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
     private var recordingFrameCache: (state: V3ScreenState, image: CGImage)?
     private var startGeneration = 0
     private var loadCancel: CancelFlag?
@@ -167,7 +171,7 @@ final class V3PlayViewModel: SaveBackupHost {
             if let romData = try? Data(contentsOf: paths.importedROMPath),
                let state = try? Data(contentsOf: paths.v3StatePath) {
                 let eeprom = try? Data(contentsOf: paths.v3EepromPath)
-                screen = V3EmulatorEngine.peekScreen(romData: romData, eepromData: eeprom, state: state)
+                screen = CoreCopy.run(gate.copy) { V3EmulatorEngine.peekScreen(romData: romData, eepromData: eeprom, state: state) }
             }
             gate.release()
             guard let screen, let self else { return }
@@ -378,14 +382,14 @@ final class V3PlayViewModel: SaveBackupHost {
                 while !cancel.isCancelled {
                     let owed = Date().timeIntervalSince(caughtUpTo)
                     guard owed > 0.5 else { break }
-                    let result = V3EmulatorEngine.catchUp(
+                    let result = CoreCopy.run(gate.copy) { V3EmulatorEngine.catchUp(
                         romData: romData,
                         eepromData: eeprom,
                         from: current,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
-                    )
+                    ) }
                     guard result.advancedSeconds > 0 else { break }
                     current = result.state
                     eeprom = result.eeprom
@@ -407,6 +411,7 @@ final class V3PlayViewModel: SaveBackupHost {
                 if let eeprom {
                     try? eeprom.write(to: paths.v3EepromPath, options: .atomic)
                 }
+                ForegroundCatchUp.clearIfDeleted(device)
             }
 
             guard !cancel.isCancelled, let self else {
@@ -431,7 +436,7 @@ final class V3PlayViewModel: SaveBackupHost {
                     self.showSavedScreenIfNeeded()
                     return
                 }
-                let newEngine = V3EmulatorEngine(onFrame: { [weak self] state in
+                let newEngine = V3EmulatorEngine(copy: gate.copy, onFrame: { [weak self] state in
                     self?.screenState = state
                     self?.hasShownFrame = true
                     self?.publishWidgetFrameIfDue()
@@ -459,6 +464,7 @@ final class V3PlayViewModel: SaveBackupHost {
                 self.errorMessage = nil
                 self.isLoading = false
                 newEngine.setLinkPort(self.linkPort)
+                newEngine.isQuiet = self.isQuiet
                 if let name = self.ownerNameAwaitingEngine {
                     newEngine.setOwnerName(name)
                     self.ownerNameAwaitingEngine = nil

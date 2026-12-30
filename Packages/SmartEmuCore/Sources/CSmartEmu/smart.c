@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* Tamagotchi Smart (GeneralPlus GPL951, u'nSP 2.0) board model, written for
  * this core (GPLv3).
  *

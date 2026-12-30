@@ -87,7 +87,7 @@ final class MyMeetsParts {
     }
 
     func removeParts() {
-        ios_t18_mm_unload()
+        for copy in CoreCopy.both { CoreCopy.run(copy) { ios_t18_mm_unload() } }
         try? FileManager.default.removeItem(at: folder)
         ids = []
         loadedFrom = nil
@@ -99,7 +99,8 @@ final class MyMeetsParts {
     func load() -> Bool {
         if loadedFrom == folder, !ids.isEmpty { return true }
         guard isInstalled else { return false }
-        let n = Int(ios_t18_mm_load(folder.path))
+        // Both copies need them: the marriage runs on the toy's.
+        let n = CoreCopy.both.map { copy in CoreCopy.run(copy) { Int(ios_t18_mm_load(folder.path)) } }[0]
         ids = (0..<n).map { Int(ios_t18_mm_id(Int32($0))) }
         loadedFrom = folder
         partCache.removeAll()

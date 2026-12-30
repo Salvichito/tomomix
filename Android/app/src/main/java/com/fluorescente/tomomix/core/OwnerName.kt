@@ -20,6 +20,8 @@ object OwnerName {
         data class Pairs8(val offset: Int) : Format()
         data object TamaGo : Format()
         data class T18(val page: Int, val latinOnly: Boolean) : Format()
+        /** Some: T18's spot, with Hangul in KS X 1001 and the rest behind the byte 0xB0 (iOS Format.hangul). */
+        data object Some : Format()
         data object V3 : Format()
         data object UratamaPet : Format()
         /** Uratama with the English patch: A–Z, a–z and 0–9 drawn over the kana. */
@@ -47,6 +49,7 @@ object OwnerName {
         "pix" -> Format.Pix
         "on-fairy", "on-magic", "on-wonder-garden" -> Format.T18(8, true)
         "meets-fairy", "meets-magical", "meets-magical-v61", "meets-pastel", "meets-sanrio", "meets-sweets", "meets-fantasy" -> Format.T18(4, false)
+        "some-fairy", "some-magical" -> Format.Some
         else -> null
     }
 
@@ -65,6 +68,7 @@ object OwnerName {
         is Format.Latin5, is Format.Patched5, Format.PatchedUratamaPet -> tr(R.string.up_to_5_letters_a_z_numbers_and)
         is Format.Pairs8, Format.Mix, Format.Smart -> tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
         is Format.T18 -> if (f.latinOnly) tr(R.string.up_to_8_letters_a_z_and_numbers) else tr(R.string.up_to_8_letters_a_z_numbers_hiragana_or)
+        Format.Some -> tr(R.string.up_to_8_letters_hangul)
         Format.Pix -> tr(R.string.up_to_8_letters_a_z_and_numbers)
         Format.TamaGo -> tr(R.string.up_to_8_letters_a_z_numbers_and)
         Format.V3 -> tr(R.string.up_to_5_letters_a_z_and)
@@ -89,6 +93,7 @@ object OwnerName {
                 withOffset(f.offset, pairs(4, c))
             }
             is Format.T18 -> codes(t.uppercase(), if (f.latinOnly) onTable else fourUTable, 8).map { c -> pairs(f.page, c).toByteArray() }
+            Format.Some -> some(t, 8)
             Format.TamaGo -> codes(t.uppercase(), tamaGoTable, 8).map { c -> (c.map { it.toByte() } + List(8 - c.size) { 0.toByte() }).toByteArray() }
             Format.V3 -> codes(t.uppercase(), v3Table, 5).map { c -> (c.map { it.toByte() } + List(5 - c.size) { 0.toByte() }).toByteArray() }
             // The m!x core finds the spot itself, so no offset in front.
@@ -124,11 +129,34 @@ object OwnerName {
         val out = ArrayList<Int>()
         val missing = LinkedHashSet<Char>()
         for (ch in text) table[ch]?.let { out += it } ?: missing.add(ch)
-        if (missing.isNotEmpty()) return Result.failure(IllegalArgumentException(
-            tr(R.string.this_device_can_t_show) + missing.joinToString(" ") { if (it == ' ') tr(R.string.spaces) else it.toString() }))
-        if (out.size > max) return Result.failure(IllegalArgumentException(tr(R.string.that_s_too_long_this_device_allows_x_let, max)))
+        if (missing.isNotEmpty()) return cantShow(missing)
+        if (out.size > max) return tooLong(max)
         return Result.success(out)
     }
+
+    /** Hangul as the toy stores it (KS X 1001, its font's 2,350 syllables); the rest from [someTable], behind 0xB0. */
+    private fun some(text: String, max: Int): Result<ByteArray> {
+        val korean = java.nio.charset.Charset.forName("EUC-KR")
+        val out = ArrayList<Byte>()
+        val missing = LinkedHashSet<Char>()
+        for (ch in java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC).uppercase()) {
+            val code = someTable[ch]
+            val pair = if (code != null) byteArrayOf(0xB0.toByte(), code.toByte()) else ch.toString().toByteArray(korean)
+            if (code != null || (pair.size == 2 && (pair[0].toInt() and 0xFF) in 0xB0..0xC8 && (pair[1].toInt() and 0xFF) >= 0xA1)) {
+                out += pair[0]; out += pair[1]
+            } else missing.add(ch)
+        }
+        if (missing.isNotEmpty()) return cantShow(missing)
+        if (out.size > max * 2) return tooLong(max)
+        while (out.size < 18) out += 0
+        return Result.success(out.toByteArray())
+    }
+
+    private fun <T> cantShow(missing: Collection<Char>): Result<T> = Result.failure(IllegalArgumentException(
+        tr(R.string.this_device_can_t_show) + missing.joinToString(" ") { if (it == ' ') tr(R.string.spaces) else it.toString() }))
+
+    private fun <T> tooLong(max: Int): Result<T> =
+        Result.failure(IllegalArgumentException(tr(R.string.that_s_too_long_this_device_allows_x_let, max)))
 
     private fun table(runs: List<Pair<Int, String>>): Map<Char, Int> {
         val t = HashMap<Char, Int>()
@@ -186,6 +214,14 @@ object OwnerName {
         165 to "ァィゥェォッャュョ",
         174 to "ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ",
         224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 250 to "%", 252 to "+",
+    ))
+    /** Some: the codes behind 0xB0 (iOS someTable). */
+    private val someTable = table(listOf(
+        0x40 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ%", 0x5C to "+",
+        0x60 to "0123456789",
+        0x70 to "ー〜…,.()「」。・!?&○×♡☀★@♪",
+        0x8B to " 　",
+        0x70 to "-", 0x71 to "~", 0x75 to "（）", 0x7B to "！？＆", 0x80 to "♥❤",
     ))
     private val onTable = table(listOf(108 to " 　", 109 to "0123456789", 224 to "ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
     /** English iD L: the 4U's A–Z and 0–9 codes plus the shared color symbols (iOS idlEnglishTable). */

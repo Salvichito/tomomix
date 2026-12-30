@@ -55,9 +55,14 @@ object FriendScreen {
         val friendModel: String? = null,
         /** The two toys can connect with each other. */
         val fits: Boolean = true,
+        /** No friend: this phone's other toy ([LocalLink]). */
+        val local: TamaDevice? = null,
+        /** [local] is still starting, or one of the two is paused. */
+        val waiting: Boolean = false,
     ) {
         /** "Salvi's Uratama"; just the screen's owner if the friend's app is older, or on a toy this one doesn't know. */
         val title: String get() {
+            local?.let { return it.title }
             val toy = friendModel?.takeIf { everywhere }?.let { Catalog.findModel(it) }?.modelTitle?.removePrefix("Tamagotchi ")
             return when {
                 toy == null -> friendName?.let { tr(R.string.x_s_screen, it) } ?: tr(R.string.friend_screen)
@@ -125,7 +130,7 @@ object FriendScreen {
         loop = scope.launch {
             var last: ScreenFrame? = null
             fun tick() = mine.tick(now(), port?.transmitted ?: 0,
-                c is TamaController && c.device.family == Family.PIX && c.isRunning() && NativeEngine.nPixCameraActive())
+                c is TamaController && c.pixCameraActive())
             while (isActive) {
                 tick()
                 if (mine.wantsPicture(now(), lastUse)) {
@@ -141,6 +146,30 @@ object FriendScreen {
                 }
                 publish()
                 delay(100)
+            }
+        }
+    }
+
+    /** Two toys on this phone ([LocalLink]): [here] is on screen, [other]'s own screen shows small. */
+    fun local(here: TamaController, other: TamaController, connected: Boolean) {
+        val same = _state.value.local?.id == other.device.id
+        _state.value = State(shown = _state.value.shown, picture = if (same) _state.value.picture else null, peer = other.device.title,
+            device = here.device, friendModel = other.device.modelID, local = other.device, waiting = !connected)
+        if (same && loop?.isActive == true) return
+        loop?.cancel()
+        loop = scope.launch {
+            var last: ScreenFrame? = null
+            while (isActive) {
+                val frame = other.frame.value
+                if (frame != null && frame !== last && _state.value.shown) {
+                    last = frame
+                    val picture = withContext(Dispatchers.Default) {
+                        if (FrameDecoder.gridFor(other.device.family) != null) dots(other.device, frame)
+                        else frame.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    }
+                    _state.update { it.copy(picture = picture) }
+                }
+                delay(50)
             }
         }
     }
@@ -162,7 +191,12 @@ object FriendScreen {
     /** A message from the other phone. */
     fun receive(message: ByteArray) { logic.receive(message, now()); if (controller != null) publish() }
 
-    fun toggle() { used(); logic.toggle(); publish() }
+    fun toggle() {
+        used()
+        if (_state.value.local != null) { _state.update { it.copy(shown = !it.shown) }; return }
+        logic.toggle()
+        publish()
+    }
     fun send(word: Int) { used(); logic.sendWord(word) }
 
     private fun now() = SystemClock.elapsedRealtime()
@@ -194,6 +228,9 @@ object FriendScreen {
 
     private fun png(device: TamaDevice, frame: ScreenFrame): ByteArray {
         val picture = if (FrameDecoder.gridFor(device.family) == null) frame.bitmap else dots(device, frame)
+        val pixels = IntArray(picture.width * picture.height)
+        picture.getPixels(pixels, 0, picture.width, 0, 0, picture.width, picture.height)
+        PalettePng.encode(pixels, picture.width, picture.height)?.let { return it }
         return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 

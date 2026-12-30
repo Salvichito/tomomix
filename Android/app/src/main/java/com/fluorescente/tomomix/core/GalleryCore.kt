@@ -33,8 +33,8 @@ interface GalleryHost {
 
 /**
  * The set of owned Tamas and one controller each, and which page's engine runs (port of the iOS
- * GalleryViewModel). Exactly one page's engine runs at a time: the one on screen, while the app is
- * in the foreground. The app's instance is [Gallery]; tests run two of these as two devices.
+ * GalleryViewModel). Only the page on screen has its engine running, while the app is in the
+ * foreground (and the toy it is connected with, if that is one of these: [playTogether]). The app's instance is [Gallery]; tests run two of these as two devices.
  */
 open class GalleryCore(private val host: GalleryHost) {
     protected val _owned = MutableStateFlow<List<TamaDevice>>(emptyList())
@@ -101,13 +101,24 @@ open class GalleryCore(private val host: GalleryHost) {
     /** Pages whose engine was started (a synced pet held elsewhere isn't). */
     protected val started = mutableSetOf<String>()
 
-    /** Starts the selected page's engine and stops any other. */
+    /** Two toys connected with each other on this phone ([LocalLink]): both run while either's page is up. */
+    private var together = emptySet<String>()
+
+    /** This pet's engine was started by its page, or because it plays [together] with that one. */
+    fun isUp(id: String) = id in started
+
+    fun playTogether(a: String, b: String) { together = setOf(a, b); syncLive() }
+    fun playAlone() { together = emptySet(); syncLive() }
+
+    /** Starts the selected page's engine and stops any other, but the one it plays [together] with. */
     protected fun syncLive() {
         val want = if (foreground) _selected.value else null
-        if (want == live) return
-        live?.let { id -> if (started.remove(id)) controllers[id]?.disappear() }
+        if (want != null && want !in together) together = emptySet()
+        val up = if (want == null) emptySet() else together + want
+        for (id in started.filter { it !in up }) { started.remove(id); controllers[id]?.disappear() }
+        val was = live
         live = want
-        want?.let { id -> device(id)?.let { start(it) } }
+        for (id in up) if (id !in started && (id != want || was != want)) device(id)?.let { start(it) }
     }
 
     /** A synced pet another device holds is brought here first (Sync); the page shows where it is meanwhile. */

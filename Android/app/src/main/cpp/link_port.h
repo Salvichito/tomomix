@@ -30,6 +30,13 @@ typedef struct {
     int quiet, peer_quiet;
     bool played_events_this_frame;
     uint32_t window;
+    /* Two toys on this phone (LP_RUSH; iOS LinkPort.rush): while signals go
+     * back and forth without a pause, the engines run as fast as they can.
+     * They keep in step anyway, so the toys notice nothing. `said`, `heard`:
+     * one bit a frame, the newest lowest. */
+    bool rush, rushing;
+    uint64_t said, heard;
+    bool closed;                 /* for good: nothing waits for it any more */
     /* Burst mode (window 0, the Digimon; iOS LinkPort.burstsOnly): no
      * lockstep. Each side runs freely and plays the other's frames as they
      * come, skipping quiet ones it is behind on, and only holds still in
@@ -62,6 +69,7 @@ typedef struct {
 typedef struct { uint8_t b[LP_MAXEV + 8]; int n; } LpMsg;
 
 #define LP_SWAP (-2)
+#define LP_RUSH 256              /* added to a window above 0: see LinkPort.rush */
 /* window LP_SWAP = quick connection (link_quick.c runs it), 0 = burst mode (see LinkPort.bursts), -1 = turn mode (LinkPort.turns). */
 void lp_init(LinkPort *p, int window);
 /* One port per connection, not per engine: frame counts in messages are
@@ -78,5 +86,9 @@ void lp_release(LinkPort *p);
 int  lp_next_step(LinkPort *p, uint8_t *out, int *n, LpMsg *confirm);
 void lp_finish_frame(LinkPort *p, const uint8_t *events, int n, LpMsg *msg);
 void lp_give_up(LinkPort *p, LpMsg *msg);
+/* The connection is over. An engine that still holds the port runs on alone,
+ * whatever is still on its way. */
+void lp_close(LinkPort *p);
+bool lp_rushing(LinkPort *p);
 void lp_receive(LinkPort *p, const uint8_t *m, int n, LpMsg *reply);
 #endif

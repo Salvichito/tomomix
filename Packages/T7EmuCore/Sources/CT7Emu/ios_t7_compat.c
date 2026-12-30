@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* iOS port: implements the compat API the vendored core expects
  * (pebble_compat.h's logging/resource/persist surface, plus the two
  * figure-accessory externs t7_memory.c declares directly), and the
@@ -12,6 +13,7 @@
 #include "t7_eeprom.h"
 #include "t7_sound.h"
 #include "ios_t7.h"
+#include "pet_stats.h"
 #include "t7_internal.h"
 
 #include <stdio.h>
@@ -312,6 +314,16 @@ bool ios_t7_attention_on(void)
   return icons[9] != 0;
 }
 
+/* The minutes left of each call. Followed headless on 2026-12-29, on Tama-Go
+ * and Friends: every one of them lights the bell. */
+uint8_t ios_t7_call_reasons(void)
+{
+  uint16_t calls = ios_t7_is_friends() ? 0x0150 : 0x03B0;
+  uint8_t open = 0;
+  for (int i = 0; i < 3; i++) if (t7_ram_read((uint16_t)(calls + i))) open |= (uint8_t)(1 << i);
+  return open;
+}
+
 /* Found headless on 2026-12-24: turns on with the skull, and clearing it
  * takes the skull away. */
 bool ios_t7_is_sick(void)
@@ -324,6 +336,15 @@ bool ios_t7_is_sick(void)
 int ios_t7_stage(void)
 {
   return t7_ram_read(0x0310);
+}
+
+/* Hunger 0x0326, happiness 0x0327: checked against the status page of both
+ * toys, headless, 2026-12-30. Past 5 it's fuller than its five hearts can
+ * show. */
+int ios_t7_pet_stats(void)
+{
+  if (!ios_t7_stage()) return PET_STATS_NO_PET;
+  return pet_stats(t7_ram_read(0x0326), 5, t7_ram_read(0x0327), 5, -1);
 }
 
 bool ios_t7_sound_busy(void)

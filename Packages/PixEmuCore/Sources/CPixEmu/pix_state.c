@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 // Saving and loading the machine's state as a stream (pix_machine.h, "since 2026-11-11 15:00").
 //
 // Layout: header (8 words: magic, layout, ROM, bytes of PixState, bytes of the ARM core's state, sample rate, RAM pages,

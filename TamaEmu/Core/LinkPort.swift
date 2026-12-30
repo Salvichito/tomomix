@@ -110,9 +110,25 @@ final class LinkPort: @unchecked Sendable {
     /// Turn mode: the other waits too, and has played all we sent.
     private var peerHolds = false
 
+    /// Two toys on this phone: while signals go back and forth without a
+    /// pause, the engines run as fast as they can. They keep in step anyway,
+    /// so the toys notice nothing. Android: link_port.h LP_RUSH.
+    private let rush: Bool
+    private var rushing = false
+    /// One bit a frame, the newest lowest.
+    private var said: UInt64 = 0
+    private var heard: UInt64 = 0
+    var isRushing: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return rushing
+    }
+    /// For good: nothing waits for it any more.
+    private var closed = false
+
     /// `window`: see `window(for:)`. `bursts`: see `burstsOnly(for:)`.
     /// `turns`: see `takesTurns(for:with:)`. `quick`: see `isQuick(for:with:)`.
-    init(window: UInt32 = 3, bursts: Bool = false, turns: Bool = false, quick: Bool = false) {
+    init(window: UInt32 = 3, bursts: Bool = false, turns: Bool = false, quick: Bool = false, rush: Bool = false) {
+        self.rush = rush
         self.window = max(1, window)
         self.bursts = bursts
         self.turns = turns && !bursts
@@ -139,7 +155,7 @@ final class LinkPort: @unchecked Sendable {
     static func isQuick(for deviceID: String, with peerDeviceID: String) -> Bool {
         let color: Set = ["plus-color", "plus-color-hexa", "id", "id-melody", "idl", "ps"]
         let both = [deviceID, peerDeviceID]
-        return both.allSatisfy(color.contains) || both.allSatisfy { $0.hasPrefix("meets-") || $0.hasPrefix("on-") }
+        return both.allSatisfy(color.contains) || both.allSatisfy(NearbyLinkSession.isMeetsOn)
     }
 
     /// Sends what a quick connection has to say. `waiting`: nothing can run
@@ -383,13 +399,20 @@ final class LinkPort: @unchecked Sendable {
         lock.lock()
         if !events.isEmpty { transmissions &+= 1 }
         if !talking {
-            guard !events.isEmpty else { lock.unlock(); return }
+            guard !events.isEmpty, !closed else { lock.unlock(); return }
             startTalking(leads: true)
         }
         if events.isEmpty && !playedEventsThisFrame {
             quietFrames += 1
         } else {
             quietFrames = 0
+        }
+        if rush {
+            // Both spoke in the last second or so, and half of the last 32
+            // frames had a signal: not the odd one of a game being played.
+            said = said << 1 | (events.isEmpty ? 0 : 1)
+            heard = heard << 1 | (playedEventsThisFrame ? 1 : 0)
+            rushing = said != 0 && heard != 0 && UInt32(truncatingIfNeeded: said | heard).nonzeroBitCount >= 16
         }
         playedEventsThisFrame = false
         var message: Data
@@ -432,6 +455,15 @@ final class LinkPort: @unchecked Sendable {
         send(Data([Kind.done.rawValue]))
     }
 
+    /// The connection is over. An engine that still holds the port, maybe in
+    /// the middle of waiting for the other Tama, runs on alone at once,
+    /// whatever is still on its way.
+    func close() {
+        setSendHandler(nil)
+        lock.lock(); closed = true; lock.unlock()
+        giveUpWaiting()
+    }
+
     // MARK: - Network side
 
     /// A message from the other Tama arrived.
@@ -447,6 +479,7 @@ final class LinkPort: @unchecked Sendable {
         let body = message.dropFirst()
         var reply: Data?
         lock.lock()
+        guard !closed else { lock.unlock(); return }
         switch kind {
         case .frame:
             guard body.count >= 5 else { break }
@@ -502,6 +535,9 @@ final class LinkPort: @unchecked Sendable {
 
     private func stopTalking() {
         talking = false
+        rushing = false
+        said = 0
+        heard = 0
         inBurst = false
         // Nothing is owed in either direction any more.
         played &+= UInt32(waiting.count)
@@ -705,8 +741,7 @@ final class LinkPortBox: @unchecked Sendable {
         port = nil
         ready = nil
         lock.unlock()
-        old?.setSendHandler(nil)
-        old?.giveUpWaiting()
+        old?.close()
     }
 
     /// The connection is gone: its port falls silent.

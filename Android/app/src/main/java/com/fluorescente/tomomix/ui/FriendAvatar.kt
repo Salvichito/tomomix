@@ -26,25 +26,26 @@ object FriendAvatarParts {
 
     const val SIDE = 329.548f
 
+    // Mixed on purpose: the skin tones apart, and never from light to dark.
     val colors = linkedMapOf(
-        "tan" to Color(0xFFDCAB80),
-        "cream" to Color(0xFFF8DCC2),
-        "peach" to Color(0xFFF3BC96),
-        "caramel" to Color(0xFFB87B4A),
-        "chestnut" to Color(0xFF8A5A3A),
-        "brown" to Color(0xFF65471E),
-        "orange" to Color(0xFFFFA322),
-        "yellow" to Color(0xFFFFEA60),
-        "lime" to Color(0xFFC6DD5B),
         "green" to Color(0xFF7BC188),
-        "mint" to Color(0xFFA5E3CC),
-        "teal" to Color(0xFF3FAFA3),
-        "sky" to Color(0xFF92D0F2),
-        "blue" to Color(0xFF5989A3),
-        "purple" to Color(0xFF9B7FD1),
+        "caramel" to Color(0xFFB87B4A),
+        "yellow" to Color(0xFFFFCC00),
         "lavender" to Color(0xFFCDBBF3),
+        "cream" to Color(0xFFF8DCC2),
+        "teal" to Color(0xFF3FAFA3),
         "pink" to Color(0xFFFCA5C2),
+        "brown" to Color(0xFF65471E),
+        "sky" to Color(0xFF92D0F2),
+        "lime" to Color(0xFFC6DD5B),
+        "peach" to Color(0xFFF3BC96),
+        "purple" to Color(0xFF9B7FD1),
+        "orange" to Color(0xFFFFA322),
+        "chestnut" to Color(0xFF8A5A3A),
+        "mint" to Color(0xFFA5E3CC),
         "gray" to Color(0xFFB7BDC8),
+        "tan" to Color(0xFFDCAB80),
+        "blue" to Color(0xFF5989A3),
     )
     val mouths = linkedMapOf(
         "tongue" to listOf(
@@ -119,7 +120,10 @@ object FriendAvatarParts {
         ),
     )
 
-    fun vanishes(part: Color, face: String) = part == colors["yellow"] && (face == "yellow" || face == "cream")
+    /** Tan for a color from a newer app. */
+    fun color(name: String) = colors[name] ?: colors.getValue("tan")
+
+    fun vanishes(part: Color, face: String) = part == Color(0xFFFFEA60) && (face == "yellow" || face == "cream")
 
     /** Text on these faces is white. */
     fun isDark(name: String) = name == "brown" || name == "chestnut"
@@ -137,7 +141,7 @@ object FriendAvatarParts {
 @Composable
 fun FriendAvatarView(avatar: FriendAvatar, modifier: Modifier = Modifier, size: Dp = 44.dp, faceOnly: Boolean = false) {
     Canvas(modifier.size(size)) {
-        val face = FriendAvatarParts.colors[avatar.color] ?: FriendAvatarParts.colors.values.first()
+        val face = FriendAvatarParts.color(avatar.color)
         // Only the face, for a button that already has its color.
         if (!faceOnly) drawCircle(face)
         scale(this.size.width / FriendAvatarParts.SIDE, this.size.height / FriendAvatarParts.SIDE, Offset.Zero) {

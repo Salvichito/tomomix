@@ -13,6 +13,8 @@ struct ButtonPad: View {
 
     /// Smart uses the same three discs for transport and Home.
     var smartPaused: Bool? = nil
+    /// The middle one then: the Smart's Home, the Pocket Designer's heart.
+    var homeSymbol = "house.fill"
 
     /// One button's size, and the gap between buttons.
     static let buttonSide: CGFloat = 56
@@ -59,7 +61,7 @@ struct ButtonPad: View {
                 HStack(spacing: Self.gap) {
                     ForEach(buttons, id: \.self) { button in
                         Image(systemName: button == .a ? (paused ? "play.fill" : "pause.fill")
-                              : button == .b ? "house.fill" : "forward.fill")
+                              : button == .b ? homeSymbol : "forward.fill")
                             .font(.system(size: 19, weight: .medium))
                             .foregroundStyle(Color(uiColor: .label))
                             .opacity(paused && button != .a ? 0.35 : 0.85)

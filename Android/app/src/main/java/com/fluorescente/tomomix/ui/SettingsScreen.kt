@@ -282,7 +282,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
 
                 // Gameplay: the color devices' knobs. Meets/On get Speed only
                 // (the game clock; they always stay awake), like iOS.
-                val color = device.family == Family.CTAMA
+                val color = device.family == Family.CTAMA && !device.isStation
                 if (tc != null && (color || device.family == Family.T18)) {
                     group(tr(R.string.gameplay)) {
                         // One list of the steps, so 1× is always one tap away (iOS: a menu).
@@ -426,7 +426,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
             // Every device's screen has a glare; Tomomix's only in Retro Screen.
             val hasGlare = device != null && (device.family != Family.TOMOMIX || Settings.tomoRetro)
             group(tr(R.string.display), (if (lcd) tr(R.string.x_sharp_pixels_keeps_the_lcd_crisp_when, photosHint) else photosHint) +
-                if (hasGlare) " " + tr(R.string.screen_glare_hint) else "") {
+                " " + tr(R.string.pet_stats_hint) + (if (hasGlare) " " + tr(R.string.screen_glare_hint) else "")) {
                 row {
                     Choice(tr(R.string.appearance), listOf(tr(R.string.auto), tr(R.string.light), tr(R.string.dark)), listOf("system", "light", "dark").indexOf(Settings.appearance).coerceAtLeast(0),
                         icons = listOf(Icons.Rounded.BrightnessAuto, Icons.Rounded.LightMode, Icons.Rounded.DarkMode)) {
@@ -438,6 +438,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                 if (device != null && com.fluorescente.tomomix.core.LiveTranslation.supports(device)) {
                     row { Toggle(tr(R.string.translate_button), null, Settings.showTranslateButton) { Settings.showTranslateButton = it } }
                 }
+                row { Toggle(tr(R.string.pet_stats), null, Settings.showPetStats) { Settings.showPetStats = it } }
                 if (com.fluorescente.tomomix.core.Friends.isSetUp) {
                     row { Toggle(tr(R.string.friends_show_avatar), null, Settings.showFriendsAvatar) { Settings.showFriendsAvatar = it } }
                 }

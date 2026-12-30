@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* TG18 system emulator - GPEL3101A peripheral models (from the T18Emu core), for the Paradise:
  * no Bluetooth module, no IR link, no sound samples (only the tone), registers in a small table,
  * SRAM and flash through the T18 memory map. PARADISE: device build (picture straight from the

@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
             override fun onStop(owner: LifecycleOwner) {
                 GamepadInput.releaseAll()
                 com.fluorescente.tomomix.core.OnlineLink.appBackgrounded()
+                com.fluorescente.tomomix.core.LocalLink.appLeft()
                 com.fluorescente.tomomix.core.Friends.appLeft()
                 com.fluorescente.tomomix.core.Sync.stopBeats()
                 Gallery.setForeground(false)

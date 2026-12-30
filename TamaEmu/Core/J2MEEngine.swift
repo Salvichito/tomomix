@@ -68,6 +68,8 @@ struct J2MEScreen {
 /// phone's left and right soft keys.
 final class J2MEEngine {
     let input = InputController()
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -357,6 +359,7 @@ final class J2MEEngine {
             let hearts = pendingHearts; pendingHearts = false; stopLock.unlock()
             if stop { break }
             if hearts { _ = j2me_tm_fill_hearts() }
+            petStats.look { j2me_tm_pet_stats() }
             // Fast-forward: every real millisecond held puts the game's
             // clock one more ahead (2x). Capped so a frozen thread can't
             // leap the game ahead.

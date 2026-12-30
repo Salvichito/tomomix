@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * t7_cpu.c - 6502 CPU emulator for V7
  *

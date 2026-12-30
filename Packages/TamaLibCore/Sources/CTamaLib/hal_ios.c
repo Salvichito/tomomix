@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* iOS port: TamaLib's required hal_t implementation for this port (see
  * hal.h's own doc comment on what this layer is), plus the small public C
  * API (ios_hal.h) the Swift side calls. Not upstream source. See
@@ -9,6 +10,7 @@
  * staged plan.
  */
 #include "ios_hal.h"
+#include "pet_stats.h"
 #include "tamalib.h"
 #include "hal.h"
 #include "hw.h"
@@ -1277,6 +1279,30 @@ int ios_hal_stage(void)
 	case IOS_HAL_MODEL_ICON_PER_SEGMENT: return s_ram_get(0x0C6) + 1;   /* 0 for the baby */
 	case IOS_HAL_MODEL_TAMAOTCH:         return s_ram_get(0x1EA);
 	default:                             return 0;
+	}
+}
+
+/* The same places as ios_hal_fill_hearts. Care mistakes, over the pet's whole
+ * life, only where they are known: P1, P2 and Angel (TamaKit by
+ * SuperCodingBear, and TamaNest). */
+int ios_hal_pet_stats(void)
+{
+	if (s_model == IOS_HAL_MODEL_SANTACLAUTCH) {
+		if (s_ram_get(0x002) != 11 || !s_ram_get(0x069) || s_ram_get(0x066) || s_ram_get(0x005) == 12) return PET_STATS_NO_PET;
+		return pet_stats(s_ram_get(0x008), 4, s_ram_get(0x009), 4, -1);
+	}
+	if (!ios_hal_stage()) return PET_STATS_NO_PET;
+	switch (s_model) {
+	case IOS_HAL_MODEL_P1:               return pet_stats(s_ram_get(0x040), 15, s_ram_get(0x041), 15, s_is_morino ? -1 : s_ram_get(0x042));
+	/* 0x03F: a second hunger digit, for a pet fuller than full. Happiness goes
+	 * to 5, but the status page is full at 4 hearts. */
+	case IOS_HAL_MODEL_GENJINTCH:        return pet_stats(s_ram_get(0x03F) ? 4 : s_ram_get(0x03E), 4, s_ram_get(0x03D), 4, -1);
+	case IOS_HAL_MODEL_MOTHRA:
+	case IOS_HAL_MODEL_DIGIMON:          return pet_stats(s_ram_get(0x03F) ? 4 : s_ram_get(0x03E), 4, s_ram_get(0x03D), 4, -1);
+	case IOS_HAL_MODEL_ICON_PER_SEGMENT: return pet_stats(s_ram_get(0x07E), 4, s_ram_get(0x07F), 4, -1);
+	case IOS_HAL_MODEL_YASASHII:         return pet_stats(s_ram_get(0x031), 4, s_ram_get(0x032), 4, -1);
+	case IOS_HAL_MODEL_TAMAOTCH:         return pet_stats(s_ram_get(0x1E0), 4, s_ram_get(0x1E1), 4, -1);
+	default:                             return PET_STATS_NO_PET;
 	}
 }
 

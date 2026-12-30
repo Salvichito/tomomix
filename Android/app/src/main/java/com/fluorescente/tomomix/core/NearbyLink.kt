@@ -138,6 +138,7 @@ object NearbyLink {
 
     fun start(context: Context, c: TamaController) {
         stop()
+        LocalLink.stop()
         ctx = context.applicationContext
         controller = c
         wanted = c

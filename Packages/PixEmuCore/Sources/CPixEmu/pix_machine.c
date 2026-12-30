@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 // The C machine: memory map, power, the frame, and the host interface (pix_machine.h).
 //
 // Memory (4 KB pages; "sparse" = a page exists only once something other than 0 was written into it):

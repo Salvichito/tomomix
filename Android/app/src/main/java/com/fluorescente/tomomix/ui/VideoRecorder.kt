@@ -67,7 +67,7 @@ class VideoRecorder(private val c: PageController, private val title: String) {
     fun start(scope: CoroutineScope, ctx: Context) {
         frame = CaptureFrame.forCurrentStyle(ctx, c, c.currentFrameBitmap())
         width = frame?.width ?: side
-        height = frame?.height ?: side
+        height = frame?.height ?: ((side / c.device.lcdAspect).toInt() and 1.inv()) // even, as H.264 asks
         video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         video.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -119,7 +119,7 @@ class VideoRecorder(private val c: PageController, private val title: String) {
             if (f != null) f.draw(canvas, bmp)
             else {
                 canvas.drawColor(android.graphics.Color.BLACK)
-                canvas.drawBitmap(bmp, null, Rect(0, 0, side, side), paint)
+                canvas.drawBitmap(bmp, null, Rect(0, 0, width, height), paint)
             }
         } finally {
             surface.unlockCanvasAndPost(canvas)

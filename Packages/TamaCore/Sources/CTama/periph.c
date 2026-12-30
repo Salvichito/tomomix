@@ -509,6 +509,10 @@ uint8_t periph_read8(Emu *e, uint32_t a)
         mem_io_log_touch(e, a, 0, v, 1);
         return v;
     }
+    if (e->dev.designer) {
+        if (a == 0x300390u) return designer_touch(e);
+        if (a == 0x300546u) return 1;                       /* battery measured */
+    }
     /* Reading IR RX data clears the ready flag. */
     if (a == IR_RXDATA) {
         uint8_t v = e->ioram[a - e->dev.io_base];
@@ -734,6 +738,14 @@ static void rtc_count_second(Emu *e)
     if (v != 0xFF) return;
     v = bcd_inc(IOB(0x301924), 0x99);                       /* year */
     IOB(0x301924) = (v == 0xFF) ? 0 : v;
+}
+
+void designer_time_away(Emu *e, double secs)
+{
+    if (!(secs > 0)) return;
+    if (secs > 10 * 366 * 86400.0) secs = 10 * 366 * 86400.0;
+    e->rtc_sec_frac += secs;
+    while (e->rtc_sec_frac >= 1.0) { e->rtc_sec_frac -= 1.0; rtc_count_second(e); }
 }
 
 int periph_speed_step(int cur, int dir)

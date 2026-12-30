@@ -1,6 +1,6 @@
 /* First-generation toys (P1/P2, Angel, Morino, Umino, Yasashii, Digimon,
  * ...): TamaLib. Port of the iOS V1EmulatorEngine. TamaLib keeps its state
- * in globals: one core per process (fam_gate). */
+ * in globals: a second toy only on its other copy (Eng.copy, fam_gate). */
 #include "host.h"
 #include "ios_hal.h"
 #include "icon_nav.h"

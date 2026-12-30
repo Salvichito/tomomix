@@ -27,8 +27,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // Advance the Android build code for Play uploads. Match the iOS version for shared releases.
-        versionCode = 47
-        versionName = "1.18"
+        versionCode = 48
+        versionName = "1.19"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild {
             cmake {

@@ -151,6 +151,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.Keys.smartSkipFades) private var smartSkipFades = false
     @AppStorage(AppSettings.Keys.showCaptureButtons) private var showCaptureButtons = true
     @AppStorage(AppSettings.Keys.showFriendsAvatar) private var showFriendsAvatar = true
+    @AppStorage(AppSettings.Keys.showPetStats) private var showPetStats = false
     @AppStorage(AppSettings.Keys.showTranslateButton) private var showTranslateButton = true
     @AppStorage(AppSettings.Keys.copyPicturesToClipboard) private var copyPicturesToClipboard = true
     @AppStorage(AppSettings.Keys.copyWithFrame) private var copyWithFrame = false
@@ -255,7 +256,7 @@ struct SettingsView: View {
                 deviceHeaderSection
                 deviceSection
                 if let tomomix { tomomixCareSection(tomomix) }
-                if let colorViewModel { gameplaySection(colorViewModel) }
+                if let colorViewModel, !device.isStation { gameplaySection(colorViewModel) }
                 if case .t18 = target { t18GameplaySection }
                 if target.hasWholeDeviceSpeed { wholeDeviceSpeedSection }
                 if case .mix = target { clockSpeedSection(AppSettings.wholeDeviceSpeedLadder) }
@@ -974,6 +975,7 @@ struct SettingsView: View {
     private var supportsGlobalClock: Bool {
         switch target {
         case .j2me: false
+        case .color where !device.keepsClock: false
         case .color, .firstGen, .t7, .t18, .v3, .mix, .smart, .pix, .tomomix: true
         }
     }
@@ -1126,6 +1128,7 @@ struct SettingsView: View {
             if #available(iOS 27.0, *), RomLanguage.shared.mayBeJapanese(device) {
                 Toggle("Translate Button", isOn: $showTranslateButton)
             }
+            Toggle("Pet Stats", isOn: $showPetStats)
             if FriendsManager.shared.isSetUp {
                 Toggle("Show Friends Avatar", isOn: $showFriendsAvatar)
             }
@@ -1180,6 +1183,7 @@ struct SettingsView: View {
                 Text("Photos & Videos: Clean saves just the screen. With Tomomix Frame adds the logo, the name and the buttons, ready to share.")
                 Text("Copy Pictures to Clipboard has its own choice, just for the copied picture.")
                 Text("Turn off Camera & Video Buttons or Translate Button to hide them from the play screen.")
+                Text("Pet Stats shows hunger, happiness and care mistakes under the device's name. Care mistakes only show on devices where Tomomix can read them.")
                 if target.usesLCDView {
                     Text("Sharp pixels keeps the LCD crisp when scaled up; turning it off smooths the pixel art instead. LCD Screen Effect adds scanlines to match a real device's screen, on the play screen and the widget alike. These apply to every color device.")
                 }

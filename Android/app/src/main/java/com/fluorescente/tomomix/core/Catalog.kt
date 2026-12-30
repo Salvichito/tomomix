@@ -28,6 +28,23 @@ data class TamaDevice(
     val id: String, val title: String, val romSize: Int, val family: Family,
     val modelID: String = id, val modelTitle: String = title, val copyNumber: Int = 1,
 ) {
+    /** Tamagotchi Some, the Korean Meets: Korean text, and no phone app (so no app marriages or Mixing Meets). */
+    val isSome: Boolean get() = modelID.startsWith("some-")
+
+    /** One of the stations that stood in Japanese shops (CTama's station.c). No pet lives in it: nothing
+     *  to look after, catch up on or be told about. */
+    val isStation: Boolean get() = modelID.startsWith("station-")
+    /** The P's Pocket Designer: a station inside, but the player's own toy, with a touch screen, one button
+     *  (the heart, our A) and a clock. */
+    val isDesigner: Boolean get() = modelID == "station-designer"
+    /** Its clock is the player's to set, and goes on while the app is closed. A shop's station has none. */
+    val keepsClock: Boolean get() = !isStation || isDesigner
+    /** The picture CTama draws, in its own pixels (emu.h PANEL_W, PANEL_MAX_W). A station's is wide. */
+    val lcdWidth: Int get() = if (isStation) 220 else 128
+    val lcdHeight: Int get() = if (isStation) 176 else 128
+    /** Width over height of the screen as its page shows it. */
+    val lcdAspect: Float get() = lcdWidth.toFloat() / lcdHeight
+
     /** The name shown when the player hasn't named this Tama. */
     val defaultTitle: String get() = if (copyNumber > 1) "$modelTitle $copyNumber" else modelTitle
 
@@ -76,6 +93,9 @@ object Catalog {
         TamaDevice("meets-sanrio", "Tamagotchi Meets (Sanrio)", 0x800000, Family.T18),
         TamaDevice("meets-sweets", "Tamagotchi Meets (Sweets)", 0x800000, Family.T18),
         TamaDevice("meets-fantasy", "Tamagotchi Meets (Fantasy)", 0x800000, Family.T18),
+        // The Korean edition: its own letters, and no APP entry in its connection menu.
+        TamaDevice("some-fairy", "Tamagotchi Some (Fairy)", 0x800000, Family.T18),
+        TamaDevice("some-magical", "Tamagotchi Some (Magical)", 0x800000, Family.T18),
     )
     private val t18Fingerprints = mapOf(
         0xD780545288_33EB90uL.toLong() to "on-fairy", 0x831324F3B2FA6768uL.toLong() to "on-magic",
@@ -83,6 +103,7 @@ object Catalog {
         0x40899249C2E46D53uL.toLong() to "meets-magical", 0x6EC1D7DD380F3378uL.toLong() to "meets-magical-v61",
         0xA6FF6D0328E70278uL.toLong() to "meets-pastel", 0x3A68A53E2DB164B2uL.toLong() to "meets-sanrio",
         0x28AD63C34FA9E369uL.toLong() to "meets-sweets", 0xEA187BF0CBFA04F3uL.toLong() to "meets-fantasy",
+        0x7E5538CD5BFCA4B6L to "some-fairy", 0x46180DCBFEBF4D27L to "some-magical",
     )
     private val v3 = listOf(
         TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3),
@@ -216,12 +237,61 @@ object Catalog {
         0x00C2F0ECL to "plus-color", 0x00C4215EL to "plus-color-hexa",
     )
 
+    private val knownStations = mapOf(0x00D40692L to "station-idl", 0x00CEA40AL to "station-ps")
+
     private fun contains(hay: ByteArray, needle: ByteArray): Boolean {
         outer@ for (i in 0..hay.size - needle.size) {
             for (j in needle.indices) if (hay[i + j] != needle[j]) continue@outer
             return true
         }
         return false
+    }
+
+    private fun le32(rom: ByteArray, o: Int): Long = (0 until 4).fold(0L) { a, i -> a or ((rom[o + i].toLong() and 0xFF) shl (8 * i)) }
+
+    /** Whether the power-up addresses at [at] point into the flash at [base]. */
+    private fun boots(rom: ByteArray, at: Int, base: Long, end: Long) =
+        le32(rom, at) in base until end && le32(rom, at) and 1L == 0L && le32(rom, at + 4) in base until end
+
+    /** An 8 MB in-store station: it starts halfway into the chip like the iD L and the P's, but at the
+     *  address the 4 MB toys use. One of those stored twice looks the same there, and in the first half too. */
+    fun isStationRom(rom: ByteArray) = rom.size == 0x800000 &&
+        boots(rom, 0x400000, 0xC00000L, 0x1000000L) && !boots(rom, 0, 0xC00000L, 0x1000000L)
+
+    /** The P's Pocket Designer starts where the iD L and the P's do, so it's told by the exact address. */
+    fun isDesignerRom(rom: ByteArray) = rom.size == 0x800000 && le32(rom, 0x400000) == 0x02409F94L
+
+    /** Whether the file is exactly one chip of a toy that can be told by its contents: a 4 MB or
+     *  8 MB color toy (where its power-up addresses point), a station, m!x, Meets/On, Smart. */
+    private fun isWholeChip(rom: ByteArray): Boolean {
+        return when (rom.size) {
+            0x400000 -> boots(rom, 0, 0xC00000L, 0x1000000L)
+            0x800000 -> boots(rom, 0x400000, 0x2400000L, 0x2800000L) || isStationRom(rom) || isMix(rom) || isT18(rom)
+            0x1000000 -> isSmart(rom)
+            else -> false
+        }
+    }
+
+    /**
+     * The chip's own contents out of a dump that holds more. Modded
+     * and older dumps come as the ROM repeated to fill a bigger chip (a 4 MB Plus Color
+     * twice in 8 MB), with blank filler after it, or with a few extra bytes at either
+     * end. Only when what's left is clearly a known toy; anything else comes back
+     * unchanged. Same as iOS DeviceCatalog.wholeDump.
+     */
+    fun wholeDump(rom: ByteArray): ByteArray {
+        if (hasPixHeader(rom) || hasHeader(rom, "PK") || isWholeChip(rom)) return rom
+        for (size in listOf(0x400000, 0x800000, 0x1000000)) {
+            val extra = rom.size - size
+            if (extra <= 0) break
+            val blank = rom[size]
+            if (extra <= 0x1000 || (blank == 0.toByte() || blank == 0xFF.toByte()) && (size until rom.size).all { rom[it] == blank } ||
+                (size until rom.size).all { rom[it] == rom[it - size] }) {
+                rom.copyOf(size).let { if (isWholeChip(it)) return it }
+            }
+            if (extra <= 0x1000) rom.copyOfRange(extra, rom.size).let { if (isWholeChip(it)) return it }
+        }
+        return rom
     }
 
     /**
@@ -284,8 +354,11 @@ object Catalog {
         if (hasPixHeader(rom)) return detectPix(rom)
         if (rom.size == 0x80000) {
             if (!isV3(rom)) return Detection(emptyList(), false)
-            // Same whole-file fingerprint as ios_v3_is_uratama (v16.0).
-            val id = if (fnv32(rom) == 0xA48AA6CEL) "uratama" else "connection-v3"
+            // Same test as ios_v3_is_uratama: v16.0's three start addresses,
+            // which translations and mods don't move.
+            val vectors = intArrayOf(0xED, 0xDF, 0x00, 0xC8, 0xB5, 0xDF)
+            val uratama = vectors.indices.all { rom[0x7FFA + it].toInt() and 0xFF == vectors[it] }
+            val id = if (uratama) "uratama" else "connection-v3"
             return Detection(v3.filter { it.modelID == id }, true)
         }
         var bySize = all().filter { it.romSize == rom.size && it.family != Family.PIX }
@@ -300,6 +373,21 @@ object Catalog {
                 return Detection(editions, editions.size == 1)
             }
             bySize = bySize.filter { it.family != Family.T18 }
+        }
+        // The in-store stations start at an address no 8 MB toy does.
+        if (rom.size == 0x800000) {
+            if (isDesignerRom(rom)) {
+                val matches = bySize.filter { it.isDesigner }
+                return Detection(matches, matches.size == 1)
+            }
+            bySize = bySize.filter { !it.isDesigner }
+            val station = isStationRom(rom)
+            bySize = bySize.filter { it.isStation == station }
+            if (station) {
+                val known = knownStations[le32(rom, 0x400000)]
+                val matches = if (known == null) bySize else bySize.filter { it.modelID == known }
+                return Detection(matches, matches.size == 1)
+            }
         }
         if (bySize.size <= 1) return Detection(bySize, bySize.size == 1)
         if (bySize.all { it.family == Family.V1 }) {

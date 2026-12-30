@@ -33,7 +33,7 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         // The Smart replays far slower than the rest, so it goes last (iOS BackgroundRefresh).
         for (id in Settings.ownedOrder().sortedBy { Catalog.find(it)?.family == Family.SMART }) {
             val d = Catalog.find(id) ?: continue
-            if (d.family == Family.TOMOMIX || Settings.isPaused(id) || !Paths.rom(id).exists()) continue
+            if (d.family == Family.TOMOMIX || d.isStation || Settings.isPaused(id) || !Paths.rom(id).exists()) continue
             if (!Sync.mayRunInBackground(id)) continue
             if (d.family == Family.J2ME) { checkPhoneGame(d); NextCallAlerts.renewPhoneGame(d); continue }
             NextCallAlerts.backgroundPass(d)

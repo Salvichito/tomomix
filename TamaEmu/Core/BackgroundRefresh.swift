@@ -114,7 +114,7 @@ enum BackgroundRefresh {
         var screens: [WidgetScreen] = []
         // Not a synced pet another device holds: that one plays it.
         let owned = ActiveDeviceLookup.allImported().filter {
-            !DevicePauseState.isPaused($0) && SyncManager.mayRunInBackground($0.id)
+            !$0.isStation && !DevicePauseState.isPaused($0) && SyncManager.mayRunInBackground($0.id)
         }
         guard !owned.isEmpty else { return screens }
         // The Smart replays far slower than the rest and always uses its
@@ -151,6 +151,7 @@ enum BackgroundRefresh {
             // catch it up itself. See EngineGate.
             let gate = EngineGate.gate(for: device)
             guard gate.acquire(timeout: 0.5, asWorker: true) else { continue }
+            guard gate.isFor(device) else { gate.release(); continue }
             let started = Date()
             if let screen = refreshKeepingForecast(device, budget: budget, shouldAbort: shouldAbort) {
                 screens.append(screen)
@@ -186,6 +187,7 @@ enum BackgroundRefresh {
     /// Returns the screen to draw for the widget, for the families whose
     /// picture can't be made here (see WidgetScreen).
     private static func refresh(_ device: TamaDevice, budget: TimeInterval, shouldAbort: @escaping () -> Bool) -> WidgetScreen? {
+        let before = CoreCopy.enter(EngineGate.gate(for: device).copy); defer { CoreCopy.enter(before) }
         let paths = SavePaths(device: device)
         // One alert per Tama per pass: a pass replays everything since the
         // last one, and a Yasashii (whose lamps stand in for the attention
@@ -236,7 +238,7 @@ enum BackgroundRefresh {
             // save() records how far the pass really got, so a pass cut
             // short here (budget, expiry, the app being opened) leaves the
             // rest owed rather than forgotten.
-            if let image = LCDImageBuilder.makeImage(from: engine.renderCurrentFrame(), width: 128, height: 128),
+            if let image = LCDImageBuilder.makeImage(from: engine.renderCurrentFrame(), width: device.lcdWidth, height: device.lcdHeight),
                !WidgetSharedState.isScreenOff(image) { // asleep: its last lit picture says more
                 WidgetSharedState.publish(image: image, device: device)
             }
@@ -577,9 +579,31 @@ final class CancelFlag: @unchecked Sendable {
 /// A plain semaphore rather than a lock on purpose: ownership is handed
 /// from the background load task to the live engine and released later
 /// from the main thread, which a thread-bound lock doesn't allow.
+///
+/// Those cores exist twice (CoreCopy), so there are two gates per family:
+/// a toy has the first, or the second while it plays with another of its
+/// family on this phone (LocalLink).
 final class EngineGate: @unchecked Sendable {
     private static let registryLock = NSLock()
     private static var gates: [String: EngineGate] = [:]
+    /// The toys on their core's second copy.
+    private static var onSecond: Set<TamaDevice.ID> = []
+
+    /// The core's copy that whoever holds this uses (CoreCopy).
+    let copy: Int32
+    private init(copy: Int32) { self.copy = copy }
+
+    /// Gives two toys of a family a copy each. The caller holds `first`'s
+    /// gate, so nobody is using `second` on that one.
+    static func separate(_ second: TamaDevice, from first: TamaDevice) {
+        guard second.family == first.family, second.family != .ctama else { return }
+        registryLock.lock(); defer { registryLock.unlock() }
+        if onSecond.contains(first.id) { onSecond.remove(second.id) } else { onSecond.insert(second.id) }
+    }
+
+    /// Whether this is still that toy's: `separate` can come between asking
+    /// for a gate and getting it.
+    func isFor(_ device: TamaDevice) -> Bool { Self.gate(for: device) === self }
 
     static func gate(for device: TamaDevice) -> EngineGate {
         let key: String
@@ -596,9 +620,11 @@ final class EngineGate: @unchecked Sendable {
         case .tomomix: key = "tomomix"
         }
         registryLock.lock(); defer { registryLock.unlock() }
-        if let existing = gates[key] { return existing }
-        let gate = EngineGate()
-        gates[key] = gate
+        let copy: Int32 = onSecond.contains(device.id) ? 1 : 0
+        let name = copy == 0 ? key : key + ".2"
+        if let existing = gates[name] { return existing }
+        let gate = EngineGate(copy: copy)
+        gates[name] = gate
         return gate
     }
 
@@ -670,6 +696,40 @@ final class EngineGate: @unchecked Sendable {
 /// saved, and the page catches up the rest. Leaving the app stops them all.
 /// Android: ForegroundCatchUp.
 enum ForegroundCatchUp {
+    /// Pets deleted while a pass was on.
+    private final class Deleted: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ids: Set<TamaDevice.ID> = []
+        func add(_ id: TamaDevice.ID) { lock.lock(); ids.insert(id); lock.unlock() }
+        func contains(_ id: TamaDevice.ID) -> Bool { lock.lock(); defer { lock.unlock() }; return ids.contains(id) }
+    }
+    /// The current pass's, under `lock`.
+    private static var deleted = Deleted()
+
+    /// The player is deleting this pet: skips it, or stops it if it's being
+    /// caught up right now, which then clears away what it saved. Call it
+    /// before its files go. Android: ForegroundCatchUp.forget.
+    @MainActor
+    static func forget(_ device: TamaDevice) {
+        lock.lock(); let gone = deleted; lock.unlock()
+        gone.add(device.id)
+        everDeleted.add(device.id)
+        DeviceRefresh.shared.ended([device.id])
+    }
+
+    /// Every pet deleted since the app started.
+    private static let everDeleted = Deleted()
+
+    /// After a page's own catch-up saved: if the player deleted the pet in
+    /// the meantime, what was saved goes too, or adding that ROM again would
+    /// bring the old pet back. Not if its ROM is there: its files are only
+    /// now being deleted, or it was imported again. On Android the deletion
+    /// waits for the page's start to end (TamaController.removeData).
+    static func clearIfDeleted(_ device: TamaDevice) {
+        guard everDeleted.contains(device.id), !ActiveDeviceLookup.hasImportedROM(device) else { return }
+        SavePaths(device: device).deleteAll()
+    }
+
     /// Under this much time away, a pet isn't worth booting here.
     private static let minimumAway: TimeInterval = 60
     /// Per pet; a page that wants it stops it long before.
@@ -683,7 +743,7 @@ enum ForegroundCatchUp {
     private static func isDue(_ device: TamaDevice, minimumAway: TimeInterval, phoneGames: Bool) -> Bool {
         // "Fill Every Heart" waits for nobody's clock, a paused one's neither.
         if HeartsFill.owes(device) { return device.family != .tomomix && SyncManager.mayRunInBackground(device.id) }
-        guard device.family != .tomomix, !DevicePauseState.isPaused(device),
+        guard device.family != .tomomix, !device.isStation, !DevicePauseState.isPaused(device),
               SyncManager.mayRunInBackground(device.id) else { return false }
         if device.family == .j2me { return phoneGames && device.modelID == "tamagotchi-monster" }
         return Date().timeIntervalSince(SavePaths(device: device).lastSavedAt ?? Date()) > minimumAway
@@ -711,15 +771,22 @@ enum ForegroundCatchUp {
         running.cancel()
         let flag = CancelFlag()
         running = flag
+        // A replaced pass may still be saving its last pet: it keeps its own list.
+        let gone = Deleted()
+        deleted = gone
         lock.unlock()
 
         let currentGate = current.map { EngineGate.gate(for: $0) }
+        // The toy connected with the page's on this phone plays too (LocalLink).
+        let gallery = GalleryViewModel.shared
+        let partnerGates = gallery.together.filter { $0 != current?.id }.compactMap(gallery.device(withID:)).map { EngineGate.gate(for: $0) }
         var groups: [ObjectIdentifier: [TamaDevice]] = [:]
         for device in ActiveDeviceLookup.allImported() {
-            guard device.id != current?.id,
+            guard device.id != current?.id, !gallery.together.contains(device.id),
                   isDue(device, minimumAway: minimumAway, phoneGames: phoneGames) else { continue }
             let gate = EngineGate.gate(for: device)
             if gate === currentGate, !familyFree { continue }
+            if partnerGates.contains(where: { $0 === gate }) { continue }
             groups[ObjectIdentifier(gate), default: []].append(device)
         }
         let drawer = DeviceRefresh.shared
@@ -732,21 +799,32 @@ enum ForegroundCatchUp {
             DispatchQueue.global(qos: .utility).async {
                 for device in devices {
                     guard !flag.isCancelled else { break }
+                    if gone.contains(device.id) { continue }
                     let gate = EngineGate.gate(for: device)
                     // Waits only for a replaced pass, or a page that is just
                     // stopping, to let go.
                     guard gate.acquire(timeout: 5, asWorker: true) else { break }
+                    guard gate.isFor(device) else { gate.release(); continue }
                     var screen = DevicePauseState.isPaused(device) ? nil
-                        : BackgroundRefresh.catchUpWhileOpen(device, budget: budget) { flag.isCancelled || gate.isWanted }
+                        : BackgroundRefresh.catchUpWhileOpen(device, budget: budget) { flag.isCancelled || gate.isWanted || gone.contains(device.id) }
                     var hearts: HeartsFill.Outcome?
-                    if HeartsFill.owes(device), !flag.isCancelled, !gate.isWanted {
+                    if HeartsFill.owes(device), !flag.isCancelled, !gate.isWanted, !gone.contains(device.id) {
                         let (outcome, filled) = HeartsFill.fill(device)
                         hearts = outcome
                         screen = filled ?? screen
                     }
                     let wanted = gate.isWanted
+                    // Deleted meanwhile: what was just saved goes too (not if
+                    // its ROM is there: its files are only now being deleted,
+                    // or it was imported again).
+                    // Any deletion counts: a replaced pass's own list misses later ones.
+                    if everDeleted.contains(device.id), !ActiveDeviceLookup.hasImportedROM(device) {
+                        SavePaths(device: device).deleteAll()
+                        PetCalls.set(false, device)
+                    }
                     gate.release()
                     Task { @MainActor [screen, hearts] in
+                        guard !gone.contains(device.id), ActiveDeviceLookup.hasImportedROM(device) else { return }
                         screen?.publish()
                         drawer.pictureChanged()
                         if let hearts { HeartsFillStatus.shared.report(device, hearts) }
@@ -824,18 +902,31 @@ enum PetCalls {
 
     static func isHeard(_ device: TamaDevice) -> Bool {
         switch device.family {
-        case .ctama, .mix, .smart, .pix: return true
+        case .ctama, .mix, .smart, .pix: return !device.isStation
         default: return device.modelID == "yasashii" || device.modelID == "tamaotch" // no attention icon
         }
     }
 
-    static func ids() -> Set<TamaDevice.ID> { Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
+    /// The list itself; UserDefaults only keeps it for the next launch.
+    private static var all = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    /// UserDefaults is written here and never under the lock: it tells SwiftUI,
+    /// which may wait for the main thread, which may be waiting for the lock
+    /// (see AutoSave.Write). Nothing waits for this queue.
+    private static let keeper = DispatchQueue(label: "TamaEmu.PetCalls", qos: .utility)
+
+    static func ids() -> Set<TamaDevice.ID> {
+        lock.lock(); defer { lock.unlock() }
+        return all
+    }
 
     static func set(_ calling: Bool, _ device: TamaDevice) {
         lock.lock()
-        var all = ids()
         let changed = calling ? all.insert(device.id).inserted : all.remove(device.id) != nil
-        if changed { UserDefaults.standard.set(all.sorted(), forKey: key) }
+        if changed {
+            // Queued under the lock, so they are written in the order they were made.
+            let list = all.sorted()
+            keeper.async { UserDefaults.standard.set(list, forKey: key) }
+        }
         lock.unlock()
         if changed { Task { @MainActor in DeviceRefresh.shared.callsChanged() } }
     }
@@ -917,7 +1008,7 @@ enum NextCallAlerts {
             switch device.family {
             case .tomomix: return false
             case .j2me: return device.modelID == "tamagotchi-monster"
-            default: return true
+            default: return !device.isStation
             }
         }
     }
@@ -964,24 +1055,33 @@ enum NextCallAlerts {
             }
             queue.asyncAfter(deadline: .now() + settleDelay) {
                 let start = Date()
-                var turn = unknown
-                for reach in unknown.count > 1 ? [firstLook, horizon] : [horizon] {
-                    var quiet: [TamaDevice] = []
-                    for (index, device) in turn.enumerated() {
+                // With each pet, the time it ran out of last (0: it didn't). Pets that called or
+                // were quick leave some of theirs, so one that ran out gets another try with more.
+                var turn: [(device: TamaDevice, tried: TimeInterval)] = unknown.map { ($0, 0) }
+                for reach in unknown.count > 1 ? [firstLook, horizon, horizon] : [horizon] {
+                    var next: [(device: TamaDevice, tried: TimeInterval)] = []
+                    for (index, (device, tried)) in turn.enumerated() {
                         let left = budget - Date().timeIntervalSince(start)
                         guard !flag.isCancelled, left > 0.5 else { break }
+                        let share = left / Double(turn.count - index)
+                        // It starts over, so barely more time wouldn't get it further.
+                        guard share > tried * 1.5 else { next.append((device, tried)); continue }
                         let gate = EngineGate.gate(for: device)
                         // Held: being played (the watch), which calls this again when it's done.
                         guard gate.acquire(timeout: 1, asWorker: true) else { continue }
+                        guard gate.isFor(device) else { gate.release(); continue }
                         let result = look(device, from: leftAt, reach: reach,
-                                          budget: left / Double(turn.count - index), flag: flag) {
+                                          budget: share, flag: flag) {
                             flag.isCancelled || gate.isWanted
                         }
                         gate.release()
-                        // Out of time before the hour was over: starting again wouldn't get further.
-                        if result == .noCall { quiet.append(device) }
+                        if result == .stoppedShort {
+                            next.append((device, share))
+                        } else if result == .noCall, reach < horizon {
+                            next.append((device, 0))
+                        }
                     }
-                    turn = quiet
+                    turn = next
                 }
                 Task { @MainActor in finished(flag) }
             }
@@ -1117,6 +1217,7 @@ enum NextCallAlerts {
         shouldAbort: @escaping () -> Bool
     ) -> (call: TimeInterval?, looked: TimeInterval, grew: TimeInterval?)? {
         let paths = SavePaths(device: device)
+        let before = CoreCopy.enter(EngineGate.gate(for: device).copy); defer { CoreCopy.enter(before) }
         if device.family == .ctama {
             return EmulatorEngine.nextCall(device: device, savePaths: paths, from: behind, maxSeconds: maxSeconds,
                                            enough: firstLook, wallClockBudget: budget, shouldAbort: shouldAbort)
@@ -1334,6 +1435,7 @@ enum HeartsFill {
         guard outcome != .behind else { return (outcome, nil) }
         set(false, device)
         if outcome == .filled {
+            PetStats.filled(device.id)
             NextCallAlerts.forget(device)
             // The other devices get this copy.
             Task { @MainActor in SyncManager.shared.petStopped(device) }
@@ -1342,6 +1444,7 @@ enum HeartsFill {
     }
 
     private static func fillSave(_ device: TamaDevice) -> (Outcome, BackgroundRefresh.WidgetScreen?) {
+        let before = CoreCopy.enter(EngineGate.gate(for: device).copy); defer { CoreCopy.enter(before) }
         let paths = SavePaths(device: device)
         let paused = DevicePauseState.isPaused(device)
         // A paused pet's clock stands still, so it's never behind.
@@ -1359,7 +1462,7 @@ enum HeartsFill {
             guard let engine = try? EmulatorEngine(device: device, savePaths: paths, isPaused: paused,
                                                    onStillCalling: calls, onCallDetected: calls),
                   engine.fillHeartsClosed() else { return (.nothingToFill, nil) }
-            if let image = LCDImageBuilder.makeImage(from: engine.renderCurrentFrame(), width: 128, height: 128),
+            if let image = LCDImageBuilder.makeImage(from: engine.renderCurrentFrame(), width: device.lcdWidth, height: device.lcdHeight),
                !WidgetSharedState.isScreenOff(image) {
                 WidgetSharedState.publish(image: image, device: device)
             }

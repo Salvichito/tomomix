@@ -5,6 +5,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Two of these toys can run at once (two toys connected on one phone): the
+ * core is built twice, and every call here goes to the copy its thread chose
+ * last, 0 (what every thread starts with) or 1. Returns the one before. */
+int ios_pix_use_copy(int copy);
+
 #define IOS_PIX_LCD_SIDE 128
 #define IOS_PIX_ROM_SIZE 0x800000u
 
@@ -19,6 +24,9 @@ void ios_pix_set_clock(int64_t local_epoch);
  * the pet to be there, then is dropped (an egg, or no pet yet). */
 /* Fill Hearts: happiness and hunger to full, open calls for them ended. */
 void ios_pix_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int ios_pix_pet_stats(void);
 /* The same at once, for a pet that isn't on screen: wakes the toy, waits for
  * the pet to be in memory and fills. Returns the seconds that took, or -1 if
  * nothing was filled (then the session shouldn't be kept). */

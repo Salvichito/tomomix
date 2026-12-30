@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * t7_draw.c - the toy's own drawing loops, done natively. iOS port (Dec 2026, both apps), not upstream.
  *
@@ -11,7 +12,8 @@
  * unexpected, is left to the interpreter. Checked against it with the whole save compared.
  *
  * The loops are recognized by a checksum of their bytes, so another ROM build just runs as before. The Tama-Go has
- * the same routines at other addresses, except the one that loads a sprite row (it also reads figures) and the mirror.
+ * the same routines at other addresses, with two differences: loading a sprite row also asks whether it is a figure's
+ * (bit 7 of $80; those rows are left to the interpreter), and the mirror works each byte out instead of looking it up.
  */
 #include "t7_internal.h"
 #include "t7_draw.h"
@@ -19,11 +21,15 @@
 #ifdef T7_IDLE
 /* checksum() of the two ROMs these addresses come from */
 #define T7_DRAW_SUM_FRIENDS 0xD4AB69D7u
-#define T7_DRAW_SUM_TAMAGO  0xFB4C48E6u
+#define T7_DRAW_SUM_TAMAGO  0x0E069748u
 
 typedef struct {
   uint16_t start, pix, row, end; /* sprite: its first instruction; next pixel pair; next row; its RTS */
-  uint16_t load, add;           /* loads a row of the sprite (0: not known); adds A to the sprite's address */
+  uint16_t load, add;           /* loads a row of the sprite; adds A to the sprite's address */
+  uint16_t load_len, load_ret;  /* its length; what its call of `add` leaves on the stack, from its start */
+  uint16_t load_cyc;            /* cycles more than Friends', for each part of a row: the question about figures */
+  uint16_t down_src;            /* the sprite's address += $38 x X: down X rows of the sprite (0: none) */
+  uint16_t turn;                /* mirrors the pixels of a byte (0: it's in flip_tab) */
   uint16_t inc;                 /* INC $32, INC $33 on carry */
   uint16_t mask;                /* C0 C0 30 30 0C 0C 03 03 */
   uint16_t clear, flip, flipped, flip_tab, swap, swapped, copy, copied, rows, dst, delay;
@@ -33,19 +39,20 @@ typedef struct {
 } t7_draw_map;
 
 static const t7_draw_map FRIENDS = {
-  .start = 0xE477, .pix = 0xE4AA, .row = 0xE47B, .end = 0xE592, .load = 0xE606, .add = 0xE432, .inc = 0xD29F, .mask = 0xE593,
+  .start = 0xE477, .pix = 0xE4AA, .row = 0xE47B, .end = 0xE592, .load = 0xE606, .load_len = 65, .load_ret = 0x2D, .add = 0xE432, .inc = 0xD29F, .mask = 0xE593,
   .clear = 0xE6EE, .flip = 0xE7CD, .flipped = 0xE7F3, .flip_tab = 0xE83B, .swap = 0xE812, .swapped = 0xE83A,
   .copy = 0xEA72, .copied = 0xEA9E, .rows = 0xEB20, .dst = 0xEB5E, .delay = 0xD41B,
   .down = 0xE3E9, .main = 0xCDEA, .seeds = 0xD2A6 };
 static const t7_draw_map TAMAGO = {
-  .start = 0xE4CD, .pix = 0xE500, .row = 0xE4D1, .end = 0xE5E8, .inc = 0xD2E6, .mask = 0xE5E9,
-  .clear = 0xE7FC, .swap = 0xE91F, .swapped = 0xE947,
+  .start = 0xE4CD, .pix = 0xE500, .row = 0xE4D1, .end = 0xE5E8, .load = 0xE5F1, .load_len = 117, .load_ret = 0x61, .load_cyc = 10,
+  .add = 0xE461, .inc = 0xD2E6, .mask = 0xE5E9, .down = 0xE442, .down_src = 0xE419,
+  .clear = 0xE7FC, .flip = 0xE8DB, .flipped = 0xE900, .turn = 0xE948, .swap = 0xE91F, .swapped = 0xE947,
   .copy = 0xF062, .copied = 0xF08E, .rows = 0xF0FE, .dst = 0xF13C, .delay = 0xD462,
   .main = 0xCE3C, .seeds = 0xD2ED };
 
 uint8_t g_t7_draw_at[0x4000];   /* which loop starts at $C000 + i; 0: none */
 static t7_draw_map M;
-enum { AT_START = 1, AT_PIX, AT_ROW, AT_CLEAR, AT_FLIP, AT_SWAP, AT_COPY, AT_DELAY, AT_DOWN, AT_SEEDS, AT_MAIN };
+enum { AT_START = 1, AT_PIX, AT_ROW, AT_CLEAR, AT_FLIP, AT_SWAP, AT_COPY, AT_DELAY, AT_DOWN, AT_SEEDS, AT_MAIN, AT_DOWN_SRC };
 
 static uint32_t sum(uint32_t h, uint16_t from, uint32_t n)
 {
@@ -56,9 +63,10 @@ static uint32_t checksum(const t7_draw_map *m)
 {
   uint32_t h = 2166136261u;
   h = sum(h, m->start, (uint32_t)(m->mask + 8 - m->start));
-  h = sum(h, m->load, 65); h = sum(h, m->add, 18); h = sum(h, m->inc, 7);
+  h = sum(h, m->load, m->load_len); h = sum(h, m->add, 18); h = sum(h, m->inc, 7);
   h = sum(h, m->clear, 27); h = sum(h, m->flip, 38); h = sum(h, m->flip_tab, 256);
   h = sum(h, m->swap, 41); h = sum(h, m->copy, 44); h = sum(h, m->rows, 62); h = sum(h, m->dst, 62);
+  h = sum(h, m->down_src, 14); h = sum(h, m->turn, 43);
   h = sum(h, m->down, 21); h = sum(h, m->seeds, 40);
   return sum(h, m->delay, 4);
 }
@@ -72,7 +80,7 @@ void t7_draw_check(void)
   else return;
 #define AT(a, k) do { if (a) g_t7_draw_at[(a) - 0xC000u] = (k); } while (0)
   AT(M.main, AT_MAIN); AT(M.start, AT_START); AT(M.pix, AT_PIX); AT(M.row, AT_ROW); AT(M.clear, AT_CLEAR); AT(M.flip, AT_FLIP); AT(M.swap, AT_SWAP);
-  AT(M.copy, AT_COPY); AT(M.delay, AT_DELAY); AT(M.down, AT_DOWN);
+  AT(M.copy, AT_COPY); AT(M.delay, AT_DELAY); AT(M.down, AT_DOWN); AT(M.down_src, AT_DOWN_SRC);
   for (int i = 0; i < 5; i++) AT(M.seeds + 8 * i, AT_SEEDS);
 #undef AT
 }
@@ -161,7 +169,7 @@ next_row:
   {
     const uint32_t width = (Z(0x8C) + 3u) & 0xFFu, left = width >> 2, parts = left ? (left + 7u) >> 3 : 1u;
     const uint32_t from = PTR(0x6D);
-    if (!M.load || left > 48u || !left || from < 0x4000u || from > 0xFF00u || room - cyc < 120u + 250u * parts) { r->pc = M.row; return cyc; }
+    if ((M.load_cyc && (Z(0x80) & 0x80u)) || left > 48u || !left || from < 0x4000u || from > 0xFF00u || room - cyc < 120u + 260u * parts) { r->pc = M.row; return cyc; }
     Z(0x79) = Z(0x6D); Z(0x7A) = Z(0x6E); Z(0x7B) = Z(0x6F);
     cyc += 18 + 6 + 5 + 14;
     jsr_left(sp, (uint32_t)M.row + 14u);
@@ -169,11 +177,11 @@ next_row:
     for (uint32_t k = 0; k < parts; k++) {
       n = rest >= 8u ? 8u : rest;
       cyc += rest >= 8u ? 9 : 7;
-      cyc += 3 + 11 + 2 + 18 * n + 3 + 6 + 30 + 5 + 9;
+      cyc += 3 + 11 + 2 + 18 * n + 3 + 6 + 30 + 5 + 9 + M.load_cyc;
       const uint32_t p = PTR(0x6D);
       x = k * 8u;
       for (uint32_t i = 0; i < n; i++, x++) Z(0xD0u + x) = t7_read_page[(p + i) >> 8][(p + i) & 0xFFu];
-      jsr_left(sp - 2u, (uint32_t)M.load + 0x2Du);
+      jsr_left(sp - 2u, (uint32_t)M.load + M.load_ret);
       uint32_t t = Z(0x6D) + n; Z(0x6D) = (uint8_t)t;
       t = Z(0x6E) + (t >> 8); Z(0x6E) = (uint8_t)t;
       d = Z(0x6F); o = d + (t >> 8); Z(0x6F) = (uint8_t)o;
@@ -230,6 +238,32 @@ static uint32_t flip(t7_draw_regs *r, uint32_t room)
     p++;
     Z(0x34) = (uint8_t)p; Z(0x35) = (uint8_t)(p >> 8);
     r->a = p >> 8; r->nz = r->a; r->fc = 0; r->fv = vadd(h, 0, r->a);
+    cyc += 21;
+  }
+  return cyc;
+}
+
+/* The Tama-Go's: each byte goes through a routine that takes its four pixels out at one end and in at the other. */
+static uint32_t flip_turn(t7_draw_regs *r, uint32_t room)
+{
+  uint32_t cyc = 0;
+  r->pc = M.flip;
+  while (room - cyc >= 270u) {
+    const uint32_t p = PTR(0x34);
+    if (!IN_BUF(p)) break;
+    const uint32_t v = g_wram[p], t = (v & 3u) << 6 | (v & 0x0Cu) << 2 | (v & 0x30u) >> 2 | v >> 6;
+    jsr_left(r->s, (uint32_t)M.flip + 6u);
+    Z(0x48) = r->fc ? 1 : 0; Z(0x49) = (uint8_t)t; Z(0x4A) = 0;
+    g_wram[p] = (uint8_t)t;
+    r->x = (v >> 7) | ((v >> 6) & 1u) << 1; r->y = 0;
+    cyc += 232;
+    if ((p >> 8) >= 5u) {
+      cyc += 7;
+      if ((p & 0xFFu) >= 0x7Fu) { r->a = p & 0xFFu; r->nz = r->a - 0x7Fu; r->fc = 1; r->pc = M.flipped; break; }
+    }
+    const uint32_t h = p >> 8, o = p + 1u;
+    Z(0x34) = (uint8_t)o; Z(0x35) = (uint8_t)(o >> 8);
+    r->a = o >> 8; r->nz = r->a; r->fc = 0; r->fv = vadd(h, 0, r->a);
     cyc += 21;
   }
   return cyc;
@@ -302,6 +336,22 @@ static uint32_t down(t7_draw_regs *r, uint32_t room)
   return cyc;
 }
 
+static uint32_t down_src(t7_draw_regs *r, uint32_t room)
+{
+  uint32_t cyc = 0;
+  while (r->x && room - cyc >= 50u) {
+    jsr_left(r->s, (uint32_t)M.down_src + 9u);
+    uint32_t t = Z(0x6D) + Z(0x38); Z(0x6D) = (uint8_t)t;
+    t = Z(0x6E) + (t >> 8); Z(0x6E) = (uint8_t)t;
+    const uint32_t d = Z(0x6F), o = d + (t >> 8);
+    Z(0x6F) = (uint8_t)o;
+    r->a = o & 0xFFu; r->fc = o >> 8; r->fv = vadd(d, 0, o);
+    r->nz = --r->x;
+    cyc += 50;
+  }
+  return cyc;
+}
+
 /* LDA zp, CLC, ADC #k, STA zp, RTS */
 static uint32_t seed(t7_draw_regs *r, uint32_t room)
 {
@@ -364,11 +414,12 @@ uint32_t t7_draw_run(t7_draw_regs *r, uint32_t room, uint32_t cyc, bool quiet)
   case AT_PIX:   return sprite(r, room, false);
   case AT_ROW:   return sprite(r, room, true);
   case AT_CLEAR: return clear(r, room);
-  case AT_FLIP:  return flip(r, room);
+  case AT_FLIP:  return M.turn ? flip_turn(r, room) : flip(r, room);
   case AT_SWAP:  return swap(r, room);
   case AT_COPY:  return copy(r, room);
   case AT_DELAY: return pause_loop(r, room);
   case AT_DOWN:  return down(r, room);
+  case AT_DOWN_SRC: return down_src(r, room);
   case AT_SEEDS: return seed(r, room);
   case AT_MAIN:  return quiet ? main_loop(r, room, cyc) : 0;
   default:       return 0;

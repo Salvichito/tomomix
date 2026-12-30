@@ -32,6 +32,12 @@ void input_set_hold_override(InputCtl *in, int button, int64_t ms) {
     pthread_mutex_unlock(&in->lock);
 }
 
+void input_set_fast_taps(InputCtl *in, int64_t hurried_hold_ms) {
+    pthread_mutex_lock(&in->lock);
+    in->hurried_hold_ms = hurried_hold_ms;
+    pthread_mutex_unlock(&in->lock);
+}
+
 void input_set_ack_hold(InputCtl *in, uint8_t buttons, int64_t floor_ms, int64_t cap_ms) {
     pthread_mutex_lock(&in->lock);
     in->ack_buttons = buttons;
@@ -46,6 +52,7 @@ static int64_t min_hold(InputCtl *in, int i) {
 }
 
 static void begin_hold(InputCtl *in, int i, int64_t now) {
+    in->hold_start_ms[i] = now;
     if (in->ack_buttons & (1 << i)) {
         in->hold_until_ms[i] = now + in->ack_cap_ms;
         in->ack_start_ms[i] = now;
@@ -77,7 +84,9 @@ void input_press(InputCtl *in, int i) {
     pthread_mutex_lock(&in->lock);
     int64_t now = now_ms();
     if (in->hold_until_ms[i] > now || now < in->up_at_ms[i] + in->gap_ms) {
-        if (in->queued[i] < MAX_QUEUED) in->queued[i]++;
+        if (in->queued[i] < (in->hurried_hold_ms ? 1 : MAX_QUEUED)) in->queued[i]++;
+        int64_t early = in->hold_start_ms[i] + in->hurried_hold_ms;
+        if (in->hurried_hold_ms && in->hold_until_ms[i] > early) in->hold_until_ms[i] = early;
     } else {
         in->held |= (uint8_t)(1 << i);
         begin_hold(in, i, now);

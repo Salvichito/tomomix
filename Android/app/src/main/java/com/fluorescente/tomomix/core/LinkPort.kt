@@ -37,7 +37,9 @@ class LinkPort(window: Int, private val out: (ByteArray) -> Unit) {
         handle = 0
     }
 
-    private companion object {
+    companion object {
+        /** Added to the window for two toys on this phone: they run as fast as they can while they talk (link_port.h LP_RUSH). */
+        const val RUSH = 256
         init { System.loadLibrary("tomomix") }
         @JvmStatic external fun nNew(window: Int): Long
         @JvmStatic external fun nRelease(port: Long)

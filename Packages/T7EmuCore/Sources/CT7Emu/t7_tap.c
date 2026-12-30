@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* iOS port (Dec 2026, both apps): "Random Tap" on Tamagotchi Friends. Not upstream source. See CREDITS.md.
  *
  * The real toy does nothing when it's bumped into just anything, only into another Friends. So this is another Friends:

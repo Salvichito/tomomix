@@ -76,7 +76,7 @@ struct T7PageView: View {
                 }
             }
         } controls: {
-            DeviceNameLabel(title: viewModel.selectedDevice.title)
+            DeviceNameLabel(device: viewModel.selectedDevice) { viewModel.petStats }
 
             LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 

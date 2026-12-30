@@ -7,6 +7,7 @@
  * Nokia Series 40 one for 128x128 screens (English only). Screens are told
  * apart by a few pixels, placed per layout. */
 #include "j2me.h"
+#include "pet_stats.h"
 #include "vm.h"
 #include "zipread.h"
 #include <stdlib.h>
@@ -119,6 +120,16 @@ bool j2me_tm_fill_hearts(void) {
         if (timer) memset(timer->data, 0, (size_t)timer->cls->nslots * sizeof(jint));
     }
     return true;
+}
+
+int j2me_tm_pet_stats(void) {
+    if (!current() || vm->destroyed) return PET_STATS_UNREADABLE;
+    const Ref *numbers = tm_table("aF", "b", TM_NUMBERS);
+    if (!numbers) return PET_STATS_UNREADABLE;
+    for (int i = TM_HUNGRY; i <= TM_FRIEND_MAX; i++) if (!numbers[i]) return PET_STATS_UNREADABLE;
+    jint most = vm_field_int(numbers[TM_FRIEND_MAX], "b");
+    if (most <= 0) return PET_STATS_NO_PET;
+    return pet_stats(vm_field_int(numbers[TM_HUNGRY], "b"), 4, vm_field_int(numbers[TM_FRIEND], "b"), most, -1);
 }
 
 /* A white soft-key label in a bottom corner (left or right). */

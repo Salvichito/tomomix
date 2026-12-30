@@ -120,10 +120,10 @@ class CaptureFrame private constructor(
             val dark = isDark(ctx)
             val theme = Settings.theme(device).effective(Premium.isPremium, device)
 
-            // The screen is square, like every page; a wide picture (the
-            // Monster game) is letterboxed inside it, as its page does.
+            // The screen is square, like every page but a station's; a wide
+            // picture (the Monster game) is letterboxed inside it, as its page does.
             val sw = 300 * U
-            val sh = 300 * U
+            val sh = 300 * U / device.lcdAspect
             val bezel = 10 * U
             val corner = minOf(sw, sh) * ScreenSize.cornerRatio
 

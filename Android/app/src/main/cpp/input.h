@@ -20,6 +20,8 @@ typedef struct {
     uint8_t held;
     int64_t hold_until_ms[BTN_COUNT];
     int queued[BTN_COUNT];
+    int64_t hurried_hold_ms;             /* 0 = off, see input_set_fast_taps */
+    int64_t hold_start_ms[BTN_COUNT];
     int64_t up_at_ms[BTN_COUNT];
     uint8_t last_mask;
 } InputCtl;
@@ -27,6 +29,10 @@ typedef struct {
 void input_init(InputCtl *in);
 void input_set_timing(InputCtl *in, int64_t min_hold_ms, int64_t gap_ms);
 void input_set_hold_override(InputCtl *in, int button, int64_t ms);
+/* Fast tapping: once the next tap of the same button is waiting, the one
+ * being held may end after this long, and only one tap waits (as iOS's
+ * InputController.setFastTaps). */
+void input_set_fast_taps(InputCtl *in, int64_t hurried_hold_ms);
 void input_set_ack_hold(InputCtl *in, uint8_t buttons, int64_t floor_ms, int64_t cap_ms);
 void input_acknowledge(InputCtl *in);
 void input_press(InputCtl *in, int button);

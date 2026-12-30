@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.fluorescente.tomomix.R
-import com.fluorescente.tomomix.core.NativeEngine
 import com.fluorescente.tomomix.core.TamaController
 import com.fluorescente.tomomix.data.Settings
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +139,7 @@ internal fun PixShutter(controller: TamaController, enabled: Boolean) {
     var front by remember(controller) { mutableStateOf(false) }
     LaunchedEffect(enabled, controller) {
         while (enabled) {
-            sensor = NativeEngine.nPixCameraActive()
+            sensor = controller.pixCameraActive()
             if (!sensor) live = false
             delay(90)
         }
@@ -189,13 +188,13 @@ internal fun PixShutter(controller: TamaController, enabled: Boolean) {
     LaunchedEffect(sensor, enabled, usingPhoto, photo) {
         val still = photo
         while (sensor && enabled && usingPhoto && still != null) {
-            NativeEngine.nPixCamera(still, SENSOR_W, SENSOR_H, 0, false)
+            controller.pixCamera(still, SENSOR_W, SENSOR_H, 0, false)
             delay(500)
         }
     }
     if (sensor && live && enabled && !usingPhoto) {
         LifecycleResumeEffect(controller, front) {
-            val camera = PixCamera(context) { unavailable() }
+            val camera = PixCamera(context, controller) { unavailable() }
             camera.start(front)
             onPauseOrDispose { camera.stop() }
         }
@@ -286,7 +285,7 @@ private fun sensorNv21(context: Context, uri: Uri): ByteArray {
 }
 
 /** An opt-in preview stream. No audio, files or photo-library access (a picked photo comes from the system picker). */
-private class PixCamera(private val context: Context, private val unavailable: () -> Unit) {
+private class PixCamera(private val context: Context, private val toy: TamaController, private val unavailable: () -> Unit) {
     private val thread = HandlerThread("PixCamera").apply { start() }
     private val handler = Handler(thread.looper)
     private val main = Handler(android.os.Looper.getMainLooper())
@@ -343,7 +342,7 @@ private class PixCamera(private val context: Context, private val unavailable: (
                                 }
                             }
                         }
-                        if (!stopped) NativeEngine.nPixCamera(nv21, w, h, rotation, front)
+                        if (!stopped) toy.pixCamera(nv21, w, h, rotation, front)
                     }
                 }, handler)
                 manager.openCamera(id, object : CameraDevice.StateCallback() {
@@ -377,7 +376,7 @@ private class PixCamera(private val context: Context, private val unavailable: (
         handler.post {
             device?.close()
             reader?.close()
-            NativeEngine.nPixCamera(null, 0, 0, 0, false)
+            toy.pixCamera(null, 0, 0, 0, false)
             thread.quitSafely()
         }
     }

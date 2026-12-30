@@ -149,7 +149,12 @@ struct DeviceSwitcherView: View {
     var allPaused = false
     var onPauseAll: () -> Void = {}
     var onResumeAll: () -> Void = {}
+    /// The + square after the last card.
+    var onAdd: () -> Void = {}
+    /// Holding a card offers Delete; called once that's confirmed.
+    var onDelete: (TamaDevice) -> Void = { _ in }
 
+    @State private var deleting: TamaDevice?
     @State private var confirmingHearts = false
     /// What Pause All / Resume All just did, until the drawer reopens
     /// (pause state isn't observable); also redraws the cards' pause marks.
@@ -174,11 +179,7 @@ struct DeviceSwitcherView: View {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 150), spacing: 14, alignment: .top)], spacing: 18) {
                         ForEach(devices) { device in
-                            Button { onPick(device) } label: { card(device) }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(device.title)
-                                .accessibilityValue(status(of: device))
-                                .accessibilityAddTraits(device.id == selectedID ? .isSelected : [])
+                            deviceButton(device)
                         }
                         ForEach(missing) { pet in
                             Button { onPickMissing(pet) } label: { missingCard(pet) }
@@ -186,6 +187,9 @@ struct DeviceSwitcherView: View {
                                 .accessibilityLabel(pet.title)
                                 .accessibilityValue(pet.hasROMHere ? String(localized: "Not on this device") : String(localized: "Needs ROM"))
                         }
+                        Button(action: onAdd) { addCard }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add a Device")
                     }
                     .padding(.vertical, 16)
                     .padding(.horizontal, side)
@@ -216,6 +220,21 @@ struct DeviceSwitcherView: View {
             Button("OK") {}
         } message: { result in
             Text(leftOut(result))
+        }
+        .confirmationDialog(
+            deleting.map { $0.family == .tomomix ? String(localized: "Delete your tomomix?") : String(localized: "Delete \($0.title)?") } ?? "",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { device in
+            Button("Delete", role: .destructive) { withAnimation { onDelete(device) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { device in
+            if device.family == .tomomix {
+                Text("Your tomomix and its progress will be gone. You can add a new one later from the ⋯ menu.")
+            } else {
+                Text("This deletes its firmware and save data from this device. It can be re-imported later, but progress will be lost.")
+            }
         }
         .onDisappear { hearts.result = nil }
         .task {
@@ -375,6 +394,48 @@ struct DeviceSwitcherView: View {
                 .lineLimit(2, reservesSpace: true)
                 .minimumScaleFactor(0.8)
         }
+    }
+
+    /// A tap opens the device; holding it offers Delete.
+    private func deviceButton(_ device: TamaDevice) -> some View {
+        Button { onPick(device) } label: { card(device) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(device.title)
+            .accessibilityValue(status(of: device))
+            .accessibilityAddTraits(device.id == selectedID ? .isSelected : [])
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contextMenu {
+                Button(role: .destructive) {
+                    deleting = device
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+    }
+
+    /// The last square: add another device, as in ⋯.
+    private var addCard: some View {
+        VStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemBackground))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+                .overlay {
+                    Image(systemName: "plus")
+                        .font(.system(size: 32, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .aspectRatio(1, contentMode: .fit)
+            Text("Add a Device")
+                .font(.system(.footnote, design: .rounded, weight: .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2, reservesSpace: true)
+                .minimumScaleFactor(0.8)
+        }
+        .contentShape(Rectangle())
     }
 
     private func card(_ device: TamaDevice) -> some View {
@@ -554,13 +615,13 @@ struct PlayPageStack<Screen: View, Controls: View>: View {
         // keeps its size; the screen takes what is left.
         let compactGap: CGFloat = 12
         // Stacked with the friend's screen open: this one gives up what it
-        // takes, and the logo goes before it gets small.
+        // takes, and the logo goes if it would be any smaller for it.
         let stacked = !wide && !compact
         let roomy = min(28, max(16, 16 + (info.area.height - 640) * 0.06))
         let stackGap = stacked && friendPanel ? 12 : roomy
         let left = max(120, info.area.height - 52 - controlsHeight - 3 * stackGap)
         let withLogo = left - ShellLogo.height - stackGap
-        let stackedLogo = !logoHidden && (!friendPanel || withLogo >= 250)
+        let stackedLogo = !logoHidden && (!friendPanel || withLogo >= (natural.height > 0 ? natural.height : ScreenSize.side + 2 * GlassScreenFrame.bezel))
         let limit: CGSize = if let split {
             CGSize(width: max(120, split.first.width - 32), height: max(120, split.first.height - 32))
         } else if compact {

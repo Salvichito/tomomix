@@ -70,6 +70,7 @@ object HeartsFill {
         if (outcome == Outcome.BEHIND) return
         set(d.id, false)
         if (outcome == Outcome.FILLED) {
+            PetStats.filled(d.id)
             NextCallAlerts.forget(d.id)
             Sync.petStopped(d) // the other devices get this copy
         }
@@ -119,4 +120,36 @@ object HeartsFillStatus {
     }
 
     fun dismiss() { _result.value = null }
+}
+
+/**
+ * Settings > Display > "Pet Stats": hunger and happiness (0-100) and care
+ * mistakes (null where the toy's count isn't known), for the line under the
+ * device's name. The cores hand them over in one number (pet_stats.h). iOS: PetStats.
+ */
+data class PetStats(val hunger: Int, val happiness: Int, val mistakes: Int?) {
+    companion object {
+        /** Not now: the toy isn't running, is off, or still waking up. */
+        const val UNREADABLE = -1
+        const val NO_PET = 0
+
+        fun of(packed: Int): PetStats? = if (packed <= 0) null else
+            PetStats(packed and 0xFF, packed shr 8 and 0xFF, (packed shr 16 and 0xFF).takeIf { it > 0 }?.minus(1))
+
+        fun pack(hunger: Int, happiness: Int, mistakes: Int) =
+            1 shl 24 or (mistakes.coerceIn(0, 254) + 1 shl 16) or (happiness shl 8) or hunger
+
+        /** What [now] says, or while it can't be read (paused, catching up) what was last seen. */
+        fun latest(id: String, now: Int): PetStats? {
+            val last = Settings.petStats(id)
+            if (now >= 0 && now != last) Settings.setPetStats(id, now)
+            return of(if (now >= 0) now else last)
+        }
+
+        /** Its hearts were filled while it wasn't running. */
+        fun filled(id: String) {
+            val last = Settings.petStats(id)
+            if (last > 0) Settings.setPetStats(id, last and 0xFFFF.inv() or (100 shl 8) or 100)
+        }
+    }
 }

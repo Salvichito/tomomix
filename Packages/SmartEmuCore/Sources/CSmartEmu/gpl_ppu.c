@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 #include "gpl_ppu.h"
 #include <string.h>
 #define R(a) p->io[(a) - 0x7000]

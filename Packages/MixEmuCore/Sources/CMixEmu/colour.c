@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * Colour Tamagotchi backend: Tamagotchi iD, iD L, P's and 4U / 4U+.
  *

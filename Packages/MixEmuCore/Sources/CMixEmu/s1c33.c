@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * Epson S1C33 CPU interpreter (C33 STD instruction set plus the C33 PE
  * additions), written for this core from Epson's public core manuals.

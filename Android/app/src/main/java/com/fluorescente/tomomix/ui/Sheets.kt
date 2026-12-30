@@ -45,11 +45,12 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
     }
     val online = com.fluorescente.tomomix.core.OnlineLink
     val onlinePhase by online.phase.collectAsState()
+    val local by com.fluorescente.tomomix.core.LocalLink.pair.collectAsState()
     // Opened for a tapped invite link (or one arrived while open): answer
     // it instead of looking nearby.
     val pendingInvite by online.pending.collectAsState()
     androidx.compose.runtime.LaunchedEffect(pendingInvite, tc) {
-        if (tc != null && pendingInvite != null) {
+        if (tc != null && !tc.device.isStation && pendingInvite != null) {
             link.stop()
             online.acceptPending(tc)
         }
@@ -57,9 +58,9 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (tc != null && online.pending.value != null) {
             // answered above
-        } else if (tc != null && phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected &&
+        } else if (tc != null && !tc.device.isStation && phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected &&
             phase !is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting &&
-            online.phase.value == com.fluorescente.tomomix.core.OnlineLink.Phase.Idle) ask.launch(link.permissions())
+            local == null && online.phase.value == com.fluorescente.tomomix.core.OnlineLink.Phase.Idle) ask.launch(link.permissions())
     }
     // Connected: out of the way, the Tama is what matters now. Opened to look
     // at a connection (the badge, or the "?" beside the friend's screen), it stays.
@@ -75,16 +76,25 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
             .padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text(tr(R.string.connect_2), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 12.dp))
             val near = phase
+            val two = local
             when {
+                two != null -> LinkedContent(two.other.title, two.connected) { com.fluorescente.tomomix.core.LocalLink.stop(); onDismiss() }
                 // While connected, from any page: the connection may be with another one of these.
                 near is com.fluorescente.tomomix.core.NearbyLink.Phase.Connected -> LinkedContent(near.name) { link.stop(); onDismiss() }
                 near is com.fluorescente.tomomix.core.NearbyLink.Phase.Reconnecting ->
                     LinkStatusCard(tr(R.string.reconnecting_to_x, near.name), linkedTitle(c), connected = false) { link.stop(); onDismiss() }
                 onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Connected ||
                     onlinePhase is com.fluorescente.tomomix.core.OnlineLink.Phase.Reconnecting -> OnlineContent(c, onDismiss)
+                // A station connects with the player's own toys only, never another phone.
+                tc != null && tc.device.isStation -> {
+                    if (com.fluorescente.tomomix.core.LocalLink.partners(tc.device).isEmpty()) Text(tr(if (tc.device.isDesigner) R.string.designer_needs_toy else R.string.station_needs_toy,
+                        com.fluorescente.tomomix.core.Catalog.findModel(if (tc.device.modelID == "station-idl") "idl" else "ps")?.title ?: ""))
+                    OnThisPhone(tc, onDismiss)
+                }
                 tc == null || !link.supports(tc.device) -> Text(tr(R.string.this_device_can_t_connect_to_another_pho))
                 onlinePhase != com.fluorescente.tomomix.core.OnlineLink.Phase.Idle -> OnlineContent(tc, onDismiss)
                 denied -> {
+                    OnThisPhone(tc, onDismiss)
                     Text(tr(R.string.connect_nearby_needs_permission_to_find))
                     FarAway(tc)
                 }
@@ -94,10 +104,12 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
                         Text(tr(R.string.connecting_to_x, p.name), modifier = Modifier.padding(start = 12.dp))
                     }
                     is com.fluorescente.tomomix.core.NearbyLink.Phase.Failed -> {
+                        OnThisPhone(tc, onDismiss)
                         Text(p.message, color = MaterialTheme.colorScheme.error)
                         FarAway(tc)
                     }
                     else -> {
+                        OnThisPhone(tc, onDismiss)
                         Text(tr(R.string.nearby), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(bottom = 4.dp))
                         if (peers.isEmpty()) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -123,6 +135,26 @@ fun LinkSheet(c: PageController, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+/** The player's own toys this one can connect with, right here ([com.fluorescente.tomomix.core.LocalLink]). */
+@Composable
+private fun OnThisPhone(tc: com.fluorescente.tomomix.core.TamaController, onDismiss: () -> Unit) {
+    val local = com.fluorescente.tomomix.core.LocalLink
+    val owned by com.fluorescente.tomomix.core.Gallery.owned.collectAsState()
+    val toys = androidx.compose.runtime.remember(owned, tc) { local.partners(tc.device) }
+    if (toys.isEmpty()) return
+    Text(tr(R.string.on_this_device), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(bottom = 4.dp))
+    toys.forEach { d ->
+        val state by com.fluorescente.tomomix.core.Gallery.controller(d).state.collectAsState()
+        TomoListItem(
+            headlineContent = { Text(d.title) },
+            supportingContent = if (state.paused) ({ Text(tr(R.string.paused)) }) else null,
+            modifier = Modifier.clickable(enabled = !state.paused) { local.start(tc, d); onDismiss() },
+        )
+    }
+    Spacer(Modifier.size(20.dp))
 }
 
 /** "Far away": invite a friend anywhere, or answer their code. Both free. */
@@ -206,15 +238,15 @@ private fun linkedTitle(c: PageController): String {
 
 /** Who this phone is connected to, and what to do with the two toys there are now. */
 @Composable
-private fun LinkedContent(name: String, onDisconnect: () -> Unit) {
+private fun LinkedContent(name: String, connected: Boolean = true, onDisconnect: () -> Unit) {
     val state by com.fluorescente.tomomix.core.FriendScreen.state.collectAsState()
     val device = state.device ?: return
-    LinkStatusCard(tr(R.string.connected_to_x, name), device.title, connected = true, onDisconnect)
+    LinkStatusCard(tr(if (connected) R.string.connected_to_x else R.string.connecting_to_x, name), device.title, connected, onDisconnect)
     if (!state.fits) {
         Text(tr(R.string.devices_don_t_match), color = noMatchColor(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
         return
     }
-    Text(tr(R.string.your_devices_can_now_see_each_other_as_i),
+    Text(tr(if (state.local?.let { hasSmallButtons(it) } == true) R.string.both_are_on_play_the_small_one else if (state.local != null) R.string.both_are_on_tap_the_small_screen else R.string.your_devices_can_now_see_each_other_as_i),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 8.dp))
     Text(tr(R.string.what_to_do_now), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
@@ -287,6 +319,21 @@ private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
     val start = tr(R.string.when_both_screens_show_two_hearts_one_of)
     val meetsOn = com.fluorescente.tomomix.core.Catalog.find(deviceId)?.family == com.fluorescente.tomomix.core.Family.T18
     return when {
+        deviceId == "station-designer" && peerDeviceId == deviceId -> listOf(
+            tr(R.string.designer_step_both),
+            tr(R.string.designer_step_sides),
+            tr(R.string.designer_step_start),
+        )
+        "station-designer" in listOf(deviceId, peerDeviceId) -> listOf(
+            tr(R.string.designer_step_give),
+            tr(R.string.station_step_heart),
+            tr(R.string.designer_step_receive),
+        )
+        deviceId.startsWith("station-") || peerDeviceId?.startsWith("station-") == true -> listOf(
+            tr(R.string.station_step_choose),
+            tr(R.string.station_step_heart),
+            tr(R.string.station_step_pick),
+        )
         deviceId == "tamago" -> listOf(
             tr(R.string.link_step_on_both_tama_gos_press),
             tr(R.string.choose_tama_go_with_b_then_game_or_visit),
@@ -317,6 +364,7 @@ private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
             tr(R.string.when_both_screens_show_the_battle_screen),
             tr(R.string.watch_the_battle_both_screens_show_who_w),
         )
+        deviceId.startsWith("some-") -> listOf(open, tr(R.string.choose_tamagotchi_some), start)
         meetsOn -> listOf(
             tr(R.string.link_step_on_both_devices_press_a),
             tr(R.string.choose_tamagotchi_with_b_then_playdate_g),

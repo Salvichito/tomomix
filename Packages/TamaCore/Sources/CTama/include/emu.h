@@ -37,6 +37,9 @@ typedef struct DeviceProfile {
     /* At accelerated clocks, keep sleep off if waking consumes the button press. */
     bool     wake_press_lost;
     bool     nfc_pn512;         /* B10 UART carries the PN512 host protocol */
+    /* An in-store station (station.c). Sits in padding: save size unchanged. */
+    bool     station;
+    bool     designer;          /* a station with a touch screen: the P's Pocket Designer */
     /* PCs that raise the bingo/gashapon NFC field and count the play. */
     uint32_t bingo_open_pc;
     uint32_t bingo_play_pc;
@@ -105,6 +108,9 @@ int savepath_migrate_legacy(const char *legacy_sav, const char *savpath);
 /* P's visible panel is 128 x 128. */
 #define PANEL_W 128
 #define PANEL_H 128
+/* The biggest picture any device draws: an in-store station's. */
+#define PANEL_MAX_W 220
+#define PANEL_MAX_H 176
 #define PANEL_SCALE 3 /* play and link windows draw the LCD at 3x */
 #define STRIP_H 72    /* A/B/C button strip below the LCD */
 
@@ -410,7 +416,8 @@ typedef struct Emu {
     bool     nfc_log;          /* --nfc-log: decoded register accesses and commands */
     bool     nfc_log_rf;       /* --nfc-log-rf: air traffic without register accesses */
     int      touch_type;       /* --touch-type 1..10 pins the touch spot's event
-                                * byte; 0 (default) rolls one per tap */
+                                * byte; 0 (default) rolls one per tap.
+                                * Pocket Designer: designer_touch */
     uint64_t nfc_probe_at;     /* cycle a store NFC point enters the field; 0 = absent */
     uint64_t nfc_probe_next;   /* next field pulse */
     uint64_t nfc_probe_until;  /* auto-touch field removal cycle; 0 = held */
@@ -517,6 +524,49 @@ uint32_t emu_copy_size(void);
 void emu_copy_save(Emu *e, uint8_t *to, uint32_t frame, uint32_t settled);
 void emu_copy_load(Emu *e, const uint8_t *from, uint32_t frame);
 void emu_copy_end(void);
+
+/* station.c: the shops' stations, the iD L's chip with extra memory, a bigger
+ * screen and copying hardware. The extras live right after the flash image in
+ * the same buffer, so whoever makes or copies e->rom needs rom_alloc_size(). */
+typedef struct Station {
+    uint8_t  ram[0x100000];                    /* 0x100000-0x1FFFFF */
+    uint16_t gram[PANEL_MAX_W * PANEL_MAX_H];  /* RGB565, as seen */
+    uint16_t reg[256];                         /* the screen chip's registers */
+    uint8_t  cmd, high, half;                  /* a 16-bit value half received */
+    uint8_t  x, y;                             /* its own (portrait) address */
+} Station;
+static inline uint32_t rom_alloc_size(const DeviceProfile *d) {
+    return d->rom_size + (d->station ? (uint32_t)sizeof(Station) : 0);
+}
+static inline Station *station_of(const Emu *e) {
+    return (Station *)(void *)(e->rom + e->dev.rom_size);
+}
+static inline int panel_w(const DeviceProfile *d) { return d->station ? PANEL_MAX_W : PANEL_W; }
+static inline int panel_h(const DeviceProfile *d) { return d->station ? PANEL_MAX_H : PANEL_H; }
+void station_reset(Emu *e);
+void station_lcd(Emu *e, bool data, uint8_t v);
+void station_render(const Emu *e, uint32_t *out);
+void station_dma(Emu *e, uint8_t v);           /* a write to 0x301104 */
+/* The P's Pocket Designer. Its screen feels 12 areas, 4 across and 3 down,
+ * one at a time: e->touch_type is the one touched, 1 to 12 from the top left,
+ * or 0. Its only button, the heart, is our A. */
+void designer_copy(Emu *e);                    /* bit 0 written to 0x30029A */
+uint8_t designer_touch(const Emu *e);          /* a read of 0x300390 */
+/* Fingers to areas. While it feels one, the program counts it again every
+ * 50 ms, which turned one ordinary tap into two. So a tap is felt for 2
+ * frames, however long or short, and only a finger that stays is held.
+ * designer_finger: the area under the finger now (0: lifted). designer_frame:
+ * once per 1/60 s, what goes in touch_type. The caller locks. */
+typedef struct DesignerTaps {
+    uint8_t finger, felt, last, waiting, queue[3];
+    bool    held;                              /* felt for as long as it stays */
+    int     frames;                            /* since `felt` last changed */
+    int     stayed;                            /* since the finger came to its area */
+} DesignerTaps;
+void designer_finger(DesignerTaps *t, int area);
+int designer_frame(DesignerTaps *t);
+/* Moves the clock on by `secs`, in no time: it has nobody to live through them. */
+void designer_time_away(Emu *e, double secs);
 
 /* cpu.c */
 void cpu_reset(Emu *e);

@@ -275,6 +275,7 @@ object OnlineLink {
     fun inviteFriend(c: TamaController, friend: String? = null, invite: String? = null) {
         if (_phase.value is Phase.Connected) return
         stop()
+        LocalLink.stop()
         expect(friend, invite)
         controller = c
         wanted = c
@@ -287,6 +288,7 @@ object OnlineLink {
         val code = normalizedCode(text) ?: return
         if (_phase.value is Phase.Connected) return
         stop()
+        LocalLink.stop()
         expect(friend, null)
         controller = c
         wanted = c

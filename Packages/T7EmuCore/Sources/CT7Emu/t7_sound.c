@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /*
  * t7_sound.c - Originalton der V7 (Timer + DAC)
  *

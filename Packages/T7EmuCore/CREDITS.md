@@ -85,6 +85,10 @@ is listed here and marked with an `// iOS port:` comment at the change site:
   at the 60 Hz video event while the game doesn't let it in, and `ios_t7_step_frames()` runs many frames at once.
   Checked headless against the version before, whole saves compared: random presses, sound on and off, both ROMs, and an
   8-hour Friends night (73 s before, 3.6 s after, on a Mac).
+  2026-12-29: the Tama-Go's sprite rows (not a figure's), mirror and row offsets too. An hour of its day is caught up
+  about 2.6 times faster; whole saves identical to before over random presses, sound on and off, and 6 hours.
+
+- `ios_t7_call_reasons()` (2026-12-29): what the pet is calling for, so a second call under a lit bell is noticed.
 
 - `t7_tap.c` (new, this port's own, 2026-12-26): "Random Tap" on Friends. Presses its way to a BFF BUMP or VISIT BUMP
   and sends what a second toy would. Message contents taken from two emulated toys bumping each other.

@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 // The toy's sound: a port of pixhw.Speaker (README "Sound"). The firmware plays a note by programming timer 6; PWM
 // channel 1 drives the speaker as a square wave. Writes to timer 6 that change the wave are noted as events (a few per
 // note, nothing per instruction); pix_audio() turns them into samples when the host asks.

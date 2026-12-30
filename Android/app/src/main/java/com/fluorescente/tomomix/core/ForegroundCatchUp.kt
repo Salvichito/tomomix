@@ -30,6 +30,10 @@ object ForegroundCatchUp {
         lateinit var job: Job
         @Volatile var engine: NativeEngine? = null
         @Volatile var stopped = false
+        /** The pet [engine] is. */
+        @Volatile var current: String? = null
+        /** Pets the player deleted meanwhile. */
+        val deleted: MutableSet<String> = ConcurrentHashMap.newKeySet()
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -43,7 +47,7 @@ object ForegroundCatchUp {
     private fun isDue(d: TamaDevice, minAwaySecs: Double, phoneGames: Boolean): Boolean {
         // "Fill Every Heart" waits for nobody's clock, a paused one's neither.
         if (HeartsFill.owes(d.id)) return d.family != Family.TOMOMIX && Paths.rom(d.id).exists() && Sync.mayRunInBackground(d.id)
-        if (d.family == Family.TOMOMIX || Settings.isPaused(d.id) || !Paths.rom(d.id).exists() || !Sync.mayRunInBackground(d.id)) return false
+        if (d.family == Family.TOMOMIX || d.isStation || Settings.isPaused(d.id) || !Paths.rom(d.id).exists() || !Sync.mayRunInBackground(d.id)) return false
         if (d.family == Family.J2ME) return phoneGames && d.modelID == "tamagotchi-monster" &&
             java.io.File(Paths.saves, d.id + ".j2me").exists()
         val now = System.currentTimeMillis()
@@ -66,10 +70,12 @@ object ForegroundCatchUp {
      */
     fun start(except: TamaDevice?, familyFree: Boolean = false, minAwaySecs: Double = MIN_OWED_SECS,
               phoneGames: Boolean = false, onFamilyDone: () -> Unit = {}) {
-        val due = due(minAwaySecs, phoneGames).filter { it.id != except?.id }
+        val due = due(minAwaySecs, phoneGames).filter { it.id != except?.id && !Gallery.isUp(it.id) }
+        // Two toys connected on this phone ([LocalLink]): the one that isn't on screen plays too.
+        val inUse = Gallery.owned.value.filter { it.id != except?.id && Gallery.isUp(it.id) }.map { key(it) }
         for ((k, list) in due.groupBy { key(it) }) {
             val sharesCurrent = except != null && k == key(except)
-            if (sharesCurrent && !familyFree) continue
+            if (k in inUse || (sharesCurrent && !familyFree)) continue
             if (groups[k]?.job?.isActive == true) continue
             val g = Group()
             val ids = list.map { it.id }
@@ -77,7 +83,9 @@ object ForegroundCatchUp {
                 try {
                     for (d in list) {
                         if (g.stopped) break
+                        if (d.id in g.deleted) continue
                         if (d.family == Family.J2ME) lookAt(d) else catchUp(d, g)
+                        if (d.id in g.deleted) clearAway(d.id)
                         DeviceRefresh.ended(listOf(d.id))
                     }
                 } finally {
@@ -102,9 +110,11 @@ object ForegroundCatchUp {
         val k = key(d)
         groups[k]?.job?.join()
         val g = Group()
+        g.current = d.id
         g.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                block { e -> synchronized(g) { g.engine = e; !g.stopped } }
+                block { e -> synchronized(g) { g.engine = e; !g.stopped && d.id !in g.deleted } }
+                if (d.id in g.deleted) clearAway(d.id)
             } finally {
                 groups.remove(k, g)
             }
@@ -129,6 +139,28 @@ object ForegroundCatchUp {
         join()
     }
 
+    /**
+     * The player is deleting this pet: skips it, or stops it if it's being caught up right now, which
+     * then clears away what it saved. Call it before its files go. iOS: ForegroundCatchUp.forget.
+     */
+    fun forget(id: String) {
+        for (g in groups.values) {
+            g.deleted += id
+            synchronized(g) { if (g.current == id) g.engine?.abortCatchUp() }
+        }
+        DeviceRefresh.ended(listOf(id))
+    }
+
+    /** What a pet saved after it was deleted. Not if its ROM is there: its files are only now being
+     *  deleted (TamaController.removeData), or it was imported again. */
+    private fun clearAway(id: String) {
+        if (Paths.rom(id).exists()) return
+        Paths.saveFiles(id).forEach { it.delete() }
+        Paths.frame(id).delete()
+        Settings.clearDevice(id)
+        PetCalls.set(id, false)
+    }
+
     /** Waits until every pet had its turn. */
     suspend fun join() {
         for (g in groups.values.toList()) g.job.join()
@@ -140,11 +172,11 @@ object ForegroundCatchUp {
     }
 
     private fun savePicture(d: TamaDevice, e: NativeEngine) {
-        val raw = ByteArray(FrameDecoder.frameBytes(d.family) + 16)
+        val raw = ByteArray(FrameDecoder.frameBytes(d) + 16)
         // Asleep, the m!x's screen is off: wake it for the picture (its save is already on disk).
-        if (d.family == Family.MIX) NativeEngine.nMixDrawForPeek()
+        if (d.family == Family.MIX) e.mixDrawForPeek()
         if (e.renderNow(raw) <= 0) return
-        val frame = FrameDecoder(d.family, uratama = d.modelID == "uratama").decode(raw, 0)
+        val frame = FrameDecoder(d).decode(raw, 0)
         // A color toy asleep with its screen off: its last lit picture says more than a black card.
         if (d.family.hasColorScreen && SavedFrames.isScreenOff(frame.bitmap)) return
         SavedFrames.save(d, frame)
@@ -176,13 +208,13 @@ object ForegroundCatchUp {
             e.setOptions(Settings.speed(d), d.family == Family.T18 || Settings.stayAwake(d))
             Figures.pluggedData(d)?.let { e.setFigure(it) }
             SmartCards.insertedData(d)?.let { e.setFigure(it) }
-            synchronized(g) { g.engine = e }
-            if (g.stopped || !e.boot()) return
+            synchronized(g) { g.engine = e; g.current = d.id }
+            if (g.stopped || d.id in g.deleted || !e.boot()) return
             val now = System.currentTimeMillis()
             val caughtUpTo = CatchUpLimit.start(Settings.caughtUpTo(d.id) ?: now, d, now)
             // A paused one is only here for its hearts: its clock stands still.
             val owed = if (Settings.isPaused(d.id)) 0.0 else (now - caughtUpTo) / 1000.0
-            if (owed > 1 && !g.stopped) {
+            if (owed > 1 && !g.stopped && d.id !in g.deleted) {
                 val adv = e.catchUp(owed, BUDGET_SECS)
                 if (adv > 0 && e.save()) {
                     val reached = caughtUpTo + (adv * 1000).toLong()
@@ -192,13 +224,13 @@ object ForegroundCatchUp {
                 // The player is in the app: no notification, just the mark in the Devices drawer.
                 if ((e.takeCatchUpCall() || e.takeCatchUpAgain()) && PetCalls.isHeard(d)) PetCalls.set(d.id, true)
             }
-            if (HeartsFill.owes(d.id) && !g.stopped) HeartsFill.fill(d, e)
+            if (HeartsFill.owes(d.id) && !g.stopped && d.id !in g.deleted) HeartsFill.fill(d, e)
             // After the save: drawing can wake a sleeping toy.
-            if (d.family == Family.T18) PetCalls.set(d.id, NativeEngine.nT18Attention())
+            if (d.family == Family.T18) PetCalls.set(d.id, e.t18Attention())
             savePicture(d, e)
             e.releaseCore()
         } finally {
-            synchronized(g) { g.engine = null } // never aborted after this
+            synchronized(g) { g.engine = null; g.current = null } // never aborted after this
             e.destroy()
         }
     }

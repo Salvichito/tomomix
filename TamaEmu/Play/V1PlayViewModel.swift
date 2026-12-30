@@ -44,6 +44,8 @@ final class V1PlayViewModel: SaveBackupHost {
     /// Kept here, not only on the engine: the engine is rebuilt whenever
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
 
     /// Whether `screenState` has ever been given a real frame -- a paused
     /// Tama has no engine to supply one, so resumeIfNeeded() reads it
@@ -59,6 +61,8 @@ final class V1PlayViewModel: SaveBackupHost {
     private var engine: V1EmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
     /// Bumped by stopEngine() and every startEngine() call -- a catch-up
     /// pass that finishes after being superseded (page swiped away,
     /// stopped, started again) checks this before applying its result,
@@ -176,7 +180,7 @@ final class V1PlayViewModel: SaveBackupHost {
             var screen: P1ScreenState?
             if let romData = try? Data(contentsOf: paths.importedROMPath),
                let state = try? Data(contentsOf: paths.v1StatePath) {
-                screen = V1EmulatorEngine.peekScreen(romWords: V1EmulatorEngine.parseROM(romData), state: state)
+                screen = CoreCopy.run(gate.copy) { V1EmulatorEngine.peekScreen(romWords: V1EmulatorEngine.parseROM(romData), state: state) }
             }
             gate.release()
             guard let screen, let self else { return }
@@ -427,13 +431,13 @@ final class V1PlayViewModel: SaveBackupHost {
                 while !cancel.isCancelled {
                     let owed = Date().timeIntervalSince(caughtUpTo)
                     guard owed > 0.5 else { break }
-                    let result = V1EmulatorEngine.catchUp(
+                    let result = CoreCopy.run(gate.copy) { V1EmulatorEngine.catchUp(
                         romWords: words,
                         from: current,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
-                    )
+                    ) }
                     // No progress at all means the core couldn't load this
                     // state -- retrying would just spin.
                     guard result.advancedSeconds > 0 else { break }
@@ -456,6 +460,7 @@ final class V1PlayViewModel: SaveBackupHost {
                 if (try? state.write(to: paths.v1StatePath, options: .atomic)) != nil {
                     paths.lastSavedAt = caughtUpTo
                 }
+                ForegroundCatchUp.clearIfDeleted(device)
             }
 
             guard !cancel.isCancelled, let self else {
@@ -479,7 +484,7 @@ final class V1PlayViewModel: SaveBackupHost {
                     self.showSavedScreenIfNeeded()
                     return
                 }
-                let newEngine = V1EmulatorEngine(onFrame: { [weak self] state in
+                let newEngine = V1EmulatorEngine(copy: gate.copy, onFrame: { [weak self] state in
                     self?.screenState = state
                     self?.hasShownFrame = true
                     self?.publishWidgetFrameIfDue()
@@ -514,6 +519,7 @@ final class V1PlayViewModel: SaveBackupHost {
                 }
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
                 newEngine.setLinkPort(self.linkPort)
+                newEngine.isQuiet = self.isQuiet
             }
         }
     }

@@ -1543,6 +1543,13 @@ extension TomomixViewModel: SaveBackupHost {
         publishWidgetFrame()
     }
 
+    /// PetStats in one number.
+    var petStats: Int32 {
+        guard !waitingForStar, brain.phase == .alive else { return PetStats.noPet }
+        return PetStats.pack(hunger: brain.hunger * 100 / TomoRules.maxLevel, happiness: brain.happiness * 100 / TomoRules.maxLevel,
+                             mistakes: brain.careMistakes)
+    }
+
     /// Devices drawer → "Fill Every Heart". Caught up first, then saved
     /// (which also reschedules its calls) and drawn, on screen or not.
     func fillHearts() -> Bool {

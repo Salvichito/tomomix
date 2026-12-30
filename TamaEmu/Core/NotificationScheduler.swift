@@ -62,7 +62,7 @@ enum NotificationScheduler {
     /// iOS can keep playing the old sound until a restart when a file changes
     /// under the same name: give a changed tune a new name.
     static var alertTune: UNNotificationSound {
-        UNNotificationSound(named: UNNotificationSoundName("AlertTune2.wav"))
+        UNNotificationSound(named: UNNotificationSoundName("AlertTune3.wav"))
     }
 
     /// Must run before any notification could possibly be fired while

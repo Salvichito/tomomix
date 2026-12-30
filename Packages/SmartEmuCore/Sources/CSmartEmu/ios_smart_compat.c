@@ -1,5 +1,7 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* Tomomix port: see include/ios_smart.h. Not upstream source (CREDITS.md). */
 #include "ios_smart.h"
+#include "pet_stats.h"
 #include "smart.h"
 #include "gpl_spu.h"
 #include "call_news.h"
@@ -577,6 +579,14 @@ bool ios_smart_fill_hearts(void) {
     end_call(0x40);
     pet_changed();
     return true;
+}
+
+int ios_smart_pet_stats(void) {
+    if (!running) return PET_STATS_UNREADABLE;
+    unsigned stage = (sm_test_peek(PET_STAGE) >> 1) & 7;
+    if (stage < 2 || stage > 5) return PET_STATS_NO_PET;
+    unsigned feelings = sm_test_peek(PET_FEELINGS);
+    return pet_stats((feelings >> 8) & 7, 6, (int8_t)(feelings & 0xFF), stage > 4 ? 50 : 30, -1);
 }
 
 bool ios_smart_set_points(int value) {

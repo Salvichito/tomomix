@@ -22,6 +22,8 @@ final class J2MEPlayViewModel: SaveBackupHost {
     private var engine: J2MEEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
     private var holdsGate = false
     private var startGeneration = 0
     @ObservationIgnored private var lastWidgetFrame = Date.distantPast

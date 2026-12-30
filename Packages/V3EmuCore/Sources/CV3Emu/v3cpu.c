@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* v3cpu.c - Tamagotchi Connection V3 core: Sunplus SPLB32 (6502), ported from BrickEmuPy cores/SPLB32.py and
  * peripherals/HT24LC08.py by azya52 (CC0). The instructions are generated from the Python (v3/gen/py2c.py ->
  * v3ops.inc); the rest follows the Python line by line, with time in ticks of 1/128 cycle. Author: mameise */

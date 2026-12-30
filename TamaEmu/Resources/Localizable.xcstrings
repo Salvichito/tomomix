@@ -3014,47 +3014,6 @@
         }
       }
     },
-    "%@'s newer progress from %@ replaced what you played here while offline. That copy is in Backups." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der neuere Fortschritt von %1$@ auf %2$@ hat ersetzt, was du hier offline gespielt hast. Diese Kopie ist in Sicherungen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El progreso más reciente de %1$@ desde %2$@ reemplazó lo que jugaste aquí sin conexión. Esa copia está en Copias de seguridad."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La progression plus récente de %1$@ depuis %2$@ a remplacé ce que tu as joué ici hors ligne. Cette copie est dans Sauvegardes."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I progressi più recenti di %1$@ da %2$@ hanno sostituito quello che hai giocato qui offline. Quella copia è in Backup."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$@からの%1$@の新しい進行状況が、ここでオフライン中に遊んだ内容に置き換わりました。そのコピーはバックアップにあります。"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O progresso mais recente de %1$@ vindo de %2$@ substituiu o que você jogou aqui offline. Essa cópia está em Backups."
-          }
-        }
-      }
-    },
     "%@'s %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3092,6 +3051,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%2$@ de %1$@"
+          }
+        }
+      }
+    },
+    "%@'s newer progress from %@ replaced what you played here while offline. That copy is in Backups." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der neuere Fortschritt von %1$@ auf %2$@ hat ersetzt, was du hier offline gespielt hast. Diese Kopie ist in Sicherungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El progreso más reciente de %1$@ desde %2$@ reemplazó lo que jugaste aquí sin conexión. Esa copia está en Copias de seguridad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La progression plus récente de %1$@ depuis %2$@ a remplacé ce que tu as joué ici hors ligne. Cette copie est dans Sauvegardes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I progressi più recenti di %1$@ da %2$@ hanno sostituito quello che hai giocato qui offline. Quella copia è in Backup."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@からの%1$@の新しい進行状況が、ここでオフライン中に遊んだ内容に置き換わりました。そのコピーはバックアップにあります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O progresso mais recente de %1$@ vindo de %2$@ substituiu o que você jogou aqui offline. Essa cópia está em Backups."
           }
         }
       }
@@ -7207,7 +7207,6 @@
       }
     },
     "Add a Device" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10761,6 +10760,86 @@
         }
       }
     },
+    "Both are on. Play the small one with the buttons beside it, or tap its screen to make it the big one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beide sind an. Spiele mit dem kleinen über die Knöpfe daneben oder tippe auf seinen Bildschirm, um es groß zu machen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los dos están encendidos. Juega con el pequeño usando los botones de al lado, o toca su pantalla para pasarlo a grande."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les deux sont allumés. Joue avec le petit grâce aux boutons à côté, ou touche son écran pour l'afficher en grand."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sono accesi entrambi. Gioca con quello piccolo usando i pulsanti accanto, o tocca il suo schermo per farlo diventare grande."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どちらも動いています。小さいほうは横のボタンで遊べます。画面をタップすると、大きく表示されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os dois estão ligados. Dá para jogar no pequeno com os botões ao lado, ou tocar na tela dele para deixá-lo grande."
+          }
+        }
+      }
+    },
+    "Both are on. You play the big one: tap the small screen to move to the other, and back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beide sind an. Du spielst mit dem großen: Tippe auf den kleinen Bildschirm, um zum anderen zu wechseln, und wieder zurück."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los dos están encendidos. Juegas con el grande: toca la pantalla pequeña para pasar al otro, y viceversa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les deux sont allumés. Tu joues avec le grand : touche le petit écran pour passer à l'autre, et inversement."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sono accesi entrambi. Giochi con quello grande: tocca lo schermo piccolo per passare all'altro, e viceversa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どちらも動いています。遊べるのは大きいほうです。小さい画面をタップすると、もう一方に切り替わります。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os dois estão ligados. O jogo é no grande: toque na tela pequena para passar para o outro, e vice-versa."
+          }
+        }
+      }
+    },
     "Both choose the first option in the list with B." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12099,6 +12178,47 @@
         }
       }
     },
+    "Care mistakes" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pflegefehler"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Errores de cuidado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreurs de soin"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Errori di cura"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お世話ミス"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erros de cuidado"
+          }
+        }
+      }
+    },
     "Care mistakes as a baby" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13123,6 +13243,88 @@
         }
       }
     },
+    "Choose what the station showed with A and B. For an item, that's ダウンロード (Download)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle mit A und B, was die Station gezeigt hat. Für einen Gegenstand ist das ダウンロード (Herunterladen)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige con A y B lo que mostró la estación. Para un objeto, es ダウンロード (Descargar)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis avec A et B ce que la station a montré. Pour un objet, c'est ダウンロード (Télécharger)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli con A e B quello che ha mostrato la stazione. Per un oggetto è ダウンロード (Scarica)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AとBで、ステーションに出たものを選びます。アイテムなら ダウンロード です。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha com A e B o que a estação mostrou. Para um item, é ダウンロード (Baixar)."
+          }
+        }
+      }
+    },
+    "Choose 다마고치 썸 with B, then 놀기 (Play), 아이템 교환 (Gift) or 프러포즈 (Marry) with B. A moves down. Both of you pick the same one." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle mit B 다마고치 썸, dann mit B 놀기 (Spielen), 아이템 교환 (Geschenk) oder 프러포즈 (Heiraten). A geht nach unten. Ihr wählt beide dasselbe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige 다마고치 썸 con B y luego 놀기 (Jugar), 아이템 교환 (Regalo) o 프러포즈 (Casarse) con B. A baja. Los dos eligen lo mismo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis 다마고치 썸 avec B, puis 놀기 (Jouer), 아이템 교환 (Cadeau) ou 프러포즈 (Mariage) avec B. A descend. Choisissez tous les deux la même chose."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli 다마고치 썸 con B, poi 놀기 (Gioca), 아이템 교환 (Regalo) o 프러포즈 (Matrimonio) con B. A scende. Scegliete entrambi la stessa cosa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bで 다마고치 썸 を選び、次にBで 놀기（あそぶ）、아이템 교환（プレゼント）、프러포즈（プロポーズ）のどれかを選びます。Aで下へ移動します。ふたりとも同じものを選んでください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha 다마고치 썸 com B, depois 놀기 (Brincar), 아이템 교환 (Presente) ou 프러포즈 (Casar) com B. A desce. Os dois escolhem a mesma coisa."
+          }
+        }
+      }
+    },
     "Choose あそぶ (Play), the first option, with B." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -13324,6 +13526,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escolha たまごっちm!x, a primeira opção, com B."
+          }
+        }
+      }
+    },
+    "Choose たまごっちP's, then アイテムこうかん (Trade items), then もらう (Receive)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle たまごっちP's, dann アイテムこうかん (Gegenstände tauschen), dann もらう (Bekommen)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige たまごっちP's, luego アイテムこうかん (Intercambiar objetos) y luego もらう (Recibir)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis たまごっちP's, puis アイテムこうかん (Échanger des objets), puis もらう (Recevoir)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli たまごっちP's, poi アイテムこうかん (Scambia oggetti), poi もらう (Ricevi)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たまごっちP's、アイテムこうかん、もらうの順に選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha たまごっちP's, depois アイテムこうかん (Trocar itens) e depois もらう (Receber)."
           }
         }
       }
@@ -14311,6 +14554,7 @@
       }
     },
     "Connected to %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -29101,6 +29345,88 @@
         }
       }
     },
+    "On both, press the heart, then tap ツーしん, ポケットデザイナー and アイテムこうかん (Trade items)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf beiden das Herz und tippe dann auf ツーしん, ポケットデザイナー und アイテムこうかん (Gegenstände tauschen)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En los dos, presiona el corazón y toca ツーしん, ポケットデザイナー y アイテムこうかん (Intercambiar objetos)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les deux, appuie sur le cœur, puis touche ツーしん, ポケットデザイナー et アイテムこうかん (Échanger des objets)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su entrambi, premi il cuore, poi tocca ツーしん, ポケットデザイナー e アイテムこうかん (Scambia oggetti)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方でハートを押し、ツーしん、ポケットデザイナー、アイテムこうかんの順にタップします。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dois, aperte o coração e toque em ツーしん, ポケットデザイナー e アイテムこうかん (Trocar itens)."
+          }
+        }
+      }
+    },
+    "On one, tap あげる (Give) and choose an item. On the other, tap もらう (Receive)." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf einem auf あげる (Geben) und wähle einen Gegenstand. Tippe auf dem anderen auf もらう (Bekommen)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En uno, toca あげる (Dar) y elige un objeto. En el otro, toca もらう (Recibir)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur l'un, touche あげる (Donner) et choisis un objet. Sur l'autre, touche もらう (Recevoir)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su uno, tocca あげる (Dai) e scegli un oggetto. Sull'altro, tocca もらう (Ricevi)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "片方で「あげる」をタップしてアイテムを選び、もう片方で「もらう」をタップします。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em um, toque em あげる (Dar) e escolha um item. No outro, toque em もらう (Receber)."
+          }
+        }
+      }
+    },
     "On that device, press A until the connection icon (the second one) is lit, then press B. Choose あいさツーしん (Send Greeting) to swap profiles, or たまごっち4U for games (ツーしんゲーム), gifts (アイテムこうかん) and photos (きねんしゃしん)." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -29138,6 +29464,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nesse dispositivo, aperte A até o ícone de conexão (o segundo) acender e depois aperte B. Escolha あいさツーしん (saudação) para trocar perfis, ou たまごっち4U para jogos (ツーしんゲーム), presentes (アイテムこうかん) e fotos (きねんしゃしん)."
+          }
+        }
+      }
+    },
+    "On the Pocket Designer, press the heart. Tap ツーしん, たまごっちP's and あげる (Give), then choose an item." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf dem Pocket Designer das Herz. Tippe auf ツーしん, たまごっちP's und あげる (Geben) und wähle dann einen Gegenstand."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el Pocket Designer, presiona el corazón. Toca ツーしん, たまごっちP's y あげる (Dar), y elige un objeto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur le Pocket Designer, appuie sur le cœur. Touche ツーしん, たまごっちP's et あげる (Donner), puis choisis un objet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul Pocket Designer, premi il cuore. Tocca ツーしん, たまごっちP's e あげる (Dai), poi scegli un oggetto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポケットデザイナーで、ハートを押します。ツーしん、たまごっちP's、あげるの順にタップして、アイテムを選びます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Pocket Designer, aperte o coração. Toque em ツーしん, たまごっちP's e あげる (Dar) e escolha um item."
+          }
+        }
+      }
+    },
+    "On the station, choose an activity with A and B. Its screen then shows what to choose on your Tama." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle an der Station mit A und B eine Aktivität. Ihr Bildschirm zeigt dann, was du auf deinem Tama wählen musst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En la estación, elige una actividad con A y B. Su pantalla muestra después qué elegir en tu Tama."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur la station, choisis une activité avec A et B. Son écran montre ensuite quoi choisir sur ton Tama."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sulla stazione, scegli un'attività con A e B. Il suo schermo mostra poi cosa scegliere sul tuo Tama."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステーションで、AとBを使ってやりたいことを選びます。すると、たまごっちで何を選ぶかが画面に出ます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na estação, escolha uma atividade com A e B. A tela dela mostra depois o que escolher no seu Tama."
           }
         }
       }
@@ -29341,6 +29749,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No outro dispositivo, abra Tomomix > Ajustes > Sincronizar, toque em Configurar sincronização ou Entrar em outro dispositivo e digite:"
+          }
+        }
+      }
+    },
+    "On your Tama, press A until the heart icon lights up, then press B." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke auf deinem Tama A, bis das Herzsymbol aufleuchtet, und dann B."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En tu Tama, presiona A hasta que se ilumine el icono del corazón y luego presiona B."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ton Tama, appuie sur A jusqu'à ce que l'icône du cœur s'allume, puis appuie sur B."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul tuo Tama, premi A finché l'icona del cuore non si accende, poi premi B."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たまごっちで、ハートのアイコンが光るまでAを押し、Bを押します。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No seu Tama, aperte A até o ícone do coração acender e depois aperte B."
           }
         }
       }
@@ -30735,6 +31184,87 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Perfeito! %1$@  +%2$@%3$@"
+          }
+        }
+      }
+    },
+    "Pet Stats" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haustierwerte"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado de la mascota"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "État du compagnon"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stato dell'animaletto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペットのようす"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado do bichinho"
+          }
+        }
+      }
+    },
+    "Pet Stats shows hunger, happiness and care mistakes under the device's name. Care mistakes only show on devices where Tomomix can read them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haustierwerte zeigt Hunger, Glück und Pflegefehler unter dem Gerätenamen. Pflegefehler erscheinen nur bei Geräten, bei denen Tomomix sie auslesen kann."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado de la mascota muestra el hambre, la felicidad y los errores de cuidado bajo el nombre del dispositivo. Los errores de cuidado solo aparecen en los dispositivos donde Tomomix puede leerlos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "État du compagnon affiche la faim, le bonheur et les erreurs de soin sous le nom de l'appareil. Les erreurs de soin n'apparaissent que sur les appareils où Tomomix peut les lire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stato dell'animaletto mostra fame, felicità ed errori di cura sotto il nome del dispositivo. Gli errori di cura appaiono solo sui dispositivi in cui Tomomix può leggerli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ペットのようす」は、デバイス名の下に、おなか・しあわせ・お世話ミスを表示します。お世話ミスは、Tomomixが読み取れるデバイスでのみ表示されます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado do bichinho mostra a fome, a felicidade e os erros de cuidado sob o nome do dispositivo. Os erros de cuidado só aparecem nos dispositivos em que o Tomomix consegue ler."
           }
         }
       }
@@ -38231,6 +38761,47 @@
         }
       }
     },
+    "Strength" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stärke"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuerza"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forza"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ちから"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Força"
+          }
+        }
+      }
+    },
     "Sunrise" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -39089,6 +39660,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toque num ícone, ou A para escolher e B para confirmar"
+          }
+        }
+      }
+    },
+    "Tap its screen to play it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf seinen Bildschirm, um damit zu spielen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca su pantalla para jugar con él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche son écran pour y jouer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca il suo schermo per giocarci."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面をタップすると、こちらで遊べます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque na tela dele para jogar."
           }
         }
       }
@@ -40437,6 +41048,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O outro fica em Backups."
+          }
+        }
+      }
+    },
+    "The Pocket Designer connects with a %@ on this device. Add one to use it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Pocket Designer verbindet sich mit einem %@ auf diesem Gerät. Füge eins hinzu, um ihn zu nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Pocket Designer se conecta con un %@ en este dispositivo. Añade uno para usarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Pocket Designer se connecte à un %@ sur cet appareil. Ajoutes-en un pour l'utiliser."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il Pocket Designer si connette con un %@ su questo dispositivo. Aggiungine uno per usarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ポケットデザイナーは、このデバイスにある %@ と通信します。使うには、まず追加してください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Pocket Designer se conecta com um %@ neste dispositivo. Adicione um para usá-lo."
           }
         }
       }
@@ -42856,6 +43507,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estes dados foram salvos por uma versão mais nova do app."
+          }
+        }
+      }
+    },
+    "This station connects with a %@ on this device. Add one to use it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Station verbindet sich mit einem %@ auf diesem Gerät. Füge eins hinzu, um sie zu nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta estación se conecta con un %@ en este dispositivo. Añade uno para usarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette station se connecte à un %@ sur cet appareil. Ajoutes-en un pour l'utiliser."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa stazione si connette con un %@ su questo dispositivo. Aggiungine uno per usarla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このステーションは、このデバイスにある %@ と通信します。使うには、まず追加してください。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta estação se conecta com um %@ neste dispositivo. Adicione um para usá-la."
           }
         }
       }
@@ -45542,6 +46233,47 @@
         }
       }
     },
+    "Up to 8 letters: Hangul, A–Z or numbers." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zu 8 Zeichen: Hangul, A–Z oder Ziffern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta 8 letras: hangul, A–Z o números."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu'à 8 lettres : hangeul, A–Z ou chiffres."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino a 8 lettere: hangul, A–Z o numeri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8文字まで：ハングル、A–Z、数字。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até 8 letras: hangul, A–Z ou números."
+          }
+        }
+      }
+    },
     "Uploading your pets (%@ of %@)…" : {
       "localizations" : {
         "en" : {
@@ -46617,6 +47349,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando as duas telas mostrarem dois corações, um de vocês aperta B."
+          }
+        }
+      }
+    },
+    "When both screens show two hearts, tap ツーしん on one of them." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn beide Bildschirme zwei Herzen zeigen, tippe auf einem davon auf ツーしん."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando las dos pantallas muestren dos corazones, toca ツーしん en una de ellas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand les deux écrans montrent deux cœurs, touche ツーしん sur l'un d'eux."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando entrambi gli schermi mostrano due cuori, tocca ツーしん su uno dei due."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方の画面にハートが2つ出たら、どちらかでツーしんをタップします。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando as duas telas mostrarem dois corações, toque em ツーしん em uma delas."
           }
         }
       }

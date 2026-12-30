@@ -12,6 +12,7 @@ void lp_init(LinkPort *p, int window) {
     memset(p, 0, sizeof *p);
     pthread_mutex_init(&p->lock, NULL);
     if (window == LP_SWAP) p->swap = ls_new();
+    if (window > LP_RUSH) { p->rush = true; window -= LP_RUSH; }
     p->turns = window < 0;   /* also if there was no memory for that */
     p->window = window > 0 ? (uint32_t)window : window < 0 ? 3 : 1;
     p->bursts = window == 0;
@@ -31,6 +32,7 @@ static void start_talking(LinkPort *p, bool leads) {
 static void drop_head(LinkPort *p) { p->qhead = (p->qhead + 1) % LP_QUEUE; p->qcount--; p->played++; }
 static void stop_talking(LinkPort *p) {
     p->talking = false;
+    p->rushing = false; p->said = p->heard = 0;
     p->in_burst = false;
     p->played += (uint32_t)p->qcount;
     p->qcount = 0; p->qhead = 0;
@@ -144,10 +146,17 @@ void lp_finish_frame(LinkPort *p, const uint8_t *ev, int n, LpMsg *m) {
     if (n > 0) __atomic_add_fetch(&p->transmitted, 1, __ATOMIC_RELAXED);
     pthread_mutex_lock(&p->lock);
     if (!p->talking) {
-        if (n == 0) { pthread_mutex_unlock(&p->lock); return; }
+        if (n == 0 || p->closed) { pthread_mutex_unlock(&p->lock); return; }
         start_talking(p, true);
     }
     if (n == 0 && !p->played_events_this_frame) p->quiet++; else p->quiet = 0;
+    if (p->rush) {
+        /* Both spoke in the last second or so, and half of the last 32
+         * frames had a signal: not the odd one of a game being played. */
+        p->said = p->said << 1 | (n > 0);
+        p->heard = p->heard << 1 | p->played_events_this_frame;
+        p->rushing = p->said && p->heard && __builtin_popcount((uint32_t)(p->said | p->heard)) >= 16;
+    }
     p->played_events_this_frame = false;
     const int enough = quiet_to_stop(p);
     if (p->quiet >= enough && p->peer_quiet >= enough - enough / 6) {
@@ -196,6 +205,21 @@ void lp_give_up(LinkPort *p, LpMsg *m) {
     m->n = 1; m->b[0] = K_DONE;
 }
 
+void lp_close(LinkPort *p) {
+    if (p->swap) { ls_give_up(p->swap); return; }
+    pthread_mutex_lock(&p->lock);
+    p->closed = true;
+    stop_talking(p);
+    pthread_mutex_unlock(&p->lock);
+}
+
+bool lp_rushing(LinkPort *p) {
+    pthread_mutex_lock(&p->lock);
+    bool rushing = p->rushing;
+    pthread_mutex_unlock(&p->lock);
+    return rushing;
+}
+
 void lp_receive(LinkPort *p, const uint8_t *msg, int n, LpMsg *reply) {
     reply->n = 0;
     if (n < 1) return;
@@ -203,6 +227,7 @@ void lp_receive(LinkPort *p, const uint8_t *msg, int n, LpMsg *reply) {
     const uint8_t *body = msg + 1;
     int bn = n - 1;
     pthread_mutex_lock(&p->lock);
+    if (p->closed) { pthread_mutex_unlock(&p->lock); return; }
     switch (msg[0]) {
     case K_FRAME: {
         if (bn < 5) break;

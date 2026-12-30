@@ -4,13 +4,14 @@ import SwiftUI
 
 /// Renders the LCD pixels exactly as TamaPageView shows them — same
 /// sharp-pixels/scanline AppStorage settings LCDView itself reads — into a
-/// single square image, but unrounded: a saved JPEG/video can't carry
+/// single square image (a station's is as wide as `side`, and lower), but unrounded: a saved JPEG/video can't carry
 /// alpha, so LCDView's on-screen corner rounding would otherwise flatten
 /// to solid black triangles once exported. Shared by the screenshot button
 /// and, once per frame, by ScreenRecorder below.
 @MainActor
 func renderLCDSnapshot(image: CGImage?, side: CGFloat, scale: CGFloat = 3) -> CGImage? {
-    let renderer = ImageRenderer(content: LCDView(image: image, rounded: false).frame(width: side, height: side))
+    let aspect = image.map { CGFloat($0.width) / CGFloat($0.height) } ?? 1
+    let renderer = ImageRenderer(content: LCDView(image: image, aspect: aspect, rounded: false).frame(width: side, height: side / aspect))
     renderer.scale = scale
     return renderer.cgImage
 }
@@ -147,6 +148,10 @@ final class ScreenRecorder: @unchecked Sendable {
         self.frame = frame
         width = frame?.pixelSize.width ?? 512
         height = frame?.pixelSize.height ?? 512
+        if frame == nil, viewModel is PlayViewModel, let sample = viewModel.recordingFrame(side: 64) { // a station is wide
+            // Even, as H.264 asks.
+            height = (width / 2 * CGFloat(sample.height) / CGFloat(sample.width)).rounded() * 2
+        }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("mp4")

@@ -133,6 +133,7 @@
     <string name="choose_play_the_first_option_with_b">Scegli あそぶ (Gioca), la prima opzione, con B.</string>
     <string name="choose_tama_go_with_b_then_game_or_visit">Scegli TAMA-GO con B, poi GAME o VISIT (premi A per andare a VISIT) con B. Scegliete entrambi la stessa cosa.</string>
     <string name="choose_tamagotchi_with_b_then_playdate_g">Scegli TAMAGOTCHI con B, poi PLAYDATE, GIFT o MARRY (A scende) con B. Scegliete entrambi la stessa cosa.</string>
+    <string name="choose_tamagotchi_some">Scegli 다마고치 썸 con B, poi 놀기 (Gioca), 아이템 교환 (Regalo) o 프러포즈 (Matrimonio) con B. A scende. Scegliete entrambi la stessa cosa.</string>
     <string name="link_step_on_both_friends_press_a">Su entrambi i dispositivi premi A finché non si accende l\'icona di connessione (la quinta), poi premi B. Entrambi i Tama devono essere svegli.</string>
     <string name="choose_bff_bump_visit_bump_or_exchange">Scegli BFF BUMP, VISIT BUMP o, per un regalo, EXCHANGE (A scende) con B. Scegliete entrambi la stessa opzione.</string>
     <string name="link_step_only_one_uses_the_menu_4u">Lascia entrambi i dispositivi sulla schermata principale. Solo uno di voi usa il menu: se lo usate entrambi, la connessione non riesce.</string>
@@ -345,7 +346,7 @@
     <string name="meal">Pasto</string>
     <string name="meals_fill_x_tummy_x">"I pasti saziano %1$s  %2$s"</string>
     <string name="medicine">Medicina</string>
-    <string name="meets_on">Meets / On</string>
+    <string name="meets_on">Meets / On / Some</string>
     <string name="middle_button_b">Tasto centrale (B)</string>
     <string name="mint">Menta</string>
     <string name="mix">Misto</string>
@@ -595,6 +596,7 @@
     <string name="up_to_8_letters_a_z_and_numbers">Fino a 8 lettere: A–Z e numeri.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Fino a 8 lettere: A–Z, numeri e . ! ?</string>
     <string name="up_to_8_letters_a_z_numbers_hiragana_or">Fino a 8 lettere: A–Z, numeri, hiragana o katakana.</string>
+    <string name="up_to_8_letters_hangul">Fino a 8 lettere: hangul, A–Z o numeri.</string>
     <string name="version_x_x">Versione %1$s (%2$s)</string>
     <string name="volume">Volume</string>
     <string name="waiting_for_your_friend">In attesa del tuo amico…</string>
@@ -1219,4 +1221,22 @@
     <string name="hidden_because_of_the_camera">Nascosto per via della fotocamera</string>
     <string name="friend_needs_latest">Il tuo amico ha bisogno dell\'ultima versione di Tomomix per condividere schermi e parole.</string>
     <string name="x_seconds_short">%1$d s</string>
+    <string name="on_this_device">Su questo dispositivo</string>
+    <string name="tap_its_screen_to_play_it">Tocca il suo schermo per giocarci.</string>
+    <string name="both_are_on_tap_the_small_screen">Sono accesi entrambi. Giochi con quello grande: tocca lo schermo piccolo per passare all\'altro, e viceversa.</string>
+    <string name="both_are_on_play_the_small_one">Sono accesi entrambi. Gioca con quello piccolo usando i pulsanti accanto, o tocca il suo schermo per farlo diventare grande.</string>
+    <string name="station_needs_toy">Questa stazione si connette con un %1$s su questo dispositivo. Aggiungine uno per usarla.</string>
+    <string name="station_step_choose">Sulla stazione, scegli un\'attività con A e B. Il suo schermo mostra poi cosa scegliere sul tuo Tama.</string>
+    <string name="station_step_heart">Sul tuo Tama, premi A finché l\'icona del cuore non si accende, poi premi B.</string>
+    <string name="station_step_pick">Scegli con A e B quello che ha mostrato la stazione. Per un oggetto è ダウンロード (Scarica).</string>
+    <string name="designer_needs_toy">Il Pocket Designer si connette con un %1$s su questo dispositivo. Aggiungine uno per usarlo.</string>
+    <string name="designer_step_give">Sul Pocket Designer, premi il cuore. Tocca ツーしん, たまごっちP\'s e あげる (Dai), poi scegli un oggetto.</string>
+    <string name="designer_step_receive">Scegli たまごっちP\'s, poi アイテムこうかん (Scambia oggetti), poi もらう (Ricevi).</string>
+    <string name="designer_step_both">Su entrambi, premi il cuore, poi tocca ツーしん, ポケットデザイナー e アイテムこうかん (Scambia oggetti).</string>
+    <string name="designer_step_sides">Su uno, tocca あげる (Dai) e scegli un oggetto. Sull\'altro, tocca もらう (Ricevi).</string>
+    <string name="designer_step_start">Quando entrambi gli schermi mostrano due cuori, tocca ツーしん su uno dei due.</string>
+    <string name="pet_stats">Stato dell\'animaletto</string>
+    <string name="pet_stats_hint">Stato dell\'animaletto mostra fame, felicità ed errori di cura sotto il nome del dispositivo. Gli errori di cura appaiono solo sui dispositivi in cui Tomomix può leggerli.</string>
+    <string name="pet_stats_strength">Forza</string>
+    <string name="pet_stats_mistakes">Errori di cura</string>
 </resources>

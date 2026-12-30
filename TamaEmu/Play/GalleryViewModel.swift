@@ -30,7 +30,8 @@ extension TomomixViewModel: EngineLifecycle {}
 /// Construction of either is cheap and side-effect free (see their own
 /// doc comments) — only this class's appear/disappear hooks actually
 /// start or stop a device's engine, so exactly one is ever live at a time
-/// no matter how many are owned.
+/// no matter how many are owned (two while two toys are connected with each
+/// other on this phone, see LocalLink).
 @MainActor
 @Observable
 final class GalleryViewModel {
@@ -276,6 +277,8 @@ final class GalleryViewModel {
             SyncManager.log.info("not starting \(device.id, privacy: .public): sync says wait")
             return
         }
+        // A page of neither connected toy: that connection ends.
+        if !LocalLink.shared.has(device.id) { LocalLink.shared.stop() }
         // Opened: a call it made while away has been answered.
         if PetCalls.isHeard(device) { PetCalls.set(false, device) }
         let page = self.page(for: device)
@@ -286,6 +289,7 @@ final class GalleryViewModel {
             HeartsFillStatus.shared.report(device, .filled)
         }
         page.resumeIfNeeded()
+        startPartner(of: device)
         // The Apple Watch remote mirrors whichever page is on screen.
         WatchRemote.shared.show(page)
         // Game controllers play whichever page is on screen too.
@@ -434,9 +438,51 @@ final class GalleryViewModel {
             WatchRemote.shared.hide(mirrored)
             GamepadInput.shared.hide(mirrored)
         }
+        if together.contains(device.id) {
+            // On to the toy it is connected with: both play on.
+            if let selectedPage, selectedPage != device.id, together.contains(selectedPage) { return }
+            // The app was left: that toy stops too.
+            LocalLink.shared.toysStop()
+            for id in together where id != device.id { stopPartner(id) }
+        }
         page.stopEngine()
         // Stopping saved it: the other devices get this copy.
         SyncManager.shared.petStopped(device)
+    }
+
+    // MARK: - Two toys at once (LocalLink)
+
+    /// The two toys connected with each other on this phone, or none: both
+    /// run while either's page is on screen.
+    private(set) var together: Set<TamaDevice.ID> = []
+
+    func playTogether(_ device: TamaDevice, with partner: TamaDevice) {
+        together = [device.id, partner.id]
+        startPartner(of: device)
+    }
+
+    /// Only the page on screen plays on.
+    func playAlone() {
+        let others = together.filter { $0 != selectedPage }
+        together = []
+        others.forEach(stopPartner)
+    }
+
+    /// The toy itself, for LocalLink. nil for the ones that never connect.
+    func linkable(_ device: TamaDevice) -> (any LinkableToy)? { page(for: device) as? any LinkableToy }
+
+    private func startPartner(of device: TamaDevice) {
+        guard together.contains(device.id), let id = together.first(where: { $0 != device.id }),
+              let partner = self.device(withID: id), SyncManager.mayRunInBackground(id) else { return }
+        LocalLink.shared.toysStart()
+        page(for: partner).resumeIfNeeded()
+    }
+
+    private func stopPartner(_ id: TamaDevice.ID) {
+        guard let page = cachedEngine(for: id) else { return }
+        let played = page.engineIsLive
+        page.stopEngine()
+        if played, let device = device(withID: id) { SyncManager.shared.petStopped(device) }
     }
 
     /// Sync is about to put another device's copy of this pet in place:
@@ -484,6 +530,9 @@ final class GalleryViewModel {
         t7ViewModels[device.id] = nil
         t18ViewModels[device.id] = nil
         v3ViewModels[device.id] = nil
+        mixViewModels[device.id] = nil
+        smartViewModels[device.id] = nil
+        pixViewModels[device.id] = nil
         j2meViewModels[device.id] = nil
         // Importing over an archived device brings it back to the pages.
         if archivedDevices.contains(where: { $0.id == device.id }) {
@@ -508,6 +557,9 @@ final class GalleryViewModel {
         t7ViewModels[device.id] = nil
         t18ViewModels[device.id] = nil
         v3ViewModels[device.id] = nil
+        mixViewModels[device.id] = nil
+        smartViewModels[device.id] = nil
+        pixViewModels[device.id] = nil
         j2meViewModels[device.id] = nil
     }
 
@@ -573,6 +625,8 @@ final class GalleryViewModel {
     /// Removes a Tama entirely: stop its engine, delete its save data, and
     /// drop it from the gallery.
     func removeDevice(_ device: TamaDevice) {
+        // Catching up behind the Devices drawer: it mustn't save itself back.
+        ForegroundCatchUp.forget(device)
         cachedEngine(for: device.id)?.stopEngine()
         switch device.family {
         case .ctama: PlayViewModel.removeDeviceData(device)
@@ -595,6 +649,9 @@ final class GalleryViewModel {
         t7ViewModels[device.id] = nil
         t18ViewModels[device.id] = nil
         v3ViewModels[device.id] = nil
+        mixViewModels[device.id] = nil
+        smartViewModels[device.id] = nil
+        pixViewModels[device.id] = nil
         j2meViewModels[device.id] = nil
         ownedDevices.removeAll { $0.id == device.id }
         if archivedDevices.contains(where: { $0.id == device.id }) {
@@ -720,6 +777,12 @@ final class GalleryViewModel {
                     continue
                 }
             }
+            // Connected with the page's on this phone: it plays too.
+            if together.contains(device.id), page(for: device).engineIsLive {
+                fillHearts(on: device)
+                filled += 1
+                continue
+            }
             if HeartsFill.canFill(device) { waiting.append(device) } else { skipped += 1 }
         }
         for device in waiting { HeartsFill.set(true, device) }
@@ -826,11 +889,12 @@ final class GalleryViewModel {
     }
 
     /// Devices drawer → Resume All. The page on screen resumes as its ⋯
-    /// Resume would; the others only have their time start again, and
-    /// start running when they're opened. Android: Gallery.resumeAll.
+    /// Resume would, and so does the one it is connected with (LocalLink);
+    /// the others only have their time start again, and start running when
+    /// they're opened. Android: Gallery.resumeAll.
     func resumeAll() {
         for device in ownedDevices where isPaused(device) {
-            if device.id == selectedPage || device.family == .tomomix {
+            if device.id == selectedPage || together.contains(device.id) || device.family == .tomomix {
                 resumeOnScreen(device)
             } else {
                 switch device.family {

@@ -40,7 +40,7 @@ enum ScreenTranslator {
         guard let upscaled = ScreenImagePrep.textAreaUpscaled(cgImage, picture: picture) else { return nil }
         let opening = switch picture {
         case .dots: ScreenPicture.dotsOpening + " It "
-        case .colorWhole:
+        case .colorWhole, .colorWholeKorean:
             "This is the whole color screen of a Tamagotchi virtual "
                 + "pet toy, enlarged. Ignore the pictures and icons. It "
         case .colorText:
@@ -54,7 +54,7 @@ enum ScreenTranslator {
             let session = LanguageModelSession(model: model)
             let prompt = Prompt {
                 opening + """
-                shows short Japanese UI text — a stat readout, a menu, a \
+                shows short \(picture.language) UI text — a stat readout, a menu, a \
                 room name, a dialog prompt, or similar. First transcribe \
                 exactly, and only, what's actually visible right now, then \
                 translate just that. Do not mention or list any other menu \

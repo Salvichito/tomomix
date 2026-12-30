@@ -7,8 +7,13 @@ enum ScreenPicture {
     case colorText
     /// A whole color screen (Meets/On, m!x, Smart).
     case colorWhole
+    /// The same, in Korean (Some).
+    case colorWholeKorean
     /// A black-and-white dot screen, already drawn by `dotPicture`.
     case dots
+
+    /// What the prompts call the text on the toy's screen.
+    var language: String { self == .colorWholeKorean ? "Korean" : "Japanese" }
 }
 
 /// Shared screen-image prep for anything that asks a model to read the
@@ -54,7 +59,7 @@ enum ScreenImagePrep {
     /// independent of the user's own display-effect settings.
     static func textAreaUpscaled(_ cgImage: CGImage, scale: Int = 4, picture: ScreenPicture = .colorText) -> CGImage? {
         if picture == .dots { return cgImage }
-        guard let cropped = picture == .colorWhole ? cgImage : croppedToTextArea(cgImage) else { return nil }
+        guard let cropped = picture == .colorWhole || picture == .colorWholeKorean ? cgImage : croppedToTextArea(cgImage) else { return nil }
         let width = cropped.width * scale
         let height = cropped.height * scale
         guard let context = CGContext(

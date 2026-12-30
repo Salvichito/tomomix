@@ -43,6 +43,12 @@ enum OwnerName {
         /// on the English On (as each toy writes it at setup). The English
         /// On only has A–Z and 0–9 (its letter strips have no kana).
         case t18(page: UInt8, latinOnly: Bool)
+        /// Some: the same spot, but each letter is two bytes of KS X 1001
+        /// (Hangul), or 0xB0 and a code of its own for A–Z, 0–9 and
+        /// symbols. Read off the speech bubble one code at a time
+        /// (2026-12-29). Not named `some`: on an optional, `case .some`
+        /// matches every device.
+        case hangul
         /// Connection V3: 5 letters, A–Z ! ?, its own codes (ios_v3.h).
         case v3
         /// m!x: the 4U's pairs and letter codes; the core finds the spot.
@@ -75,6 +81,7 @@ enum OwnerName {
         case "on-fairy", "on-magic", "on-wonder-garden": .t18(page: 8, latinOnly: true)
         case "meets-fairy", "meets-magical", "meets-magical-v61", "meets-pastel",
              "meets-sanrio", "meets-sweets", "meets-fantasy": .t18(page: 4, latinOnly: false)
+        case "some-fairy", "some-magical": .hangul
         default: nil
         }
     }
@@ -100,6 +107,8 @@ enum OwnerName {
             String(localized: "Up to 5 letters: A–Z, numbers, and . , ! ? ~ ♥ ★ ♪")
         case .pairs8, .t18(_, false), .mix, .smart:
             String(localized: "Up to 8 letters: A–Z, numbers, hiragana or katakana.")
+        case .hangul:
+            String(localized: "Up to 8 letters: Hangul, A–Z or numbers.")
         case .t18(_, true), .pix:
             String(localized: "Up to 8 letters: A–Z and numbers.")
         case .tamaGo:
@@ -158,6 +167,8 @@ enum OwnerName {
                 bytes += Array(repeating: 0, count: 18 - bytes.count)
                 return bytes
             }
+        case .hangul:
+            return encodeSome(trimmed, max: 8)
         case .tamaGo:
             return codes(for: trimmed.uppercased(), table: tamaGoTable, max: 8).map { codes in
                 codes.map(UInt8.init) + Array(repeating: 0, count: 8 - codes.count)
@@ -234,6 +245,28 @@ enum OwnerName {
         codes(for: text.uppercased(), table: v3Table, max: max).map { codes in
             codes.map(UInt8.init) + Array(repeating: 0, count: max - codes.count)
         }
+    }
+
+    /// Hangul as the toy stores it (KS X 1001, its font's 2,350 syllables);
+    /// everything else from `someTable`, behind the byte 0xB0.
+    private static func encodeSome(_ text: String, max: Int) -> Result<[UInt8], EncodeError> {
+        let korean = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+            CFStringEncoding(CFStringEncodings.EUC_KR.rawValue)))
+        var bytes: [UInt8] = []
+        var missing: [Character] = []
+        for ch in text.precomposedStringWithCanonicalMapping.uppercased() {
+            if let code = someTable[ch] {
+                bytes += [0xB0, UInt8(code)]
+            } else if let pair = String(ch).data(using: korean), pair.count == 2,
+                      (0xB0...0xC8).contains(pair[0]), pair[1] >= 0xA1 {
+                bytes += pair
+            } else if !missing.contains(ch) {
+                missing.append(ch)
+            }
+        }
+        if !missing.isEmpty { return .failure(.unsupported(String(missing))) }
+        if bytes.count > max * 2 { return .failure(.tooLong(max: max)) }
+        return .success(bytes + Array(repeating: 0, count: 18 - bytes.count))
     }
 
     // MARK: - Letter tables
@@ -328,6 +361,15 @@ enum OwnerName {
         (108, " 　"),
         (109, "0123456789"),
         (224, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+    ])
+
+    /// Some: the codes behind 0xB0 (see `Format.hangul`).
+    private static let someTable: [Character: Int] = table([
+        (0x40, "ABCDEFGHIJKLMNOPQRSTUVWXYZ%"), (0x5C, "+"),
+        (0x60, "0123456789"),
+        (0x70, "ー〜…,.()「」。・!?&○×♡☀★@♪"),
+        (0x8B, " 　"),
+        (0x70, "-"), (0x71, "~"), (0x75, "（）"), (0x7B, "！？＆"), (0x80, "♥❤"),
     ])
 
     /// English iD L: the 4U's A–Z and 0–9 codes, and the symbols from the

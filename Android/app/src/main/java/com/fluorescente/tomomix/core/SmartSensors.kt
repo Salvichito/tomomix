@@ -18,8 +18,11 @@ import android.hardware.SensorManager
 object SmartSensors : SensorEventListener {
     private var sensors: SensorManager? = null
     private var motionOn = false
+    /** The Smart on screen. */
+    @Volatile private var toy: TamaController? = null
 
-    fun start(ctx: Context) {
+    fun start(ctx: Context, c: TamaController) {
+        toy = c
         if (motionOn) return
         val sm = ctx.applicationContext.getSystemService(SensorManager::class.java)
         val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
@@ -27,24 +30,26 @@ object SmartSensors : SensorEventListener {
         motionOn = sm.registerListener(this, accel, 20_000)
     }
 
-    fun stop() {
+    fun stop(c: TamaController) {
+        c.smartMotion(0f, 0f, 1f)
+        c.smartShake(false)
+        c.smartMicLevel(0f)
+        if (toy !== c) return // another one's page is up already
+        toy = null
         if (motionOn) {
             sensors?.unregisterListener(this)
             motionOn = false
         }
-        NativeEngine.nSmartMotion(0f, 0f, 1f)
-        NativeEngine.nSmartShake(false)
-        NativeEngine.nSmartMicLevel(0f)
     }
 
     /** The page's Shake and Noise buttons, while held. */
-    fun holdShake(on: Boolean) = NativeEngine.nSmartShake(on)
-    fun holdNoise(on: Boolean) = NativeEngine.nSmartMicLevel(if (on) 0.7f else 0f)
+    fun holdShake(on: Boolean) { toy?.smartShake(on) }
+    fun holdNoise(on: Boolean) { toy?.smartMicLevel(if (on) 0.7f else 0f) }
 
     // What the toy's sensor reads too (face up = +1 g on z), in g.
     override fun onSensorChanged(e: SensorEvent) {
         val g = SensorManager.GRAVITY_EARTH
-        NativeEngine.nSmartMotion(e.values[0] / g, e.values[1] / g, e.values[2] / g)
+        toy?.smartMotion(e.values[0] / g, e.values[1] / g, e.values[2] / g)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}

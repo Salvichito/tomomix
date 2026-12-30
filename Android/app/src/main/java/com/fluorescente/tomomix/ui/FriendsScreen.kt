@@ -697,7 +697,7 @@ internal fun FriendsBarButton(onClick: () -> Unit) {
     val label = capsule ?: (Friends.title + if (Friends.hasNews) ", " + tr(R.string.friends_news) else "")
     Box {
         Surface(onClick, Modifier.semantics { contentDescription = label; if (capsule != null) liveRegion = LiveRegionMode.Polite },
-            shape = CircleShape, color = FriendAvatarParts.colors[avatar.color] ?: FriendAvatarParts.colors.values.first(), contentColor = ink) {
+            shape = CircleShape, color = FriendAvatarParts.color(avatar.color), contentColor = ink) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Rounded like a colored button (iOS: Liquid Glass), but not while it's a wide capsule.
                 FriendAvatarView(avatar, if (capsule == null) Modifier.buttonDome(false) else Modifier, size = 40.dp, faceOnly = true)

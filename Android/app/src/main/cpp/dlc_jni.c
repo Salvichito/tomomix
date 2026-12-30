@@ -14,7 +14,7 @@
 
 Emu *fc_emu_of(Eng *e);
 
-#define H(h) ((Eng *)(intptr_t)(h))
+#define H(h) eng_of(h)
 #define FN(name) Java_com_fluorescente_tomomix_core_NativeEngine_##name
 
 /* Fields are separated by 0x1F, records by 0x1E. */

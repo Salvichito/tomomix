@@ -48,7 +48,7 @@ object PetCalls {
     val ids: StateFlow<Set<String>> get() = _ids
 
     fun isHeard(d: TamaDevice) = when (d.family) {
-        Family.CTAMA, Family.MIX, Family.SMART, Family.PIX -> true
+        Family.CTAMA, Family.MIX, Family.SMART, Family.PIX -> !d.isStation
         else -> d.modelID == "yasashii" || d.modelID == "tamaotch" // no attention icon
     }
 

@@ -165,6 +165,10 @@ static void ram_watch(Emu *e, uint32_t a, uint8_t old, uint8_t v)
 uint8_t mem_read8(Emu *e, uint32_t a)
 {
     DEV;
+    if (dev->station) {
+        if (a - 0xC00000u < 0x400000u) a += PS_ROM_BASE + 0x400000u - 0xC00000u;
+        else if (a - 0x100000u < 0x100000u) return station_of(e)->ram[a - 0x100000u];
+    }
     if (a - dev->rom_base < dev->rom_size) {
         if (e->watch_hi) rom_watch(e, a);
         if (e->flash_busy || e->flash_autoselect) return flash_read8(e, a);
@@ -181,6 +185,12 @@ uint8_t mem_read8(Emu *e, uint32_t a)
 void mem_write8(Emu *e, uint32_t a, uint8_t v)
 {
     DEV;
+    if (dev->station) {
+        if (a - 0xC00000u < 0x400000u) a += PS_ROM_BASE + 0x400000u - 0xC00000u;
+        else if (a - 0x100000u < 0x100000u) { station_of(e)->ram[a - 0x100000u] = v; return; }
+        else if (a == 0x301104u) { station_dma(e, v); return; }
+        else if (a == 0x30029Au && dev->designer && (v & 1)) { designer_copy(e); return; }
+    }
     if (a - dev->a0ram_base < dev->a0ram_size)  {
         /* --ir-log tracks session state and headers but omits retry counters. */
         if (e->ir_log && e->a0ram[a - dev->a0ram_base] != v &&
@@ -234,6 +244,7 @@ void mem_write8(Emu *e, uint32_t a, uint8_t v)
 uint16_t mem_read16(Emu *e, uint32_t a)
 {
     DEV;
+    if (dev->station && a - 0xC00000u < 0x400000u) a += PS_ROM_BASE + 0x400000u - 0xC00000u;
     if (a - dev->rom_base < dev->rom_size - 1) {
         if (e->watch_hi && (a > e->pc + 0x100 || a + 0x100 < e->pc)) rom_watch(e, a);
         if (e->flash_busy) return flash_status(e);
@@ -252,6 +263,7 @@ uint16_t mem_read16(Emu *e, uint32_t a)
 uint32_t mem_read32(Emu *e, uint32_t a)
 {
     DEV;
+    if (dev->station && a - 0xC00000u < 0x400000u) a += PS_ROM_BASE + 0x400000u - 0xC00000u;
     if (a - dev->rom_base < dev->rom_size - 3) {
         if (e->watch_hi && (a > e->pc + 0x100 || a + 0x100 < e->pc)) rom_watch(e, a);
         if (e->flash_busy || e->flash_autoselect)
@@ -270,6 +282,7 @@ uint32_t mem_read32(Emu *e, uint32_t a)
 void mem_write16(Emu *e, uint32_t a, uint16_t v)
 {
     DEV;
+    if (dev->station && a - 0xC00000u < 0x400000u) a += PS_ROM_BASE + 0x400000u - 0xC00000u;
     if (a - dev->a0ram_base < dev->a0ram_size - 1) {
         /* The exchange error code is written as a 16-bit value. */
         if (e->ir_log && a == 0xD88u) {
@@ -294,6 +307,7 @@ void mem_write16(Emu *e, uint32_t a, uint16_t v)
 void mem_write32(Emu *e, uint32_t a, uint32_t v)
 {
     DEV;
+    if (dev->station && a - 0xC00000u < 0x400000u) a += PS_ROM_BASE + 0x400000u - 0xC00000u;
     if (a - dev->a0ram_base < dev->a0ram_size - 3) {
         /* --ir-log tracks the exchange state and result words. */
         if (e->ir_log && (a == 0x3DA0u || a == 0x3DBCu)) {

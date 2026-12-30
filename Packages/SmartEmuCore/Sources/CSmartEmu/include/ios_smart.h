@@ -5,6 +5,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Two of these toys can run at once (two toys connected on one phone): the
+ * core is built twice, and every call here goes to the copy its thread chose
+ * last, 0 (what every thread starts with) or 1. Returns the one before. */
+int ios_smart_use_copy(int copy);
+
 #define IOS_SMART_LCD_SIDE 128
 #define IOS_SMART_ROM_SIZE 0x1000000u
 
@@ -44,6 +49,9 @@ void ios_smart_set_clock(int64_t local_epoch);
 /* Fill Hearts: fondness and hunger to full, open calls for them ended. False
  * on an egg or before the toy is set up. */
 bool ios_smart_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int ios_smart_pet_stats(void);
 /* The Gotchi Points total, up to 99999. */
 bool ios_smart_set_points(int value);
 /* The owner name: 8 letter codes, unused ones 0 (see OwnerName.swift). Only on

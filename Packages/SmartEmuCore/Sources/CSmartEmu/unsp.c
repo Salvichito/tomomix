@@ -1,3 +1,4 @@
+#include "two_copies.h" /* first: two of these toys can run at once */
 /* SunPlus / GeneralPlus u'nSP (ISA 2.0) interpreter.
  *
  * Converted to C for tamagotchi-libretro from MAME's u'nSP core

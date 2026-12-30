@@ -50,6 +50,7 @@ static void finish_cmd(Emu *e)
 void lcd_cmd(Emu *e, uint8_t c)
 {
     Lcd *l = &e->lcd;
+    if (e->dev.station) { station_lcd(e, false, c); return; }
     finish_cmd(e);
     l->cmd = c; l->argc = 0; l->pix_n = 0;
     l->cmd_count++;
@@ -90,6 +91,7 @@ static void put_pixel(Emu *e, uint16_t rgb565)
 void lcd_data(Emu *e, uint8_t d)
 {
     Lcd *l = &e->lcd;
+    if (e->dev.station) { station_lcd(e, true, d); return; }
     if (l->cmd == 0x2C) {
         l->argc++;   /* diagnostic byte count; pixels are not stored in args */
         l->ramwr_bytes++;
@@ -133,7 +135,8 @@ void lcd_render(Emu *e, uint32_t *out, int *w, int *h)
 {
     Lcd *l = &e->lcd;
     int bgr = l->madctl & 0x08;
-    *w = PANEL_W; *h = PANEL_H;
+    *w = panel_w(&e->dev); *h = panel_h(&e->dev);
+    if (e->dev.station) { station_render(e, out); return; }
     /* Sleeping displays render black unless --stay-awake overrides them. */
     if ((!l->sleep_out || !l->disp_on) && !e->stay_awake) {
         for (int i = 0; i < PANEL_W * PANEL_H; i++) out[i] = 0xFF000000u;
@@ -152,7 +155,7 @@ void lcd_render(Emu *e, uint32_t *out, int *w, int *h)
 
 int lcd_dump_bmp(Emu *e, const char *path)
 {
-    static uint32_t px[GRAM_W * GRAM_H];
+    static uint32_t px[PANEL_MAX_W * PANEL_MAX_H];
     int w, h;
     lcd_render(e, px, &w, &h);
     FILE *f = fopen(path, "wb");

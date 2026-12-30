@@ -16,25 +16,26 @@ enum FriendAvatarParts {
     typealias Part = (name: String, layers: [Layer])
     static let side: CGFloat = 329.548
 
+    // Mixed on purpose: the skin tones apart, and never from light to dark.
     static let colors: [(name: String, color: Color)] = [
-        ("tan", color(0xDCAB80)),
-        ("cream", color(0xF8DCC2)),
-        ("peach", color(0xF3BC96)),
-        ("caramel", color(0xB87B4A)),
-        ("chestnut", color(0x8A5A3A)),
-        ("brown", color(0x65471E)),
-        ("orange", color(0xFFA322)),
-        ("yellow", color(0xFFEA60)),
-        ("lime", color(0xC6DD5B)),
         ("green", color(0x7BC188)),
-        ("mint", color(0xA5E3CC)),
-        ("teal", color(0x3FAFA3)),
-        ("sky", color(0x92D0F2)),
-        ("blue", color(0x5989A3)),
-        ("purple", color(0x9B7FD1)),
+        ("caramel", color(0xB87B4A)),
+        ("yellow", color(0xFFCC00)),
         ("lavender", color(0xCDBBF3)),
+        ("cream", color(0xF8DCC2)),
+        ("teal", color(0x3FAFA3)),
         ("pink", color(0xFCA5C2)),
+        ("brown", color(0x65471E)),
+        ("sky", color(0x92D0F2)),
+        ("lime", color(0xC6DD5B)),
+        ("peach", color(0xF3BC96)),
+        ("purple", color(0x9B7FD1)),
+        ("orange", color(0xFFA322)),
+        ("chestnut", color(0x8A5A3A)),
+        ("mint", color(0xA5E3CC)),
         ("gray", color(0xB7BDC8)),
+        ("tan", color(0xDCAB80)),
+        ("blue", color(0x5989A3)),
     ]
     static let mouths: [Part] = [
         ("tongue", [
@@ -121,12 +122,12 @@ enum FriendAvatarParts {
         return pick(mouths, avatar.mouth) + pick(eyes, avatar.eyes) + pick(noses, avatar.nose)
     }
 
-    static func vanishes(_ part: Color, on face: String) -> Bool { part == color("yellow") && ["yellow", "cream"].contains(face) }
+    static func vanishes(_ part: Color, on face: String) -> Bool { part == color(0xFFEA60) && ["yellow", "cream"].contains(face) }
 
     /// Text on these faces is white.
     static func isDark(_ name: String) -> Bool { ["brown", "chestnut"].contains(name) }
 
-    static func color(_ name: String) -> Color { (colors.first { $0.name == name } ?? colors[0]).color }
+    static func color(_ name: String) -> Color { colors.first { $0.name == name }?.color ?? color(0xDCAB80) }
 
     private static func color(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)

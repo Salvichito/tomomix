@@ -80,4 +80,7 @@ bool j2me_tm_attention(void);
  * allows) and open calls for them ended. Call between j2me_run()s. False
  * before the pet has hatched. */
 bool j2me_tm_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int j2me_tm_pet_stats(void);
 #endif

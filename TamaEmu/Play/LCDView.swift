@@ -1,10 +1,18 @@
 import SwiftUI
+import TamaCore
+
+extension TamaDevice {
+    /// Width over height of the screen as its page shows it.
+    var lcdAspect: CGFloat { CGFloat(lcdWidth) / CGFloat(lcdHeight) }
+}
 
 /// Renders the emulator's LCD framebuffer. Thin and stable by design — once
 /// the pixel pipeline is correct, all further visual work happens around
 /// this view, not inside it.
 struct LCDView: View {
     let image: CGImage?
+    /// Width over height: 1, but for an in-store station.
+    var aspect: CGFloat = 1
 
     /// False for the screenshot/video export render path (ScreenRecorder's
     /// `renderLCDSnapshot`): that output stands alone with no surrounding
@@ -40,13 +48,13 @@ struct LCDView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .lcdScreenEffect(enabled: lcdEffectEnabled, glare: screenGlareEnabled)
+            .lcdScreenEffect(rows: aspect == 1 ? 128 : 176, enabled: lcdEffectEnabled, glare: screenGlareEnabled)
             .clipShape(RoundedRectangle(cornerRadius: rounded ? corner : 0, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: rounded ? corner : 0, style: .continuous)
                     .stroke(rounded ? Color(.separator) : .clear, lineWidth: 1)
             )
         }
-        .aspectRatio(1, contentMode: .fit)
+        .aspectRatio(aspect, contentMode: .fit)
     }
 }

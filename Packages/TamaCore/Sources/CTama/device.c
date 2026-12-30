@@ -3,6 +3,19 @@
 #include "emu.h"
 #include <string.h>
 
+#define STATION_PROFILE \
+        .rom_base   = PS_ROM_BASE,    .rom_size    = PS_ROM_SIZE, \
+        .a0ram_base = PS_A0RAM_BASE,  .a0ram_size  = PS_A0RAM_SIZE, \
+        .ivram_base = PS_IVRAM_BASE,  .ivram_size  = PS_IVRAM_SIZE, \
+        .dstram_base = PS_DSTRAM_BASE, .dstram_size = PS_DSTRAM_SIZE, \
+        .io_base    = PS_IO_BASE,     .io_end      = PS_IO_END, \
+        .io_size    = PS_IO_END - PS_IO_BASE, \
+        .lcd_cmd_addr = PS_LCD_CMD_ADDR, .lcd_data_addr = PS_LCD_DATA_ADDR, \
+        .ir_base    = PS_IR_BASE, \
+        .station    = true, \
+        .ttbr_reset = 0x02400000u, \
+        .osc3_hz    = PS_OSC3_HZ
+
 static const DeviceProfile devices[] = {
     {
         .name = "ps",
@@ -175,6 +188,26 @@ static const DeviceProfile devices[] = {
         .sleep_flag = 0x00000000u,
         .ttbr_reset = 0x00C00000u,
         .osc3_hz    = 20000000.0,
+    },
+    /* The stations that stood in Japanese shops (station.c). Their program
+     * sits in the flash's second half, which they also reach at 0xC00000. */
+    {
+        .name = "station-idl",
+        .title = "iD L Station",
+        STATION_PROFILE,
+    },
+    {
+        .name = "station-ps",
+        .title = "P's Station",
+        STATION_PROFILE,
+    },
+    /* The touch organizer that made items for the P's: a station inside. */
+    {
+        .name = "station-designer",
+        .title = "P's Pocket Designer",
+        STATION_PROFILE,
+        .designer = true,
+        .ir_ctx_ptr = 0x000018F0u,
     },
 };
 #define N_DEVICES (sizeof devices / sizeof devices[0])

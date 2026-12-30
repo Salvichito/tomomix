@@ -124,6 +124,14 @@ object Settings {
         get() = tracked { prefs.getBoolean("showFriendsAvatar", true) }
         set(v) { prefs.edit { putBoolean("showFriendsAvatar", v) }; bump() }
 
+    /** Settings > Display: hunger, happiness and care mistakes under the device's name (off by default). */
+    var showPetStats: Boolean
+        get() = tracked { prefs.getBoolean("showPetStats", false) }
+        set(v) { prefs.edit { putBoolean("showPetStats", v) }; bump() }
+    /** What was last seen of a pet (core.PetStats), for when it isn't running. */
+    fun petStats(id: String): Int = prefs.getInt("petStats.$id", 0)
+    fun setPetStats(id: String, packed: Int) = prefs.edit { putInt("petStats.$id", packed) }
+
     var showTranslateButton: Boolean
         get() = tracked { prefs.getBoolean("showTranslateButton", true) }
         set(v) { prefs.edit { putBoolean("showTranslateButton", v) }; bump() }
@@ -302,7 +310,7 @@ object Settings {
 
     fun clearDevice(id: String) = prefs.edit {
         remove("paused.$id"); remove("pausedAt.$id"); remove("caughtUpTo.$id"); remove("speed.$id"); remove("stayAwake.$id")
-        remove("theme.$id"); remove("tamaName.$id"); remove("heartsOwed.$id")
+        remove("theme.$id"); remove("tamaName.$id"); remove("heartsOwed.$id"); remove("petStats.$id")
     }
 
     /** The name the player gave this Tama (keyed by its own id, so each copy has its own), or null. */

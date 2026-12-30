@@ -71,7 +71,7 @@ object NextCallAlerts {
     private fun canLook(d: TamaDevice) = when (d.family) {
         Family.TOMOMIX -> false
         Family.J2ME -> d.modelID == "tamagotchi-monster"
-        else -> true
+        else -> !d.isStation
     }
 
     private fun pets() = Settings.ownedOrder().mapNotNull { Catalog.find(it) }.filter {
@@ -103,26 +103,35 @@ object NextCallAlerts {
         // Everyone gets a share of the time. The slow toys come last, for what the
         // fast ones leave of theirs; among equals, new pets and those that called
         // soonest last time (babies) go first.
+        // With each pet, the time it ran out of last (0: it didn't). Pets that called or were
+        // quick leave some of theirs, so one that ran out gets another try with more.
         var turn = pets().filter { !scheduleKnown(it) }.sortedWith(
             compareBy<TamaDevice> { when (it.family) { Family.SMART -> 2; Family.CTAMA -> 1; else -> 0 } }.thenBy { usualWait(it.id) },
-        )
+        ).map { it to 0.0 }
         var spent = 0.0
-        for (reach in if (turn.size > 1) listOf(FIRST_LOOK_SECS, HORIZON_SECS) else listOf(HORIZON_SECS)) {
-            val quiet = mutableListOf<TamaDevice>()
-            for ((i, d) in turn.withIndex()) {
+        for (reach in if (turn.size > 1) listOf(FIRST_LOOK_SECS, HORIZON_SECS, HORIZON_SECS) else listOf(HORIZON_SECS)) {
+            val next = mutableListOf<Pair<TamaDevice, Double>>()
+            for ((i, pet) in turn.withIndex()) {
+                val (d, tried) = pet
                 // The page that was on screen saves and stops on its own thread.
                 for (n in 0 until 5) { if (!isPlaying(d)) break; delay(1000) }
                 val left = BUDGET_SECS - spent
                 if (left < 0.5 || inFront()) return
                 if (isPlaying(d)) continue
+                val share = left / (turn.size - i)
+                // It starts over, so barely more time wouldn't get it further.
+                if (share <= tried * 1.5) { next += pet; continue }
                 ForegroundCatchUp.borrow(d) { run ->
                     val started = System.nanoTime()
-                    // Out of time before the hour was over: starting again wouldn't get further.
-                    if (look(d, reach, left / (turn.size - i), run)) quiet += d
+                    when (look(d, reach, share, run)) {
+                        Look.STOPPED_SHORT -> next += d to share
+                        Look.NO_CALL -> if (reach < HORIZON_SECS) next += d to 0.0
+                        Look.FOUND -> {}
+                    }
                     spent += (System.nanoTime() - started) / 1e9
                 }
             }
-            turn = quiet
+            turn = next
         }
     }
 
@@ -228,9 +237,11 @@ object NextCallAlerts {
         SmartCards.insertedData(d)?.let { e.setFigure(it) }
     }
 
-    /** On a borrowed core (ForegroundCatchUp.borrow). True if it got to look [reachSecs] ahead and there's no call. */
-    private fun look(d: TamaDevice, reachSecs: Double, budgetSecs: Double, run: (NativeEngine?) -> Boolean): Boolean {
-        val savedAt = savedAt(d.id) ?: return false
+    private enum class Look { FOUND, NO_CALL, STOPPED_SHORT }
+
+    /** On a borrowed core (ForegroundCatchUp.borrow). NO_CALL: it got to look [reachSecs] ahead. */
+    private fun look(d: TamaDevice, reachSecs: Double, budgetSecs: Double, run: (NativeEngine?) -> Boolean): Look {
+        val savedAt = savedAt(d.id) ?: return Look.STOPPED_SHORT
         val started = System.currentTimeMillis()
         val behind = maxOf(0.0, (started - savedAt) / 1000.0)
         // The phone game works the time away out by itself, from now on.
@@ -238,12 +249,12 @@ object NextCallAlerts {
         val base = if (d.family == Family.J2ME) started else savedAt
         val e = engine(d)
         val found = try {
-            if (!run(e) || !e.boot()) return false
+            if (!run(e) || !e.boot()) return Look.STOPPED_SHORT
             e.nextCall(from, from + reachSecs, FIRST_LOOK_SECS, budgetSecs).also { e.releaseCore() }
         } finally {
             run(null)
             e.destroy()
-        } ?: return false
+        } ?: return Look.STOPPED_SHORT
         val (call, looked, grew) = found
         val callAt = if (call >= 0) base + (call * 1000).toLong() else 0L
         val grewAt = if (grew >= 0) base + (grew * 1000).toLong() else 0L
@@ -258,7 +269,11 @@ object NextCallAlerts {
             if (callAt > 0) schedule(d, callAt, CALL)
             if (grewAt > 0) schedule(d, grewAt, GROWN)
         }
-        return callAt == 0L && looked > from + reachSecs - 60
+        return when {
+            callAt > 0 -> Look.FOUND
+            looked > from + reachSecs - 60 -> Look.NO_CALL
+            else -> Look.STOPPED_SHORT
+        }
     }
 
     private const val CALL = "nextcall"

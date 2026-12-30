@@ -41,7 +41,11 @@ struct SmartScreenState: Equatable {
 /// once by the time Tomomix owes, excluding any time spent paused.
 final class SmartEmulatorEngine {
     let input = InputController()
+    /// Which of the core's two copies this toy runs on (CoreCopy).
+    let copy: Int32
 
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -162,10 +166,11 @@ final class SmartEmulatorEngine {
     }
 
     private lazy var audioOutput = AudioOutput(
-        toneProvider: { (ios_smart_sound_busy(), 0) },
+        toneProvider: { [copy] in (CoreCopy.run(copy) { ios_smart_sound_busy() }, 0) },
         volumeProvider: { Float(AppSettings.playbackVolume) },
         loudness: VolumeCurve.Trim.smart,
-        pcmProvider: { out, count, restarted in
+        pcmProvider: { [copy] out, count, restarted in
+            let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
             if restarted { ios_smart_sound_skip_to(SmartEmulatorEngine.audioTargetSamples) }
             _ = ios_smart_sound_pull(out, UInt32(count), SmartEmulatorEngine.audioTargetSamples)
         }
@@ -183,7 +188,14 @@ final class SmartEmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
-    init(onFrame: @escaping (SmartScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+    /// Not heard: the connected toy that isn't on screen (LocalLink).
+    var isQuiet: Bool {
+        get { audioOutput.isQuiet }
+        set { audioOutput.isQuiet = newValue }
+    }
+
+    init(copy: Int32 = 0, onFrame: @escaping (SmartScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+        self.copy = copy
         self.onFrame = onFrame
         self.onCallDetected = onCallDetected
     }
@@ -194,6 +206,7 @@ final class SmartEmulatorEngine {
     /// change; with neither, it starts from what the dump itself holds.
     @discardableResult
     func start(romData: Data, gameData: Data?, stateData: Data?, card: Data? = nil, setClockTo clockTime: Date? = nil) -> Bool {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         guard thread == nil else { return true }
         guard Self.boot(romData: romData, gameData: gameData, stateData: stateData, card: card) else { return false }
         // Its date and time; the pet doesn't age by it.
@@ -298,8 +311,8 @@ final class SmartEmulatorEngine {
     }
 
     /// Only after stop(), which joins the stepping thread.
-    func saveState() -> Data? { Self.saveStateNow() }
-    func saveGame() -> Data? { Self.saveGameNow() }
+    func saveState() -> Data? { CoreCopy.run(copy) { Self.saveStateNow() } }
+    func saveGame() -> Data? { CoreCopy.run(copy) { Self.saveGameNow() } }
 
     func stop() {
         guard thread != nil else { return }
@@ -312,6 +325,7 @@ final class SmartEmulatorEngine {
 
     /// Shuts the core down. Call after stop() and after saving.
     func release() {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         ios_smart_sound_live(false, 0)
         ios_smart_stop()
     }
@@ -323,6 +337,7 @@ final class SmartEmulatorEngine {
     }
 
     private func runLoop() {
+        CoreCopy.enter(copy) // This thread is this toy's alone.
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
         let autoSave = AutoSave()
@@ -358,6 +373,7 @@ final class SmartEmulatorEngine {
             requestLock.unlock()
             if let points { _ = ios_smart_set_points(Int32(points)) }
             if hearts { _ = ios_smart_fill_hearts() }
+            petStats.look { ios_smart_pet_stats() }
             if let ownerName { _ = ios_smart_set_owner_name(ownerName) }
             if let cardRequest {
                 if let card = cardRequest { Self.insertCard(card) } else { ios_smart_card_eject() }
@@ -420,10 +436,10 @@ final class SmartEmulatorEngine {
 }
 
 extension SmartEmulatorEngine {
-    func touch(_ quarter: Int) { ios_smart_touch(Int32(quarter)) }
+    func touch(_ quarter: Int) { CoreCopy.run(copy) { ios_smart_touch(Int32(quarter)) } }
 
     /// Time away still being replayed in live play, in seconds.
-    var catchUpSecondsLeft: TimeInterval { TimeInterval(ios_smart_owed_seconds()) }
+    var catchUpSecondsLeft: TimeInterval { TimeInterval(CoreCopy.run(copy) { ios_smart_owed_seconds() }) }
 
     /// Replays the time away with the game's clock running fast (see
     /// ios_smart_compat.c), like the m!x.
@@ -478,26 +494,36 @@ final class SmartSensors {
     static let shared = SmartSensors()
 
     private var motionToken: UUID?
+    /// The core's copy that toy runs on.
+    private var copy: Int32 = 0
 
-    func start() {
-        guard motionToken == nil else { return }
+    func start(copy: Int32) {
+        if motionToken != nil {
+            guard copy != self.copy else { return }
+            stop(copy: self.copy)
+        }
+        self.copy = copy
         motionToken = DeviceMotionHub.shared.add { motion in
             // What the toy's sensor reads (face up = +1 g on z): the
             // opposite of gravity, plus the phone's own movement.
             let g = motion.gravity, a = motion.userAcceleration
-            ios_smart_motion(Float(-(g.x + a.x)), Float(-(g.y + a.y)), Float(-(g.z + a.z)))
+            CoreCopy.run(copy) { ios_smart_motion(Float(-(g.x + a.x)), Float(-(g.y + a.y)), Float(-(g.z + a.z))) }
         }
     }
 
-    func stop() {
+    /// Nothing if the page of another toy has them by now.
+    func stop(copy: Int32) {
+        guard copy == self.copy else { return }
         if let motionToken { DeviceMotionHub.shared.remove(motionToken) }
         motionToken = nil
-        ios_smart_motion(0, 0, 1)
-        ios_smart_shake(false)
-        ios_smart_mic_level(0)
+        CoreCopy.run(copy) {
+            ios_smart_motion(0, 0, 1)
+            ios_smart_shake(false)
+            ios_smart_mic_level(0)
+        }
     }
 
     /// The page's Shake and Noise buttons, while held.
-    func holdShake(_ on: Bool) { ios_smart_shake(on) }
-    func holdNoise(_ on: Bool) { ios_smart_mic_level(on ? 0.7 : 0) }
+    func holdShake(_ on: Bool) { CoreCopy.run(copy) { ios_smart_shake(on) } }
+    func holdNoise(_ on: Bool) { CoreCopy.run(copy) { ios_smart_mic_level(on ? 0.7 : 0) } }
 }

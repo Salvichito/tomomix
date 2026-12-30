@@ -47,7 +47,7 @@ struct PixPageView: View {
                 display
             }
         } controls: {
-            DeviceNameLabel(title: viewModel.selectedDevice.title)
+            DeviceNameLabel(device: viewModel.selectedDevice) { viewModel.petStats }
 
             LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 
@@ -416,7 +416,7 @@ private struct PixShutter: View {
                 photo = pixels
                 usingPhoto = true
                 live = false
-                camera.show(pixels)
+                camera.show(pixels, copy: viewModel.coreCopy)
             }
         }
         .alert("Camera unavailable. Pix will use simulated colors.", isPresented: $unavailable) {
@@ -426,14 +426,14 @@ private struct PixShutter: View {
 
     private func enable() {
         if usingPhoto, let photo {
-            camera.show(photo)
+            camera.show(photo, copy: viewModel.coreCopy)
             return
         }
         guard Self.hasCamera else {
             // No camera: the photo library is the default.
             if let photo {
                 usingPhoto = true
-                camera.show(photo)
+                camera.show(photo, copy: viewModel.coreCopy)
             } else if viewModel.cameraActive {
                 picking = true
             }
@@ -444,7 +444,7 @@ private struct PixShutter: View {
             guard viewModel.cameraActive, !usingPhoto else { return }
             guard allowed else { unavailable = true; return }
             live = true
-            camera.start(front: front) {
+            camera.start(front: front, copy: viewModel.coreCopy) {
                 live = false
                 unavailable = true
             }
@@ -490,10 +490,13 @@ private final class PixCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     private lazy var context = CIContext(options: [.cacheIntermediates: false])
     private var session: AVCaptureSession?
     private lazy var pixels = [UInt8](repeating: 0, count: 320 * 240 * 4)
+    /// The core's copy that the toy being shown this runs on.
+    private var copy: Int32 = 0
 
-    func start(front: Bool, failed: @escaping @MainActor () -> Void) {
+    func start(front: Bool, copy: Int32, failed: @escaping @MainActor () -> Void) {
         queue.async { [self] in
             close()
+            self.copy = copy
             let capture = AVCaptureSession()
             let output = AVCaptureVideoDataOutput()
             output.alwaysDiscardsLateVideoFrames = true
@@ -532,12 +535,13 @@ private final class PixCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
 
     /// Shows the Pix a still picture (320x240 BGRA) instead of the camera.
     /// The core keeps the last picture it was given, so once is enough.
-    func show(_ photo: [UInt8]) {
+    func show(_ photo: [UInt8], copy: Int32) {
         queue.async { [self] in
             close()
+            self.copy = copy
             photo.withUnsafeBufferPointer { buf in
                 guard let address = buf.baseAddress else { return }
-                ios_pix_camera_bgra(address, 1280)
+                CoreCopy.run(copy) { ios_pix_camera_bgra(address, 1280) }
             }
         }
     }
@@ -546,7 +550,7 @@ private final class PixCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         guard let session else { return }
         session.stopRunning()
         self.session = nil
-        ios_pix_camera_reset()
+        CoreCopy.run(copy) { ios_pix_camera_reset() }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -559,7 +563,7 @@ private final class PixCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDel
             guard let address = bytes.baseAddress else { return }
             context.render(scaled, toBitmap: address, rowBytes: 1280, bounds: crop,
                            format: .BGRA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-            ios_pix_camera_bgra(address.assumingMemoryBound(to: UInt8.self), 1280)
+            CoreCopy.run(copy) { ios_pix_camera_bgra(address.assumingMemoryBound(to: UInt8.self), 1280) }
         }
     }
 }

@@ -88,4 +88,6 @@ GPLv3 the rest of this repository is already under.
 
 The addresses in `ios_hal_fill_hearts()` (`hal_ios.c`, "Fill Hearts") come from V1Emu's FULL CARE
 table. The Santaclautchi's, and those of its clock and date, come from TamaNest
-(`main/classic/santa_policy.h` and `classic_eztools.h`).
+(`main/classic/santa_policy.h` and `classic_eztools.h`). Where the P1, P2 and Angel count care
+mistakes ("Pet Stats") comes from [TamaKit](https://github.com/SuperCodingBear/tamakit) by
+SuperCodingBear (GPL-3.0) and TamaNest (`main/classic_game.c`).

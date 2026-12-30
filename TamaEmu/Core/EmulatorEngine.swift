@@ -28,10 +28,14 @@ private let buildID = "tamaemu-ios-mvp-1"
 final class EmulatorEngine {
     let device: TamaDevice
     let input = InputController()
+    /// The Pocket Designer's touch screen.
+    let touch = DesignerTouch()
     private let savePaths: SavePaths
     private let emu: UnsafeMutablePointer<Emu>
     private let frameStore: FrameStore
 
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -153,7 +157,7 @@ final class EmulatorEngine {
                     port.giveUpWaiting()
                     return true
                 }
-                Thread.sleep(forTimeInterval: 0.002)
+                Thread.sleep(forTimeInterval: port.isRushing ? 0.0001 : 0.002)
             }
         }
     }
@@ -311,7 +315,7 @@ final class EmulatorEngine {
         }
         self.device = device
         self.savePaths = savePaths
-        self.frameStore = FrameStore(width: Int(PANEL_W), height: Int(PANEL_H))
+        self.frameStore = FrameStore(width: device.lcdWidth, height: device.lcdHeight)
         self.notifyOnCatchUpCalls = notifyOnCatchUpCalls
         self.shouldAbort = shouldAbort
         self.onStillCalling = onStillCalling
@@ -332,8 +336,11 @@ final class EmulatorEngine {
         e.pointee.auto_touch = true
 
         let romSize = Int(profile.pointee.rom_size)
-        let romBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: romSize)
+        // A station's extra memory follows its ROM (station.c).
+        let bufferSize = Int(rom_alloc_size(profile))
+        let romBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
         romBuffer.initialize(repeating: 0xFF, count: romSize)
+        (romBuffer + romSize).initialize(repeating: 0, count: bufferSize - romSize)
 
         // The live flash image (if any) carries whatever the firmware has
         // saved into it; the pristine import is only the fallback.
@@ -375,10 +382,14 @@ final class EmulatorEngine {
             // If it's known when it was paused, its save keeps its old time:
             // unpausing moves that on by the pause (SavePaths.skipPause).
             let saved = savePaths.wallTime(forEmuSecs: e.pointee.emu_secs) ?? now
-            let caughtUpTo = isPaused ? (DevicePauseState.pausedAt(device) == nil ? now : saved)
+            // A station has nobody in it to live through the time away.
+            // The Pocket Designer's clock moves on by itself, in one step.
+            if device.isDesigner, !isPaused { designer_time_away(e, now.timeIntervalSince(saved)) }
+            let caughtUpTo = device.isStation && !(device.isDesigner && isPaused) ? now
+                : isPaused ? (DevicePauseState.pausedAt(device) == nil ? now : saved)
                 : CatchUpLimit.start(saved, for: device, now: now)
             anchorWall = caughtUpTo.timeIntervalSince(now) > 3600 ? now : caughtUpTo
-            if !isPaused {
+            if !isPaused, !device.isStation {
                 catchUp(wallClockBudget: catchUpWallClockBudget)
             }
         } else {
@@ -612,6 +623,12 @@ final class EmulatorEngine {
         audioOutput.removeRecordingTap()
     }
 
+    /// Not heard: the connected toy that isn't on screen (LocalLink).
+    var isQuiet: Bool {
+        get { audioOutput.isQuiet }
+        set { audioOutput.isQuiet = newValue }
+    }
+
     /// Read-only look at the Tama's flash image (firmware + everything it
     /// has stored, downloads included). Call only after stop() has
     /// returned.
@@ -654,7 +671,9 @@ final class EmulatorEngine {
         // The once-a-minute save writes the same files.
         AutoSave.finish()
         let writeFlash = flashNeedsWriting()
-        if Self.write(emu, to: savePaths, flash: writeFlash, caughtUpTo: stateWallTime) {
+        let (flashWritten, note) = Self.write(emu, to: savePaths, flash: writeFlash, caughtUpTo: stateWallTime)
+        note?()
+        if flashWritten {
             emu.pointee.flash_dirty = false
             setFlashUnsaved(false)
         }
@@ -664,10 +683,10 @@ final class EmulatorEngine {
     /// included, between two frames on the emulator thread. Writing it, and
     /// checksumming the flash image (megabytes), happens on AutoSave's queue
     /// while the Tama plays on.
-    private func snapshotForSaving() -> (() -> Void)? {
+    private func snapshotForSaving() -> AutoSave.Write? {
         guard let rom = emu.pointee.rom else { return nil }
         let writeFlash = flashNeedsWriting()
-        let romSize = Int(emu.pointee.dev.rom_size)
+        let romSize = Int(rom_alloc_size(&emu.pointee.dev))
         let romCopy = UnsafeMutablePointer<UInt8>.allocate(capacity: romSize)
         romCopy.initialize(from: rom, count: romSize)
         let copy = UnsafeMutablePointer<Emu>.allocate(capacity: 1)
@@ -678,17 +697,18 @@ final class EmulatorEngine {
         emu.pointee.flash_dirty = false
         setFlashUnsaved(false)
         return { [savePaths, weak self] in
-            if !Self.write(copy, to: savePaths, flash: writeFlash, caughtUpTo: caughtUpTo) {
-                self?.setFlashUnsaved(true)
-            }
+            let (flashWritten, note) = Self.write(copy, to: savePaths, flash: writeFlash, caughtUpTo: caughtUpTo)
+            if !flashWritten { self?.setFlashUnsaved(true) }
             copy.deallocate()
             romCopy.deallocate()
+            return note
         }
     }
 
-    /// Writes one core's files. Returns false if its flash image was due and
-    /// couldn't be written.
-    private static func write(_ emu: UnsafeMutablePointer<Emu>, to savePaths: SavePaths, flash: Bool, caughtUpTo: Date) -> Bool {
+    /// Writes one core's files. `flashWritten` is false if its flash image was
+    /// due and couldn't be written; `note` is what to set in UserDefaults
+    /// afterwards (see AutoSave.Write).
+    private static func write(_ emu: UnsafeMutablePointer<Emu>, to savePaths: SavePaths, flash: Bool, caughtUpTo: Date) -> (flashWritten: Bool, note: (() -> Void)?) {
         // Flash first, snapshot second. The snapshot records a checksum of
         // the flash it belongs with and is refused on the next load if the
         // file on disk doesn't match (the Tama then restarts from its
@@ -711,16 +731,17 @@ final class EmulatorEngine {
                 state_save(emu, base, bid, &why, why.count)
             }
         }
-        if saved != 0 {
+        guard saved != 0 else { return (flashWritten, nil) }
+        let emuSecs = emu.pointee.emu_secs
+        return (flashWritten, {
             // Both describe the same thing -- the real moment this exact
             // state is caught up to -- derived from how far the core
             // actually ran, never from "now". The anchor is what the next
             // load trusts (see SavePaths.clockAnchor for why);
             // lastSavedAt is kept in step for anything still reading it.
-            savePaths.clockAnchor = SavePaths.ClockAnchor(emuSecs: emu.pointee.emu_secs, wall: caughtUpTo)
+            savePaths.clockAnchor = SavePaths.ClockAnchor(emuSecs: emuSecs, wall: caughtUpTo)
             savePaths.lastSavedAt = caughtUpTo
-        }
-        return flashWritten
+        })
     }
 
     func latestFrame() -> [UInt32]? {
@@ -733,7 +754,7 @@ final class EmulatorEngine {
     /// Safe to call before start() (nothing else is touching `emu` yet)
     /// or after stop() has joined (same reasoning as save()).
     func renderCurrentFrame() -> [UInt32] {
-        var pixels = [UInt32](repeating: 0xFF000000, count: Int(PANEL_W) * Int(PANEL_H))
+        var pixels = [UInt32](repeating: 0xFF000000, count: device.lcdWidth * device.lcdHeight)
         var w: Int32 = 0
         var h: Int32 = 0
         pixels.withUnsafeMutableBufferPointer { buf in
@@ -747,6 +768,7 @@ final class EmulatorEngine {
     /// edge that signals a call can happen at any point in either. `duringCatchUp` controls whether a
     /// detection here is allowed to notify — see `notifyOnCatchUpCalls`.
     private func checkCallDetection(duringCatchUp: Bool = false) {
+        if device.isStation { return } // its tunes call nobody
         let detected = callDetector.checkToneEdge(
             toneOn: emu.pointee.tone_on != 0,
             toneFreq: emu.pointee.tone_freq,
@@ -861,7 +883,7 @@ final class EmulatorEngine {
     private func runLoop() {
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
-        var pixels = [UInt32](repeating: 0xFF000000, count: Int(PANEL_W) * Int(PANEL_H))
+        var pixels = [UInt32](repeating: 0xFF000000, count: device.lcdWidth * device.lcdHeight)
         var w: Int32 = 0
         var h: Int32 = 0
 
@@ -942,7 +964,7 @@ final class EmulatorEngine {
             // (cpu_run_frame_awake) but can start with it already asleep.
             var mask = held
             let panelAsleep = !emu.pointee.lcd.sleep_out || !emu.pointee.lcd.disp_on
-            let keepAwake = emu.pointee.stay_awake || speed > 1
+            let keepAwake = (emu.pointee.stay_awake || speed > 1) && !device.isStation
             // Not while linked: C would cancel a connection.
             if mask == 0, keepAwake, panelAsleep, wakeHold == 0, wakeRest == 0, currentRequestedLinkPort() == nil { wakeHold = 9 }
             if wakeHold > 0 {
@@ -960,6 +982,7 @@ final class EmulatorEngine {
             }
             if random_tap_frame(emu, &tap, &mask) == RANDOM_TAP_MISSED { RandomTapNews.post(.missed) }
             periph_buttons(emu, mask)
+            if device.isDesigner { emu.pointee.touch_type = Int32(touch.frame()) }
             // The stepping runs in batches inside C (cpu_run_frame), not
             // one instruction at a time from here: per-instruction
             // bookkeeping in Swift cost more than the emulation itself in
@@ -992,8 +1015,13 @@ final class EmulatorEngine {
             return shouldStop
         }
 
+        var shownNanos: UInt64 = 0
         while !isStopping() {
             let port = currentRequestedLinkPort()
+            // Two toys on this phone, talking: no pause between frames, no
+            // sound, and a picture as often as the screen shows one
+            // (LinkPort.rush).
+            var rushing = false
             syncLink(to: port)
             let held = input.currentMask()
             if let port, port.isQuick {
@@ -1006,21 +1034,27 @@ final class EmulatorEngine {
             } else {
                 quick.end()
                 if !deliverLinkInput() { break }
-                runFrame(held)
+                rushing = attachedLinkPort?.isRushing ?? false
+                runFrame(held, quiet: rushing)
                 collectLinkOutput()
             }
             audioOutput.tick(buttonsDown: input.currentMask() != 0)
 
-            if !quick.isUnsure {
+            let shownAgo = DispatchTime.now().uptimeNanoseconds &- shownNanos
+            if !quick.isUnsure, !rushing || shownAgo > 15_000_000 {
+                shownNanos = DispatchTime.now().uptimeNanoseconds
                 pixels.withUnsafeMutableBufferPointer { buf in
                     lcd_render(emu, buf.baseAddress, &w, &h)
                 }
                 frameStore.write(pixels)
+                petStats.look { care_stats(emu) }
             }
             autoSave.tick(linked: attachedLinkPort != nil) { self.snapshotForSaving() }
 
             let nowNanos = DispatchTime.now().uptimeNanoseconds
-            if nextDeadlineNanos > nowNanos {
+            if rushing {
+                nextDeadlineNanos = nowNanos
+            } else if nextDeadlineNanos > nowNanos {
                 Thread.sleep(forTimeInterval: Double(nextDeadlineNanos - nowNanos) / 1_000_000_000)
             } else {
                 // Overran this frame's budget — the next iteration just
@@ -1038,6 +1072,25 @@ final class EmulatorEngine {
         }
         quick.end()
         stoppedSemaphore.signal()
+    }
+}
+
+/// Fingers on the Pocket Designer's screen, on their way to the toy
+/// (station.c). Android: fam_ctama.c fc_touch.
+final class DesignerTouch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var taps = DesignerTaps()
+
+    /// The area under the finger, 1 to 12 from the top left, or 0 once it lifts.
+    func finger(on area: Int) {
+        lock.lock(); defer { lock.unlock() }
+        designer_finger(&taps, Int32(area))
+    }
+
+    /// Once per 1/60 s: the area the toy feels.
+    fileprivate func frame() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return Int(designer_frame(&taps))
     }
 }
 

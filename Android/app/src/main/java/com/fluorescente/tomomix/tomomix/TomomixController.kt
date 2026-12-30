@@ -480,6 +480,12 @@ class TomomixController : PageController {
         }
     }
 
+    override fun petStats(): Int {
+        val b = brain
+        if (waitingForStar || b.phase != TomoBrain.Phase.alive) return com.fluorescente.tomomix.core.PetStats.NO_PET
+        return com.fluorescente.tomomix.core.PetStats.pack(b.hunger * 100 / TomoRules.maxLevel, b.happiness * 100 / TomoRules.maxLevel, b.careMistakes)
+    }
+
     /** Devices drawer → "Fill Every Heart": caught up first, then drawn, saved and its calls
      *  rescheduled, on screen or not. */
     fun fillHearts(): Boolean {

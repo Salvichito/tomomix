@@ -51,17 +51,17 @@ enum CloudTranslator {
             a Tamagotchi virtual pet toy's tiny LCD screen — the decorative \
             stat-icon strips above and below it have already been cropped out.
             """
-        case .colorWhole: """
+        case .colorWhole, .colorWholeKorean: """
             This is the whole color screen of a Tamagotchi virtual pet toy, \
             enlarged. Ignore the pictures and icons.
             """
         case .dots: ScreenPicture.dotsOpening
         }
-        return opening + " " + promptText
+        return opening + " It shows short \(picture.language) UI text — " + promptText
     }
 
     private static let promptText = """
-    It shows short Japanese UI text — a stat readout, a menu, a room name, a \
+    a stat readout, a menu, a room name, a \
     dialog prompt, or similar. Reply with ONLY the English translation of \
     exactly what's visible, as a single line — no transcription, no \
     labels, no explanation, and no extra items that aren't actually shown. \

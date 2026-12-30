@@ -38,12 +38,18 @@ final class PixPlayViewModel: SaveBackupHost {
     private var engine: PixEmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
+    /// For the camera.
+    private(set) var coreCopy: Int32 = 0
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
     private var startGeneration = 0
     private var loadCancel: CancelFlag?
     private var holdsGate = false
@@ -166,7 +172,7 @@ final class PixPlayViewModel: SaveBackupHost {
             if let romData = try? Data(contentsOf: paths.importedROMPath),
                let state = try? Data(contentsOf: paths.pixStatePath) {
                 let game = try? Data(contentsOf: paths.pixGamePath)
-                screen = PixEmulatorEngine.peekScreen(romData: romData, gameData: game, state: state)
+                screen = CoreCopy.run(gate.copy) { PixEmulatorEngine.peekScreen(romData: romData, gameData: game, state: state) }
             }
             gate.release()
             guard let screen, let self else { return }
@@ -383,14 +389,14 @@ final class PixPlayViewModel: SaveBackupHost {
                 while !cancel.isCancelled {
                     let owed = Date().timeIntervalSince(caughtUpTo)
                     guard owed > 1 else { break }
-                    let result = PixEmulatorEngine.catchUp(
+                    let result = CoreCopy.run(gate.copy) { PixEmulatorEngine.catchUp(
                         romData: romData,
                         gameData: game,
                         from: current,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
-                    )
+                    ) }
                     guard result.advancedSeconds > 0 else { break }
                     current = result.state
                     game = result.game
@@ -411,6 +417,7 @@ final class PixPlayViewModel: SaveBackupHost {
                 if let game {
                     try? game.write(to: paths.pixGamePath, options: .atomic)
                 }
+                ForegroundCatchUp.clearIfDeleted(device)
             }
 
             guard !cancel.isCancelled, let self else {
@@ -435,7 +442,7 @@ final class PixPlayViewModel: SaveBackupHost {
                     self.showSavedScreenIfNeeded()
                     return
                 }
-                let newEngine = PixEmulatorEngine(onFrame: { [weak self] state in
+                let newEngine = PixEmulatorEngine(copy: gate.copy, onFrame: { [weak self] state in
                     guard self?.startGeneration == generation else { return }
                     self?.show(state)
                     self?.publishWidgetFrameIfDue()
@@ -475,6 +482,8 @@ final class PixPlayViewModel: SaveBackupHost {
                     self.heartsAwaitEngine = false
                 }
                 newEngine.setLinkPort(self.linkPort)
+                newEngine.isQuiet = self.isQuiet
+                self.coreCopy = newEngine.copy
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.speedMultiplier(for: self.selectedDevice))
             }

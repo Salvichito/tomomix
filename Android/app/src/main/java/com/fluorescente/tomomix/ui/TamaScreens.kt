@@ -176,12 +176,13 @@ fun TamaScreen(
     when (device.family) {
         Family.CTAMA, Family.T18, Family.MIX, Family.SMART, Family.PIX -> {
             val img = remember(frame?.seq, frame) { frame?.bitmap?.asImageBitmap() }
-            Box(Modifier.size(side)) {
-                Canvas(Modifier.size(side).background(Color.Black)) {
+            val screen = Modifier.size(side, side / device.lcdAspect)
+            Box(screen) {
+                Canvas(screen.background(Color.Black)) {
                     if (img != null) drawImage(img, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                         filterQuality = if (sharp) FilterQuality.None else FilterQuality.Low)
                 }
-                LcdEffect(Modifier.size(side), lines = com.fluorescente.tomomix.data.Settings.lcdEffect, glare = com.fluorescente.tomomix.data.Settings.screenGlare)
+                LcdEffect(screen, rows = device.lcdHeight, lines = com.fluorescente.tomomix.data.Settings.lcdEffect, glare = com.fluorescente.tomomix.data.Settings.screenGlare)
             }
         }
         Family.V1 -> V1Screen(device, frame, side, onIcon, onButton, thumbnail)

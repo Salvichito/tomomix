@@ -7,7 +7,11 @@ import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,9 +22,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +57,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.disabled
@@ -180,7 +187,7 @@ private fun AmbientBackdrop(frame: Bitmap?, dark: Boolean, modifier: Modifier) {
 
 /** The glass rim around every screen (iOS GlassScreenFrame). */
 @Composable
-fun GlassRim(side: Dp, glow: (() -> Color?)? = null, glowStrength: Float = 1f, content: @Composable () -> Unit) {
+fun GlassRim(side: Dp, glow: (() -> Color?)? = null, glowStrength: Float = 1f, height: Dp = side, content: @Composable () -> Unit) {
     val corner = side * ScreenSize.cornerRatio
     val outer = RoundedCornerShape(corner + ScreenSize.bezel)
     val inner = RoundedCornerShape(corner)
@@ -209,7 +216,7 @@ fun GlassRim(side: Dp, glow: (() -> Color?)? = null, glowStrength: Float = 1f, c
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.12f))), outer)
             .padding(ScreenSize.bezel),
     ) {
-        Box(Modifier.size(side).clip(inner)) {
+        Box(Modifier.size(side, height).clip(inner)) {
             content()
             // Sunk in: a soft shadow from the bezel's top lip, and a crisp seam.
             Canvas(Modifier.fillMaxSize()) {
@@ -238,6 +245,43 @@ fun pageDotColor(current: Boolean): Color =
 fun DeviceName(title: String) {
     Text(title, style = tomoStyle(17f).copy(fontWeight = FontWeight.Black), maxLines = 1, overflow = TextOverflow.Ellipsis,
         color = pageDotColor(current = false), textAlign = TextAlign.Center)
+}
+
+/** The [PetStats][com.fluorescente.tomomix.core.PetStats] to show under the name, or null: the switch is off, an egg, a toy with no pet. */
+@Composable
+fun rememberPetStats(c: com.fluorescente.tomomix.core.PageController): com.fluorescente.tomomix.core.PetStats? {
+    if (!Settings.showPetStats) return null
+    val id = c.device.id
+    var stats by remember(id) { mutableStateOf(com.fluorescente.tomomix.core.PetStats.latest(id, c.petStats())) }
+    androidx.compose.runtime.LaunchedEffect(c) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            stats = com.fluorescente.tomomix.core.PetStats.latest(id, c.petStats())
+        }
+    }
+    return stats
+}
+
+/** Under the name: hunger, happiness (Digimon: strength) and care mistakes, small and faint (iOS PetStatsLine). */
+@Composable
+fun PetStatsLine(stats: com.fluorescente.tomomix.core.PetStats, digimon: Boolean) {
+    val percent = remember { java.text.NumberFormat.getPercentInstance() }
+    val parts = listOfNotNull(
+        Triple(androidx.compose.material.icons.Icons.Rounded.Restaurant, tr(R.string.hunger), percent.format(stats.hunger / 100.0)),
+        if (digimon) Triple(androidx.compose.material.icons.Icons.Rounded.FitnessCenter, tr(R.string.pet_stats_strength), percent.format(stats.happiness / 100.0))
+        else Triple(androidx.compose.material.icons.Icons.Rounded.Favorite, tr(R.string.happiness), percent.format(stats.happiness / 100.0)),
+        stats.mistakes?.let { Triple(androidx.compose.material.icons.Icons.Rounded.Warning, tr(R.string.pet_stats_mistakes), it.toString()) },
+    )
+    val spoken = parts.joinToString(", ") { "${it.second} ${it.third}" }
+    val color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { contentDescription = spoken }) {
+        parts.forEachIndexed { i, (icon, _, value) ->
+            if (i > 0) Spacer(Modifier.width(3.dp)) // 13 dp between the values, as iOS
+            androidx.compose.material3.Icon(icon, null, Modifier.size(11.dp), tint = color)
+            Text(value, style = tomoStyle(12f).copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), maxLines = 1, color = color)
+        }
+    }
 }
 
 /** Whose Button Colors the ButtonPads below use (each device keeps its own); none is plain glass. */

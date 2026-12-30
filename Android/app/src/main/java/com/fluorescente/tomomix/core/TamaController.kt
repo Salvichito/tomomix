@@ -54,6 +54,8 @@ interface PageController {
     suspend fun flushForSync() {}
     /** The player renamed this Tama. */
     fun renamed(device: TamaDevice) {}
+    /** Its [PetStats] in one number, [PetStats.UNREADABLE] while it isn't running. */
+    fun petStats(): Int = PetStats.UNREADABLE
 }
 
 /**
@@ -74,20 +76,30 @@ class TamaController(device: TamaDevice) : PageController {
     private val _frame = MutableStateFlow<ScreenFrame?>(null)
     val frame: StateFlow<ScreenFrame?> = _frame.asStateFlow()
 
-    private var engine: NativeEngine? = null
+    @Volatile private var engine: NativeEngine? = null
     private var liveStartCaughtUpTo = 0L
     /** How far ahead of real time (ms) an earlier fast-forward had left the toy when this run started:
      *  still to be taken off its next time away. At most an hour, in case the phone's clock was set back. */
     private var liveStartLead = 0L
     /** Meets/On: the saved moment this run went on from without a gap, 0 if it didn't ([NextCallAlerts]). */
     private var liveStartSavedAt = 0L
-    private var startJob: Job? = null
+    @Volatile private var startJob: Job? = null
     @Volatile private var cancelStart = false
+    /** Its files are going ([removeData]): it never starts again. */
+    @Volatile private var removed = false
     private var lastWidgetFrame = 0L
-    private val decoder = FrameDecoder(device.family, uratama = device.modelID == "uratama")
-    private val raw = ByteArray(FrameDecoder.frameBytes(device.family) + 16)
+    private val decoder = FrameDecoder(device)
+    private val raw = ByteArray(FrameDecoder.frameBytes(device) + 16)
 
     private val root get() = Paths.root.absolutePath
+
+    /** Which copy of its core it runs on ([NativeEngine.useCopy]), from its next start on. */
+    @Volatile var coreCopy = 0
+    /** See [NativeEngine.setQuiet]. */
+    @Volatile var quiet = false
+        set(on) { field = on; engine?.setQuiet(on) }
+
+    private fun newEngine() = NativeEngine(device.family, device.id, root).also { it.useCopy(coreCopy) }
 
     /** The page came on screen. */
     override fun appear() {
@@ -154,36 +166,46 @@ class TamaController(device: TamaDevice) : PageController {
     }
 
     fun pixGesture(code: Int) {
-        if (device.family == Family.PIX && engine != null && !_state.value.paused && !_state.value.loading)
-            NativeEngine.nPixGesture(code)
+        if (device.family == Family.PIX && !_state.value.paused && !_state.value.loading) engine?.pixGesture(code)
     }
 
-    /** See [NativeEngine.nPixTouch]. */
+    /** See [NativeEngine.pixTouch]. */
     fun pixTouch(x: Float): Int {
         // A lifted finger always gets through, so a pad is never left pressed.
-        if (device.family != Family.PIX || engine == null) return -1
+        val e = engine
+        if (device.family != Family.PIX || e == null) return -1
         if (x >= 0 && (_state.value.paused || _state.value.loading)) return -1
         FriendScreen.used()
-        return NativeEngine.nPixTouch(x)
+        return e.pixTouch(x)
     }
 
     fun pixTouchAll() {
-        if (device.family == Family.PIX && engine != null && !_state.value.paused && !_state.value.loading)
-            NativeEngine.nPixTouchAll()
+        if (device.family == Family.PIX && !_state.value.paused && !_state.value.loading) engine?.pixTouchAll()
     }
 
-    /** See [NativeEngine.nPixShutter]. */
+    /** See [NativeEngine.pixShutter]. */
     fun pixShutter(down: Boolean) {
         // Letting go always gets through, so the shutter is never left pressed.
-        if (device.family == Family.PIX && engine != null && (!down || (!_state.value.paused && !_state.value.loading)))
-            NativeEngine.nPixShutter(down)
+        if (device.family == Family.PIX && (!down || (!_state.value.paused && !_state.value.loading))) engine?.pixShutter(down)
     }
 
-    /** The screen quarter under the finger (1..4), or 0 when it lifts. */
+    /** The Pix's own camera is on. */
+    fun pixCameraActive() = device.family == Family.PIX && engine?.pixCameraActive() == true
+    /** What the Pix's camera sees (NV21); null: nothing. Any thread. */
+    fun pixCamera(frame: ByteArray?, width: Int, height: Int, rotation: Int, mirror: Boolean) {
+        if (device.family == Family.PIX) engine?.pixCamera(frame, width, height, rotation, mirror)
+    }
+
+    // The Smart's motion sensor and microphone ([SmartSensors]).
+    fun smartMotion(x: Float, y: Float, z: Float) { if (device.family == Family.SMART) engine?.smartMotion(x, y, z) }
+    fun smartShake(on: Boolean) { if (device.family == Family.SMART) engine?.smartShake(on) }
+    fun smartMicLevel(level: Float) { if (device.family == Family.SMART) engine?.smartMicLevel(level) }
+
+    /** The screen quarter under the finger (1..4; on the Pocket Designer 1..12, 4 by 3), or 0 when it lifts. */
     fun smartTouch(quarter: Int) {
         FriendScreen.used()
         // A lifted finger always gets through, so a pad is never left pressed.
-        if (device.family == Family.SMART && (quarter == 0 || (!_state.value.paused && !_state.value.loading)))
+        if ((device.family == Family.SMART || device.isDesigner) && (quarter == 0 || (!_state.value.paused && !_state.value.loading)))
             engine?.smartTouch(quarter)
     }
 
@@ -228,15 +250,18 @@ class TamaController(device: TamaDevice) : PageController {
     private fun stayAwake() = if (device.family == Family.T18) true else Settings.stayAwake(device)
 
     private fun start(discardingGap: Boolean = false, skippingPause: Boolean = false, syncClock: Boolean = false, beforeBoot: (() -> Unit)? = null) {
+        if (removed) return
         cancelStart = false
         _state.update { it.copy(loading = true, error = null) }
+        val before = startJob
         startJob = scope.launch(worker) {
+            before?.join() // one start at a time: a start lets go of the worker while it catches up
             stopAndSave()
             // A catch-up of this family started when the app opened: stop it, keep what it did.
             ForegroundCatchUp.yieldTo(device)
             beforeBoot?.invoke()
             if (discardingGap) Settings.markSyncedNow(device.id) else if (skippingPause) Settings.skipPause(device.id)
-            val e = NativeEngine(device.family, device.id, root)
+            val e = newEngine()
             e.setOptions(speed(), stayAwake())
             if (device.family == Family.SMART) NativeEngine.nSmartSkipFades(Settings.smartSkipFades)
             // Global Clock: the shift the core uses when it sets a clock itself
@@ -254,7 +279,9 @@ class TamaController(device: TamaDevice) : PageController {
             }
             // Catch up on the time the Tama spent with the app closed.
             val now = System.currentTimeMillis()
-            var caughtUpTo = CatchUpLimit.start(Settings.caughtUpTo(device.id) ?: now, device, now)
+            // The Pocket Designer's clock moves on by all of it, in one step.
+            var caughtUpTo = Settings.caughtUpTo(device.id)?.takeIf { device.isDesigner }
+                ?: CatchUpLimit.start(Settings.caughtUpTo(device.id) ?: now, device, now)
             val catchUpFrom = caughtUpTo
             // Always the whole gap, every model (the Off/1/6/24 h limit
             // setting was removed on both apps, Dec 2026).
@@ -322,12 +349,13 @@ class TamaController(device: TamaDevice) : PageController {
                 return@launch
             }
             engine = e
+            e.setQuiet(quiet)
             // The player is looking at it now: a call still lit later is news (CatchUpWorker).
             if (device.family == Family.J2ME) {
                 PhoneGameAlerts.set(device.id, false)
                 if (Gallery.isForeground) PetCalls.set(device.id, false)
             }
-            if (device.family == Family.SMART && NativeEngine.nSmartOwedSeconds() > 0) {
+            if (device.family == Family.SMART && e.smartOwedSeconds() > 0) {
                 withContext(Dispatchers.Main) { followLiveCatchUp(e, gapSecs) }
             } else {
                 withContext(Dispatchers.Main) { _state.update { it.copy(loading = false, catchUpPercent = null) } }
@@ -339,10 +367,10 @@ class TamaController(device: TamaDevice) : PageController {
      *  what the first pass didn't reach (a minute or two for a night), then lets go
      *  (iOS SmartPlayViewModel.followLiveCatchUp). */
     private fun followLiveCatchUp(e: NativeEngine, gapSecs: Double) {
-        val total = maxOf(gapSecs, NativeEngine.nSmartOwedSeconds().toDouble())
+        val total = maxOf(gapSecs, e.smartOwedSeconds().toDouble())
         scope.launch {
             while (engine === e) {
-                val left = NativeEngine.nSmartOwedSeconds()
+                val left = e.smartOwedSeconds()
                 if (left <= 0) break
                 val percent = minOf(99, ((total - left) / total * 100).toInt())
                 _state.update { it.copy(loading = true, catchUpPercent = percent) }
@@ -375,19 +403,32 @@ class TamaController(device: TamaDevice) : PageController {
         Settings.setCaughtUpTo(device.id, minOf(liveStartCaughtUpTo + (live * 1000).toLong(), now + (ffExtra * 1000).toLong() + liveStartLead))
     }
 
+    /**
+     * Calls off a start that is catching up and waits until it has saved. It lets go of the worker
+     * between its passes, so without this its save could come after its files were replaced or
+     * deleted. Worker only, right before [stopAndSave], and never from the start itself.
+     */
+    private suspend fun endStart() {
+        while (true) {
+            val job = startJob?.takeIf { it.isActive } ?: return
+            cancelStart = true
+            job.join()
+        }
+    }
+
     /** Stops the live core and writes everything to disk. Worker only. */
     private fun stopAndSave() {
         val e = engine ?: return
         engine = null
         e.stop()
-        if (device.family == Family.T18) NativeEngine.nWebStop()
+        if (device.family == Family.T18) e.webStop()
         val lived = e.liveSeconds()
         if (e.save()) {
             markCaughtUp(lived)
-            if (liveStartSavedAt > 0 && !NativeEngine.nT18Touched())
+            if (liveStartSavedAt > 0 && !e.t18Touched())
                 Settings.caughtUpTo(device.id)?.let { NextCallAlerts.visited(device.id, liveStartSavedAt, it) }
         }
-        if (device.family == Family.T18) PetCalls.set(device.id, NativeEngine.nT18Attention())
+        if (device.family == Family.T18) PetCalls.set(device.id, e.t18Attention())
         e.releaseCore()
         e.destroy()
         publishFrame()
@@ -417,9 +458,9 @@ class TamaController(device: TamaDevice) : PageController {
             return
         }
         scope.launch(worker) {
-            val e = NativeEngine(device.family, device.id, root)
+            val e = newEngine()
             if (e.boot()) {
-                if (device.family == Family.MIX) NativeEngine.nMixDrawForPeek() // not a black screen
+                if (device.family == Family.MIX) e.mixDrawForPeek() // not a black screen
                 if (e.renderNow(raw) > 0) _frame.value = decoder.decode(raw, 0)
                 e.releaseCore()
             }
@@ -440,12 +481,16 @@ class TamaController(device: TamaDevice) : PageController {
         val wasRunning = engine != null || startJob?.isActive == true
         cancelStart = true
         scope.launch(worker) {
+            endStart()
             stopAndSave()
             runCatching(body).onFailure { err ->
                 withContext(Dispatchers.Main) { _state.update { it.copy(message = err.message ?: tr(R.string.something_went_wrong)) } }
             }
             withContext(Dispatchers.Main) {
-                if (wasRunning || !_state.value.paused) {
+                if (!wantLive) {
+                    // The page left meanwhile: it starts when it's back.
+                    if (discardingGap) Settings.markSyncedNow(device.id)
+                } else if (wasRunning || !_state.value.paused) {
                     if (_state.value.paused) { Settings.setPaused(device.id, false); _state.update { it.copy(paused = false) } }
                     start(discardingGap)
                 }
@@ -473,7 +518,8 @@ class TamaController(device: TamaDevice) : PageController {
 
     /** Every model whose clock the app can set (not the phone games). */
     val supportsGlobalClock: Boolean get() = when (device.family) {
-        Family.CTAMA, Family.V1, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
+        Family.CTAMA -> device.keepsClock
+        Family.V1, Family.T7, Family.T18, Family.V3, Family.MIX, Family.SMART, Family.PIX -> true
         else -> false
     }
 
@@ -481,8 +527,12 @@ class TamaController(device: TamaDevice) : PageController {
         if (_state.value.paused) return
         cancelStart = true
         scope.launch(worker) {
+            endStart()
             stopAndSave()
-            withContext(Dispatchers.Main) { start(discardingGap = true, syncClock = true) }
+            withContext(Dispatchers.Main) {
+                if (wantLive) start(discardingGap = true, syncClock = true)
+                else com.fluorescente.tomomix.data.GlobalClock.requestSync(device) // the page left: when it's back
+            }
         }
     }
 
@@ -503,6 +553,7 @@ class TamaController(device: TamaDevice) : PageController {
 
     fun setPoints(value: Int) = poke { it.setPoints(value) }
     fun fillHearts() = poke { it.fillHearts() }
+    override fun petStats() = engine?.petStats() ?: PetStats.UNREADABLE
     /** ⋯ "Random Tap": what the toy does when it touches something, with no friend around. */
     fun randomTap() { engine?.randomTap() }
     fun setName(bytes: ByteArray, kind: Int = 0) = poke { it.setName(bytes, kind) }
@@ -580,7 +631,7 @@ class TamaController(device: TamaDevice) : PageController {
      * main thread.
      */
     private fun <T> withCore(body: (NativeEngine) -> Pair<T, Boolean>, fallback: T, done: (T) -> Unit) = withStopped {
-        val e = NativeEngine(device.family, device.id, root)
+        val e = newEngine()
         var result = fallback
         try {
             if (e.boot()) {
@@ -622,20 +673,26 @@ class TamaController(device: TamaDevice) : PageController {
      * time, and only then return, so nothing writes the old game back over the
      * new files afterwards.
      */
-    override suspend fun stopForSync() = stopForReplace()
+    override suspend fun stopForSync() {
+        stopForReplace()
+        ForegroundCatchUp.yieldTo(device) // or it may be catching up behind the Devices drawer
+    }
     override suspend fun flushForSync() { stopForReplace(); appear() }
     override fun renamed(device: TamaDevice) { this.device = device }
 
     suspend fun stopForReplace() {
         wantLive = false
         cancelStart = true
-        withContext(worker) { stopAndSave() }
+        withContext(worker) { endStart(); stopAndSave() }
     }
 
     /** Deletes this Tama's files entirely. */
     fun removeData() {
+        removed = true
+        wantLive = false
         cancelStart = true
         scope.launch(worker) {
+            endStart() // or its save would bring this pet back when the ROM is added again
             engine?.let { it.stop(); it.releaseCore(); it.destroy() }
             engine = null
             Paths.rom(device.id).delete()
@@ -674,9 +731,9 @@ class TamaController(device: TamaDevice) : PageController {
     /** The Devices drawer opened over this running page: its card shows the screen as it is now. */
     fun refreshCard() {
         scope.launch(worker) {
-            if (engine == null) return@launch
+            val e = engine ?: return@launch
             publishFrame()
-            if (device.family == Family.T18) PetCalls.set(device.id, NativeEngine.nT18Attention())
+            if (device.family == Family.T18) PetCalls.set(device.id, e.t18Attention())
         }
     }
 

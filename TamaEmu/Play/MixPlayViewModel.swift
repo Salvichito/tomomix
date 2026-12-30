@@ -36,12 +36,16 @@ final class MixPlayViewModel: SaveBackupHost {
     private var engine: MixEmulatorEngine?
     /// Running right now (GalleryViewModel.pressFromWidget).
     var engineIsLive: Bool { engine != nil }
+    /// PetStats in one number; unreadable while it isn't running.
+    var petStats: Int32 { engine?.petStats.latest ?? PetStats.unreadable }
     /// Who this Tama is connected to (NearbyLinkSession / OnlineLinkSession),
     /// for the badge on its page; nil when not connected.
     private(set) var linkPeerName: String?
     /// Kept here, not only on the engine: the engine is rebuilt every time
     /// the page comes back, and the connection should survive that.
     private var linkPort: LinkPort?
+    /// Not heard: another toy it is connected with is on screen (LocalLink).
+    var isQuiet = false { didSet { engine?.isQuiet = isQuiet } }
     private var startGeneration = 0
     private var loadCancel: CancelFlag?
     private var holdsGate = false
@@ -163,7 +167,7 @@ final class MixPlayViewModel: SaveBackupHost {
             if let romData = try? Data(contentsOf: paths.importedROMPath),
                let state = try? Data(contentsOf: paths.mixStatePath) {
                 let game = try? Data(contentsOf: paths.mixGamePath)
-                screen = MixEmulatorEngine.peekScreen(romData: romData, gameData: game, state: state)
+                screen = CoreCopy.run(gate.copy) { MixEmulatorEngine.peekScreen(romData: romData, gameData: game, state: state) }
             }
             gate.release()
             guard let screen, let self else { return }
@@ -355,14 +359,14 @@ final class MixPlayViewModel: SaveBackupHost {
                 while !cancel.isCancelled {
                     let owed = Date().timeIntervalSince(caughtUpTo)
                     guard owed > 1 else { break }
-                    let result = MixEmulatorEngine.catchUp(
+                    let result = CoreCopy.run(gate.copy) { MixEmulatorEngine.catchUp(
                         romData: romData,
                         gameData: game,
                         from: current,
                         backlogSeconds: owed,
                         wallClockBudget: Self.catchUpWallClockBudget,
                         shouldAbort: { cancel.isCancelled }
-                    )
+                    ) }
                     guard result.advancedSeconds > 0 else { break }
                     current = result.state
                     game = result.game
@@ -384,6 +388,7 @@ final class MixPlayViewModel: SaveBackupHost {
                 if let game {
                     try? game.write(to: paths.mixGamePath, options: .atomic)
                 }
+                ForegroundCatchUp.clearIfDeleted(device)
             }
 
             guard !cancel.isCancelled, let self else {
@@ -408,7 +413,7 @@ final class MixPlayViewModel: SaveBackupHost {
                     self.showSavedScreenIfNeeded()
                     return
                 }
-                let newEngine = MixEmulatorEngine(onFrame: { [weak self] state in
+                let newEngine = MixEmulatorEngine(copy: gate.copy, onFrame: { [weak self] state in
                     self?.show(state)
                     self?.publishWidgetFrameIfDue()
                 }, onCallDetected: {
@@ -443,6 +448,7 @@ final class MixPlayViewModel: SaveBackupHost {
                     self.heartsAwaitEngine = false
                 }
                 newEngine.setLinkPort(self.linkPort)
+                newEngine.isQuiet = self.isQuiet
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))
             }

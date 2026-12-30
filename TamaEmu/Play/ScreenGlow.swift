@@ -1,4 +1,5 @@
 import SwiftUI
+import TamaCore
 import CoreText
 import UIKit
 
@@ -126,6 +127,8 @@ struct GlassScreenFrame: ViewModifier {
     let fixedCorner: CGFloat?
     /// Has a glare of its own (LCDView draws the color screens').
     let glare: Bool
+    /// Width over height.
+    let aspect: CGFloat
     @AppStorage(WidgetSharedState.screenGlareEnabledKey, store: WidgetSharedState.sharedDefaultsOrStandard)
     private var screenGlareEnabled = true
 
@@ -134,8 +137,8 @@ struct GlassScreenFrame: ViewModifier {
     func body(content: Content) -> some View {
         let screen = ScreenShape(fixedCorner: fixedCorner)
         content
-            .frame(maxWidth: ScreenSize.side, maxHeight: ScreenSize.side)
-            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: ScreenSize.side, maxHeight: ScreenSize.side / aspect)
+            .aspectRatio(aspect, contentMode: .fit)
             .overlay {
                 ZStack {
                     // Sunk in: shadow falls from the bezel's top lip.
@@ -205,8 +208,8 @@ private struct GlassBezelBackdrop: View {
 extension View {
     /// See GlassScreenFrame: sizes the screen and frames it. `fixedCorner`
     /// is for screens whose corners don't scale with their size.
-    func glassScreenFrame(fixedCorner: CGFloat? = nil, glare: Bool = false) -> some View {
-        modifier(GlassScreenFrame(fixedCorner: fixedCorner, glare: glare))
+    func glassScreenFrame(fixedCorner: CGFloat? = nil, glare: Bool = false, aspect: CGFloat = 1) -> some View {
+        modifier(GlassScreenFrame(fixedCorner: fixedCorner, glare: glare, aspect: aspect))
     }
 }
 
@@ -221,19 +224,77 @@ extension UIColor {
 /// The Tama's name under its screen, in a flat color that matches the
 /// other-pages dots (dark in light mode, light in dark mode).
 struct DeviceNameLabel: View {
-    let title: String
+    let device: TamaDevice
+    /// Its PetStats in one number, read while the line under the name is on.
+    let petStats: () -> Int32
+    @AppStorage(AppSettings.Keys.showPetStats) private var showPetStats = false
     /// Hidden in the compact layout above the Mixing Meets browser.
     @Environment(\.playLayout) private var playLayout
 
     var body: some View {
         if !playLayout.compactForBrowser {
-            Text(title)
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
-                .foregroundStyle(Color(uiColor: .pageDotOther))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                // Counts as empty space (EmptySpaceHold).
-                .allowsHitTesting(false)
+            VStack(spacing: 2) {
+                Text(device.title)
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color(uiColor: .pageDotOther))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if showPetStats { PetStatsLine(device: device, read: petStats) }
+            }
+            // Counts as empty space (EmptySpaceHold).
+            .allowsHitTesting(false)
         }
+    }
+}
+
+/// Under the name (Settings > Display > Pet Stats): hunger, happiness
+/// (Digimon: strength) and care mistakes, small and faint. Empty for an egg
+/// or a toy with no pet. Android: PetStatsLine in Shell.kt.
+private struct PetStatsLine: View {
+    let device: TamaDevice
+    let read: () -> Int32
+    @State private var stats: PetStats?
+
+    var body: some View {
+        HStack(spacing: 13) {
+            if let stats {
+                part("fork.knife", stats.hunger.formatted(.percent))
+                part(isDigimon ? "dumbbell.fill" : "heart.fill", stats.happiness.formatted(.percent))
+                if let mistakes = stats.mistakes {
+                    part("exclamationmark.triangle.fill", mistakes.formatted())
+                }
+            }
+        }
+        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+        .foregroundStyle(Color(uiColor: UIColor.label.withAlphaComponent(0.4)))
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: spoken))
+        .accessibilityHidden(stats == nil)
+        .onAppear { stats = PetStats.latest(device.id, now: read()) }
+        .task(id: device.id) {
+            while !Task.isCancelled {
+                let now = PetStats.latest(device.id, now: read())
+                if now != stats { stats = now }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private var isDigimon: Bool { device.modelID.hasPrefix("digimon") }
+
+    private func part(_ symbol: String, _ value: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 9, weight: .semibold))
+            Text(verbatim: value)
+        }
+    }
+
+    private var spoken: String {
+        guard let stats else { return "" }
+        let happy = isDigimon ? String(localized: "Strength") : String(localized: "Happiness")
+        var parts = ["\(String(localized: "Hunger")) \(stats.hunger.formatted(.percent))", "\(happy) \(stats.happiness.formatted(.percent))"]
+        if let mistakes = stats.mistakes { parts.append("\(String(localized: "Care mistakes")) \(mistakes.formatted())") }
+        return parts.joined(separator: ", ")
     }
 }

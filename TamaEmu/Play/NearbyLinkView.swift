@@ -1,7 +1,7 @@
 import SwiftUI
 import TamaCore
 
-/// The Connect sheet: find another phone nearby (or invite a friend far
+/// The Connect sheet: pick another toy on this phone, find another phone nearby (or invite a friend far
 /// away with a link or code, iPhone or Android), pair with it, then get out of the way: the
 /// connection itself is played out on the Tama's own screen, so the sheet
 /// closes by itself once two phones are paired. Opened again (LinkBadge, or
@@ -20,41 +20,24 @@ struct NearbyLinkView: View {
     /// Opened to look at a connection, not to make one: it stays open.
     @State private var openedConnected = false
     @State private var friend = FriendScreen.shared
+    /// Two of the player's own toys, on this phone.
+    @State private var local = LocalLink.shared
 
-    private var isConnected: Bool { online.isConnected || session.isConnected }
+    private var isConnected: Bool { local.pair != nil || online.isConnected || session.isConnected }
 
     /// While connected the sheet always describes the Tama that actually
     /// holds the connection, even if it was reopened from another page.
-    private var linkedDevice: TamaDevice { online.device ?? session.device ?? device }
+    private var linkedDevice: TamaDevice { local.pair?.here ?? online.device ?? session.device ?? device }
 
     var body: some View {
         NavigationStack {
             Group {
-                switch online.phase {
-                case .connected(let name):
-                    connected(to: name, peerDeviceID: online.peerDeviceID) { online.end() }
-                case .reconnecting(let name):
-                    reconnecting(to: name) { online.end() }
-                case .waitingForFriend where online.friendName != nil:
-                    // From the friends list: nothing to share, they're on their way.
-                    waitingOnline
-                case .waitingForFriend(let code):
-                    waitingForFriend(code: code)
-                case .opening, .joining, .connecting:
-                    waitingOnline
-                case .idle:
-                    switch session.phase {
-                    case .connected(let name):
-                        connected(to: name, peerDeviceID: session.peerDeviceID) { session.end() }
-                    case .reconnecting(let name):
-                        reconnecting(to: name) { session.end() }
-                    case .inviting(let name):
-                        waiting(for: name)
-                    case .searching:
-                        searching
-                    case .idle:
-                        stopped
-                    }
+                if let pair = local.pair {
+                    connected(to: pair.other.title, peerDeviceID: pair.other.modelID, waiting: !pair.connected) { local.stop() }
+                } else if isAtStation {
+                    stationToys
+                } else {
+                    otherPhone
                 }
             }
             .navigationTitle("Connect")
@@ -92,12 +75,62 @@ struct NearbyLinkView: View {
         }
     }
 
+    @ViewBuilder
+    private var otherPhone: some View {
+        switch online.phase {
+        case .connected(let name):
+            connected(to: name, peerDeviceID: online.peerDeviceID) { online.end() }
+        case .reconnecting(let name):
+            reconnecting(to: name) { online.end() }
+        case .waitingForFriend where online.friendName != nil:
+            // From the friends list: nothing to share, they're on their way.
+            waitingOnline
+        case .waitingForFriend(let code):
+            waitingForFriend(code: code)
+        case .opening, .joining, .connecting:
+            waitingOnline
+        case .idle:
+            switch session.phase {
+            case .connected(let name):
+                connected(to: name, peerDeviceID: session.peerDeviceID) { session.end() }
+            case .reconnecting(let name):
+                reconnecting(to: name) { session.end() }
+            case .inviting(let name):
+                waiting(for: name)
+            case .searching:
+                searching
+            case .idle:
+                stopped
+            }
+        }
+    }
+
+    /// A station connects with the player's own toys only, never another phone.
+    private var isAtStation: Bool { device.isStation && session.phase == .idle && !online.isActive }
+
+    private var stationToys: some View {
+        List {
+            if local.partners(of: device).isEmpty {
+                Section {
+                    let toy = DeviceCatalog.findModel(device.modelID == "station-idl" ? "idl" : "ps")?.title ?? ""
+                    if device.isDesigner {
+                        Text("The Pocket Designer connects with a \(toy) on this device. Add one to use it.")
+                    } else {
+                        Text("This station connects with a \(toy) on this device. Add one to use it.")
+                    }
+                }
+            }
+            ownSection
+        }
+    }
+
     private func startIfNeeded() {
+        if device.isStation { return }
         if online.hasPendingInvite {
             answerOnlineInvite()
             return
         }
-        guard session.phase == .idle, !online.isActive else { return }
+        guard session.phase == .idle, !online.isActive, local.pair == nil else { return }
         search()
     }
 
@@ -116,9 +149,48 @@ struct NearbyLinkView: View {
     }
 
     private func answerOnlineInvite() {
+        if device.isStation { return }
         // An invite replaces whatever was going on here.
         session.end()
         online.acceptPendingInvite(for: device, onLinkChange: onLinkChange)
+    }
+
+    /// The player's own toys that this one can connect with, right here.
+    @ViewBuilder
+    private var ownSection: some View {
+        let toys = local.partners(of: device)
+        if !toys.isEmpty {
+            Section("On this device") {
+                ForEach(toys) { toy in
+                    let isPaused = DevicePauseState.isPaused(toy)
+                    Button {
+                        session.end()
+                        online.end()
+                        local.start(device, with: toy)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(toy.title)
+                                    .foregroundStyle(.primary)
+                                if isPaused {
+                                    Text("Paused")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if !isPaused {
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                    .disabled(isPaused)
+                }
+            }
+        }
     }
 
     private var onlineSection: some View {
@@ -223,6 +295,8 @@ struct NearbyLinkView: View {
                 }
             }
 
+            ownSection
+
             Section {
                 if session.peers.isEmpty {
                     HStack(spacing: 12) {
@@ -283,6 +357,7 @@ struct NearbyLinkView: View {
 
     private var stopped: some View {
         List {
+            ownSection
             Section {
                 Button("Look Nearby Again") { search() }
             } footer: {
@@ -314,27 +389,35 @@ struct NearbyLinkView: View {
         }
     }
 
-    private func connected(to name: String, peerDeviceID: String?, disconnect: @escaping () -> Void) -> some View {
+    private func connected(to name: String, peerDeviceID: String?, waiting: Bool = false, disconnect: @escaping () -> Void) -> some View {
         List {
             Section {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Connected to \(name)")
+                        Text(waiting ? "Connecting to \(name)…" : "Connected to \(name)")
                             .font(.headline)
                         Text(linkedDevice.title)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                    if waiting {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
                 }
                 Button("Disconnect", role: .destructive) {
                     disconnect()
                     dismiss()
                 }
             } footer: {
-                if friend.fits {
+                if friend.localHasButtons {
+                    Text("Both are on. Play the small one with the buttons beside it, or tap its screen to make it the big one.")
+                } else if friend.local != nil {
+                    Text("Both are on. You play the big one: tap the small screen to move to the other, and back.")
+                } else if friend.fits {
                     Text("Your devices can now see each other, as if you were holding them head to head. Keep both on screen while they connect.")
                 }
             }
@@ -359,6 +442,27 @@ struct NearbyLinkView: View {
     static func steps(for deviceID: String, with peerDeviceID: String?) -> [String] {
         let open = String(localized: "On both devices, press A until the heart icon lights up, then press B.")
         let start = String(localized: "When both screens show two hearts, one of you presses B.")
+        if deviceID == "station-designer", peerDeviceID == deviceID {
+            return [
+                String(localized: "On both, press the heart, then tap ツーしん, ポケットデザイナー and アイテムこうかん (Trade items)."),
+                String(localized: "On one, tap あげる (Give) and choose an item. On the other, tap もらう (Receive)."),
+                String(localized: "When both screens show two hearts, tap ツーしん on one of them."),
+            ]
+        }
+        if [deviceID, peerDeviceID].contains("station-designer") {
+            return [
+                String(localized: "On the Pocket Designer, press the heart. Tap ツーしん, たまごっちP's and あげる (Give), then choose an item."),
+                String(localized: "On your Tama, press A until the heart icon lights up, then press B."),
+                String(localized: "Choose たまごっちP's, then アイテムこうかん (Trade items), then もらう (Receive)."),
+            ]
+        }
+        if deviceID.hasPrefix("station-") || peerDeviceID?.hasPrefix("station-") == true {
+            return [
+                String(localized: "On the station, choose an activity with A and B. Its screen then shows what to choose on your Tama."),
+                String(localized: "On your Tama, press A until the heart icon lights up, then press B."),
+                String(localized: "Choose what the station showed with A and B. For an item, that's ダウンロード (Download)."),
+            ]
+        }
         switch deviceID {
         case "tamago":
             return [
@@ -397,6 +501,12 @@ struct NearbyLinkView: View {
                 String(localized: "On both devices, press A until the battle icon (the fourth one) is lit, then press B. Your Digimon needs to be past its baby stages to battle."),
                 String(localized: "As soon as both screens show the battle screen, one of you presses A. Only one, and quickly: the battle screen closes after about 9 seconds."),
                 String(localized: "Watch the battle. Both screens show who won."),
+            ]
+        case "some-fairy", "some-magical":
+            return [
+                open,
+                String(localized: "Choose 다마고치 썸 with B, then 놀기 (Play), 아이템 교환 (Gift) or 프러포즈 (Marry) with B. A moves down. Both of you pick the same one."),
+                start,
             ]
         case _ where NearbyLinkSession.isMeetsOn(deviceID):
             return [

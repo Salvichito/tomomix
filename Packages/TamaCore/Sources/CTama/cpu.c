@@ -166,6 +166,7 @@ static void stop(Emu *e, uint32_t iaddr, const char *why, uint32_t detail)
 static int pc_mapped(Emu *e, uint32_t a)
 {
     const DeviceProfile *d = &e->dev;
+    if (d->station && a - 0xC00000u < 0x400000u) return 1;
     return a - d->rom_base   < d->rom_size   || a - d->a0ram_base  < d->a0ram_size ||
            a - d->ivram_base < d->ivram_size || a - d->dstram_base < d->dstram_size;
 }
@@ -608,6 +609,7 @@ static void exec_insn(Emu *e, uint16_t hw, uint32_t iaddr, int in_slot)
 
 void cpu_reset(Emu *e)
 {
+    if (e->dev.station) station_reset(e);
     memset(e->r, 0, sizeof e->r);
     e->sp = 0; e->alr = e->ahr = 0;
     e->ttbr = e->dev.ttbr_reset;
@@ -765,6 +767,7 @@ uint32_t cpu_run_catchup(Emu *e, double target_secs, uint32_t halt_cycles, uint3
 /* iOS port: see emu.h. */
 void cpu_run_frame(Emu *e, double target_secs, uint64_t cycle_ceiling)
 {
+    if (e->dev.station) { cpu_run_frame_awake(e, target_secs, cycle_ceiling); return; }
     unsigned tones = e->tone_ev_w;
     while (e->emu_secs < target_secs && e->cycles < cycle_ceiling && !e->stopped) {
         uint64_t before = e->cycles;
@@ -805,6 +808,12 @@ static uint32_t sleep_flag_offset(const Emu *e)
     return d->a0ram_size;
 }
 
+/* How often a linked toy's peripherals tick, in cycles; 0: every step, as in
+ * both apps. The flip phone's build (Tamaphone/) has less processor to spare. */
+#ifndef LINKED_TICK
+#define LINKED_TICK 0
+#endif
+
 /* iOS port: see emu.h. Peripherals tick every 256 cycles, as upstream's own
  * loops do (link_core_step), and once more before returning. */
 void cpu_run_frame_awake(Emu *e, double target_secs, uint64_t cycle_ceiling)
@@ -813,6 +822,8 @@ void cpu_run_frame_awake(Emu *e, double target_secs, uint64_t cycle_ceiling)
     uint8_t unused, *flag = off < e->dev.a0ram_size ? e->a0ram + off : &unused;
     unsigned tones = e->tone_ev_w;
     uint64_t ticked = e->cycles;
+    /* A station's processor never rests, and every step was too much for it. */
+    uint64_t linked = e->dev.station ? 16 : LINKED_TICK;
     while (e->emu_secs < target_secs && e->cycles < cycle_ceiling && !e->stopped) {
         /* Only while the panel is on: a toy already asleep needs the flag to
          * wake up on a press. Cleared under it, the program carried on at
@@ -825,7 +836,7 @@ void cpu_run_frame_awake(Emu *e, double target_secs, uint64_t cycle_ceiling)
          * ticking it only every 256 cycles broke every P's connection,
          * nearby and online, in either link mode (headless, 2026-12-22:
          * stuck on CONNECT / FAILED; per-step ticks complete it). */
-        if (e->link || e->cycles - ticked >= 256) {
+        if (e->cycles - ticked >= (e->link ? linked : 256)) {
             periph_tick(e, (uint32_t)(e->cycles - ticked));
             ticked = e->cycles;
         }

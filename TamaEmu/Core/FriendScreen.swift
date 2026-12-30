@@ -263,12 +263,20 @@ final class FriendScreen {
     private(set) var friendModel: String?
     /// The two toys can connect with each other.
     private(set) var fits = true
+    /// No friend: this phone's other toy (LocalLink).
+    private(set) var local: TamaDevice?
+    /// `local` is still starting, or one of the two is paused.
+    private(set) var isWaiting = false
     /// The badge or "?" was tapped: the gallery opens the connection card.
     var wantsCard = false
 
     /// The connected toy (TamaGalleryView.setLink).
     @ObservationIgnored weak var toy: (any WatchMirrorable)?
 
+    @ObservationIgnored private(set) weak var localToy: (any LinkableToy)?
+    /// The card has `local`'s A, B and C: not the Smart's or the
+    /// Pocket Designer's, which are played on their screen (Android hasSmallButtons).
+    var localHasButtons: Bool { local.map { $0.family != .smart && !$0.isDesigner } ?? false }
     @ObservationIgnored private var logic = FriendScreenLogic()
     /// nil while the two toys can't connect: the screens and words go on.
     @ObservationIgnored private var port: LinkPort?
@@ -288,6 +296,7 @@ final class FriendScreen {
     /// "Salvi's Uratama"; just the screen's owner if the friend's app is
     /// older, or on a toy this one doesn't know.
     var title: String {
+        if let local { return local.title }
         let toy = isEverywhere ? friendModel.flatMap(DeviceCatalog.findModel)?.modelTitle : nil
         guard var toy else {
             return friendName.map { String(localized: "\($0)'s screen") } ?? String(localized: "Friend's screen")
@@ -323,6 +332,35 @@ final class FriendScreen {
         if self.fits != fits { self.fits = fits }
     }
 
+    /// Two toys on this phone (LocalLink): `other`, the one that isn't on
+    /// screen, shows small. Its own picture, straight from it.
+    func show(local other: any LinkableToy, connected: Bool) {
+        let device = other.selectedDevice
+        if local?.id != device.id {
+            picture = nil
+            lastKey = nil
+        }
+        if local != device { local = device }
+        if isWaiting == connected { isWaiting = !connected }
+        if peerName != device.title { peerName = device.title }
+        if friendModel != device.modelID { friendModel = device.modelID }
+        localToy = other
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated { FriendScreen.shared.drawLocal() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func drawLocal() {
+        guard shown, let localToy, !localToy.watchIsLoading else { return }
+        let key = localToy.watchFrameKey
+        guard picture == nil || !WatchRemote.same(key, lastKey) else { return }
+        lastKey = key
+        if let frame = localToy.watchFrame() { picture = UIImage(cgImage: frame) }
+    }
+
     /// This player's toy is another one now, `toy` its id.
     func moved(to toy: String) {
         lastKey = nil
@@ -345,6 +383,12 @@ final class FriendScreen {
         timer?.invalidate()
         timer = nil
         port = nil
+        if local != nil {
+            local = nil
+            localToy = nil
+            isWaiting = false
+            picture = nil
+        }
         let shown = lost ? self.shown : true
         logic = FriendScreenLogic()
         isLost = lost
@@ -366,6 +410,10 @@ final class FriendScreen {
 
     func toggle() {
         Self.used()
+        if local != nil {
+            shown.toggle()
+            return
+        }
         logic.toggle()
         publish()
     }

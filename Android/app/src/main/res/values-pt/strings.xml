@@ -133,6 +133,7 @@
     <string name="choose_play_the_first_option_with_b">Escolha あそぶ (Brincar), a primeira opção, com B.</string>
     <string name="choose_tama_go_with_b_then_game_or_visit">Escolha TAMA-GO com B, depois GAME ou VISIT (aperte A para ir até VISIT) com B. Os dois escolhem a mesma coisa.</string>
     <string name="choose_tamagotchi_with_b_then_playdate_g">Escolha TAMAGOTCHI com B, depois PLAYDATE, GIFT ou MARRY (A desce) com B. Os dois escolhem a mesma coisa.</string>
+    <string name="choose_tamagotchi_some">Escolha 다마고치 썸 com B, depois 놀기 (Brincar), 아이템 교환 (Presente) ou 프러포즈 (Casar) com B. A desce. Os dois escolhem a mesma coisa.</string>
     <string name="link_step_on_both_friends_press_a">Nos dois dispositivos, aperte A até o ícone de conexão (o quinto) acender e depois aperte B. Os dois Tamas precisam estar acordados.</string>
     <string name="choose_bff_bump_visit_bump_or_exchange">Escolha BFF BUMP, VISIT BUMP ou, para um presente, EXCHANGE (A desce) com B. Os dois escolhem a mesma opção.</string>
     <string name="link_step_only_one_uses_the_menu_4u">Deixe os dois dispositivos na tela inicial. Só uma pessoa usa o menu: se as duas usarem, a conexão falha.</string>
@@ -345,7 +346,7 @@
     <string name="meal">Refeição</string>
     <string name="meals_fill_x_tummy_x">"As refeições saciam %1$s  %2$s"</string>
     <string name="medicine">Remédio</string>
-    <string name="meets_on">Meets / On</string>
+    <string name="meets_on">Meets / On / Some</string>
     <string name="middle_button_b">Botão do meio (B)</string>
     <string name="mint">Menta</string>
     <string name="mix">Mistura</string>
@@ -595,6 +596,7 @@
     <string name="up_to_8_letters_a_z_and_numbers">Até 8 letras: A–Z e números.</string>
     <string name="up_to_8_letters_a_z_numbers_and">Até 8 letras: A–Z, números e . ! ?</string>
     <string name="up_to_8_letters_a_z_numbers_hiragana_or">Até 8 letras: A–Z, números, hiragana ou katakana.</string>
+    <string name="up_to_8_letters_hangul">Até 8 letras: hangul, A–Z ou números.</string>
     <string name="version_x_x">Versão %1$s (%2$s)</string>
     <string name="volume">Volume</string>
     <string name="waiting_for_your_friend">Aguardando o seu amigo…</string>
@@ -1219,4 +1221,22 @@
     <string name="hidden_because_of_the_camera">Oculta por causa da câmera</string>
     <string name="friend_needs_latest">Seu amigo precisa do Tomomix mais recente para compartilhar telas e palavras.</string>
     <string name="x_seconds_short">%1$d s</string>
+    <string name="on_this_device">Neste dispositivo</string>
+    <string name="tap_its_screen_to_play_it">Toque na tela dele para jogar.</string>
+    <string name="both_are_on_tap_the_small_screen">Os dois estão ligados. O jogo é no grande: toque na tela pequena para passar para o outro, e vice-versa.</string>
+    <string name="both_are_on_play_the_small_one">Os dois estão ligados. Dá para jogar no pequeno com os botões ao lado, ou tocar na tela dele para deixá-lo grande.</string>
+    <string name="station_needs_toy">Esta estação se conecta com um %1$s neste dispositivo. Adicione um para usá-la.</string>
+    <string name="station_step_choose">Na estação, escolha uma atividade com A e B. A tela dela mostra depois o que escolher no seu Tama.</string>
+    <string name="station_step_heart">No seu Tama, aperte A até o ícone do coração acender e depois aperte B.</string>
+    <string name="station_step_pick">Escolha com A e B o que a estação mostrou. Para um item, é ダウンロード (Baixar).</string>
+    <string name="designer_needs_toy">O Pocket Designer se conecta com um %1$s neste dispositivo. Adicione um para usá-lo.</string>
+    <string name="designer_step_give">No Pocket Designer, aperte o coração. Toque em ツーしん, たまごっちP\'s e あげる (Dar) e escolha um item.</string>
+    <string name="designer_step_receive">Escolha たまごっちP\'s, depois アイテムこうかん (Trocar itens) e depois もらう (Receber).</string>
+    <string name="designer_step_both">Nos dois, aperte o coração e toque em ツーしん, ポケットデザイナー e アイテムこうかん (Trocar itens).</string>
+    <string name="designer_step_sides">Em um, toque em あげる (Dar) e escolha um item. No outro, toque em もらう (Receber).</string>
+    <string name="designer_step_start">Quando as duas telas mostrarem dois corações, toque em ツーしん em uma delas.</string>
+    <string name="pet_stats">Estado do bichinho</string>
+    <string name="pet_stats_hint">Estado do bichinho mostra a fome, a felicidade e os erros de cuidado sob o nome do dispositivo. Os erros de cuidado só aparecem nos dispositivos em que o Tomomix consegue ler.</string>
+    <string name="pet_stats_strength">Força</string>
+    <string name="pet_stats_mistakes">Erros de cuidado</string>
 </resources>

@@ -102,25 +102,9 @@ struct TamaPageView: View {
                     onEnded: { endPress(tap: $0.isTapLike) }
                 )
             )
-            // Floats above the LCD's own frame (overlay, not layout) so it
-            // never shifts the title/ButtonPad position while visible.
-            .overlay(alignment: .top) {
-                if let translatedText = viewModel.translatedText {
-                    TranslationBubble(text: translatedText, isError: viewModel.translationIsError) {
-                        viewModel.dismissTranslation()
-                    }
-                    .offset(y: -64)
-                    .task(id: viewModel.translationID) {
-                        try? await Task.sleep(for: .seconds(5))
-                        viewModel.dismissTranslation()
-                    }
-                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
-                    .zIndex(1)
-                }
-            }
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.translatedText)
+            .colorTranslationBubble(viewModel)
         } controls: {
-            DeviceNameLabel(title: viewModel.selectedDevice.title)
+            DeviceNameLabel(device: viewModel.selectedDevice) { viewModel.petStats }
 
             LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
 
@@ -179,6 +163,119 @@ struct TamaPageView: View {
     }
 }
 
+/// The P's Pocket Designer: its screen takes the touches, as the Smart's
+/// does, so pausing and fast-forward are on the buttons beside the heart.
+struct DesignerPageView: View {
+    let viewModel: PlayViewModel
+
+    @Environment(PurchaseManager.self) private var purchases
+    @AppStorage private var themeRaw: String?
+    @State private var showingPaywall = false
+
+    init(viewModel: PlayViewModel) {
+        self.viewModel = viewModel
+        _themeRaw = AppStorage(AppSettings.Keys.theme(for: viewModel.selectedDevice))
+    }
+
+    private var glows: Bool {
+        let device = viewModel.selectedDevice
+        return AppTheme.stored(themeRaw, for: device)
+            .effective(isPremium: purchases.isPremium, device: device) == .ambient
+    }
+
+    var body: some View {
+        PlayPageStack {
+            ZStack {
+                LiveLCD(viewModel: viewModel, glow: glows, takesTouches: true)
+                    .shellLogo()
+                    .overlay(alignment: .topTrailing) {
+                        if viewModel.isFastForwarding && !viewModel.isPaused {
+                            FastForwardIndicator()
+                        }
+                    }
+                if viewModel.isPaused {
+                    PausedBadge()
+                } else if viewModel.isLoading {
+                    ProgressView()
+                        .tint(.white)
+                        .padding(10)
+                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+            .colorTranslationBubble(viewModel)
+        } controls: {
+            DeviceNameLabel(device: viewModel.selectedDevice) { viewModel.petStats }
+
+            LinkBadge(isConnectedToy: viewModel.linkPeerName != nil)
+
+            ButtonPad(
+                onPress: { button in
+                    switch button {
+                    case .a: viewModel.togglePause()
+                    case .b: viewModel.pressButton(.a)
+                    default:
+                        if purchases.isPremium { viewModel.beginFastForward() } else { showingPaywall = true }
+                    }
+                },
+                onRelease: { button in
+                    switch button {
+                    case .a: break
+                    case .b: viewModel.releaseButton(.a)
+                    default: viewModel.endFastForward()
+                    }
+                },
+                smartPaused: viewModel.isPaused,
+                homeSymbol: "heart.fill"
+            )
+            .disabled(viewModel.isLoading && !viewModel.isPaused)
+            .onDisappear { viewModel.endFastForward() }
+
+            if let errorMessage = viewModel.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+            }
+        }
+        .padding()
+        .sheet(isPresented: $showingPaywall) {
+            PaywallView()
+        }
+    }
+}
+
+private extension View {
+    func colorTranslationBubble(_ viewModel: PlayViewModel) -> some View {
+        modifier(ColorTranslationBubble(viewModel: viewModel))
+    }
+}
+
+private struct ColorTranslationBubble: ViewModifier {
+    let viewModel: PlayViewModel
+
+    func body(content: Content) -> some View {
+        content
+            // Floats above the LCD's own frame (overlay, not layout) so it
+            // never shifts the title/ButtonPad position while visible.
+            .overlay(alignment: .top) {
+                if let translatedText = viewModel.translatedText {
+                    TranslationBubble(text: translatedText, isError: viewModel.translationIsError) {
+                        viewModel.dismissTranslation()
+                    }
+                    .offset(y: -64)
+                    .task(id: viewModel.translationID) {
+                        try? await Task.sleep(for: .seconds(5))
+                        viewModel.dismissTranslation()
+                    }
+                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+                    .zIndex(1)
+                }
+            }
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.translatedText)
+    }
+}
+
 /// The live screen, split out so the per-frame `lcdImage`/`lcdGlowColor`
 /// reads re-render only this view. Read inline in the page body, every LCD
 /// frame change also re-rendered the A/B/C buttons next to it, and their
@@ -186,14 +283,23 @@ struct TamaPageView: View {
 private struct LiveLCD: View {
     let viewModel: PlayViewModel
     let glow: Bool
+    /// The Pocket Designer's.
+    var takesTouches = false
 
     // The glass rim is always on (same as every other Tama); with Ambient
     // the glow sits behind the rim instead of replacing it. The rim lives
     // here, not in the page, so the per-frame glow color never re-renders
     // the page (its glass only takes a number, so it isn't rebuilt).
     var body: some View {
-        let framed = LCDView(image: viewModel.lcdImage)
-            .glassScreenFrame()
+        let aspect = viewModel.selectedDevice.lcdAspect
+        let framed = LCDView(image: viewModel.lcdImage, aspect: aspect)
+            .overlay {
+                if takesTouches {
+                    SmartTouchLayer(columns: 4, rows: 3) { viewModel.touch($0) }
+                        .allowsHitTesting(!viewModel.isPaused && !viewModel.isLoading)
+                }
+            }
+            .glassScreenFrame(aspect: aspect)
         if glow {
             framed.rimGlow(color: viewModel.lcdGlowColor)
         } else {

@@ -8,6 +8,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Two of these toys can run at once (two toys connected on one phone): the
+ * core is built twice, and every call here goes to the copy its thread chose
+ * last, 0 (what every thread starts with) or 1. Returns the one before. */
+int ios_t7_use_copy(int copy);
+
 #define IOS_T7_LCD_WIDTH  48
 #define IOS_T7_LCD_HEIGHT 31
 #define IOS_T7_ICON_COUNT 10
@@ -75,6 +80,9 @@ bool ios_t7_sound_busy(void);
  * bottom right, lit until answered or 15 minutes pass (a care miss).
  * Not yet seen lit in this port's own testing. */
 bool ios_t7_attention_on(void);
+/* What it's calling for: bit 0 hungry, 1 unhappy, 2 misbehaving. Each is open
+ * for 15 minutes. The bell stays lit when a second one begins. */
+uint8_t ios_t7_call_reasons(void);
 /* The pet is sick, also while it sleeps and the skull is hidden. */
 bool ios_t7_is_sick(void);
 /* The pet's age group, 0 for an egg or when it can't be read. Only good for
@@ -88,6 +96,9 @@ bool ios_t7_set_clock(int hour, int minute, int second);
 /* Fills hunger and happiness and ends a hungry or unhappy call. Call between
  * frames. */
 void ios_t7_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int ios_t7_pet_stats(void);
 
 /* "Random Tap" (Friends only, t7_tap.c): presses its way to a bump and plays the other toy; any button of the player's
  * stops it. The result is told once, some seconds later. Not while linked. Stepping thread only. */

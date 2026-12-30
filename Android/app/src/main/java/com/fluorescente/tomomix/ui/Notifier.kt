@@ -106,7 +106,8 @@ object Notifier {
             .setContentText(text)
             .setContentIntent(pi)
             .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            // No category: as a "reminder" it would sound in Do Not Disturb on
+            // phones that let reminders through, and a pet can wait.
             .build()
         NotificationManagerCompat.from(ctx).notify(id, n)
     }

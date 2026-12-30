@@ -32,7 +32,11 @@ struct T7ScreenState: Equatable {
 /// up -- see ios_t7_attention_on for how sure that mapping is.
 final class T7EmulatorEngine {
     let input = InputController()
+    /// Which of the core's two copies this toy runs on (CoreCopy).
+    let copy: Int32
 
+    /// For the line under the name (Settings > Display > Pet Stats).
+    let petStats = PetStatsReader()
     private var thread: Thread?
     private let stopLock = NSLock()
     private var shouldStop = false
@@ -91,13 +95,12 @@ final class T7EmulatorEngine {
     /// 60 Hz poll can follow. toneProvider is only "is anything playing",
     /// which lets the audio engine sleep when the Tama is quiet.
     private lazy var audioOutput = AudioOutput(
-        toneProvider: {
-            (ios_t7_sound_busy(), 0)
-        },
+        toneProvider: { [copy] in (CoreCopy.run(copy) { ios_t7_sound_busy() }, 0) },
         volumeProvider: {
             Float(AppSettings.playbackVolume)
         },
-        pcmProvider: { out, count, restarted in
+        pcmProvider: { [copy] out, count, restarted in
+            let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
             if restarted { ios_t7_sound_skip_to(T7EmulatorEngine.audioTargetSamples) }
             _ = ios_t7_sound_pull(out, UInt32(count), T7EmulatorEngine.audioTargetSamples)
         }
@@ -117,6 +120,12 @@ final class T7EmulatorEngine {
 
     func removeRecordingTap() {
         audioOutput.removeRecordingTap()
+    }
+
+    /// Not heard: the connected toy that isn't on screen (LocalLink).
+    var isQuiet: Bool {
+        get { audioOutput.isQuiet }
+        set { audioOutput.isQuiet = newValue }
     }
 
     /// Tap-an-icon shortcut (icon_nav.c, same one the first-gen engine
@@ -256,7 +265,8 @@ final class T7EmulatorEngine {
         port.finishFrame(sent ? Data(packet) : Data())
     }
 
-    init(onFrame: @escaping (T7ScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+    init(copy: Int32 = 0, onFrame: @escaping (T7ScreenState) -> Void, onCallDetected: (() -> Void)? = nil) {
+        self.copy = copy
         self.onFrame = onFrame
         self.onCallDetected = onCallDetected
     }
@@ -269,6 +279,7 @@ final class T7EmulatorEngine {
     /// core failed to start.
     @discardableResult
     func start(romData: Data, eepromData: Data? = nil, stateData: Data? = nil, figure: Data? = nil, setClockTo clockTime: Date? = nil) -> Bool {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         guard thread == nil else { return true }
 
         let started = romData.withUnsafeBytes { raw in
@@ -305,6 +316,13 @@ final class T7EmulatorEngine {
         figureLock.lock(); pendingFigure = nil; figureLock.unlock()
 
         lastButtonMask = 0
+        // The game looks at the buttons only between drawings, and wants to
+        // see a press twice. Measured headless 2026-12-29 on a Tama-Go: with
+        // 60 ms holds 1 quick tap in 8 did nothing on the TIME OUT menu, and
+        // 1 in 6 on the home screen with a figure plugged in; quick taps in a row also merged
+        // with 25 ms between them. Android: fam_t7.c.
+        input.setTiming(minimumHoldMs: 160, minimumGapMs: 70)
+        input.setFastTaps(hurriedHoldMs: 100)
         liveFramesStepped = 0
         nav = icon_nav_t()
         navLock.lock(); pendingNav = nil; navLock.unlock()
@@ -387,6 +405,7 @@ final class T7EmulatorEngine {
     /// stop(), which blocks until the stepping thread has actually
     /// exited, same reasoning as V1EmulatorEngine's saveState().
     func saveState() -> Data? {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         let needed = ios_t7_save_state(nil, 0)
         var buffer = [UInt8](repeating: 0, count: Int(needed))
         let written = buffer.withUnsafeMutableBufferPointer { buf in
@@ -397,6 +416,7 @@ final class T7EmulatorEngine {
     }
 
     func saveEeprom() -> Data? {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         let needed = ios_t7_eeprom_save(nil, 0)
         guard needed > 0 else { return nil }
         var buffer = [UInt8](repeating: 0, count: Int(needed))
@@ -421,6 +441,7 @@ final class T7EmulatorEngine {
 
     /// Shuts the core down. Call after stop() and after saving.
     func release() {
+        let before = CoreCopy.enter(copy); defer { CoreCopy.enter(before) }
         ios_t7_stop()
     }
 
@@ -431,6 +452,7 @@ final class T7EmulatorEngine {
     }
 
     private func runLoop() {
+        CoreCopy.enter(copy) // This thread is this toy's alone.
         let frameNanos: UInt64 = 1_000_000_000 / 60
         var nextDeadlineNanos = DispatchTime.now().uptimeNanoseconds + frameNanos
         let autoSave = AutoSave()
@@ -492,6 +514,7 @@ final class T7EmulatorEngine {
             if let pointsRequest { Self.writePoints(pointsRequest) }
             pointsLock.lock(); let heartsRequest = pendingHearts; pendingHearts = false; pointsLock.unlock()
             if heartsRequest { ios_t7_fill_hearts() }
+            petStats.look { ios_t7_pet_stats() }
             pointsLock.lock(); let tapRequest = pendingTap; pendingTap = false; pointsLock.unlock()
             if tapRequest, !linked { ios_t7_random_tap(UInt32.random(in: .min ... .max)) }
             pointsLock.lock(); let nameRequest = pendingName; pendingName = nil; pointsLock.unlock()
@@ -651,6 +674,7 @@ extension T7EmulatorEngine {
         var frame = 0
         var lastAttentionOn: Bool?
         var lastSick: Bool?
+        var lastReasons: UInt8 = 0
         while frame < targetFrames {
             // Half a second at once: the core skips ahead further that way.
             let frames = min(30, targetFrames - frame)
@@ -660,11 +684,15 @@ extension T7EmulatorEngine {
             if onCallDetected != nil, frame % 30 == 0 {
                 let attentionOn = ios_t7_attention_on()
                 let sick = ios_t7_is_sick()
-                if let last = lastAttentionOn, let lastSick, (attentionOn && !last) || (sick && !lastSick) {
+                // The bell stays lit when it wants something else too.
+                let reasons = ios_t7_call_reasons()
+                if let last = lastAttentionOn, let lastSick,
+                   (attentionOn && (!last || reasons & ~lastReasons != 0)) || (sick && !lastSick) {
                     onCallDetected?()
                 }
                 lastAttentionOn = attentionOn
                 lastSick = sick
+                lastReasons = reasons
             }
             if frame % 30 == 0, watch?.look(stage: ios_t7_stage(), at: Double(frame) / 60) == true { break }
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {

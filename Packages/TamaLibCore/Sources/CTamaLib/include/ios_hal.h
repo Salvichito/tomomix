@@ -6,6 +6,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Two of these toys can run at once (two toys connected on one phone): the
+ * core is built twice, and every call here goes to the copy its thread chose
+ * last, 0 (what every thread starts with) or 1. Returns the one before. */
+int ios_hal_use_copy(int copy);
+
 #define IOS_HAL_LCD_WIDTH  32
 #define IOS_HAL_LCD_HEIGHT 16
 #define IOS_HAL_ICON_COUNT 8
@@ -168,6 +173,9 @@ bool ios_hal_set_date(int year, int month, int day);
  * empty ones where that is known. Call between steps, on the thread that
  * steps the core. False on the Mothra, whose memory isn't mapped. */
 bool ios_hal_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int ios_hal_pet_stats(void);
 
 bool ios_hal_tone_on(void);
 uint32_t ios_hal_tone_freq_dhz(void); /* deci-hertz, matches set_frequency()'s unit */

@@ -10,6 +10,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Two of these toys can run at once (two toys connected on one phone): the
+ * core is built twice, and every call here goes to the copy its thread chose
+ * last, 0 (what every thread starts with) or 1. Returns the one before. */
+int ios_v3_use_copy(int copy);
+
 #define IOS_V3_LCD_WIDTH  32
 #define IOS_V3_LCD_HEIGHT 30
 #define IOS_V3_ICONS      10
@@ -100,6 +105,9 @@ void ios_v3_set_points(int value);
 /* Fills hunger and happiness and ends a hungry or unhappy call. Call between
  * frames. Works on the Uratama too. */
 bool ios_v3_fill_hearts(void);
+/* Its hunger, happiness and care mistakes, for the line under its name
+ * (pet_stats.h). On the thread that steps the core. */
+int ios_v3_pet_stats(void);
 
 /* Session: CPU, chips, RAM and the EEPROM (whole core state). NULL buf
  * returns the size. */

@@ -1,5 +1,5 @@
 /* Tamagotchi Connection V3: V3Emu. Port of the iOS V3EmulatorEngine.
- * Global-state core: one per process (fam_gate). */
+ * Global-state core: a second one only on its other copy (Eng.copy, fam_gate). */
 #include "host.h"
 #include "ios_v3.h"
 #include "icon_nav.h"
