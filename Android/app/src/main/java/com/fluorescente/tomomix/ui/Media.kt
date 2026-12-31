@@ -24,8 +24,8 @@ import java.util.Locale
 /** Pictures of a Tama's screen, saved to the phone's photo library. */
 object Media {
     fun upscale(src: Bitmap, side: Int = 1024): Bitmap {
-        // Square, but for a station's wide screen.
-        val height = if (src.width == 220 && src.height == 176) side * src.height / src.width else side
+        // In its own shape: a station's screen is wide, a phone game's is tall.
+        val height = side * src.height / src.width
         val out = Bitmap.createBitmap(side, height, Bitmap.Config.ARGB_8888)
         Canvas(out).drawBitmap(src, null, android.graphics.Rect(0, 0, side, height), Paint().apply { isFilterBitmap = false })
         return out
@@ -36,7 +36,7 @@ object Media {
 
     /** Saves the picture and, unless turned off in Settings, copies it. Null if it could not be saved. */
     suspend fun savePicture(ctx: Context, device: TamaDevice, c: PageController): Saved? = withContext(Dispatchers.IO) {
-        val bmp = c.currentFrameBitmap() ?: return@withContext null
+        val bmp = ScreenPicture(ctx, c).current() ?: return@withContext null
         // Settings → Photos & Videos: just the screen, or on the Tomomix card.
         val saveStyle = CaptureStyle.current
         val big = styled(ctx, c, bmp, saveStyle)

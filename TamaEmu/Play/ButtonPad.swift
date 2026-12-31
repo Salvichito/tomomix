@@ -13,6 +13,8 @@ struct ButtonPad: View {
 
     /// Smart uses the same three discs for transport and Home.
     var smartPaused: Bool? = nil
+    /// Its Pause is off then: connected to another toy.
+    var pauseLocked = false
     /// The middle one then: the Smart's Home, the Pocket Designer's heart.
     var homeSymbol = "house.fill"
 
@@ -64,7 +66,7 @@ struct ButtonPad: View {
                               : button == .b ? homeSymbol : "forward.fill")
                             .font(.system(size: 19, weight: .medium))
                             .foregroundStyle(Color(uiColor: .label))
-                            .opacity(paused && button != .a ? 0.35 : 0.85)
+                            .opacity(isOff(button) ? 0.35 : 0.85)
                             .frame(width: Self.buttonSide, height: Self.buttonSide)
                     }
                 }
@@ -74,11 +76,15 @@ struct ButtonPad: View {
         }
     }
 
+    private func isOff(_ button: InputController.Button) -> Bool {
+        button == .a ? pauseLocked : smartPaused == true
+    }
+
     private var row: some View {
         HStack(spacing: ButtonPad.gap) {
             ForEach(buttons, id: \.self) { button in
                 ButtonView(button: button, onPress: onPress, onRelease: onRelease, smartPaused: smartPaused, tint: tint(button), gloss: gloss)
-                    .disabled(smartPaused == true && button != .a)
+                    .disabled(isOff(button))
             }
         }
     }

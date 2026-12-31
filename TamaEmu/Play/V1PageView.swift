@@ -160,7 +160,7 @@ struct V1PageView: View {
         if wasFastForwarding {
             viewModel.endFastForward()
         } else if !wasHeldForPaywall && tap {
-            viewModel.togglePause()
+            viewModel.togglePauseByHand()
         }
     }
 }

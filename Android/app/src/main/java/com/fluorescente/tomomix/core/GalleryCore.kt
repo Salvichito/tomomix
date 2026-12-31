@@ -218,12 +218,13 @@ open class GalleryCore(private val host: GalleryHost) {
 
     // Pause All / Resume All
 
-    /** Every pet on the pages is paused: the drawer offers Resume All. iOS: GalleryViewModel.everyDevicePaused. */
-    fun everyDevicePaused(): Boolean = _owned.value.isNotEmpty() && _owned.value.all { controller(it).state.value.paused }
+    /** Every pet on the pages that can be is paused: the drawer offers Resume All. iOS: GalleryViewModel.everyDevicePaused. */
+    fun everyDevicePaused(): Boolean = _owned.value.any { controller(it).state.value.paused } &&
+        _owned.value.all { d -> controller(d).let { it.state.value.paused || !it.canTogglePause } }
 
-    /** Devices drawer → Pause All: each one paused as its ⋯ Pause would. Archived ones already are. */
+    /** Devices drawer → Pause All: each one paused as its ⋯ Pause would. Archived ones already are; a connected one goes on. */
     fun pauseAll() {
-        for (d in _owned.value) controller(d).let { if (!it.state.value.paused) it.togglePause() }
+        for (d in _owned.value) controller(d).let { if (!it.state.value.paused) it.togglePauseByHand() }
     }
 
     /** Devices drawer → Resume All. The live page resumes as its ⋯ Resume would; the others only

@@ -367,7 +367,7 @@ final class SmartPlayViewModel: SaveBackupHost {
     func pressButton(_ button: InputController.Button) {
         guard !isLoading else { return }
         switch button {
-        case .a: togglePause()
+        case .a: togglePauseByHand()
         case .b: engine?.input.press(.b)
         case .c: if WidgetSharedState.isPremium { beginFastForward() }
         default: break

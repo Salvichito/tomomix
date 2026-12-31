@@ -47,6 +47,7 @@
 #define ios_t7_figure_remove TOY_JOIN(ios_t7_figure_remove, TOY_COPY)
 #define ios_t7_fill_hearts TOY_JOIN(ios_t7_fill_hearts, TOY_COPY)
 #define ios_t7_get_frame TOY_JOIN(ios_t7_get_frame, TOY_COPY)
+#define ios_t7_hatched TOY_JOIN(ios_t7_hatched, TOY_COPY)
 #define ios_t7_is_friends TOY_JOIN(ios_t7_is_friends, TOY_COPY)
 #define ios_t7_is_sick TOY_JOIN(ios_t7_is_sick, TOY_COPY)
 #define ios_t7_link_activity TOY_JOIN(ios_t7_link_activity, TOY_COPY)

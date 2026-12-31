@@ -18,6 +18,12 @@ final class WatchLink: NSObject {
     private(set) var live = false
     /// The phone is still catching the Tama up on time spent asleep.
     private(set) var loading = false
+    /// Paused on the phone; a tap here resumes it.
+    private(set) var paused = false
+    /// What this Tama is played with (WatchControls in the iOS app).
+    private(set) var controls = "abc"
+    /// Buttons and pads work.
+    var ready: Bool { live && !loading && !switching && !paused }
     /// A swipe asked the phone for the next/previous Tama and it hasn't
     /// answered yet (the old picture is dimmed meanwhile).
     private(set) var switching = false
@@ -32,6 +38,13 @@ final class WatchLink: NSObject {
 
     nonisolated static let log = Logger(subsystem: "com.fluorescente.TamaEmu.watchkitapp", category: "WatchLink")
     @ObservationIgnored private var heartbeat: Timer?
+    /// The pad under the finger (0: none), since when, and what the phone
+    /// hasn't been told yet.
+    @ObservationIgnored private var pad = 0
+    @ObservationIgnored private var lastContact = Date.distantPast
+    @ObservationIgnored private var unsent: (pads: [Int], gaps: [Double]) = ([], [])
+    @ObservationIgnored private var holdTimer: Task<Void, Never>?
+    @ObservationIgnored private var shutterDown = false
     /// The screen is up and wants the phone; if the session wasn't ready
     /// yet when it asked, activation finishing says hello for it.
     @ObservationIgnored private var wantsLink = false
@@ -83,9 +96,13 @@ final class WatchLink: NSObject {
         live = false
         loading = false
         switching = false
+        holdTimer?.cancel()
+        unsent = ([], [])
+        pad = 0
+        shutterDown = false
     }
 
-    /// Swiped on the screen: the next (1) or previous (-1) Tama, in the
+    /// Swiped on the screen, or turned the crown: the next (1) or previous (-1) Tama, in the
     /// order of the phone's pages. The phone knows the order; at either
     /// end it just answers with the same Tama. Allowed while the current
     /// one isn't running too, so a synced Tama that is busy on another
@@ -103,6 +120,7 @@ final class WatchLink: NSObject {
         let wanted = Self.wantedDevice
         if let wanted { message["d"] = wanted }
         if let step { message["go"] = step }
+        if kind == "ping", pad == 0, !shutterDown { message["idle"] = true }
         session.sendMessage(message, replyHandler: { reply in
             let copy = reply as NSDictionary
             Task { @MainActor in
@@ -128,6 +146,40 @@ final class WatchLink: NSObject {
 
     func press(_ button: Int) { send(["t": "down", "b": button]) }
     func release(_ button: Int) { send(["t": "up", "b": button]) }
+
+    /// The pad under the finger, from 1, or 0 when it lifts.
+    func touch(_ next: Int) {
+        guard next != pad, pad != 0 || ready else { return }
+        let landed = pad == 0
+        pad = next
+        let now = Date()
+        unsent.pads.append(next)
+        unsent.gaps.append(min(now.timeIntervalSince(lastContact), 0.25))
+        lastContact = now
+        if landed { WKInterfaceDevice.current().play(.click) }
+        guard landed, controls == "smart" else { return sendTouches() }
+        // The Smart takes a touch of 0.2 s for a hold, which scrolls and
+        // opens menus. A lift that travels slower than its touch could make
+        // one of any tap, so a tap goes as a whole once it's over.
+        holdTimer = Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled { sendTouches() }
+        }
+    }
+
+    private func sendTouches() {
+        holdTimer?.cancel()
+        holdTimer = nil
+        send(["t": "touch", "p": unsent.pads, "s": unsent.gaps])
+        unsent = ([], [])
+    }
+
+    func shutter(_ down: Bool) {
+        shutterDown = down
+        send(["t": "shutter", "on": down])
+    }
+    func pressAll() { send(["t": "all"]) }
+    func resume() { send(["t": "resume"]) }
 
     private func send(_ message: [String: Any]) {
         guard live, let session, session.isReachable else { return }
@@ -161,6 +213,8 @@ final class WatchLink: NSObject {
             phoneHasNoTama = !live && (message["name"] as? String ?? "").isEmpty
         }
         loading = (message["loading"] as? Bool) ?? false
+        paused = (message["paused"] as? Bool) ?? false
+        if let controls = message["controls"] as? String { self.controls = controls }
         if let name = message["name"] as? String, !name.isEmpty { self.name = name }
         if let data = message["img"] as? Data, let img = UIImage(data: data) { image = img }
         #if DEBUG

@@ -873,19 +873,23 @@ final class GalleryViewModel {
 
     // MARK: - Pause All / Resume All
 
-    /// Every device on the pages is paused: the drawer offers Resume All.
+    /// Every device on the pages that can be is paused: the drawer offers
+    /// Resume All.
     var everyDevicePaused: Bool {
-        !ownedDevices.isEmpty && ownedDevices.allSatisfy { isPaused($0) }
+        ownedDevices.contains { isPaused($0) } && ownedDevices.allSatisfy { isPaused($0) || !canPause($0) }
     }
+
+    /// Not while it's connected (LinkableToy.canTogglePause).
+    private func canPause(_ device: TamaDevice) -> Bool { linkable(device)?.canTogglePause ?? true }
 
     private func isPaused(_ device: TamaDevice) -> Bool {
         device.family == .tomomix ? tomomixViewModel().paused : DevicePauseState.isPaused(device)
     }
 
     /// Devices drawer → Pause All: each one paused as its ⋯ Pause would.
-    /// Archived ones are already paused. Android: Gallery.pauseAll.
+    /// Archived ones are already paused; a connected one goes on. Android: Gallery.pauseAll.
     func pauseAll() {
-        for device in ownedDevices where !isPaused(device) { pause(device) }
+        for device in ownedDevices where !isPaused(device) && canPause(device) { pause(device) }
     }
 
     /// Devices drawer → Resume All. The page on screen resumes as its ⋯

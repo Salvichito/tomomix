@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
  */
 object RomLanguage {
     /** Part of the stored answer; raise it when the rules in [RomText] change. */
-    private const val RULES_VERSION = 5
+    private const val RULES_VERSION = 6
 
     private val prefs by lazy { TomomixApp.instance.getSharedPreferences("romLanguage", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -64,11 +64,31 @@ object RomLanguage {
  * have 229 or more and the Japanese ones 18 or fewer.
  */
 internal object RomText {
+    /** The English first-generation ROMs: the official P1 and fan translations that go around online. Same as iOS. */
+    private val englishV1 = setOf(
+        0xEF932FA1u, // P1
+        0xD17D9D11u, // P1, card game
+        0xAE122F8Fu, // P1, card game and grave
+        0xEAE01F6Du, // P1, Oyajitchi
+        0x841D8FEBu, // P1, Bill
+        0x29DFF96Cu, // P2 (US)
+        0x175ECCDBu, // P2, first eggs
+        0xBE55D4D1u, // P2, second eggs
+        0xC6161BF3u, // P2, first eggs, slots game
+        0xD3A3786Au, // P2, second eggs, slots game
+        0x93602DF4u, // Angel
+        0xB77A4634u, // Morino
+        0x98AF5FBDu, // Umino
+        0x0557F5CDu, // Genjintch
+        0xB1D75AA1u, // Tamaotch
+        0x7F9045CBu, // Mothra
+    )
+
     private const val PRIME = 0x100000001B3L
 
     fun isEnglish(rom: ByteArray, family: Family): Boolean = when (family) {
-        // Santaclautchi (written in English), P1 (English), our patches
-        Family.V1 -> rom.size == 0x20000 || fingerprint(rom) == 0xEF932FA1.toInt() || hasEnglishMark(rom)
+        // Santaclautchi (written in English), P1 (English) and fan translations, our patches
+        Family.V1 -> rom.size == 0x20000 || fingerprint(rom).toUInt() in englishV1 || hasEnglishMark(rom)
         Family.V3 -> fingerprint(rom) == 0x01E1CFB3 || RomLayout.isUratamaEnglish(rom) // Connection V3 (US/EU)
         Family.SMART -> hasWords(rom, 0xCC..0xE5, 2, 0x00, 0x00, length = 4, count = 100)
         Family.T18, Family.MIX -> hasWords(rom, 0xE0..0xF9, 2, 0x04, 0x08, length = 5, count = 100)

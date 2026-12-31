@@ -10,6 +10,7 @@ final class LiveLink {
     private(set) var device: TamaDevice
     private let friendTakesTurns: Bool
     private let friendIsQuick: Bool
+    private let friendIsQuickNearby: () -> Bool
     private let box: LinkPortBox
     private let signal: @Sendable (Data) -> Void
     /// The two toys, as they are now, have this port. nil: they can't connect.
@@ -18,14 +19,17 @@ final class LiveLink {
 
     /// `friendModel`: nil if a nearby phone hasn't said it yet; its app has
     /// checked that the two fit. `friendTakesTurns`, `friendIsQuick`: its
-    /// app can (OnlineLinkSession's hello). `signal` carries what the toy
+    /// app can (OnlineLinkSession's hello). `friendIsQuickNearby`: the same for
+    /// NearbyLinkSession, where the app says it once connected. `signal` carries what the toy
     /// transmits, from the emulator's thread; `say` a LinkSwitch message.
     init(device: TamaDevice, friendModel: String?, friendTakesTurns: Bool = false, friendIsQuick: Bool = false,
+         friendIsQuickNearby: @escaping () -> Bool = { false },
          box: LinkPortBox, signal: @escaping @Sendable (Data) -> Void, say: @escaping (Data) -> Void,
          onPort: @escaping (LinkPort?) -> Void) {
         self.device = device
         self.friendTakesTurns = friendTakesTurns
         self.friendIsQuick = friendIsQuick
+        self.friendIsQuickNearby = friendIsQuickNearby
         self.box = box
         self.signal = signal
         self.onPort = onPort
@@ -56,12 +60,17 @@ final class LiveLink {
             onPort(nil)
             return
         }
+        // Not the first pair: one phone may not have heard yet what the other's
+        // app can. Every later pair comes after both have.
+        let quickNearby = pair.counts != .init() && friendIsQuickNearby()
+            && LinkPort.isQuickNearby(for: pair.model, with: pair.friendModel)
         let port = LinkPort(window: LinkPort.window(for: pair.model),
                             bursts: LinkPort.burstsOnly(for: pair.model),
                             // Take turns only if both apps can (see LinkPort.takesTurns).
-                            turns: LinkPort.alwaysTakesTurns(for: pair.model)
+                            turns: LinkPort.alwaysTakesTurns(for: pair.model, with: pair.friendModel)
                                 || (friendTakesTurns && LinkPort.takesTurns(for: pair.model, with: pair.friendModel)),
-                            quick: friendIsQuick && LinkPort.isQuick(for: pair.model, with: pair.friendModel))
+                            quick: quickNearby || (friendIsQuick && LinkPort.isQuick(for: pair.model, with: pair.friendModel)),
+                            bareBytes: LinkPort.passesBareBytes(for: pair.model, with: pair.friendModel))
         port.setSendHandler(signal)
         box.put(port, for: pair.counts)
         onPort(port)

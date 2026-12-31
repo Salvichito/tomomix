@@ -460,6 +460,11 @@ struct SettingsView: View {
                     showingPetNamePrompt = true
                 }
             }
+            if case .v3(let vm) = target, supportsOwnerName { // not the Uratama: it has no Password menu
+                NavigationLink("Passwords") {
+                    PasswordsView(device: device, viewModel: vm) { dismiss() }
+                }
+            }
             if case .firstGen = target {
                 Button("Screen Style…") { showingScreenStyle = true }
             }

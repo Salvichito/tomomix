@@ -129,7 +129,7 @@ struct PixPageView: View {
         if wasFastForwarding {
             viewModel.endFastForward()
         } else if !wasHeldForPaywall && tap {
-            viewModel.togglePause()
+            viewModel.togglePauseByHand()
         }
     }
 }

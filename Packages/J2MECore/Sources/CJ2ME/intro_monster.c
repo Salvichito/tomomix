@@ -85,8 +85,12 @@ bool j2me_tm_attention(void) {
  * feeding the pet and leaving it alone:
  *   numbers 13 = Hungry, 0-4, 14 = Friend, 0-8 for four stars, 15 = the most
  *   Friend can be at this stage (0 = still the bat it hatches from); timers
- *   13 and 15 = time left to answer the call for food or play. */
-enum { TM_HUNGRY = 13, TM_FRIEND = 14, TM_FRIEND_MAX = 15, TM_NUMBERS = 49,
+ *   13 and 15 = time left to answer the call for food or play.
+ * Found 2026-12-31 by raising a pet on each build, new pictures and all:
+ *   number 11 = which monster it is, 0-11 (0 and 1 the first ones, about
+ *   two days awake; then 2-4, then 5-8; 9-11 not seen). It stays when the pet
+ *   leaves. */
+enum { TM_CHARACTER = 11, TM_HUNGRY = 13, TM_FRIEND = 14, TM_FRIEND_MAX = 15, TM_NUMBERS = 49,
        TM_FOOD_CALL = 13, TM_PLAY_CALL = 15, TM_TIMERS = 33 };
 
 /* The entries of the table that GameMain keeps in the static field `name`. */
@@ -130,6 +134,14 @@ int j2me_tm_pet_stats(void) {
     jint most = vm_field_int(numbers[TM_FRIEND_MAX], "b");
     if (most <= 0) return PET_STATS_NO_PET;
     return pet_stats(vm_field_int(numbers[TM_HUNGRY], "b"), 4, vm_field_int(numbers[TM_FRIEND], "b"), most, -1);
+}
+
+int j2me_tm_character(void) {
+    if (!current() || vm->destroyed) return 0;
+    const Ref *numbers = tm_table("aF", "b", TM_NUMBERS);
+    if (!numbers || !numbers[TM_CHARACTER] || !numbers[TM_FRIEND_MAX]) return 0;
+    if (vm_field_int(numbers[TM_FRIEND_MAX], "b") <= 0) return 0; /* still the bat */
+    return vm_field_int(numbers[TM_CHARACTER], "b") + 1;
 }
 
 /* A white soft-key label in a bottom corner (left or right). */

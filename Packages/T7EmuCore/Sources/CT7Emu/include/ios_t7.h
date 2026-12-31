@@ -85,6 +85,9 @@ bool ios_t7_attention_on(void);
 uint8_t ios_t7_call_reasons(void);
 /* The pet is sick, also while it sleeps and the skull is hidden. */
 bool ios_t7_is_sick(void);
+/* The egg has hatched and nobody has pressed a button since (it waits at
+ * BOY!/GIRL! silently). False again once the pet has its name. */
+bool ios_t7_hatched(void);
 /* The pet's age group, 0 for an egg or when it can't be read. Only good for
  * telling that it grew up: the number goes up each time. */
 int ios_t7_stage(void);

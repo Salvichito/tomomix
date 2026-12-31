@@ -12,9 +12,20 @@ protocol LinkableToy: WatchMirrorable {
     var errorMessage: String? { get }
     var engineIsLive: Bool { get }
     var isQuiet: Bool { get set }
+    /// Who it's connected to; nil when it isn't.
+    var linkPeerName: String? { get }
     func setLink(port: LinkPort?, peerName: String?)
     func resumeIfNeeded()
     func togglePause()
+}
+
+extension LinkableToy {
+    /// Connected, a toy can't be paused by hand: a stray tap on its screen
+    /// stopped it in the middle of a visit. A paused one can still resume.
+    /// Android: PageController.canTogglePause.
+    var canTogglePause: Bool { isPaused || linkPeerName == nil }
+    /// The player's own pause and resume.
+    func togglePauseByHand() { if canTogglePause { togglePause() } }
 }
 
 extension PlayViewModel: LinkableToy {}
@@ -166,15 +177,16 @@ final class LocalLink {
     }
 
     private func plug(_ a: End, _ b: End) {
-        func port(for end: End) -> LinkPort {
-            let model = end.toy.selectedDevice.modelID
+        func port(for end: End, with other: End) -> LinkPort {
+            let model = end.toy.selectedDevice.modelID, theirs = other.toy.selectedDevice.modelID
             return LinkPort(window: LinkPort.window(for: model), bursts: LinkPort.burstsOnly(for: model),
-                            turns: LinkPort.alwaysTakesTurns(for: model),
+                            turns: LinkPort.alwaysTakesTurns(for: model, with: theirs),
                             // The color toys and the stations hurry through
                             // their signals, which take most of a minute.
-                            rush: end.toy.selectedDevice.family == .ctama)
+                            rush: end.toy.selectedDevice.family == .ctama,
+                            bareBytes: LinkPort.passesBareBytes(for: model, with: theirs))
         }
-        let toA = port(for: a), toB = port(for: b)
+        let toA = port(for: a, with: b), toB = port(for: b, with: a)
         toA.setSendHandler { [wire, weak toB] message in wire.async { toB?.receive(message) } }
         toB.setSendHandler { [wire, weak toA] message in wire.async { toA?.receive(message) } }
         a.port = toA

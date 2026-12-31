@@ -486,6 +486,8 @@ JNIEXPORT jdouble JNICALL FN(nCatchUp)(JNIEnv *env, jobject self, jlong h, jdoub
     if (!e->priv || e->running || secs <= 0) return 0;
     bool called = false;
     double adv = fam_ops(e->family)->catchup(e, secs, budget, &called);
+    /* A phone game may have booted again and failed: see nNextCall. */
+    if (!e->priv) fam_gate_unlock(e);
     if (called) e->catchup_called = 1;
     return adv;
 }
@@ -935,6 +937,36 @@ JNIEXPORT jint JNICALL FN(nGetPoints)(JNIEnv *env, jobject self, jlong h) {
     return e->priv && ops->get_points ? ops->get_points(e) : -1;
 }
 
+/* Passwords (Connection V3), see ios_v3.h. */
+JNIEXPORT jbyteArray JNICALL FN(nV3Eeprom)(JNIEnv *env, jobject self, jlong h) {
+    Eng *e = H(h);
+    uint8_t ee[IOS_V3_EEPROM_MAX];
+    if (e->family != FAM_V3 || !e->priv) return NULL;
+    uint32_t n = ios_v3_eeprom_save(ee, sizeof ee);
+    if (!n) return NULL;
+    jbyteArray out = (*env)->NewByteArray(env, (jsize)n);
+    if (out) (*env)->SetByteArrayRegion(env, out, 0, (jsize)n, (const jbyte *)ee);
+    return out;
+}
+
+JNIEXPORT void JNICALL FN(nTypePassword)(JNIEnv *env, jobject self, jlong h, jstring digits) {
+    Eng *e = H(h);
+    const char *s = (*env)->GetStringUTFChars(env, digits, NULL);
+    if (!s) return;
+    pthread_mutex_lock(&e->req_lock);
+    snprintf(e->req_password, sizeof e->req_password, "%s", s);
+    pthread_mutex_unlock(&e->req_lock);
+    (*env)->ReleaseStringUTFChars(env, digits, s);
+}
+
+JNIEXPORT jstring JNICALL FN(v3Password)(JNIEnv *env, jclass cls, jbyteArray eeprom, jint item) {
+    uint8_t ee[IOS_V3_EEPROM_SIZE];
+    char out[11];
+    if ((*env)->GetArrayLength(env, eeprom) < (jsize)sizeof ee) return NULL;
+    (*env)->GetByteArrayRegion(env, eeprom, 0, (jsize)sizeof ee, (jbyte *)ee);
+    return ios_v3_password(ee, item, out) ? (*env)->NewStringUTF(env, out) : NULL;
+}
+
 /* Plug this Tama into a connection's port (LinkPort.kt), or unplug it (0). */
 JNIEXPORT void JNICALL FN(nLinkAttach)(JNIEnv *env, jobject self, jlong h, jlong port) {
     Eng *e = H(h);
@@ -946,6 +978,7 @@ JNIEXPORT void JNICALL FN(nLinkAttach)(JNIEnv *env, jobject self, jlong h, jlong
     e->link_in_len = 0;
     e->link_out_len = 0;
     e->link_on = p != NULL;
+    e->link_plain = p && p->plain;
     if (p && p->swap) ls_attach(p->swap);
     pthread_mutex_unlock(&e->link_lock);
     lp_release(old);

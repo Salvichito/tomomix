@@ -334,6 +334,12 @@ private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
             tr(R.string.station_step_heart),
             tr(R.string.station_step_pick),
         )
+        com.fluorescente.tomomix.core.NearbyLink.meetsWithMix(deviceId, peerDeviceId) -> listOf(
+            open,
+            tr(R.string.meets_mix_step_menus),
+            tr(R.string.meets_mix_step_mix),
+            tr(R.string.meets_mix_step_meets),
+        )
         deviceId == "tamago" -> listOf(
             tr(R.string.link_step_on_both_tama_gos_press),
             tr(R.string.choose_tama_go_with_b_then_game_or_visit),
@@ -383,6 +389,17 @@ private fun linkSteps(deviceId: String, peerDeviceId: String?): List<String> {
             tr(R.string.bring_the_visitor_home_pix),
             tr(R.string.gifts_work_the_same_way_pix),
         )
+        // The menu of the iD side names the older toy it meets.
+        (deviceId == "id" || deviceId == "id-melody") && peerDeviceId == "plus-color" ->
+            listOf(open, tr(R.string.press_a_once_to_move_to_plus_color), start)
+        (deviceId == "id" || deviceId == "id-melody") && peerDeviceId == "plus-color-hexa" ->
+            listOf(open, tr(R.string.press_a_twice_to_move_to_hexagontchi), start)
+        deviceId == "idl" && peerDeviceId == "plus-color" ->
+            listOf(open, tr(R.string.press_a_twice_to_move_to_plus_color), start)
+        deviceId == "plus-color" -> listOf(open, tr(R.string.choose_tama_color_the_first_option_with_b), start)
+        deviceId == "plus-color-hexa" -> if (peerDeviceId == "plus-color")
+            listOf(open, tr(R.string.press_a_once_to_move_to_tama_color), start)
+        else listOf(open, tr(R.string.choose_hexagontchi_the_first_option_with_b), start)
         deviceId == "id" || deviceId == "id-melody" -> listOf(open, tr(R.string.choose_id_the_first_option_with_b), start)
         deviceId == "idl" -> if (peerDeviceId == "id" || peerDeviceId == "id-melody")
             listOf(open, tr(R.string.press_a_once_to_move_to_id_then_press_b), start)

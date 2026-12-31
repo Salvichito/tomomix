@@ -16,6 +16,7 @@ void lp_init(LinkPort *p, int window) {
     p->turns = window < 0;   /* also if there was no memory for that */
     p->window = window > 0 ? (uint32_t)window : window < 0 ? 3 : 1;
     p->bursts = window == 0;
+    p->plain = window == LP_PLAIN;
 }
 
 static void put32(LpMsg *m, uint32_t v) {

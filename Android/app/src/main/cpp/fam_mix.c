@@ -92,6 +92,7 @@ static void fm_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (linked) {
         fast = false;
         pthread_mutex_lock(&e->link_lock);
+        ios_mix_link_plain(e->link_plain);
         /* Every frame, also with nothing: it tells the core where the frame starts. */
         ios_mix_link_give(e->link_in, (uint32_t)e->link_in_len);
         e->link_in_len = 0;

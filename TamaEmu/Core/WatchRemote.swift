@@ -22,6 +22,36 @@ protocol WatchMirrorable: AnyObject {
     var watchIsLoading: Bool { get }
     func watchPress(_ button: InputController.Button)
     func watchRelease(_ button: InputController.Button)
+
+    /// What the watch shows to play it with.
+    var watchControls: WatchControls { get }
+    /// The finger came onto this pad (from 1), or lifted (0).
+    func watchTouch(_ pad: Int)
+    func watchShutter(_ down: Bool)
+    /// A, B and C at once.
+    func watchPressAll()
+    /// Paused by the player (the watch says so, and a tap there resumes).
+    var watchIsPaused: Bool { get }
+    func watchResume()
+}
+
+/// The watch app compares the raw values.
+enum WatchControls: String {
+    /// Three buttons.
+    case abc
+    /// The screen is four touch pads (1-4, a quarter each); one button.
+    case smart
+    /// Three touch pads in a row (1-3) that also take slides; a shutter.
+    case pix
+}
+
+extension WatchMirrorable {
+    var watchControls: WatchControls { .abc }
+    func watchTouch(_ pad: Int) {}
+    func watchShutter(_ down: Bool) {}
+    func watchPressAll() {}
+    var watchIsPaused: Bool { false }
+    func watchResume() {}
 }
 
 /// The phone half of the watch remote. The Tama keeps running here, on the
@@ -43,11 +73,19 @@ protocol WatchMirrorable: AnyObject {
 ///   watch → phone  ["t": "hello" | "ping", "d": id?]  reply: status
 ///                  (d: a Tama whose notification was tapped on the watch;
 ///                  the phone switches to it first)
-///                  "go": 1 | -1 with a hello: the watch was swiped, switch
-///                  to the next/previous page first
+///                  "go": 1 | -1 with a hello: the watch was swiped (or its
+///                  crown turned), switch to the next/previous page first
+///                  "idle": true with a ping: no finger is on the pads
 ///                  ["t": "bye"]
 ///                  ["t": "down" | "up", "b": 0-2]
-///   phone → watch  ["live": Bool, "loading": Bool, "name": String, "img": PNG Data?]
+///                  ["t": "touch", "p": [Int], "s": [Double]]  the pads the
+///                  finger went over (0: lifted), and the seconds between
+///                  each and the one before
+///                  ["t": "shutter", "on": Bool]
+///                  ["t": "all"]  A, B and C at once
+///                  ["t": "resume"]
+///   phone → watch  ["live": Bool, "loading": Bool, "paused": Bool, "name": String,
+///                   "controls": WatchControls, "img": PNG Data?]
 @MainActor
 final class WatchRemote: NSObject {
     static let shared = WatchRemote()
@@ -86,6 +124,15 @@ final class WatchRemote: NSObject {
     /// Buttons the watch is holding down, released if the watch goes away
     /// mid-press (so a lost "up" can't leave a button stuck).
     private var held: Set<InputController.Button> = []
+    /// The same for the pads and the shutter.
+    private var touching = false
+    private var shutterDown = false
+    /// Pads the watch's finger went over, not passed on yet. Messages arrive
+    /// unevenly, so they are played back with the finger's own timing: a
+    /// quick stroke that arrives all at once still visits every pad.
+    private var contacts: [(pad: Int, gap: TimeInterval)] = []
+    private var contactPlayer: Task<Void, Never>?
+    private var lastContact = Date.distantPast
 
     /// Background play for the watch: when we last heard from it, and the
     /// iOS background-time grant that keeps this app awake meanwhile.
@@ -183,6 +230,8 @@ final class WatchRemote: NSObject {
     /// Whether the page is still catching up on time spent away.
     private var isLoading: Bool { current?.watchIsLoading ?? false }
     private var lastSentLoading = false
+    private var isPaused: Bool { current?.watchIsPaused ?? false }
+    private var lastSentPaused = false
 
     /// Pictures on their way to the watch: when each was sent, until the
     /// watch confirms it. Kept to a few: sending every changed frame let
@@ -206,8 +255,8 @@ final class WatchRemote: NSObject {
         guard now >= retryAfter else { return }
         framesInFlight = framesInFlight.filter { now.timeIntervalSince($0.value) < Self.confirmTimeout }
         guard framesInFlight.count < maxInFlight else { return }
-        let loading = isLoading
-        if loading == lastSentLoading {
+        let loading = isLoading, paused = isPaused
+        if loading == lastSentLoading, paused == lastSentPaused {
             let age = now.timeIntervalSince(lastDrawn)
             if let key = current.watchFrameKey {
                 if age < Self.recheckInterval, Self.same(key, lastDrawnKey) { return }
@@ -218,10 +267,11 @@ final class WatchRemote: NSObject {
         lastDrawnKey = current.watchFrameKey
         lastDrawn = now
         let png = Self.png(current.watchFrame())
-        guard png != lastSentPNG || loading != lastSentLoading else { return }
+        guard png != lastSentPNG || loading != lastSentLoading || paused != lastSentPaused else { return }
         lastSentPNG = png
         lastSentLoading = loading
-        var msg: [String: Any] = ["live": true, "loading": loading, "name": current.watchTitle]
+        lastSentPaused = paused
+        var msg = status(withImage: false)
         if let png { msg["img"] = png }
         lastFrameID += 1
         let id = lastFrameID
@@ -271,7 +321,8 @@ final class WatchRemote: NSObject {
     }
 
     private func status(withImage: Bool = true) -> [String: Any] {
-        var msg: [String: Any] = ["live": isLive, "loading": isLoading, "name": title]
+        var msg: [String: Any] = ["live": isLive, "loading": isLoading, "paused": isPaused, "name": title]
+        if let current { msg["controls"] = current.watchControls.rawValue }
         if withImage, isLive, let png = Self.png(current?.watchFrame()) { msg["img"] = png }
         return msg
     }
@@ -309,6 +360,8 @@ final class WatchRemote: NSObject {
             refresh()
             return status()
         case "ping":
+            // A lost "lifted" can't leave a pad pressed.
+            if message["idle"] as? Bool == true, contacts.isEmpty { releaseTouches() }
             refresh()
             return status(withImage: false)
         case "down":
@@ -320,10 +373,50 @@ final class WatchRemote: NSObject {
             guard let raw = message["b"] as? Int, let b = InputController.Button(rawValue: raw),
                   held.remove(b) != nil else { return nil }
             current?.watchRelease(b)
+        case "touch":
+            guard isLive, let pads = message["p"] as? [Int], let gaps = message["s"] as? [Double],
+                  pads.count == gaps.count else { return nil }
+            contacts += zip(pads, gaps).map { (pad: $0, gap: $1) }
+            playContacts()
+        case "shutter":
+            let down = message["on"] as? Bool ?? false
+            guard isLive || !down else { return nil }
+            shutterDown = down
+            current?.watchShutter(down)
+        case "all":
+            if isLive { current?.watchPressAll() }
+        case "resume":
+            if isLive { current?.watchResume() }
         default:
             break
         }
         return nil
+    }
+
+    private func playContacts() {
+        guard contactPlayer == nil else { return }
+        contactPlayer = Task {
+            while !Task.isCancelled, let next = contacts.first {
+                let wait = next.gap - Date().timeIntervalSince(lastContact)
+                if wait > 0 {
+                    try? await Task.sleep(for: .seconds(wait))
+                    if Task.isCancelled { return }
+                }
+                contacts.removeFirst()
+                lastContact = Date()
+                touching = next.pad != 0
+                current?.watchTouch(next.pad)
+            }
+            if !Task.isCancelled { contactPlayer = nil }
+        }
+    }
+
+    private func releaseTouches() {
+        contactPlayer?.cancel()
+        contactPlayer = nil
+        contacts.removeAll()
+        if touching { touching = false; current?.watchTouch(0) }
+        if shutterDown { shutterDown = false; current?.watchShutter(false) }
     }
 
     // MARK: - Background play for the watch
@@ -392,6 +485,7 @@ final class WatchRemote: NSObject {
     private func releaseHeld() {
         for b in held { current?.watchRelease(b) }
         held.removeAll()
+        releaseTouches()
     }
 
     /// A small screen, for the watch or for a friend (FriendScreen).
@@ -616,6 +710,10 @@ extension SmartPlayViewModel: WatchMirrorable {
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
+    var watchControls: WatchControls { .smart }
+    func watchTouch(_ pad: Int) { touch(pad) }
+    var watchIsPaused: Bool { isPaused }
+    func watchResume() { if isPaused { togglePause() } }
 }
 
 extension PixPlayViewModel: WatchMirrorable {
@@ -625,6 +723,23 @@ extension PixPlayViewModel: WatchMirrorable {
     var watchIsLoading: Bool { isLoading }
     func watchPress(_ button: InputController.Button) { pressButton(button) }
     func watchRelease(_ button: InputController.Button) { releaseButton(button) }
+    var watchControls: WatchControls { .pix }
+    /// The watch says which pad; ios_pix_touch wants a place along the row,
+    /// and changes to the middle pad only once past its center.
+    func watchTouch(_ pad: Int) {
+        let from = watchPad
+        watchPad = pad
+        switch pad {
+        case 1: _ = touch(0.1)
+        case 2: _ = touch(from == 1 ? 0.53 : from == 3 ? 0.47 : 0.5)
+        case 3: _ = touch(0.9)
+        default: _ = touch(nil)
+        }
+    }
+    func watchShutter(_ down: Bool) { shutter(down) }
+    func watchPressAll() { gesture(7) }
+    var watchIsPaused: Bool { isPaused }
+    func watchResume() { if isPaused { togglePause() } }
 }
 
 extension J2MEPlayViewModel: WatchMirrorable {

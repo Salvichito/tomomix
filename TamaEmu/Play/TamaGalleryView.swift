@@ -599,14 +599,10 @@ struct TamaGalleryView: View {
         if friends.isSetUp, showFriendsAvatar, !sideButtons || friends.capsule != nil {
             // With the buttons down the side, only an invitation's message
             // comes here: that column is too narrow for its text.
-            ToolbarItem(placement: .topBarLeading) {
-                FriendsBarButton { showingFriends = true }
-            }
+            friendsItem(.topBarLeading)
         } else if friends.isSetUp, !showFriendsAvatar, friends.capsule != nil {
             // The avatar is hidden: just the message, by the menu, for a moment.
-            ToolbarItem(placement: sideButtons ? .topBarLeading : .topBarTrailing) {
-                FriendsBarButton { showingFriends = true }
-            }
+            friendsItem(sideButtons ? .topBarLeading : .topBarTrailing)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
@@ -684,10 +680,23 @@ struct TamaGalleryView: View {
         }
     }
 
-    private func pauseButton(isPaused: Bool, toggle: @escaping () -> Void) -> some View {
+    /// Without the bar's own glass, which on some iPhones is wider than tall
+    /// and cuts the badge: the avatar brings a round one.
+    @ToolbarContentBuilder
+    private func friendsItem(_ placement: ToolbarItemPlacement) -> some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: placement) { FriendsBarButton { showingFriends = true } }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { FriendsBarButton { showingFriends = true } }
+        }
+    }
+
+    private func pauseButton(isPaused: Bool, enabled: Bool = true, toggle: @escaping () -> Void) -> some View {
         Button(action: toggle) {
             Label(isPaused ? String(localized: "Resume") : String(localized: "Pause"), systemImage: isPaused ? "play.fill" : "pause.fill")
         }
+        .disabled(!enabled)
     }
 
     /// Camera and video, Premium on every model except Tomomix.
@@ -727,7 +736,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func v1ToolbarContent(viewModel: V1PlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             fillHeartsButton { viewModel.fillHearts() }
@@ -841,7 +850,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func t7ToolbarContent(viewModel: T7PlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             randomTapButton(device: viewModel.selectedDevice, isPaused: viewModel.isPaused, peerName: viewModel.linkPeerName) { viewModel.randomTap() }
@@ -857,7 +866,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func t18ToolbarContent(viewModel: T18PlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             if !viewModel.selectedDevice.isSome {
@@ -902,7 +911,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func mixToolbarContent(viewModel: MixPlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             fillHeartsButton { viewModel.fillHearts() }
@@ -915,7 +924,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func smartToolbarContent(viewModel: SmartPlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             Button {
@@ -933,7 +942,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func pixToolbarContent(viewModel: PixPlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             // The Pix asks for all three to end a playdate.
@@ -952,7 +961,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func v3ToolbarContent(viewModel: V3PlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             syncClockButton(device: viewModel.selectedDevice)
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             fillHeartsButton { viewModel.fillHearts() }
@@ -1066,7 +1075,7 @@ struct TamaGalleryView: View {
     @ToolbarContentBuilder
     private func topToolbarContent(viewModel: PlayViewModel) -> some ToolbarContent {
         topBar {
-            pauseButton(isPaused: viewModel.isPaused) { viewModel.togglePause() }
+            pauseButton(isPaused: viewModel.isPaused, enabled: viewModel.canTogglePause) { viewModel.togglePauseByHand() }
             if viewModel.selectedDevice.keepsClock { syncClockButton(device: viewModel.selectedDevice) }
             nearbyLinkButton(device: viewModel.selectedDevice, peerName: viewModel.linkPeerName)
             randomTapButton(device: viewModel.selectedDevice, isPaused: viewModel.isPaused, peerName: viewModel.linkPeerName) { viewModel.randomTap() }

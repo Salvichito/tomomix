@@ -54,6 +54,7 @@ object Importer {
             ?: return@withContext ImportStep.Failed(tr(R.string.could_not_read_the_selected_file))
         val d = if (bytes.size > 16 * 1024 * 1024) Catalog.Detection(emptyList(), false) else Catalog.detect(bytes)
         when {
+            Catalog.isParadise(bytes) -> ImportStep.Failed(tr(R.string.paradise_unsupported))
             d.pixIssue == Catalog.PixIssue.GENERAL_PLUS -> ImportStep.Failed(tr(R.string.pix_generalplus))
             d.pixIssue == Catalog.PixIssue.UNSUPPORTED -> ImportStep.Failed(tr(R.string.pix_unsupported))
             bytes.size == 0x1000000 && d.candidates.isEmpty() -> ImportStep.Failed(tr(R.string.smart_bad_rom))

@@ -51,9 +51,10 @@ bool ios_v3_is_firmware(const uint8_t *rom, uint32_t len) {
     return reset >= 0xC000u && reset < 0xFFFAu;
 }
 
+static bool s_typing;   /* a password is being typed for the player */
 static int s_egg; /* 1 = an egg, 0 = hatched, -1 = not looked yet */
 bool ios_v3_start(const uint8_t *rom, uint32_t len) {
-    s_egg = -1;
+    s_egg = -1; s_typing = false;
     if (!ios_v3_is_firmware(rom, len)) return false;
     ios_v3_stop();
     g_rom = malloc(len);
@@ -172,8 +173,10 @@ uint32_t ios_v3_sound_pull(int16_t *out, uint32_t n, uint32_t target) {
 static int s_link_wait;
 static bool s_link_sending;
 
+static void type_frame(void);
 void ios_v3_run_us(uint32_t us) {
     if (!g_rom) return;
+    if (us < 20000) type_frame();   /* live frames only */
     if (s_link_wait > 0) {
         s_link_wait--;
         if (us < 20000) return;   /* live frames only, never catch-up */
@@ -204,7 +207,8 @@ void ios_v3_run_us(uint32_t us) {
     }
 }
 
-void ios_v3_set_buttons(int mask) { if (g_rom) v3_set_keys((uint32_t)mask & 7u); }
+/* The player's own press ends a password being typed. */
+void ios_v3_set_buttons(int mask) { s_typing = false; if (g_rom) v3_set_keys((uint32_t)mask & 7u); }
 uint32_t ios_v3_tone_hz(void) { return g_rom ? v3_tone_hz() : 0; }
 
 /* The attention icon (the last one) is lit. */
@@ -387,6 +391,101 @@ int ios_v3_pet_stats(void) {
     if (!ios_v3_stage()) return PET_STATS_NO_PET;
     const uint32_t low = g_ura ? 1 : 0;
     return pet_stats(ram(0xA2 - low)[0], 4, ram(0xA1 - low)[0], 4, -1);
+}
+
+/* ---- passwords (Connection V3's PASSWORD menu; Tamagotchi Town's codes) ----
+ * Read from the game's own check (bank 12, 0x73F0) on 2026-12-31. The ten
+ * digits, second half first, are a number of five bytes: kind, item, a free
+ * byte, one that makes the five add up to 0, and which of two keys hides the
+ * first four. Those are also mixed with the owner's name, five bits a letter,
+ * so a password works for one name only. */
+#define PW_ITEM 0x81          /* an ordinary password: no ticket or relative needed */
+#define EE_OWNER 0x3F0
+
+bool ios_v3_password(const uint8_t *eeprom, int item, char out[11]) {
+    static const uint8_t KEY[2] = { 0x46, 0x2C };
+    if (!eeprom || !out || item < 0 || item > 0xFF) return false;
+    uint32_t name = 0;
+    for (int i = 0; i < 5; i++) {
+        uint8_t c = eeprom[EE_OWNER + i];
+        name |= (uint32_t)((c >= 0x50 ? c - 0x50 : 0x1D) & 0x1F) << (5 * i);
+    }
+    /* Any free byte and either key will do: the ones that take the fewest
+     * presses to type. */
+    int fewest = 1000;
+    for (int k = 0; k < 2; k++)
+        for (int any = 0; any < 256; any++) {
+            uint32_t sum = (uint32_t)(0 - (PW_ITEM + item + any + k)) & 0xFF;
+            uint32_t low = (PW_ITEM | (uint32_t)item << 8 | (uint32_t)any << 16 | sum << 24) ^ name ^ KEY[k] * 0x01010101u;
+            uint64_t n = low | (uint64_t)k << 32;
+            char digits[10];
+            int presses = 0;
+            for (int i = 9; i >= 0; i--, n /= 10) { digits[i] = (char)('0' + n % 10); presses += (int)(n % 10); }
+            if (presses >= fewest) continue;
+            fewest = presses;
+            memcpy(out, digits + 5, 5);
+            memcpy(out + 5, digits, 5);
+            out[10] = 0;
+        }
+    return true;
+}
+
+/* Types a password for the player: presses the toy's own buttons, choosing
+ * each press by what the game shows ($71 is its screen, $75 the digit being
+ * set, 0x3A9 on the digits), so it can start from any screen. */
+enum { SCR_HOME = 0x00, SCR_REFUSED = 0x08, SCR_PASSWORD_ROW = 0x40, SCR_PASSWORD = 0x41, SCR_DIGITS = 0x42 };
+#define GAME_ICON 3           /* its menu: GAME, ITEM, SHOP, PASSWORD, SOUVENIR
+                                 * ($71: 0x01, 0x3C, 0x3F, 0x40, 0x3E) */
+#define TYPE_HOLD 6           /* frames down, then up */
+#define TYPE_GAP 8
+#define TYPE_MAX_WAYS 40      /* presses to get there, or it gives up */
+static uint8_t s_type[10];
+static int s_type_frames, s_type_ways;
+
+bool ios_v3_type_password(const char *digits) {
+    if (!g_rom || g_ura || !digits || strlen(digits) != 10) return false;
+    for (int i = 0; i < 10; i++) {
+        if (digits[i] < '0' || digits[i] > '9') return false;
+        s_type[i] = (uint8_t)(digits[i] - '0');
+    }
+    s_typing = true;
+    s_type_frames = TYPE_GAP;
+    s_type_ways = 0;
+    v3_set_keys(0);
+    return true;
+}
+
+/* The button to press now: 1 A, 2 B, 4 C. */
+static uint32_t type_next(void) {
+    uint8_t screen = ram(0x71)[0], at = ram(0x75)[0];
+    if (screen == SCR_DIGITS && at < 10) {
+        const uint8_t *typed = ram(0x3A9);
+        if (memcmp(typed, s_type, at)) return 4;     /* it was half typed */
+        if (typed[at] != s_type[at]) return 1;
+        if (at == 9) s_typing = false;               /* the last press */
+        return 2;
+    }
+    if (++s_type_ways > TYPE_MAX_WAYS) { s_typing = false; return 0; }
+    /* The game says no: a pet that is asleep, sick or calling won't open it. */
+    if (screen == SCR_REFUSED) { s_typing = false; return 0; }
+    if (screen == SCR_PASSWORD || screen == SCR_PASSWORD_ROW) return 2;
+    int mode; const uint8_t *v = v3_vram(&mode);
+    /* $70: 1 while it shows the clock, which only B leaves (A there changes
+     * it to 24 hours). */
+    if (screen == SCR_HOME && ram(0x70)[0] == 1) return 2;
+    if (!icon_on(v, GAME_ICON)) return screen == SCR_HOME ? 1 : 4;
+    if (screen == SCR_HOME) return 2;
+    return screen == 0x01 || screen == 0x3C || screen == 0x3F || screen == 0x3E ? 1 : 4;
+}
+
+/* Before each live frame. */
+static void type_frame(void) {
+    if (s_type_frames > 0 && --s_type_frames == TYPE_GAP) v3_set_keys(0);
+    if (s_type_frames || !s_typing) return;
+    uint32_t key = type_next();
+    if (!key) return;
+    v3_set_keys(key);
+    s_type_frames = TYPE_HOLD + TYPE_GAP;
 }
 
 /* ---- saves ---- */

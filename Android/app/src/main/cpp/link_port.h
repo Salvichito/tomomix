@@ -36,6 +36,7 @@ typedef struct {
      * one bit a frame, the newest lowest. */
     bool rush, rushing;
     uint64_t said, heard;
+    bool plain;                  /* the m!x passes a Meets's bare bytes (ios_mix_link_plain; iOS LinkPort.bareBytes) */
     bool closed;                 /* for good: nothing waits for it any more */
     /* Burst mode (window 0, the Digimon; iOS LinkPort.burstsOnly): no
      * lockstep. Each side runs freely and plays the other's frames as they
@@ -69,6 +70,7 @@ typedef struct {
 typedef struct { uint8_t b[LP_MAXEV + 8]; int n; } LpMsg;
 
 #define LP_SWAP (-2)
+#define LP_PLAIN (-3)            /* turn mode for an m!x with a Meets: see LinkPort.plain */
 #define LP_RUSH 256              /* added to a window above 0: see LinkPort.rush */
 /* window LP_SWAP = quick connection (link_quick.c runs it), 0 = burst mode (see LinkPort.bursts), -1 = turn mode (LinkPort.turns). */
 void lp_init(LinkPort *p, int window);

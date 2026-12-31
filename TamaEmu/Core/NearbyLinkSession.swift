@@ -78,7 +78,10 @@ final class NearbyLinkSession: NSObject {
 
     /// Whether these two models can talk to each other.
     static func canLink(_ deviceID: String, _ otherDeviceID: String) -> Bool {
-        linkablePairs.contains([family(of: deviceID), family(of: otherDeviceID)])
+        // The iD L's own menu has the Plus Color but not the Hexagontchi, and
+        // the two answer each other with "failed" (headless, 2026-12-31).
+        if Set([deviceID, otherDeviceID]) == ["idl", "plus-color-hexa"] { return false }
+        return linkablePairs.contains([family(of: deviceID), family(of: otherDeviceID)]) || isMeetsWithMix(deviceID, otherDeviceID)
     }
 
     /// The regular and the Hexagontchi Plus Color are the same toy in
@@ -99,14 +102,21 @@ final class NearbyLinkSession: NSObject {
     }
     nonisolated private static let meetsOnIDs = Set(DeviceCatalog.all().filter { $0.family == .t18 }.map(\.id))
 
+    /// A Meets with an m!x, by infrared, whichever of the two is `deviceID`
+    /// (2026-12-30, headless, through Android's link_port.c with a simulated
+    /// network): the m!x's visit, and its gift to the Meets. Only the Meets
+    /// has たまごっちm!x in its menu, the On doesn't; the Some isn't tried.
+    nonisolated static func isMeetsWithMix(_ deviceID: String, _ otherDeviceID: String) -> Bool {
+        (deviceID == "mix" && otherDeviceID.hasPrefix("meets-")) || (otherDeviceID == "mix" && deviceID.hasPrefix("meets-"))
+    }
+
     /// Every pairing that has actually been seen to complete an exchange
     /// between two emulated Tamas. A set of one means "with its own kind".
     ///
     /// Deliberately missing:
-    /// - Plus Color with iD or iD L. The real toys could, but the newer
-    ///   one falls back to the Plus Color's older kind of signal for it,
-    ///   and the core does not emulate that on the iD side: the iD neither
-    ///   hears the Plus Color nor sends anything.
+    /// - iD or iD Lovely Melody with a P's. The real toys can't either: the
+    ///   P's menu has only P's and iD L, the iD's no P's, and whatever is
+    ///   chosen both say "failed" (headless, 2026-12-31).
     ///
     /// Tama-Go: GAME and VISIT complete between two emulated Tama-Gos
     /// (headless, 2026-11-26); "OTHERS" (other toys) is not tried.
@@ -141,6 +151,14 @@ final class NearbyLinkSession: NSObject {
         ["id-melody"],
         ["id-melody", "id"],
         ["id-melody", "idl"],
+        // Plus Color with iD, iD Lovely Melody and iD L, and Hexagontchi with
+        // the first two (2026-12-31, headless, Japanese and English ROMs,
+        // with a simulated network): a visit with a present, whoever starts.
+        // The iD side speaks the Plus Color's older kind of signal for it
+        // (periph.c irp_tick). Hexagontchi with iD L: see canLink.
+        ["plus-color", "id"],
+        ["plus-color", "id-melody"],
+        ["plus-color", "idl"],
         // Meets / On, any edition with any (2026-11-30, headless, EN On
         // Fairy with EN On Magic, through LinkPort with a simulated
         // network): a PLAYDATE completes, the guest visits and goes home.
@@ -489,7 +507,8 @@ final class NearbyLinkSession: NSObject {
         peerDeviceID = knownPeerDevices[peerID] ?? peerDeviceID
         phase = .connected(name: peerID.displayName)
         toldToy = false
-        let live = LiveLink(device: device, friendModel: peerDeviceID, box: portBox,
+        let live = LiveLink(device: device, friendModel: peerDeviceID,
+                            friendIsQuickNearby: { FriendScreen.shared.friendIsQuickNearby }, box: portBox,
                             signal: { [session] data in try? session.send(Data([tag]) + data, toPeers: [peerID], with: .reliable) }, say: say,
                             onPort: { [weak self] port in
             guard let self, let live = self.live else { return }

@@ -1541,8 +1541,17 @@ int co_is_linked(void)
 /* Tomomix: the partner is on another phone. Once per frame the host calls
    co_host_frame and co_host_give (the other's bytes), runs the frame, then
    co_host_take. Bytes travel as 3-byte events: when in its frame the byte was
-   complete (1/65536 of a frame, low byte first), and the byte. */
+   complete (1/65536 of a frame, low byte first), and the byte.
+   A Meets takes and sends bare bytes, without the time (co_host_plain): the
+   ones it sends are spaced out here at the speed of the line. */
 #define HOST_FRAME (CO_FCLK / 60u)
+static int host_plain;
+static uint64_t host_line; /* link time the last bare byte was complete */
+
+void co_host_plain(int on)
+{
+  host_plain = !!on;
+}
 
 void co_host_link(int on)
 {
@@ -1552,7 +1561,7 @@ void co_host_link(int on)
     return;
   co_hosted = co_linked = !!on;
   link_base[0] = st_[0].now;
-  host_frame = 0;
+  host_frame = host_line = 0;
   q_r[0] = q_w[0] = q_r[1] = q_w[1] = 0;
   ir_from[0] = ir_from[1] = ir_to[0] = ir_to[1] = 0;
 }
@@ -1568,6 +1577,20 @@ void co_host_give(const uint8_t *ev, size_t n)
   size_t i;
   if (!co_hosted)
     return;
+  if (host_plain) {
+    if (host_line < host_frame)
+      host_line = host_frame;
+    for (i = 0; i < n; i++) {
+      unsigned w = q_w[0];
+      if (((w + 1) & (SIF_Q - 1)) == q_r[0])
+        return;
+      host_line += L27_BYTE;
+      q_t[0][w] = host_line;
+      q_b[0][w] = ev[i];
+      q_w[0] = (w + 1) & (SIF_Q - 1);
+    }
+    return;
+  }
   for (i = 0; i + 3 <= n; i += 3) {
     unsigned w = q_w[0];
     if (((w + 1) & (SIF_Q - 1)) == q_r[0])
@@ -1581,6 +1604,13 @@ void co_host_give(const uint8_t *ev, size_t n)
 size_t co_host_take(uint8_t *out, size_t max)
 {
   size_t n = 0;
+  if (host_plain) {
+    while (co_hosted && q_r[1] != q_w[1] && n < max) {
+      out[n++] = q_b[1][q_r[1]];
+      q_r[1] = (q_r[1] + 1) & (SIF_Q - 1);
+    }
+    return n;
+  }
   while (co_hosted && q_r[1] != q_w[1] && n + 3 <= max) {
     uint64_t t = (q_t[1][q_r[1]] - host_frame) * 65536u / HOST_FRAME;
     if (t > 65535) t = 65535;

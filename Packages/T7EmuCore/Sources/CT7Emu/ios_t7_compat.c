@@ -331,6 +331,16 @@ bool ios_t7_is_sick(void)
   return ios_t7_is_friends() ? (t7_ram_read(0x0313) & 1) != 0 : (t7_ram_read(0x0314) & 2) != 0;
 }
 
+/* The egg has opened and it waits at BOY!/GIRL! for a button, without a sound
+ * or a bell. 0x5E is 5 there and 0 or something else before; 0x38 is the
+ * scene. Both also happen in play, but by then the pet has its number.
+ * Headless on 2026-12-30, on Tama-Go and Friends: first eggs after 50 random
+ * set-ups, and the next egg after a pet left. */
+bool ios_t7_hatched(void)
+{
+  return !t7_ram_read(0x0310) && t7_ram_read(0x005E) == 5 && t7_ram_read(0x0038) == (ios_t7_is_friends() ? 3 : 2);
+}
+
 /* Which character it is; they are numbered in the order they grow. Followed
  * headless for days on 2026-12-24, on Tama-Go and Friends. */
 int ios_t7_stage(void)

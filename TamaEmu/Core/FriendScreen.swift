@@ -35,7 +35,8 @@ struct FriendScreenLogic {
     }
 
     /// 2: the players can move the connection to other toys (LinkSwitch).
-    static let version: UInt8 = 2
+    /// 3: two nearby P's can connect the quick way (LinkPort.isQuickNearby).
+    static let version: UInt8 = 3
     static let words = 6
 
     /// Never more than three pictures a second.
@@ -64,6 +65,7 @@ struct FriendScreenLogic {
     /// The friend's app can move the connection to another toy, and knows
     /// when this one does.
     private(set) var friendSwitches = false
+    private(set) var friendIsQuickNearby = false
     /// The friend's last picture.
     private(set) var picture: Data?
     /// The friend's toy used the camera, so there is no picture.
@@ -108,6 +110,7 @@ struct FriendScreenLogic {
         case .hi:
             friendHere = true
             friendSwitches = value >= 2
+            friendIsQuickNearby = value >= 3
         case .picture:
             picture = rest
             friendCamera = false
@@ -292,6 +295,7 @@ final class FriendScreen {
 
     /// The friend's app can move the connection to another toy.
     var friendSwitches: Bool { logic.friendSwitches }
+    var friendIsQuickNearby: Bool { logic.friendIsQuickNearby }
 
     /// "Salvi's Uratama"; just the screen's owner if the friend's app is
     /// older, or on a toy this one doesn't know.

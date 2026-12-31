@@ -490,6 +490,18 @@ enum BackgroundRefresh {
             } else {
                 J2MEAlertState.setAlerted(false, device)
             }
+            // It grew up if the pet as it was left is another monster than
+            // now. Nothing is saved, so that's told once per save.
+            if result.character > 0, let left = NextCallAlerts.savedAt(device), !J2MEAlertState.toldGrown(device, since: left),
+               let before = J2MEEngine.checkAttention(jar: jar, save: save, clockFloorMs: clock.floor,
+                                                      clockOffsetMs: clock.offset, at: left)?.character,
+               before > 0, before != result.character {
+                if !isAppActive, !growthAnnounced {
+                    NotificationScheduler.fireGrownNotification(device: device)
+                    ReminderNotificationScheduler.cancel()
+                }
+                J2MEAlertState.setToldGrown(device, since: left)
+            }
             return nil
 
         case .tomomix:
@@ -943,6 +955,16 @@ enum J2MEAlertState {
         if on { UserDefaults.standard.set(true, forKey: key(device)) }
         else { UserDefaults.standard.removeObject(forKey: key(device)) }
     }
+
+    private static func grownKey(_ device: TamaDevice) -> String { "j2meGrown." + device.id }
+    /// Growing up since the save of `savedAt` was announced already. Any
+    /// newer save starts afresh.
+    static func toldGrown(_ device: TamaDevice, since savedAt: Date) -> Bool {
+        abs(UserDefaults.standard.double(forKey: grownKey(device)) - savedAt.timeIntervalSinceReferenceDate) < 0.001
+    }
+    static func setToldGrown(_ device: TamaDevice, since savedAt: Date) {
+        UserDefaults.standard.set(savedAt.timeIntervalSinceReferenceDate, forKey: grownKey(device))
+    }
 }
 
 /// Alerts at the moment a pet calls, without waiting for iOS to wake the app
@@ -954,8 +976,7 @@ enum J2MEAlertState {
 /// A call is something new to call for since the app was left; one the pet
 /// was already making then isn't announced again (care_call_news,
 /// ios_*_take_news). Getting sick counts, also on the toys that are silent
-/// about it (ios_*_is_sick). Hatching counts, except on Tama-Go and Friends, whose
-/// memory doesn't tell it.
+/// about it (ios_*_is_sick). Hatching counts too.
 ///
 /// Every toy that calls (checked headless, Dec 2026: played ahead or live,
 /// the same save calls at the same times; the Smart, m!x and Pix within a
@@ -1185,6 +1206,9 @@ enum NextCallAlerts {
     private static func look(_ device: TamaDevice, from: Date, reach: TimeInterval, budget: TimeInterval, flag: CancelFlag,
                              shouldAbort: @escaping () -> Bool) -> Look {
         guard let savedAt = savedAt(device) else { return .stoppedShort }
+        // The phone game's save stays as it was, and what's found now replaces
+        // what was known: keep that its growing up was announced.
+        if device.family == .j2me, hasAnnouncedGrowth(device) { J2MEAlertState.setToldGrown(device, since: savedAt) }
         let start = Date()
         let behind = max(0, from.timeIntervalSince(savedAt))
         guard let found = nextCall(device, savedAt: savedAt, from: behind, maxSeconds: behind + reach,
@@ -1307,9 +1331,10 @@ enum NextCallAlerts {
             guard let found = J2MEEngine.nextCall(
                 jar: rom, save: save, clockFloorMs: clock.floor, clockOffsetMs: clock.offset,
                 after: savedAt.addingTimeInterval(behind), until: savedAt.addingTimeInterval(maxSeconds),
+                growthEnd: savedAt.addingTimeInterval(behind + 24 * 3600), // costs nothing more
                 wallClockBudget: budget, shouldAbort: shouldAbort
             ) else { return nil }
-            return (found.call?.timeIntervalSince(savedAt), found.looked.timeIntervalSince(savedAt), nil)
+            return (found.call?.timeIntervalSince(savedAt), found.looked.timeIntervalSince(savedAt), found.grew?.timeIntervalSince(savedAt))
         }
     }
 
@@ -1357,7 +1382,7 @@ enum NextCallAlerts {
 
     /// The moment the pet's save has reached. The phone game keeps no such
     /// time (it works out the time away itself): when its save was written.
-    private static func savedAt(_ device: TamaDevice) -> Date? {
+    static func savedAt(_ device: TamaDevice) -> Date? {
         let paths = SavePaths(device: device)
         guard device.family == .j2me else { return paths.lastSavedAt }
         return (try? FileManager.default.attributesOfItem(atPath: paths.j2meSavePath.path))?[.modificationDate] as? Date

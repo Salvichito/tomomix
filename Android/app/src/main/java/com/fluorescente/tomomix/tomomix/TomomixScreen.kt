@@ -116,12 +116,17 @@ fun TomomixScreen(m: TomomixController, side: Dp, isCurrent: Boolean = true) {
     val sidePx = with(LocalDensity.current) { side.toPx() }
     var frameTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    // Lets the controller grab a picture for the widget and backups.
+    // Lets the controller grab a picture for the widget, photos, videos and backups.
+    // Photos and videos ask from background threads, so pictures have a renderer of
+    // their own (one at a time): sharing the screen's crashed when both drew at once.
+    val pictures = remember { TomoSceneRenderer() }
     LaunchedEffect(m, sidePx) {
         m.snapshot = { px ->
             val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-            renderer.retro = false
-            renderer.draw(android.graphics.Canvas(bmp), px.toFloat(), m, System.currentTimeMillis(), com.fluorescente.tomomix.data.Settings.tomoPaper)
+            synchronized(pictures) {
+                pictures.matchPlant(renderer)
+                pictures.draw(android.graphics.Canvas(bmp), px.toFloat(), m, System.currentTimeMillis(), com.fluorescente.tomomix.data.Settings.tomoPaper)
+            }
             bmp
         }
     }

@@ -84,7 +84,8 @@ struct SmartPageView: View {
                     }
                 },
                 onRelease: { viewModel.releaseButton($0) },
-                smartPaused: viewModel.isPaused
+                smartPaused: viewModel.isPaused,
+                pauseLocked: !viewModel.canTogglePause
             )
             .disabled(viewModel.isLoading && !viewModel.isPaused)
             .onDisappear { viewModel.endFastForward() }

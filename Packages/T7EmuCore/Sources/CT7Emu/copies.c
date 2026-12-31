@@ -124,6 +124,12 @@ bool ios_t7_is_sick(void) {
     return s_copy ? ios_t7_is_sick_2() : ios_t7_is_sick_1();
 }
 
+bool ios_t7_hatched_1(void);
+bool ios_t7_hatched_2(void);
+bool ios_t7_hatched(void) {
+    return s_copy ? ios_t7_hatched_2() : ios_t7_hatched_1();
+}
+
 int ios_t7_stage_1(void);
 int ios_t7_stage_2(void);
 int ios_t7_stage(void) {

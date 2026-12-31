@@ -428,7 +428,8 @@ private fun OverflowMenu(
             DropdownMenuItem(
                 text = { Text(if (paused) tr(R.string.resume) else tr(R.string.pause)) },
                 leadingIcon = { Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null) },
-                onClick = { open = false; c.togglePause() },
+                onClick = { open = false; c.togglePauseByHand() },
+                enabled = paused || linkPeer == null,
             )
             if (tomomix != null) DropdownMenuItem(
                 text = { Text(tr(R.string.send_a_new_shooting_star_2)) }, leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
@@ -835,7 +836,7 @@ private fun Page(
                         val home = if (device.isDesigner) 0 else 1
                         ButtonPad(enabled = !state.loading || state.paused,
                             onPress = { button -> when (button) {
-                                0 -> c.togglePause()
+                                0 -> c.togglePauseByHand()
                                 1 -> c.press(home)
                                 2 -> if (Premium.isPremium) c.beginFastForward() else onPremium()
                             } },
@@ -847,7 +848,7 @@ private fun Page(
                                 tr(R.string.smart_home), tr(R.string.fast_forward)),
                             icons = listOf(if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                 if (device.isDesigner) Icons.Rounded.Favorite else Icons.Rounded.Home, Icons.Rounded.FastForward),
-                            disabledButtons = if (state.paused) setOf(1, 2) else emptySet(), size = buttonSize)
+                            disabledButtons = if (state.paused) setOf(1, 2) else if (state.linkPeer != null) setOf(0) else emptySet(), size = buttonSize)
                         if (device.family == Family.SMART) SmartSensorButtons(enabled = isCurrent && !state.loading && !state.paused)
                     } else ButtonPad(enabled = !state.loading && !state.paused, onPress = { c.press(it) }, onRelease = { c.release(it) },
                         buttons = if (device.family == Family.V1) IconProfiles.padButtons(device.modelID) else listOf(0, 1, 2), size = buttonSize)
@@ -1040,7 +1041,7 @@ private fun EmulatedScreen(
                         }
                         result
                     }
-                    if (released == true) c.togglePause()
+                    if (released == true) c.togglePauseByHand()
                     if (released != null) return@awaitEachGesture
 
                     val current = c.state.value

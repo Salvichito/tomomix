@@ -115,6 +115,16 @@ final class V3EmulatorEngine {
         pointsLock.lock(); pendingPetName = codes; pointsLock.unlock()
     }
 
+    private var pendingPassword: String?
+    /// Settings → Passwords: the toy goes to its Password menu and types it
+    /// (ios_v3_type_password), unless it's connected. Safe from any thread.
+    func typePassword(_ digits: String) {
+        pointsLock.lock(); pendingPassword = digits; pointsLock.unlock()
+    }
+    private var eepromSeen: Data?
+    /// The game's own save as of the last second; nil just after a start.
+    var latestEeprom: Data? { pointsLock.lock(); defer { pointsLock.unlock() }; return eepromSeen }
+
     /// Tap-an-icon shortcut (icon_nav.c): the stepping thread presses the
     /// buttons until `light` is selected, then opens it. A steps through
     /// icons 0-8 and then none (measured headless 2026-11-28); 9 is the
@@ -433,12 +443,14 @@ final class V3EmulatorEngine {
             let hearts = pendingHearts; pendingHearts = false
             let ownerName = pendingOwnerName; pendingOwnerName = nil
             let petName = pendingPetName; pendingPetName = nil
+            let password = pendingPassword; pendingPassword = nil
             pointsLock.unlock()
             if let points { ios_v3_set_points(Int32(points)) }
             if hearts { _ = ios_v3_fill_hearts() }
             petStats.look { ios_v3_pet_stats() }
             if let ownerName { ios_v3_set_owner_name(ownerName) }
             if let petName { ios_v3_set_pet_name(petName) }
+            if let password, !linked { _ = ios_v3_type_password(password) }
 
             if !deliverLinkInput() { break }
             ios_v3_run_us(16_667)
@@ -478,6 +490,8 @@ final class V3EmulatorEngine {
             // Once a second is plenty for both: a call stays on for
             // minutes, and the clock is set at most once.
             if liveFramesStepped % 60 == 0 {
+                let eeprom = Self.saveEepromNow()
+                pointsLock.lock(); eepromSeen = eeprom; pointsLock.unlock()
                 let attention = ios_v3_attention()
                 if let last = lastAttention, attention, !last { onCallDetected?() }
                 lastAttention = attention

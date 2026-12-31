@@ -113,16 +113,16 @@ object LocalLink {
     private fun plug(a: End, b: End) {
         lateinit var toA: LinkPort
         lateinit var toB: LinkPort
-        toA = LinkPort(window(a)) { bytes -> wire.execute { toB.receive(bytes) } }
-        toB = LinkPort(window(b)) { bytes -> wire.execute { toA.receive(bytes) } }
+        toA = LinkPort(window(a, b)) { bytes -> wire.execute { toB.receive(bytes) } }
+        toB = LinkPort(window(b, a)) { bytes -> wire.execute { toA.receive(bytes) } }
         a.port = toA
         b.port = toB
     }
 
     /** The color toys and the stations hurry through their signals, which take most of a minute. */
-    private fun window(end: End): Int {
+    private fun window(end: End, other: End): Int {
         val device = end.toy.device
-        val window = NearbyLink.window(device.modelID, turns = false, quick = false)
+        val window = NearbyLink.window(device.modelID, other.toy.device.modelID, turns = false, quick = false)
         return if (device.family == Family.CTAMA && window > 0) window + LinkPort.RUSH else window
     }
 

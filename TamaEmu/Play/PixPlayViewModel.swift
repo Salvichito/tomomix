@@ -333,6 +333,8 @@ final class PixPlayViewModel: SaveBackupHost {
         FriendScreen.used()
         return engine?.touch(x)
     }
+    /// The pad (1-3) under a finger on the Apple Watch, 0 for none.
+    @ObservationIgnored var watchPad = 0
     func touchAll() {
         guard !isLoading, !isPaused else { return }
         engine?.touchAll()

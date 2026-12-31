@@ -20,6 +20,10 @@
 #define IR_BAUD_LO (IR_BASE + 6u)  /* baud divisor low = clock/baud - 1 */
 #define IR_BAUD_HI (IR_BASE + 7u)
 #define IR_LAST    (IR_BASE + 7u)
+/* iD, iD Lovely Melody and iD L: see irp_tick. */
+#define IRP_TOY(e)   ((e)->dev.ir_ctx_ptr != 0 && !(e)->dev.station)
+#define IRP_TX_BIT   0x20u   /* of P0; bits 5-7 change together */
+#define IRP_IRDA_PIN 0x04u   /* 0x3003A1: the light belongs to the IrDA unit */
 #define SIO_RX   0x301700u    /* receive data */
 #define SIO_TX   0x301704u    /* transmit data */
 #define SIO_CTL  0x301708u    /* control (0x1F02 config; bit0 enable) */
@@ -381,6 +385,16 @@ void periph_write8(Emu *e, uint32_t a, uint8_t v)
                 e->irg_tx_start = e->cycles;
                 e->ir_active_at = e->emu_secs;
             }
+            e->irg_tx_last_edge = e->cycles;
+        }
+        return;
+    }
+    /* The iD and iD L blink the same light by hand for a Plus Color (irp_tick). */
+    if (IRP_TOY(e) && a == 0x300380) {
+        uint8_t old = IOB(a);
+        IOB(a) = v;
+        if (((old ^ v) & IRP_TX_BIT) && !(IOB(0x3003A1) & IRP_IRDA_PIN)) {
+            if (!e->irg_tx_burst) { e->irg_tx_burst = 1; e->irg_tx_start = e->cycles; }
             e->irg_tx_last_edge = e->cycles;
         }
         return;
@@ -882,7 +896,7 @@ static uint64_t irg_us2cyc(Emu *e, double us)
     return (uint64_t)(us * mclk / 1e6);
 }
 
-static void irg_tick(Emu *e)
+static void irg_tx_tick(Emu *e)
 {
     double mclk = e->cmu.mclk_hz > 0 ? e->cmu.mclk_hz : e->dev.osc3_hz;
     /* Close a TX burst after carrier toggling stops. */
@@ -897,6 +911,9 @@ static void irg_tick(Emu *e)
         if (mark_us > 65535u) mark_us = 65535u;
         e->irg_tx_prev_end = e->irg_tx_last_edge;
         e->irg_tx_burst = 0;
+        /* The iD also blinks ten times before it speaks to another iD, whose
+         * core has always been woken by the first bytes instead. */
+        if (IRP_TOY(e) && mark_us < 300u) return;
         e->irg_tx_events++;
         e->ir_active_at = e->emu_secs;
         if (e->ir_log)
@@ -912,6 +929,11 @@ static void irg_tick(Emu *e)
             link_tx(e->link, e->core_id, (uint8_t)(mark_us >> 8));
         }
     }
+}
+
+/* The next {gap, mark} event from the other toy, and when its mark starts. */
+static void irg_rx_next(Emu *e)
+{
     while (!e->irg_rx_have && e->link && link_rx_pending(e->link, e->core_id)) {
         int b = link_rx(e->link, e->core_id);
         if (b < 0) break;
@@ -933,6 +955,12 @@ static void irg_tick(Emu *e)
                 irg_us2cyc(e, (double)e->irg_rx_mark_us + IRG_DEMOD_STRETCH_US);
         }
     }
+}
+
+static void irg_tick(Emu *e)
+{
+    irg_tx_tick(e);
+    irg_rx_next(e);
     if (e->irg_rx_have) {
         if (!e->irg_rx_marking && e->cycles >= e->irg_rx_start) {
             e->irg_rx_marking = 1;
@@ -950,6 +978,74 @@ static void irg_tick(Emu *e)
             e->irg_rx_have = 0;
         }
     }
+}
+
+/* iOS/Android port, 2026-12-31: iD, iD Lovely Melody and iD L with a Plus
+ * Color. They speak IrDA with each other, but for "Plus Color" in their
+ * connection menu their firmware speaks the older toy's way: it blinks the
+ * light itself (P0 bits 5-7) and counts the blinks it hears, one port
+ * interrupt each (0x300287 bit 3), 368 for an opening mark and 18 for a bit.
+ * So what they send becomes the Plus Color's {gap, mark} events, and an event
+ * from a Plus Color becomes that many interrupts.
+ *
+ * Nothing tells the core who is at the other end; the bytes do. A Plus Color's
+ * packet opens with a long pause and a 9.6 ms mark, and everything that came
+ * with it reads as events too. IrDA opens with FFs, which would be a 65 ms
+ * mark. No new fields in Emu, or older saves would no longer load:
+ * irg_rx_marking counts the blinks left, irg_rx_start is the next one's time. */
+#define IRP_BLINK_US 26.1
+#define IRP_TALK_US 500000.0
+#define IRP_WAKE_US 20000.0
+
+static int irp_event_at(const Link *l, int core, unsigned at, uint32_t *gap, uint32_t *mark)
+{
+    uint8_t b[4];
+    for (unsigned i = 0; i < 4; i++) b[i] = l->rxq[core][(at + i) % LINK_FIFO_N];
+    *gap = (uint32_t)b[0] | (uint32_t)b[1] << 8;
+    *mark = (uint32_t)b[2] | (uint32_t)b[3] << 8;
+    return *mark >= 100u && *mark <= 11000u;
+}
+
+/* Whether what is waiting in the link comes from a Plus Color. */
+static int irp_hears(Emu *e)
+{
+    if (e->irg_rx_have) return 1;
+    if (!e->link || e->link->net || (IOB(0x3003A1) & IRP_IRDA_PIN) || IOB(IR_TRIG)) return 0;
+    const Link *l = e->link;
+    unsigned from = l->head[e->core_id], n = l->tail[e->core_id] - from;
+    uint32_t gap, mark;
+    if (n < 4 || n % 4 || !irp_event_at(l, e->core_id, from, &gap, &mark)) return 0;
+    int talking = e->irg_v_end && e->cycles < e->irg_v_end + irg_us2cyc(e, IRP_TALK_US);
+    if (!talking && (gap < IRG_NEW_PACKET_US || mark < 9000u || mark > 10200u)) return 0;
+    for (unsigned i = 4; i < n; i += 4)
+        if (!irp_event_at(l, e->core_id, from + i, &gap, &mark)) return 0;
+    return 1;
+}
+
+static void irp_tick(Emu *e)
+{
+    if (!e->irg_rx_have) {
+        e->irg_evt_n = 0;
+        irg_rx_next(e);
+        if (!e->irg_rx_have) return;
+        e->irg_rx_marking = (int)(e->irg_rx_mark_us / IRP_BLINK_US + 1.0);
+        /* Not listening yet: its menu looks for blinks every 10 ms, so it always
+         * misses the start of the packet that wakes it, and gives up before the
+         * Plus Color repeats it. One blink first, and the packet once it listens:
+         * then either of the two can press B (headless, 2026-12-31). */
+        if (e->irg_rx_gap_us >= IRG_NEW_PACKET_US && (IOB(0x301904) & 1)) {
+            IOB(0x300287) |= 0x08u;
+            uint64_t ready = e->cycles + irg_us2cyc(e, IRP_WAKE_US);
+            if (e->irg_rx_start < ready) e->irg_rx_start = ready;
+        }
+        e->irg_v_end = e->irg_rx_start + irg_us2cyc(e, (double)e->irg_rx_mark_us);
+        e->irg_rx_events++;
+    }
+    if (e->cycles < e->irg_rx_start) return;
+    e->ir_active_at = e->emu_secs;
+    IOB(0x300287) |= 0x08u;
+    e->irg_rx_start += irg_us2cyc(e, IRP_BLINK_US);
+    if (--e->irg_rx_marking <= 0) { e->irg_rx_marking = 0; e->irg_rx_have = 0; }
 }
 
 void periph_tick(Emu *e, uint32_t cycles)
@@ -976,8 +1072,11 @@ void periph_tick(Emu *e, uint32_t cycles)
     }
     if (e->dev.ir_gpio)
         irg_tick(e);
-    else if (!e->dev.nfc_pn512)
-        ir_rx_poll(e);
+    else if (!e->dev.nfc_pn512) {
+        if (IRP_TOY(e)) irg_tx_tick(e);
+        if (IRP_TOY(e) && irp_hears(e)) irp_tick(e);
+        else ir_rx_poll(e);
+    }
     for (int x = 0; x < 6; x++) {
         uint32_t ctl = 0x300780 + (uint32_t)x * 8 + 6;
         uint8_t c = IOB(ctl);

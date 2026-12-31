@@ -675,6 +675,7 @@ extension T7EmulatorEngine {
         var lastAttentionOn: Bool?
         var lastSick: Bool?
         var lastReasons: UInt8 = 0
+        var lastHatched = false
         while frame < targetFrames {
             // Half a second at once: the core skips ahead further that way.
             let frames = min(30, targetFrames - frame)
@@ -686,6 +687,9 @@ extension T7EmulatorEngine {
                 let sick = ios_t7_is_sick()
                 // The bell stays lit when it wants something else too.
                 let reasons = ios_t7_call_reasons()
+                // Hatching is silent: it just waits for a button.
+                let hatched = ios_t7_hatched()
+                if hatched, !lastHatched, lastAttentionOn != nil { onCallDetected?() }
                 if let last = lastAttentionOn, let lastSick,
                    (attentionOn && (!last || reasons & ~lastReasons != 0)) || (sick && !lastSick) {
                     onCallDetected?()
@@ -693,6 +697,7 @@ extension T7EmulatorEngine {
                 lastAttentionOn = attentionOn
                 lastSick = sick
                 lastReasons = reasons
+                lastHatched = hatched
             }
             if frame % 30 == 0, watch?.look(stage: ios_t7_stage(), at: Double(frame) / 60) == true { break }
             if DispatchTime.now().uptimeNanoseconds >= deadline || shouldAbort?() == true {

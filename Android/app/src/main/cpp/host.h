@@ -69,6 +69,7 @@ struct Eng {
     uint8_t req_name[32];
     int req_name_len;              /* 0 none */
     int req_name_kind;             /* 0 owner, 1 pet (V3) */
+    char req_password[11];         /* V3 password to type, "" none */
     /* Meets/On marriage (marry_jni.c): 0 none, -1 cancel, else IOS_T18_MM_FROM_* + 1 */
     int req_mm;
     int req_mm_ids[4], req_mm_pal[4];
@@ -140,6 +141,7 @@ struct Eng {
     uint8_t link_out[4096];
     int link_out_len;
     bool link_on;
+    bool link_plain;              /* LinkPort.plain */
 
     /* The save made once a minute while playing (host.c autosave). */
     struct SaveJob *save_job;      /* being written, live thread only */
@@ -187,7 +189,7 @@ typedef struct {
 extern const FamOps fam_ctama_ops, fam_v1_ops, fam_t7_ops, fam_t18_ops, fam_v3_ops, fam_j2me_ops, fam_mix_ops, fam_smart_ops, fam_pix_ops;
 const FamOps *fam_ops(int family);
 /* nNextCall for Tamagotchi Monster, which has no time to play through. */
-bool fj_next_call(Eng *e, double from, double max, double budget, double r[2]);
+bool fj_next_call(Eng *e, double from, double max, double budget, double r[3]);
 
 /* Helpers shared by the families. */
 void path_of(const Eng *e, char *out, int outsz, const char *dir, const char *ext);

@@ -306,6 +306,9 @@ class TomoSceneRenderer {
     /** The paper plant and its soft shadow, drawn apart from the rest of the room so it can tip over. */
     private var plantArt: Triple<String, Bitmap, Bitmap>? = null
 
+    /** Takes over the screen's plant, standing, falling or down, so a picture shows it the same way. */
+    fun matchPlant(live: TomoSceneRenderer) { plantWasDown = live.plantWasDown; plantChangedAt = live.plantChangedAt }
+
     /**
      * The room's plant (Paper Cut, where it's its own layer). A misbehaving
      * tomomix knocks it over onto its side; it stands back up once it behaves.
@@ -322,7 +325,6 @@ class TomoSceneRenderer {
                 maskFilter = BlurMaskFilter(side * PLANT_SOFT, BlurMaskFilter.Blur.NORMAL)
             })
             alpha.recycle()
-            plantArt?.let { it.second.recycle(); it.third.recycle() }
             Triple(key, bmp, shadow).also { plantArt = it }
         }
         if (down != plantWasDown) { plantWasDown = down; plantChangedAt = nowMs }

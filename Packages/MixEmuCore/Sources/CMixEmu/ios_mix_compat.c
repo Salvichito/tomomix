@@ -272,6 +272,7 @@ void ios_mix_link_enable(bool on) {
     g_linked = on && g_rom;
     co_host_link(g_linked);
 }
+void ios_mix_link_plain(bool on) { co_host_plain(on); }
 void ios_mix_link_give(const uint8_t *events, uint32_t len) {
     if (!g_linked) return;
     co_host_frame();

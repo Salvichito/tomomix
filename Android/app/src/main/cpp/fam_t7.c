@@ -19,6 +19,7 @@ typedef struct {
     bool att_known, att;
     uint8_t why; /* ios_t7_call_reasons */
     bool sick; /* like att */
+    bool hatched; /* like att */
     int sound_fast;
     bool capturing;
     uint8_t last[T7_N];
@@ -82,8 +83,10 @@ static double f7_catchup(Eng *e, double secs, double budget, bool *called) {
             bool a = ios_t7_attention_on(), sick = ios_t7_is_sick();
             /* The bell stays lit when it wants something else too. */
             uint8_t why = ios_t7_call_reasons();
-            if (t->att_known && ((a && (!t->att || (why & ~t->why))) || (sick && !t->sick))) *called = true;
-            t->att = a; t->sick = sick; t->why = why; t->att_known = true;
+            /* Hatching is silent: it just waits for a button. */
+            bool hatched = ios_t7_hatched();
+            if (t->att_known && ((a && (!t->att || (why & ~t->why))) || (sick && !t->sick) || (hatched && !t->hatched))) *called = true;
+            t->att = a; t->sick = sick; t->why = why; t->hatched = hatched; t->att_known = true;
             if (catch_up_look(e, ios_t7_stage(), f / 60.0, *called)) break;
         }
         if (now_secs() >= deadline || e->stop) break;
@@ -184,7 +187,7 @@ static void f7_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     }
     bool a = ios_t7_attention_on();
     if (t->att_known && a && !t->att) *called = true;
-    t->att = a; t->sick = ios_t7_is_sick(); t->why = ios_t7_call_reasons(); t->att_known = true;
+    t->att = a; t->sick = ios_t7_is_sick(); t->why = ios_t7_call_reasons(); t->hatched = ios_t7_hatched(); t->att_known = true;
     int k = speed > 1 ? speed : fast ? 2 : 1;
     if (t->sound_fast != (k > 1)) { ios_t7_sound_speed(k > 1 ? 2 : 1); t->sound_fast = k > 1; }
     e->muted = k > 2;

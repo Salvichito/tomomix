@@ -839,30 +839,31 @@ enum QRCode {
 /// The avatar on the play screen (top left), which widens for a moment
 /// when a friend invites.
 struct FriendsBarButton: View {
-    /// Off where there is only room for the avatar.
+    /// Off where there is only room for the avatar: an iPhone Duo's side
+    /// column, which also gives the button its shape.
     var showsMessage = true
     let action: () -> Void
     @State private var friends = FriendsManager.shared
+
+    private var ownGlass: Bool {
+        if #available(iOS 26.0, *) { showsMessage } else { false }
+    }
 
     private var message: String? { showsMessage ? friends.capsule : nil }
 
     var body: some View {
         if let me = friends.state?.me {
             let avatar = friends.received.last?.invite.friend?.avatar ?? me.avatar
-            Button(action: action) {
-                HStack(spacing: 8) {
-                    face(avatar)
-                    if let text = message {
-                        Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
-                            .foregroundStyle(textColor(on: avatar))
-                    }
+            Group {
+                if ownGlass {
+                    // The bar changes the size of its place at once: a hidden
+                    // copy fills it, and the button widens and narrows from
+                    // the left edge, never around the middle.
+                    label(avatar).hidden().overlay(alignment: .leading) { button(avatar).geometryGroup() }
+                } else {
+                    button(avatar)
                 }
-                .padding(.trailing, message == nil ? 0 : 6)
             }
-            .modifier(FaceGlass(color: FriendAvatarParts.color(avatar.color)))
-            .animation(.snappy, value: message)
-            .accessibilityLabel(friends.capsule ?? friends.title)
-            .accessibilityValue(friends.hasNews ? Text("New activity") : Text(verbatim: ""))
             // On top of the button: inside it, the glass washes it out.
             .overlay(alignment: .topTrailing) {
                 if message == nil { FriendsBadge().allowsHitTesting(false) }
@@ -870,12 +871,41 @@ struct FriendsBarButton: View {
         }
     }
 
+    private func button(_ avatar: FriendAvatar) -> some View {
+        Button(action: action) { label(avatar) }
+            .modifier(FaceGlass(color: FriendAvatarParts.color(avatar.color), own: ownGlass))
+            .animation(.snappy, value: message)
+            .accessibilityLabel(friends.capsule ?? friends.title)
+            .accessibilityValue(friends.hasNews ? Text("New activity") : Text(verbatim: ""))
+    }
+
+    private func label(_ avatar: FriendAvatar) -> some View {
+        HStack(spacing: 8) {
+            face(avatar)
+            if let text = message {
+                AtMost(width: ownGlass ? Self.messageRoom : .infinity) {
+                    Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(textColor(on: avatar))
+                }
+            }
+        }
+        .padding(.trailing, message == nil ? 0 : ownGlass ? 14 : 6)
+    }
+
+    /// What the avatar, the menu button and the margins leave: a wider
+    /// button doesn't fit, and the bar would hide it whole.
+    private static var messageRoom: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return max(80, (scene?.coordinateSpace.bounds.width ?? 375) - 162)
+    }
+
     /// On Liquid Glass the button itself is the face's color, so only the
     /// features are drawn, as large as the button; before, a round avatar.
     @ViewBuilder
     private func face(_ avatar: FriendAvatar) -> some View {
         if #available(iOS 26.0, *) {
-            FriendAvatarView(avatar: avatar, size: 46, faceOnly: true).frame(width: 30, height: 30)
+            let side: CGFloat = ownGlass ? 44 : 30
+            FriendAvatarView(avatar: avatar, size: 46, faceOnly: true).frame(width: side, height: side)
         } else {
             FriendAvatarView(avatar: avatar, size: 30)
         }
@@ -887,10 +917,31 @@ struct FriendsBarButton: View {
     }
 }
 
+/// As wide as its one view wants, up to a limit, whatever room is offered.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let ideal = view.sizeThatFits(.unspecified)
+        return ideal.width <= width ? ideal : CGSize(width: width, height: ideal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 private struct FaceGlass: ViewModifier {
     let color: Color
+    let own: Bool
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), own {
+            content.buttonStyle(.plain).contentShape(.capsule)
+                // The message never shows outside the glass as it widens.
+                .clipShape(.capsule)
+                .glassEffect(.regular.tint(color).interactive(), in: .capsule)
+        } else if #available(iOS 26.0, *) {
             content.buttonStyle(.glassProminent).tint(color)
         } else {
             content

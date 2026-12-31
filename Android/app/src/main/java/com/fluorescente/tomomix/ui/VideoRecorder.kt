@@ -39,6 +39,7 @@ class VideoRecorder(private val c: PageController, private val title: String) {
     private val side = 720
     /** The Tomomix card around the screen (Settings → Photos & Videos), or null. */
     private var frame: CaptureFrame? = null
+    private lateinit var picture: ScreenPicture
     private var width = side
     private var height = side
     private val fps = 30
@@ -65,7 +66,8 @@ class VideoRecorder(private val c: PageController, private val title: String) {
     @Volatile var seconds = 0; private set
 
     fun start(scope: CoroutineScope, ctx: Context) {
-        frame = CaptureFrame.forCurrentStyle(ctx, c, c.currentFrameBitmap())
+        picture = ScreenPicture(ctx, c)
+        frame = CaptureFrame.forCurrentStyle(ctx, c, picture.current())
         width = frame?.width ?: side
         height = frame?.height ?: ((side / c.device.lcdAspect).toInt() and 1.inv()) // even, as H.264 asks
         video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
@@ -112,14 +114,18 @@ class VideoRecorder(private val c: PageController, private val title: String) {
     }
 
     private fun drawFrame() {
-        val bmp: Bitmap = c.currentFrameBitmap() ?: return
+        val bmp: Bitmap = picture.current() ?: return
         val canvas = surface.lockHardwareCanvas()
         try {
             val f = frame
             if (f != null) f.draw(canvas, bmp)
             else {
                 canvas.drawColor(android.graphics.Color.BLACK)
-                canvas.drawBitmap(bmp, null, Rect(0, 0, width, height), paint)
+                // Whole and in its own shape: a phone game's screen is tall.
+                val k = minOf(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
+                val w = (bmp.width * k).toInt(); val h = (bmp.height * k).toInt()
+                val x = (width - w) / 2; val y = (height - h) / 2
+                canvas.drawBitmap(bmp, null, Rect(x, y, x + w, y + h), paint)
             }
         } finally {
             surface.unlockCanvasAndPost(canvas)

@@ -47,9 +47,21 @@ import com.fluorescente.tomomix.core.ScreenFrame
 import com.fluorescente.tomomix.core.TamaDevice
 import kotlin.math.roundToInt
 
-private val ONCOLOR = Color(0xFF2B2A28)
-private val V1_BG = listOf(Color(0xFFDBE3CC), Color(0xFFBDC9B0))
+internal val ONCOLOR = Color(0xFF2B2A28)
+internal val V1_BG = listOf(Color(0xFFDBE3CC), Color(0xFFBDC9B0))
 private val T7_BG = listOf(Color(0xFFCCCCC7), Color(0xFFB0B0AB))
+
+/** How a toy with a ring of ten icons looks: the page and saved pictures (ScreenPicture) share it. */
+internal class RingLook(val icons: List<Int>, val paper: List<Color>, val ink: Color, val gridWidth: Float, val levels: Boolean)
+
+internal fun ringLook(device: TamaDevice): RingLook = when {
+    device.family == Family.T7 -> RingLook(if (device.modelID == "tamagotchi-friends") IconProfiles.friends else IconProfiles.tamaGo, T7_BG, ONCOLOR, 1f, levels = true)
+    device.modelID == "uratama" -> RingLook(IconProfiles.uratama, listOf(Color(0xFFDBE6ED), Color(0xFFB8C9D9)), Color(0xFF203974), 0.78f, levels = false)
+    else -> RingLook(IconProfiles.v3, T7_BG, ONCOLOR, 0.78f, levels = false)
+}
+
+/** An icon's strength for its light [v] (0..3). */
+internal fun ringIconAlpha(v: Int, levels: Boolean): Float = if (v <= 0) 0.12f else if (levels) v / 3f * 0.65f + 0.35f else 1f
 
 /** One icon slot around a dot-matrix screen (iOS V1IconProfile.Slot). */
 data class IconSlot(val light: Int, val label: String, val icon: Int, val x: Float, val y: Float, val lamp: Int = 0, val button: Int? = null) {
@@ -186,14 +198,8 @@ fun TamaScreen(
             }
         }
         Family.V1 -> V1Screen(device, frame, side, onIcon, onButton, thumbnail)
-        Family.T7 -> RingScreen(frame, side, 48f / 31f, if (device.modelID == "tamagotchi-friends") IconProfiles.friends else IconProfiles.tamaGo,
-            T7_BG, levels = true, menuCount = 9, onIcon = onIcon, skip = if (device.modelID == "tamago") setOf(4) else emptySet(), thumbnail = thumbnail)
-        Family.V3 -> {
-            val ura = device.modelID == "uratama"
-            RingScreen(frame, side, 32f / 30f, if (ura) IconProfiles.uratama else IconProfiles.v3,
-                if (ura) listOf(Color(0xFFDBE6ED), Color(0xFFB8C9D9)) else T7_BG, levels = false, menuCount = 9,
-                onIcon = onIcon, gridWidth = 0.78f, ink = if (ura) Color(0xFF203974) else ONCOLOR, thumbnail = thumbnail)
-        }
+        Family.T7 -> RingScreen(frame, side, 48f / 31f, ringLook(device), menuCount = 9, onIcon = onIcon, skip = if (device.modelID == "tamago") setOf(4) else emptySet(), thumbnail = thumbnail)
+        Family.V3 -> RingScreen(frame, side, 32f / 30f, ringLook(device), menuCount = 9, onIcon = onIcon, thumbnail = thumbnail)
         Family.J2ME -> PhoneGameScreen(frame, side, onButton)
         Family.TOMOMIX -> {}
     }
@@ -367,24 +373,24 @@ private fun IconAt(res: Int, label: String, x: Dp, y: Dp, s: Dp, alpha: Float, o
 
 @Composable
 private fun RingScreen(
-    frame: ScreenFrame?, side: Dp, aspect: Float, icons: List<Int>, bg: List<Color>, levels: Boolean, menuCount: Int,
-    onIcon: ((Int, Int) -> Unit)?, gridWidth: Float = 1f, skip: Set<Int> = emptySet(), ink: Color = ONCOLOR,
+    frame: ScreenFrame?, side: Dp, aspect: Float, look: RingLook, menuCount: Int,
+    onIcon: ((Int, Int) -> Unit)?, skip: Set<Int> = emptySet(),
     thumbnail: Boolean = false,
 ) {
-    BoxWithConstraints(Modifier.size(side).background(Brush.verticalGradient(bg))) {
-        val gw = side * gridWidth
+    BoxWithConstraints(Modifier.size(side).background(Brush.verticalGradient(look.paper))) {
+        val gw = side * look.gridWidth
         val gh = gw / aspect
         val band = (side - gh) / 2
         val iconSize = band * 0.6f
-        DotGrid(frame, if (!thumbnail) null else if (levels) Family.T7 else Family.V3, Modifier.size(gw, gh).offset((side - gw) / 2, band))
-        icons.forEachIndexed { i, res ->
+        DotGrid(frame, if (!thumbnail) null else if (look.levels) Family.T7 else Family.V3, Modifier.size(gw, gh).offset((side - gw) / 2, band))
+        look.icons.forEachIndexed { i, res ->
             val col = i % 5
             val x = side * (0.1f + col * 0.2f)
             val y = if (i < 5) band / 2 else side - band / 2
             val v = frame?.icons?.getOrNull(i) ?: 0
-            val alpha = if (levels) (if (v > 0) v / 3f * 0.65f + 0.35f else 0.12f) else (if (v > 0) 1f else 0.12f)
+            val alpha = ringIconAlpha(v, look.levels)
             val tappable = onIcon != null && i < menuCount && i !in skip
-            IconAt(res, tr(R.string.icon_x, i + 1), x, y, iconSize, alpha, if (tappable) ({ onIcon(i, menuCount) }) else null, ink = ink)
+            IconAt(res, tr(R.string.icon_x, i + 1), x, y, iconSize, alpha, if (tappable) ({ onIcon(i, menuCount) }) else null, ink = look.ink)
         }
     }
 }

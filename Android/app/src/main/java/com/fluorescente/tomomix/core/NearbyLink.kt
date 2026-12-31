@@ -86,6 +86,8 @@ object NearbyLink {
         setOf("4u"),
         setOf("tamago"), setOf("connection-v3"), setOf("uratama"), setOf("plus-color"), setOf("id"), setOf("idl"), setOf("ps"),
         setOf("id", "idl"), setOf("idl", "ps"), setOf("id-melody"), setOf("id-melody", "id"), setOf("id-melody", "idl"),
+        // The iD side speaks the Plus Color's older kind of signal (iOS NearbyLinkSession, 2026-12-31)
+        setOf("plus-color", "id"), setOf("plus-color", "id-melody"), setOf("plus-color", "idl"),
         // Meets / On, any edition with any (iOS NearbyLinkSession, measured 2026-11-30)
         setOf("meets-on"),
         // Digimon V1/V2/V3 battles over the battle wire (iOS NearbyLinkSession, 2026-12-07)
@@ -103,15 +105,20 @@ object NearbyLink {
         else -> id
     }
     fun supports(d: TamaDevice) = pairs.any { fam(d.modelID) in it }
-    fun canLink(a: String, b: String) = pairs.any { it == setOf(fam(a), fam(b)) }
+    /** Not the Hexagontchi with the iD L: the real ones don't either (iOS NearbyLinkSession.canLink). */
+    fun canLink(a: String, b: String) = setOf(a, b) != setOf("idl", "plus-color-hexa") && pairs.any { it == setOf(fam(a), fam(b)) } || meetsWithMix(a, b)
+    /** A Meets with an m!x, whichever comes first: a visit and a gift (iOS NearbyLinkSession.isMeetsWithMix, 2026-12-30). Not the On or the Some. */
+    fun meetsWithMix(a: String, b: String?) = (a == "mix" && b?.startsWith("meets-") == true) || (b == "mix" && a.startsWith("meets-"))
     /** Frames one Tama may run ahead (iOS LinkPort.window(for:), which explains why the Meets/On is fine with 3).
      *  0 = burst mode, no lockstep (link_port.h, iOS LinkPort.burstsOnly): the Digimon waits over a second for an answer,
      *  and the Pix only passes a picture of its code across.
      *  -1 = turn mode (link_port.h, iOS LinkPort.takesTurns): the m!x, the Smart, the Friends and the 4U always (iOS LinkPort.alwaysTakesTurns),
      *  others only when [OnlineLink] found both apps can (P's with P's).
-     *  -2 = quick (link_swap.h, iOS LinkPort.isQuick): only when [OnlineLink] found both apps can, see [quick]. */
-    fun window(id: String, turns: Boolean, quick: Boolean) = when {
+     *  -3 = turn mode for an m!x with a Meets, whose bytes come without their time (link_port.h LP_PLAIN, iOS LinkPort.passesBareBytes).
+     *  -2 = quick (link_swap.h, iOS LinkPort.isQuick): only when both apps can, see [quick] and [quickNearby]. */
+    fun window(id: String, peer: String?, turns: Boolean, quick: Boolean) = when {
         quick -> -2
+        meetsWithMix(id, peer) -> if (id == "mix") -3 else -1
         id.startsWith("digimon-") || id.startsWith("pix") -> 0
         turns || id == "mix" || id == "smart" || id == "tamagotchi-friends" || id == "4u" || id == "4u-plain" -> -1
         id == "connection-v3" || id == "uratama" -> 2
@@ -122,6 +129,8 @@ object NearbyLink {
     fun quick(a: String, b: String) = listOf(a, b).let { ab ->
         ab.all { it in quickColour } || ab.all { it in meetsOn }
     }
+    /** Pairs that connect the quick way nearby (iOS LinkPort.isQuickNearby, which has the measurements). */
+    fun quickNearby(a: String, b: String) = a == "ps" && b == "ps"
     private val quickColour = setOf("plus-color", "plus-color-hexa", "id", "id-melody", "idl", "ps")
 
     fun permissions(): Array<String> = when {
@@ -362,7 +371,7 @@ object NearbyLink {
             val say = { it: ByteArray -> client().sendPayload(id, Payload.fromBytes(byteArrayOf(SCREEN) + it)); Unit }
             gate.reset()
             toldToy = false
-            val link = LiveLink(c, (_phase.value as Phase.Connected).peerDeviceId, gate,
+            val link = LiveLink(c, (_phase.value as Phase.Connected).peerDeviceId, gate, friendIsQuickNearby = { FriendScreen.friendIsQuickNearby },
                 signal = { client().sendPayload(id, Payload.fromBytes(it)) }, say = say, onPort = ::linked)
             live = link
             link.start()

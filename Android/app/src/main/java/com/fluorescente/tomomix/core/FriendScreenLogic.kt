@@ -32,8 +32,9 @@ class FriendScreenLogic {
 
         // 7 and 8 are LinkSwitch's.
 
-        /** 2: the players can move the connection to other toys ([LinkSwitch]). */
-        const val VERSION: Byte = 2
+        /** 2: the players can move the connection to other toys ([LinkSwitch]).
+         *  3: two nearby P's can connect the quick way ([NearbyLink.quickNearby]). */
+        const val VERSION: Byte = 3
         const val WORDS = 6
 
         /** Never more than three pictures a second. */
@@ -65,6 +66,8 @@ class FriendScreenLogic {
         private set
     /** The friend's app can move the connection to another toy, and knows when this one does. */
     var friendSwitches = false
+        private set
+    var friendIsQuickNearby = false
         private set
     /** The friend's last picture. */
     var picture: ByteArray? = null
@@ -109,7 +112,7 @@ class FriendScreenLogic {
         if (message.isEmpty()) return
         val value = message.getOrNull(1)?.toInt() ?: 0
         when (message[0]) {
-            HI -> { friendHere = true; friendSwitches = value >= 2 }
+            HI -> { friendHere = true; friendSwitches = value >= 2; friendIsQuickNearby = value >= 3 }
             PICTURE -> { picture = message.copyOfRange(1, message.size); friendCamera = false }
             CAMERA -> { picture = null; friendCamera = true }
             WORD -> if (value in 0 until WORDS) {

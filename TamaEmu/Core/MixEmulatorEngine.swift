@@ -127,6 +127,7 @@ final class MixEmulatorEngine {
             ios_mix_link_enable(linkEnabledInCore)
         }
         guard let port = attachedLinkPort else { return true }
+        ios_mix_link_plain(port.bareBytes)
         let started = DispatchTime.now().uptimeNanoseconds
         while true {
             switch port.nextStep() {

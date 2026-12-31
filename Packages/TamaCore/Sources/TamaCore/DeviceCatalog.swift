@@ -210,6 +210,13 @@ private let v1ROMFingerprints: [UInt32: String] = [
     0x55DF2A89: "digimon-v2",
     0xD32D442C: "digimon-v3",
     0x9F36140C: "santaclautchi", // R53
+    // Fan translations into English that go around online.
+    0x93602DF4: "angel",
+    0xB77A4634: "morino",
+    0x98AF5FBD: "umino",
+    0x0557F5CD: "genjintch",
+    0xB1D75AA1: "tamaotch",
+    0x7F9045CB: "mothra",
 ]
 
 /// Same reasoning as `v1Devices` -- T7Emu (via T7EmuCore) speaks neither
@@ -269,6 +276,13 @@ private let t18CodeFingerprints: [UInt64: String] = [
     0xEA18_7BF0_CBFA_04F3: "meets-fantasy",     // JP v047
     0x7E55_38CD_5BFC_A4B6: "some-fairy",        // KO
     0x4618_0DCB_FEBF_4D27: "some-magical",      // KO
+    // Fan translations into English that go around online.
+    0x7C17_D59A_2D00_1BF7: "meets-fairy",
+    0xEE14_938B_C89A_315E: "meets-magical",
+    0xF2A9_34C0_D124_DC69: "meets-pastel",
+    0xCE42_4CA1_5AD9_B377: "meets-sanrio",
+    0x60BC_F33C_1E6D_841A: "meets-sweets",
+    0xA25E_1637_47F3_D418: "meets-fantasy",
 ]
 
 /// Phone games (.jar), told apart by their manifest's MIDlet-Name, not by
@@ -401,6 +415,37 @@ public enum DeviceCatalog {
     /// as any other ambiguous size).
     public static func v1DeviceID(forROM bytes: some Sequence<UInt8>) -> String? {
         v1ROMFingerprints[romFingerprint(bytes)]
+    }
+
+    /// The English first-generation ROMs, by fingerprint: the official P1 and
+    /// fan translations that go around online. Same as Android RomText.
+    private static let englishV1Fingerprints: Set<UInt32> = [
+        0xEF932FA1, // P1
+        0xD17D9D11, // P1, card game
+        0xAE122F8F, // P1, card game and grave
+        0xEAE01F6D, // P1, Oyajitchi
+        0x841D8FEB, // P1, Bill
+        0x29DFF96C, // P2 (US)
+        0x175ECCDB, // P2, first eggs
+        0xBE55D4D1, // P2, second eggs
+        0xC6161BF3, // P2, first eggs, slots game
+        0xD3A3786A, // P2, second eggs, slots game
+        0x93602DF4, // Angel
+        0xB77A4634, // Morino
+        0x98AF5FBD, // Umino
+        0x0557F5CD, // Genjintch
+        0xB1D75AA1, // Tamaotch
+        0x7F9045CB, // Mothra
+    ]
+
+    public static func isEnglishV1(_ rom: some Sequence<UInt8>) -> Bool {
+        englishV1Fingerprints.contains(romFingerprint(rom))
+    }
+
+    /// A Tamagotchi Paradise dump. No core plays it, but it's as big as a
+    /// Smart's, so the import says what it is instead of calling it damaged.
+    public static func isParadiseFirmware(_ rom: Data) -> Bool {
+        rom.starts(with: "SONIXDEV".utf8)
     }
 
     /// An 8 MB Meets/On firmware: "SPII" header, entry 0x2000000C (the

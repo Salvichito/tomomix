@@ -70,6 +70,8 @@ uint32_t ios_mix_run_frames(uint32_t frames, uint32_t max_ms);
  * give before every frame, with what the other sent during one of its frames
  * (len 0 if nothing), run that one frame, then take what this one sent. */
 void ios_mix_link_enable(bool on);
+/* The other one is a Meets, not an m!x: give and take pass its bare bytes. */
+void ios_mix_link_plain(bool on);
 void ios_mix_link_give(const uint8_t *events, uint32_t len);
 uint32_t ios_mix_link_take(uint8_t *out, uint32_t max);
 

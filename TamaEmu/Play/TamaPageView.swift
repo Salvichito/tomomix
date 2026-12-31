@@ -158,7 +158,7 @@ struct TamaPageView: View {
         if wasFastForwarding {
             viewModel.endFastForward()
         } else if !wasHeldForPaywall && tap {
-            viewModel.togglePause()
+            viewModel.togglePauseByHand()
         }
     }
 }
@@ -211,7 +211,7 @@ struct DesignerPageView: View {
             ButtonPad(
                 onPress: { button in
                     switch button {
-                    case .a: viewModel.togglePause()
+                    case .a: viewModel.togglePauseByHand()
                     case .b: viewModel.pressButton(.a)
                     default:
                         if purchases.isPremium { viewModel.beginFastForward() } else { showingPaywall = true }
@@ -225,6 +225,7 @@ struct DesignerPageView: View {
                     }
                 },
                 smartPaused: viewModel.isPaused,
+                pauseLocked: !viewModel.canTogglePause,
                 homeSymbol: "heart.fill"
             )
             .disabled(viewModel.isLoading && !viewModel.isPaused)

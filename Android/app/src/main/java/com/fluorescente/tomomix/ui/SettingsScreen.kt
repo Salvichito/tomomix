@@ -245,6 +245,8 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
                         Row2(tr(R.string.your_name_2), null) { dialog = "ownerName" }
                     }
                     if (device.family == Family.V3) row { Row2(tr(R.string.pet_s_name_2), null) { dialog = "v3PetName" } }
+                    // Not the Uratama: it has no Password menu.
+                    if (tc != null && device.modelID == "connection-v3") row { Row2(tr(R.string.pw_title), null, chevron = true) { dialog = "passwords" } }
                     if (device.family == Family.V1) row { Row2(tr(R.string.screen_style_2), null, chevron = true) { dialog = "screenStyle" } }
                     if (tc != null && com.fluorescente.tomomix.core.Figures.supports(device)) row {
                         val plugged = com.fluorescente.tomomix.core.Figures.pluggedId(device.id)
@@ -578,6 +580,7 @@ fun SettingsScreen(onBack: () -> Unit, onPremium: () -> Unit, onController: () -
         "screenStyle" -> device?.let { ScreenStyleSheet(it) { dialog = null } }
         "figures" -> tc?.let { FigureSheet(it) { dialog = null } }
         "downloads" -> tc?.let { DownloadsSheet(it) { dialog = null } }
+        "passwords" -> tc?.let { PasswordsSheet(it, { dialog = null }) { dialog = null; onBack() } }
         "ownerName" -> if (device != null) OwnerNamePrompt(device, { dialog = null }) { bytes ->
             tc?.setName(bytes, 0); dialog = null
             transferMsg = tr(R.string.name_set_x_will_use_it_from_now_on, device.title)

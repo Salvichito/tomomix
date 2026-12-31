@@ -83,4 +83,7 @@ bool j2me_tm_fill_hearts(void);
 /* Its hunger, happiness and care mistakes, for the line under its name
  * (pet_stats.h). On the thread that steps the core. */
 int j2me_tm_pet_stats(void);
+/* Which monster it is now: 1 to 12, 0 before the pet has hatched or if it
+ * can't be read. A pet that grows up becomes another one. */
+int j2me_tm_character(void);
 #endif

@@ -463,6 +463,14 @@ struct NearbyLinkView: View {
                 String(localized: "Choose what the station showed with A and B. For an item, that's ダウンロード (Download)."),
             ]
         }
+        if let peerDeviceID, NearbyLinkSession.isMeetsWithMix(deviceID, peerDeviceID) {
+            return [
+                open,
+                String(localized: "On the Meets, press A once to move to たまごっちm!x, then press B. On the m!x, choose たまごっちm!x, the first option, with B."),
+                String(localized: "On the m!x, choose あそぶ (Play) for a visit. To send the Meets a gift, choose アイテムこうかん (Trade items), then あげる (Give) and an item. Keep pressing B until the screen shows two hearts."),
+                String(localized: "Within 10 seconds, choose あそぶ (Play) on the Meets, or アイテムをもらう (Get items) for a gift, with B. It connects by itself."),
+            ]
+        }
         switch deviceID {
         case "tamago":
             return [
@@ -536,10 +544,20 @@ struct NearbyLinkView: View {
                 String(localized: "Gifts work the same way: choose GIFTS, then GIVE on one device and RECEIVE on the other."),
             ]
         case "id", "id-melody":
+            // The menu of the iD side names the older toy it meets.
+            if peerDeviceID == "plus-color" {
+                return [open, String(localized: "Press A once to move to プラスカラー, then press B."), start]
+            }
+            if peerDeviceID == "plus-color-hexa" {
+                return [open, String(localized: "Press A twice to move to ヘキサゴンっち, then press B."), start]
+            }
             return [open, String(localized: "Choose たまごっちiD, the first option, with B."), start]
         case "idl":
             if peerDeviceID == "id" || peerDeviceID == "id-melody" {
                 return [open, String(localized: "Press A once to move to たまごっちiD, then press B."), start]
+            }
+            if peerDeviceID == "plus-color" {
+                return [open, String(localized: "Press A twice to move to プラスカラー, then press B."), start]
             }
             return [
                 open,
@@ -547,6 +565,13 @@ struct NearbyLinkView: View {
                 String(localized: "Choose あそぶ (Play), the first option, with B."),
                 start,
             ]
+        case "plus-color":
+            return [open, String(localized: "Choose たまごっち+カラー, the first option, with B."), start]
+        case "plus-color-hexa":
+            if peerDeviceID == "plus-color" {
+                return [open, String(localized: "Press A once to move to たまごっち+カラー, then press B."), start]
+            }
+            return [open, String(localized: "Choose ヘキサゴンっち, the first option, with B."), start]
         case "ps":
             if peerDeviceID == "idl" {
                 return [

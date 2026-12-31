@@ -127,8 +127,11 @@ final class LinkPort: @unchecked Sendable {
 
     /// `window`: see `window(for:)`. `bursts`: see `burstsOnly(for:)`.
     /// `turns`: see `takesTurns(for:with:)`. `quick`: see `isQuick(for:with:)`.
-    init(window: UInt32 = 3, bursts: Bool = false, turns: Bool = false, quick: Bool = false, rush: Bool = false) {
+    /// `bareBytes`: see `passesBareBytes(for:with:)`.
+    init(window: UInt32 = 3, bursts: Bool = false, turns: Bool = false, quick: Bool = false, rush: Bool = false,
+         bareBytes: Bool = false) {
         self.rush = rush
+        self.bareBytes = bareBytes
         self.window = max(1, window)
         self.bursts = bursts
         self.turns = turns && !bursts
@@ -150,12 +153,19 @@ final class LinkPort: @unchecked Sendable {
     /// only when both apps can (OnlineLinkSession's hello, "sw":"1").
     /// Simulated 2026-12-25, two real cores, 40 ms +0-25 ms each way: an iD L
     /// visit takes about 6-13 s (lockstep: 126), a Meets with an On about 18
-    /// (159), two Plus Colors about 6 (20). Nearby has no hello to agree in,
-    /// and steps together.
+    /// (159), two Plus Colors about 6 (20). Nearby: isQuickNearby.
     static func isQuick(for deviceID: String, with peerDeviceID: String) -> Bool {
         let color: Set = ["plus-color", "plus-color-hexa", "id", "id-melody", "idl", "ps"]
         let both = [deviceID, peerDeviceID]
         return both.allSatisfy(color.contains) || both.allSatisfy(NearbyLinkSession.isMeetsOn)
+    }
+
+    /// Two nearby P's connect that way too, if both apps can (FriendScreenLogic
+    /// version 3). Simulated 2026-12-31, 5, 15 and 30 ms each way: a visit
+    /// takes about 7, 6 and 11 s (lockstep: 12, 27 and 53). The other pairs
+    /// step together as before; they weren't tried at these short delays.
+    static func isQuickNearby(for deviceID: String, with peerDeviceID: String) -> Bool {
+        deviceID == "ps" && peerDeviceID == "ps"
     }
 
     /// Sends what a quick connection has to say. `waiting`: nothing can run
@@ -194,7 +204,8 @@ final class LinkPort: @unchecked Sendable {
     /// the other steps together gets stuck on CONNECT (headless, 2026-12-22).
     /// The first try (2026-12-21) decided from the models alone and failed
     /// on Salvador's phones, probably for that reason. Connect Nearby
-    /// doesn't take turns (no hello to agree in, and nearby is fast anyway).
+    /// doesn't take turns: two P's there connect the quick way (isQuickNearby),
+    /// or step together with an older app.
     ///
     /// Only P's with P's: two iD L fail this way even at 10 ms of delay
     /// (same test; their sender repeats itself every 14 frames whatever the
@@ -218,10 +229,21 @@ final class LinkPort: @unchecked Sendable {
     /// And the 4U and 4U+ (2026-12-25): every 64-byte piece is answered
     /// before the next. A game or gift completes at up to 60 +0-100 ms, a
     /// greeting at up to 200 +0-150 ms each way.
-    static func alwaysTakesTurns(for deviceID: String) -> Bool {
-        deviceID == "mix" || deviceID == "smart" || deviceID == "tamagotchi-friends"
+    ///
+    /// And a Meets with an m!x (2026-12-30), both of them: a visit completes
+    /// at 90 +0-54 ms each way in about a minute.
+    static func alwaysTakesTurns(for deviceID: String, with peerDeviceID: String) -> Bool {
+        NearbyLinkSession.isMeetsWithMix(deviceID, peerDeviceID) || deviceID == "mix" || deviceID == "smart" || deviceID == "tamagotchi-friends"
             || deviceID == "4u" || deviceID == "4u-plain"
     }
+
+    /// An m!x tells another m!x when in the frame each byte was sent; a
+    /// Meets sends and takes the bytes alone. With one, the m!x does too
+    /// (ios_mix_link_plain).
+    static func passesBareBytes(for deviceID: String, with peerDeviceID: String) -> Bool {
+        deviceID == "mix" && NearbyLinkSession.isMeetsWithMix(deviceID, peerDeviceID)
+    }
+    let bareBytes: Bool
 
     /// The Digimon waits well over a second for an answer (measured
     /// headless 2026-12-07: a battle completes with 1.5 s each way), so

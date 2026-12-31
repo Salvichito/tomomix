@@ -139,10 +139,11 @@ final class J2MEEngine {
     /// the save at "now", where the game works out the time away itself,
     /// plays the intro unseen, and reads its attention icon. Nothing is
     /// saved, so the next real start does the same catch-up. Returns
-    /// whether the pet is calling and its screen, or nil if the game
+    /// whether the pet is calling, which monster it is (0: not hatched;
+    /// another one once it grows up) and its screen, or nil if the game
     /// couldn't get to the pet. The caller holds the J2ME EngineGate.
     /// `at`: that moment instead of now (nextCall).
-    static func checkAttention(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64 = 0, at: Date? = nil) -> (calling: Bool, image: CGImage?)? {
+    static func checkAttention(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64 = 0, at: Date? = nil) -> (calling: Bool, character: Int32, image: CGImage?)? {
         let layout = J2MELayout(jar: jar)
         let now = (at.map { Int64($0.timeIntervalSince1970 * 1000) } ?? nowMs()) + max(0, clockOffsetMs)
         let target = max(now, clockFloorMs ?? now)
@@ -160,7 +161,7 @@ final class J2MEEngine {
         guard ok, j2me_tm_skip_intro(target, layout == .big ? 0 : -1) else { return nil }
         var px = [UInt32](repeating: 0, count: layout.width * layout.height)
         px.withUnsafeMutableBufferPointer { _ = j2me_frame($0.baseAddress) }
-        return (j2me_tm_attention(), makeImage(px, layout: layout))
+        return (j2me_tm_attention(), Int32(j2me_tm_character()), makeImage(px, layout: layout))
     }
 
     /// NextCallAlerts: when Tamagotchi Monster's attention icon next comes
@@ -168,17 +169,32 @@ final class J2MEEngine {
     /// the date, so it's asked every five minutes, then narrowed down; an
     /// unanswered call stays lit for longer than that. Nil for `call`: not
     /// before `looked`. Nil altogether if `shouldAbort` stopped it.
+    /// `grew`: when it becomes another monster, looked for until `growthEnd`.
     static func nextCall(jar: Data, save: Data, clockFloorMs: Int64?, clockOffsetMs: Int64,
-                         after start: Date, until end: Date, wallClockBudget: TimeInterval,
-                         shouldAbort: () -> Bool) -> (call: Date?, looked: Date)? {
-        func isCalling(_ date: Date) -> Bool? {
+                         after start: Date, until end: Date, growthEnd: Date, wallClockBudget: TimeInterval,
+                         shouldAbort: () -> Bool) -> (call: Date?, looked: Date, grew: Date?)? {
+        func check(_ date: Date) -> (calling: Bool, character: Int32)? {
             autoreleasepool {
-                checkAttention(jar: jar, save: save, clockFloorMs: clockFloorMs, clockOffsetMs: clockOffsetMs, at: date)?.calling
+                checkAttention(jar: jar, save: save, clockFloorMs: clockFloorMs, clockOffsetMs: clockOffsetMs, at: date)
+                    .map { (calling: $0.calling, character: $0.character) }
             }
         }
+        func isCalling(_ date: Date) -> Bool? { check(date)?.calling }
         let deadline = Date().addingTimeInterval(wallClockBudget)
         var looked = start
-        guard var was = isCalling(start) else { return nil }
+        guard let first = check(start) else { return nil }
+        var was = first.calling
+        // One look at the far end tells whether it grows up on the way.
+        var grew: Date?
+        if first.character > 0, let last = check(growthEnd)?.character, last > 0, last != first.character {
+            var before = start, after = growthEnd
+            while after.timeIntervalSince(before) > 20 {
+                if shouldAbort() { return nil }
+                let middle = before.addingTimeInterval(after.timeIntervalSince(before) / 2)
+                if check(middle)?.character == first.character { before = middle } else { after = middle }
+            }
+            grew = after
+        }
         while looked < end, Date() < deadline {
             if shouldAbort() { return nil }
             let next = looked.addingTimeInterval(300)
@@ -189,12 +205,12 @@ final class J2MEEngine {
                     let middle = before.addingTimeInterval(call.timeIntervalSince(before) / 2)
                     if isCalling(middle) == true { call = middle } else { before = middle }
                 }
-                return (call, call)
+                return (call, call, grew)
             }
             was = isOn
             looked = next
         }
-        return (nil, looked)
+        return (nil, looked, grew)
     }
 
     /// "Fill Every Heart" (HeartsFill): starts the saved game at "now", fills

@@ -102,6 +102,15 @@ void ios_v3_set_pet_name(const uint8_t codes[5]);
 int ios_v3_get_points(void);
 void ios_v3_set_points(int value);
 
+/* The password (ten digits, the top five first) that gives an item in the
+ * game's PASSWORD menu, for the owner's name in that EEPROM: 0x80-0x9F are
+ * the 32 souvenirs, below 0x6B food and things, sold for points. Connection
+ * V3 only. Which souvenirs the pet has: a bit each from EEPROM 0x340 on. */
+bool ios_v3_password(const uint8_t *eeprom, int item, char out[11]);
+/* Goes to that menu and types it, during the next live frames; any button
+ * press of the player's ends it. Not while connected to another toy. */
+bool ios_v3_type_password(const char *digits);
+
 /* Fills hunger and happiness and ends a hungry or unhappy call. Call between
  * frames. Works on the Uratama too. */
 bool ios_v3_fill_hearts(void);

@@ -77,6 +77,13 @@ object Catalog {
         0x5E1091E3L to "tamaotch", 0x9EBAAAF8L to "mothra", 0xDFEA1952L to "yasashii",
         0x58200E73L to "digimon-v1", 0x55DF2A89L to "digimon-v2", 0xD32D442CL to "digimon-v3",
         0x9F36140CL to "santaclautchi",
+        // Fan translations into English that go around online.
+        0x93602DF4L to "angel",
+        0xB77A4634L to "morino",
+        0x98AF5FBDL to "umino",
+        0x0557F5CDL to "genjintch",
+        0xB1D75AA1L to "tamaotch",
+        0x7F9045CBL to "mothra",
     )
     private val t7 = listOf(
         TamaDevice("tamago", "Tama-Go", 640 * 1024, Family.T7),
@@ -104,6 +111,13 @@ object Catalog {
         0xA6FF6D0328E70278uL.toLong() to "meets-pastel", 0x3A68A53E2DB164B2uL.toLong() to "meets-sanrio",
         0x28AD63C34FA9E369uL.toLong() to "meets-sweets", 0xEA187BF0CBFA04F3uL.toLong() to "meets-fantasy",
         0x7E5538CD5BFCA4B6L to "some-fairy", 0x46180DCBFEBF4D27L to "some-magical",
+        // Fan translations into English that go around online.
+        0x7C17D59A2D001BF7uL.toLong() to "meets-fairy",
+        0xEE14938BC89A315EuL.toLong() to "meets-magical",
+        0xF2A934C0D124DC69uL.toLong() to "meets-pastel",
+        0xCE424CA15AD9B377uL.toLong() to "meets-sanrio",
+        0x60BCF33C1E6D841AuL.toLong() to "meets-sweets",
+        0xA25E163747F3D418uL.toLong() to "meets-fantasy",
     )
     private val v3 = listOf(
         TamaDevice("connection-v3", "Tamagotchi Connection V3", 0x80000, Family.V3),
@@ -343,6 +357,10 @@ object Catalog {
         val expected = (0..3).fold(0) { sum, i -> sum or (byte(32 + i) shl (8 * i)) }
         return expected == (0x80 until 0xe000).sumOf { byte(it) }
     }
+
+    /** A Tamagotchi Paradise dump. No core plays it, but it's as big as a Smart's, so the
+     *  import says what it is instead of calling it damaged. */
+    fun isParadise(rom: ByteArray) = hasHeader(rom, "SONIXDEV")
 
     /** What a firmware dump most likely is: certain, or a short list to pick from. */
     fun detect(rom: ByteArray): Detection {

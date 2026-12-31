@@ -121,6 +121,21 @@ final class V3PlayViewModel: SaveBackupHost {
     func setPetName(_ codes: [UInt8]) {
         if let engine { engine.setPetName(codes) } else { petNameAwaitingEngine = codes }
     }
+    /// Settings → Passwords. Same timing as setPoints.
+    func typePassword(_ digits: String) {
+        if let engine { engine.typePassword(digits) } else { passwordAwaitingEngine = digits }
+    }
+    private var passwordAwaitingEngine: String?
+    /// The game's own save, with a user name still waiting to be written in
+    /// (a password is made for that name). Nil before the first start.
+    func eepromNow() -> Data? {
+        guard var eeprom = engine?.latestEeprom ?? (try? Data(contentsOf: SavePaths(device: selectedDevice).v3EepromPath)) else { return nil }
+        if let name = ownerNameAwaitingEngine, eeprom.count >= 0x3F5 {
+            eeprom.replaceSubrange(0x3F0..<0x3F5, with: name)
+        }
+        return eeprom
+    }
+
     private var ownerNameAwaitingEngine: [UInt8]?
     private var petNameAwaitingEngine: [UInt8]?
 
@@ -480,6 +495,10 @@ final class V3PlayViewModel: SaveBackupHost {
                 if self.heartsAwaitEngine {
                     newEngine.fillHearts()
                     self.heartsAwaitEngine = false
+                }
+                if let password = self.passwordAwaitingEngine {
+                    newEngine.typePassword(password)
+                    self.passwordAwaitingEngine = nil
                 }
                 self.engine = newEngine
                 newEngine.setSpeed(AppSettings.wholeDeviceSpeed(for: self.selectedDevice))

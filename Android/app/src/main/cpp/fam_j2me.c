@@ -104,8 +104,19 @@ static bool fj_boot(Eng *e) {
 /* Nothing to play through: the game works out the time away itself when
  * it boots (at "now"). Tamagotchi Monster's attention icon then says
  * whether the pet is calling (CatchUpWorker); nothing is saved. */
+static int boot_after(Eng *e, double secs);
 static double fj_catchup(Eng *e, double secs, double budget, bool *called) {
     if (j2me_tm_attention()) *called = true;
+    /* Left longer ago than that (CatchUpWorker): it grew up if the pet as it
+     * was then is another monster than now. That boots the game again, at
+     * that moment, so nothing may be read or saved after. */
+    if (secs > 60) {
+        int now = j2me_tm_character();
+        if (now > 0 && boot_after(e, -secs)) {
+            int before = j2me_tm_character();
+            if (before > 0 && before != now) e->catchup_grew = 1;
+        }
+    }
     return 0;
 }
 
@@ -114,26 +125,45 @@ static double fj_catchup(Eng *e, double secs, double budget, bool *called) {
  * phone's left and right soft keys (tapped on screen). */
 static uint8_t last_mask;
 
-/* -1: the game couldn't get to the pet. */
-static int calling_after(Eng *e, double secs) {
+/* 0: the game couldn't get to the pet. */
+static int boot_after(Eng *e, double secs) {
     if (e->priv) fam_j2me_ops.release(e);
     e->priv = NULL;
     e->boot_ahead_secs = secs;
     bool ok = fj_boot(e) && JP(e)->reached;
     e->boot_ahead_secs = 0;
-    return ok ? j2me_tm_attention() : -1;
+    return ok;
 }
+
+/* -1: the game couldn't get to the pet. */
+static int calling_after(Eng *e, double secs) { return boot_after(e, secs) ? j2me_tm_attention() : -1; }
+static int character_after(Eng *e, double secs) { return boot_after(e, secs) ? j2me_tm_character() : -1; }
 
 /* When its attention icon next comes on: r = { seconds from now or -1, seconds
  * looked }. A check takes a few hundredths of a second whatever the date, so
  * it's asked every five minutes, then narrowed down; an unanswered call stays
- * lit for longer than that. False if stopped or it couldn't be read. Never
+ * lit for longer than that. r[2]: when it becomes another monster within a day,
+ * or -1. False if stopped or it couldn't be read. Never
  * save the core afterwards. iOS: J2MEEngine.nextCall. */
-bool fj_next_call(Eng *e, double from, double max, double budget, double r[2]) {
+bool fj_next_call(Eng *e, double from, double max, double budget, double r[3]) {
     double deadline = now_secs() + budget, looked = from;
     int was = calling_after(e, from);
     if (was < 0) return false;
-    r[0] = -1;
+    r[0] = r[2] = -1;
+    /* One look at the far end tells whether it grows up on the way. */
+    int first = j2me_tm_character();
+    if (first > 0) {
+        double before = from, after = from + 24 * 3600;
+        int last = character_after(e, after);
+        if (last > 0 && last != first) {
+            while (after - before > 20) {
+                if (e->stop) return false;
+                double middle = (before + after) / 2;
+                if (character_after(e, middle) == first) before = middle; else after = middle;
+            }
+            r[2] = after;
+        }
+    }
     while (looked < max && now_secs() < deadline) {
         if (e->stop) return false;
         double next = looked + 300;

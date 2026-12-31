@@ -141,7 +141,7 @@ class CaptureFrame private constructor(
             val logoGap = 26 * U; val nameGap = 22 * U; val nameH = 24 * U; val buttonGap = 18 * U
             val total = logoH + logoGap + sh + 2 * bezel + nameGap + nameH + buttonGap + button
             val top = ((H - total) / 2).roundToInt().toFloat()
-            val rimTop = top + logoH + logoGap
+            val rimTop = (top + logoH + logoGap).roundToInt().toFloat() // whole pixels keep the dots crisp
             val screen = RectF((W - sw) / 2, rimTop + bezel, (W + sw) / 2, rimTop + bezel + sh)
             val rim = RectF(screen.left - bezel, screen.top - bezel, screen.right + bezel, screen.bottom + bezel)
             val nameTop = rim.bottom + nameGap
@@ -168,9 +168,11 @@ class CaptureFrame private constructor(
             val clip = Path().apply { addRoundRect(screen, corner, corner, Path.Direction.CW) }
             o.save(); o.clipPath(clip)
             val inner = RectF(screen).apply { inset(1.25f * U, 1.25f * U) }
-            o.drawRoundRect(inner, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            o.drawRoundRect(inner, corner - 1.25f * U, corner - 1.25f * U, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; strokeWidth = 2.5f * U
                 shader = LinearGradient(0f, screen.top, 0f, screen.bottom, argb(0.30f, 0), argb(0.05f, 0), Shader.TileMode.CLAMP)
+                // Soft, as on iPhone: a hard line showed on light screens.
+                maskFilter = BlurMaskFilter(2.25f * U, BlurMaskFilter.Blur.NORMAL)
             })
             val seam = RectF(screen).apply { inset(0.375f * U, 0.375f * U) }
             o.drawRoundRect(seam, corner, corner, Paint(Paint.ANTI_ALIAS_FLAG).apply {

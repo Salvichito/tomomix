@@ -167,7 +167,7 @@ object NextCallAlerts {
     fun hasAnnounced(d: TamaDevice) = current(d.id)?.let { isDue(it, it.callAt) } == true
 
     /** The same for growing up. */
-    private fun hasAnnouncedGrowth(d: TamaDevice) = current(d.id)?.let { isDue(it, it.grewAt) } == true
+    internal fun hasAnnouncedGrowth(d: TamaDevice) = current(d.id)?.let { isDue(it, it.grewAt) } == true
 
     private fun isDue(f: Forecast, at: Long) = at > 0 && at > f.savedAt - 3 * 60_000 && at < System.currentTimeMillis() + 5 * 60_000
 
@@ -242,6 +242,9 @@ object NextCallAlerts {
     /** On a borrowed core (ForegroundCatchUp.borrow). NO_CALL: it got to look [reachSecs] ahead. */
     private fun look(d: TamaDevice, reachSecs: Double, budgetSecs: Double, run: (NativeEngine?) -> Boolean): Look {
         val savedAt = savedAt(d.id) ?: return Look.STOPPED_SHORT
+        // The phone game's save stays as it was, and what's found now replaces what was known:
+        // keep that its growing up was announced.
+        if (d.family == Family.J2ME && hasAnnouncedGrowth(d)) PhoneGameAlerts.setToldGrown(d.id, savedAt)
         val started = System.currentTimeMillis()
         val behind = maxOf(0.0, (started - savedAt) / 1000.0)
         // The phone game works the time away out by itself, from now on.

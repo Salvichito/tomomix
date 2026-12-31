@@ -53,11 +53,19 @@ class CatchUpWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     private fun checkPhoneGame(d: TamaDevice) {
         if (d.modelID != "tamagotchi-monster" || !java.io.File(Paths.saves, d.id + ".j2me").exists()) return
         val announced = NextCallAlerts.hasAnnounced(d)
+        val growthAnnounced = NextCallAlerts.hasAnnouncedGrowth(d)
+        val left = java.io.File(Paths.saves, d.id + ".j2me").lastModified()
         val e = NativeEngine(d.family, d.id, Paths.root.absolutePath)
         try {
             if (!e.boot()) return
-            e.catchUp(1.0, 5.0)
+            // From when it was left, to see if it grew up; told once per save, as nothing is saved.
+            val away = (System.currentTimeMillis() - left) / 1000.0
+            e.catchUp(if (left > 0 && away > 1 && !PhoneGameAlerts.toldGrown(d.id, left)) away else 1.0, 5.0)
             val calling = e.takeCatchUpCall()
+            if (e.takeCatchUpGrew()) {
+                if (!growthAnnounced) Notifier.grown(d)
+                PhoneGameAlerts.setToldGrown(d.id, left)
+            }
             PetCalls.set(d.id, calling)
             if (calling) {
                 if (!PhoneGameAlerts.alerted(d.id)) {
@@ -90,4 +98,8 @@ object PhoneGameAlerts {
     }
     fun alerted(id: String) = prefs.getBoolean(id, false)
     fun set(id: String, on: Boolean) { prefs.edit().apply { if (on) putBoolean(id, true) else remove(id) }.apply() }
+
+    /** Growing up since the save of [savedAt] was announced already. Any newer save starts afresh. */
+    fun toldGrown(id: String, savedAt: Long) = prefs.getLong("grown.$id", 0L) == savedAt
+    fun setToldGrown(id: String, savedAt: Long) { prefs.edit().putLong("grown.$id", savedAt).apply() }
 }

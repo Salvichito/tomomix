@@ -45,6 +45,11 @@ interface PageController {
     fun appear()
     fun disappear()
     fun togglePause()
+    /** Connected, a toy can't be paused by hand: a stray tap on its screen stopped it in the
+     *  middle of a visit. A paused one can still resume. iOS: LinkableToy.canTogglePause. */
+    val canTogglePause: Boolean get() = state.value.let { it.paused || it.linkPeer == null }
+    /** The player's own pause and resume. */
+    fun togglePauseByHand() { if (canTogglePause) togglePause() }
     fun backupNow()
     fun restore(backup: SaveBackup)
     fun currentFrameBitmap(): Bitmap?
@@ -556,7 +561,28 @@ class TamaController(device: TamaDevice) : PageController {
     override fun petStats() = engine?.petStats() ?: PetStats.UNREADABLE
     /** ⋯ "Random Tap": what the toy does when it touches something, with no friend around. */
     fun randomTap() { engine?.randomTap() }
-    fun setName(bytes: ByteArray, kind: Int = 0) = poke { it.setName(bytes, kind) }
+    fun setName(bytes: ByteArray, kind: Int = 0) {
+        if (device.family == Family.V3 && kind == 0) waitingOwnerName = bytes
+        poke { it.setName(bytes, kind) }
+    }
+
+    // --- Passwords (Connection V3) ---
+
+    /** The user name last set, until the running toy has it: a password is made for that name. */
+    @Volatile private var waitingOwnerName: ByteArray? = null
+    /** Settings → Passwords: the toy goes to its Password menu and types it, unless it's connected. */
+    fun typePassword(digits: String) = poke { it.typePassword(digits) }
+    /** The game's own save, from the running toy or its file. Null before the first start. */
+    fun v3Eeprom(): ByteArray? {
+        val live = engine?.v3Eeprom()
+        val bytes = live ?: File(Paths.saves, device.id + ".v3eeprom").takeIf { it.exists() }?.readBytes() ?: return null
+        val name = waitingOwnerName
+        if (name != null && name.size == 5 && bytes.size >= 0x3F5) {
+            if (live != null && name.indices.all { live[0x3F0 + it] == name[it] }) waitingOwnerName = null
+            else name.copyInto(bytes, 0x3F0)
+        }
+        return bytes
+    }
 
     // --- Gotchi Figures (Tama-Go) ---
 

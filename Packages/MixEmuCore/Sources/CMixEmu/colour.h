@@ -71,6 +71,7 @@ int co_is_linked(void);
 
 /* Tomomix: a partner on another phone; see colour.c. */
 void co_host_link(int on);
+void co_host_plain(int on);
 void co_host_frame(void);
 void co_host_give(const uint8_t *ev, size_t n);
 size_t co_host_take(uint8_t *out, size_t max);

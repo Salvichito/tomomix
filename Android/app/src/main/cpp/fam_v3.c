@@ -87,6 +87,8 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     bool hearts = e->req_hearts; e->req_hearts = false;
     int nlen = e->req_name_len, kind = e->req_name_kind; uint8_t name[32];
     memcpy(name, e->req_name, sizeof name); e->req_name_len = 0;
+    char password[11];
+    memcpy(password, e->req_password, sizeof password); e->req_password[0] = 0;
     pthread_mutex_unlock(&e->req_lock);
     if (light >= 0) icon_nav_start(&v->nav, (uint8_t)light, 9, us);
     if (icon_nav_active(&v->nav)) {
@@ -97,6 +99,7 @@ static void f3_frame(Eng *e, uint8_t mask, bool fast, bool *called, bool *clock_
     if (points >= 0) ios_v3_set_points(points);
     if (hearts) ios_v3_fill_hearts();
     if (nlen == 5) { if (kind == 1) ios_v3_set_pet_name(name); else ios_v3_set_owner_name(name); }
+    if (password[0] && !e->link_on) ios_v3_type_password(password);
 
     if (e->link_on) {
         pthread_mutex_lock(&e->link_lock);

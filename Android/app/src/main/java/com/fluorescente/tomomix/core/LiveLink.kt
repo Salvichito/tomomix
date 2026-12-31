@@ -16,6 +16,8 @@ class LiveLink(
     /** What the friend's app can do ([OnlineLink]'s hello). */
     private val friendTakesTurns: Boolean = false,
     private val friendIsQuick: Boolean = false,
+    /** The same for [NearbyLink], where the app says it once connected. */
+    private val friendIsQuickNearby: () -> Boolean = { false },
     /** Carries what the toy transmits. From the engine's thread. */
     private val signal: (ByteArray) -> Unit,
     say: (ByteArray) -> Unit,
@@ -54,8 +56,11 @@ class LiveLink(
         if (pair != null) {
             // Take turns only if both apps can and it's P's with P's (iOS LinkPort.takesTurns).
             val turns = friendTakesTurns && pair.model == "ps" && pair.friendModel == "ps"
-            val quick = friendIsQuick && NearbyLink.quick(pair.model, pair.friendModel)
-            val new = LinkPort(NearbyLink.window(pair.model, turns, quick), signal)
+            // Not the first pair nearby: one phone may not have heard yet what the other's app can.
+            // Every later pair comes after both have.
+            val quickNearby = pair.counts != LinkSwitch.Counts(0, 0) && friendIsQuickNearby() && NearbyLink.quickNearby(pair.model, pair.friendModel)
+            val quick = quickNearby || (friendIsQuick && NearbyLink.quick(pair.model, pair.friendModel))
+            val new = LinkPort(NearbyLink.window(pair.model, pair.friendModel, turns, quick), signal)
             port = new
             gate.put(pair.counts, new::receive)
         }

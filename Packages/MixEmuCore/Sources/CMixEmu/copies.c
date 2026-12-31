@@ -105,6 +105,12 @@ void ios_mix_link_enable(bool on) {
     if (s_copy) ios_mix_link_enable_2(on); else ios_mix_link_enable_1(on);
 }
 
+void ios_mix_link_plain_1(bool on);
+void ios_mix_link_plain_2(bool on);
+void ios_mix_link_plain(bool on) {
+    if (s_copy) ios_mix_link_plain_2(on); else ios_mix_link_plain_1(on);
+}
+
 void ios_mix_link_give_1(const uint8_t *events, uint32_t len);
 void ios_mix_link_give_2(const uint8_t *events, uint32_t len);
 void ios_mix_link_give(const uint8_t *events, uint32_t len) {

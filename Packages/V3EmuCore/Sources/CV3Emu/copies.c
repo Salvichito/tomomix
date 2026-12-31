@@ -190,6 +190,18 @@ void ios_v3_set_points(int value) {
     if (s_copy) ios_v3_set_points_2(value); else ios_v3_set_points_1(value);
 }
 
+bool ios_v3_password_1(const uint8_t *eeprom, int item, char out[11]);
+bool ios_v3_password_2(const uint8_t *eeprom, int item, char out[11]);
+bool ios_v3_password(const uint8_t *eeprom, int item, char out[11]) {
+    return s_copy ? ios_v3_password_2(eeprom, item, out) : ios_v3_password_1(eeprom, item, out);
+}
+
+bool ios_v3_type_password_1(const char *digits);
+bool ios_v3_type_password_2(const char *digits);
+bool ios_v3_type_password(const char *digits) {
+    return s_copy ? ios_v3_type_password_2(digits) : ios_v3_type_password_1(digits);
+}
+
 bool ios_v3_fill_hearts_1(void);
 bool ios_v3_fill_hearts_2(void);
 bool ios_v3_fill_hearts(void) {

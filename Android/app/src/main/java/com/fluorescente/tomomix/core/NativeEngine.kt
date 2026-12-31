@@ -86,6 +86,10 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     fun setClockShift(seconds: Long) = nSetClockShift(handle, seconds)
     fun setName(bytes: ByteArray, kind: Int) = nSetName(handle, bytes, kind)
     fun getPoints(): Int = nGetPoints(handle)
+    /** Connection V3, booted or running: a copy of the game's own save, null otherwise. */
+    fun v3Eeprom(): ByteArray? = ifThere(null) { nV3Eeprom(handle) }
+    /** Connection V3, on the running core: goes to its Password menu and types ten digits. */
+    fun typePassword(digits: String) = nTypePassword(handle, digits)
     fun openIcon(light: Int, count: Int) = nOpenIcon(handle, light, count)
     fun setOptions(rtcMult: Int, stayAwake: Boolean) = nSetOptions(handle, rtcMult, stayAwake)
     /** Phone games: the language a first start picks in the game's menu (0-4 = en es fr de it). */
@@ -165,6 +169,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nSetClockShift(h: Long, secs: Long)
     private external fun nSetName(h: Long, bytes: ByteArray, kind: Int): Boolean
     private external fun nGetPoints(h: Long): Int
+    private external fun nV3Eeprom(h: Long): ByteArray?
+    private external fun nTypePassword(h: Long, digits: String)
     private external fun nOpenIcon(h: Long, light: Int, count: Int)
     private external fun nSetOptions(h: Long, rtcMult: Int, stayAwake: Boolean)
     private external fun nSetFigure(h: Long, bytes: ByteArray?)
@@ -182,6 +188,8 @@ class NativeEngine(val family: Family, val deviceId: String, root: String) {
     private external fun nMmStatus(h: Long): IntArray
 
     companion object {
+        /** The Connection V3 password for an item, for the user name in that save (ios_v3_password). */
+        @JvmStatic external fun v3Password(eeprom: ByteArray, item: Int): String?
         init { System.loadLibrary("tomomix") }
         const val EV_FRAME = 1
         const val EV_CALL = 2

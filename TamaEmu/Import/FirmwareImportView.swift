@@ -160,6 +160,10 @@ struct FirmwareImportView: View {
         switch candidates.count {
         case 0:
             url.stopAccessingSecurityScopedResource()
+            if let rom, DeviceCatalog.isParadiseFirmware(rom) {
+                errorMessage = String(localized: "This is a Tamagotchi Paradise ROM. Tomomix doesn’t support Paradise.")
+                return
+            }
             if let issue = detection.pixIssue {
                 errorMessage = issue == .generalPlus
                     ? String(localized: "This Pix uses a GeneralPlus chip that Tomomix can’t emulate yet. Pix Wave 2 (v3) and Pix Party are supported.")

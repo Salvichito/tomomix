@@ -67,6 +67,7 @@
 		5F1D1C76C85B42F7732D0982 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B18BC5317FCCF9E6847BDB8E /* Assets.xcassets */; };
 		6226473DBE0B4E3093F5F5A2 /* TomomixLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D04C333FBC44CEEB6460264 /* TomomixLogo.swift */; };
 		64F11463E45E8FBC33D469E5 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CC7FDF7922F47E85A83DFA2 /* DownloadsView.swift */; };
+		5A3D1231C0DE000000000002 /* PasswordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3D1231C0DE000000000001 /* PasswordsView.swift */; };
 		65C3C829A2C6F004A14D8A70 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F058EEC27A45730B3595D812 /* WelcomeView.swift */; };
 		67590192DF1C248DB5599AD2 /* TamaWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC3EFD7B65F21B22F5FA0251 /* TamaWatchApp.swift */; };
 		6876BF308047341A244531B7 /* V1PageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382CE8A382C98053A51E7AB9 /* V1PageView.swift */; };
@@ -285,6 +286,7 @@
 		94CAFB90EB13DB0FA6BD123B /* J2MEPlayViewModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = J2MEPlayViewModel.swift; sourceTree = "<group>"; };
 		995001D81748AAE98644E3CE /* TamaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TamaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9CC7FDF7922F47E85A83DFA2 /* DownloadsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
+		5A3D1231C0DE000000000001 /* PasswordsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PasswordsView.swift; sourceTree = "<group>"; };
 		9D05FFCDB210ED3D163095DA /* BlurredLCDBackground.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BlurredLCDBackground.swift; sourceTree = "<group>"; };
 		9F8E7D6C5B4A39281706F5E4 /* LCDScreenEffect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LCDScreenEffect.swift; sourceTree = "<group>"; };
 		A5716255715B6041550C3112 /* TomomixSettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TomomixSettingsView.swift; sourceTree = "<group>"; };
@@ -452,6 +454,7 @@
 				3344556677889900AABBCCEE /* SettingsView.swift */,
 				C0A7B11E0000000000000003 /* ControllerSettingsView.swift */,
 				9CC7FDF7922F47E85A83DFA2 /* DownloadsView.swift */,
+				5A3D1231C0DE000000000001 /* PasswordsView.swift */,
 				460F3B99588EEF9FCA8CFB31 /* AppIconPickerView.swift */,
 			);
 			path = Settings;
@@ -901,6 +904,7 @@
 				05A30627DECD7987DCFE1431 /* PurchaseManager.swift in Sources */,
 				A3D4EAF7B72EA340385B50F1 /* PaywallView.swift in Sources */,
 				64F11463E45E8FBC33D469E5 /* DownloadsView.swift in Sources */,
+				5A3D1231C0DE000000000002 /* PasswordsView.swift in Sources */,
 				E49CB9524210D840D9C46A28 /* LinkPort.swift in Sources */,
 				F5C1D2E3A4B5968778695A02 /* FriendScreen.swift in Sources */,
 				F5C1D2E3A4B5968778695A08 /* LiveLink.swift in Sources */,
@@ -1179,12 +1183,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.19;
+				MARKETING_VERSION = 1.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;
@@ -1202,12 +1206,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = TamaEmu;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = 8TJ5X76J45;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TamaWatch/Info.plist;
-				MARKETING_VERSION = 1.19;
+				MARKETING_VERSION = 1.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fluorescente.TamaEmu.watchkitapp;
 				PRODUCT_NAME = TamaWatch;
 				SDKROOT = watchos;

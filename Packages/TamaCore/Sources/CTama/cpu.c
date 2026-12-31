@@ -792,6 +792,7 @@ static uint32_t sleep_flag_offset(const Emu *e)
         { 0x024C680Au, 0x024D001Eu, 0x1534 },  /* 4U */
         { 0x024CAA72u, 0x024D2594u, 0x0FD8 },  /* iD L v53, English */
         { 0x024CA942u, 0x024D245Cu, 0x0FD8 },  /* iD L v050 */
+        { 0x024CA8FEu, 0x024D23D2u, 0x0FD8 },  /* iD L, another Japanese build */
         { 0x024C14F6u, 0x024C8D16u, 0x10F0 },  /* iD L Princess Spacey */
         { 0x024BD18Au, 0x024C3EC4u, 0x10F0 },  /* iD L 15th Anniversary v54 */
         { 0x00C939EAu, 0x00C99076u, 0x11E0 },  /* iD Lovely Melody v48 */

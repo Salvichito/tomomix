@@ -91,6 +91,7 @@ object FriendScreen {
 
     /** The friend's app can move the connection to another toy. */
     val friendSwitches get() = logic.friendSwitches
+    val friendIsQuickNearby get() = logic.friendIsQuickNearby
 
     /** [c] connected; [send] carries one message to the other phone. [switches]: its hello said so already. */
     fun start(c: PageController, friendName: String? = null, switches: Boolean = false, send: (ByteArray) -> Unit) {
